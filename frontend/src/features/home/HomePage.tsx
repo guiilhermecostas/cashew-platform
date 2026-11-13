@@ -126,7 +126,7 @@ function TransactionsCard({
       <div className="tx-empty">
         {mode === 'test' ? (
           <EmptyState
-            icon="payments"
+            icon={null}
             title="Welcome to Cash.ew"
             description="You have no payments yet. Create a payment, open its checkout link and pay with a test card to see volume, fees and balances come to life. It is a sandbox, so no real money moves."
             action={
@@ -137,7 +137,7 @@ function TransactionsCard({
           />
         ) : (
           <EmptyState
-            icon="payments"
+            icon={null}
             title="Live payments will appear here"
             description="Create a payment link or use the API. When customers pay you in live mode, your volume and recent payments show up on this page."
             action={

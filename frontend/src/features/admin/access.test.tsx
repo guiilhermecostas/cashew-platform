@@ -1,0 +1,189 @@
+import { configure, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StaffRole } from '@cashew/shared';
+import { getAdminCsrfToken, getCsrfToken } from '../../lib/api';
+import { renderApp } from '../../test/helpers';
+import { apiError, inFuture, mockStaffApi, ok, overview, page, staffSession } from '../../test/admin';
+
+vi.setConfig({ testTimeout: 20000 });
+configure({ asyncUtilTimeout: 8000 });
+afterEach(() => vi.unstubAllGlobals());
+
+const base = (role: StaffRole = 'admin') => ({
+  'GET /api/admin/auth/session': { body: staffSession(role) },
+  'GET /api/admin/overview': { body: overview },
+});
+
+describe('staff guards', () => {
+  it('sends a signed-out visitor to the staff sign-in, remembering where they were headed', async () => {
+    mockStaffApi({ 'GET /api/admin/auth/session': apiError(401, 'unauthorized', 'Please sign in.') });
+    const { router } = renderApp('/admin/merchants');
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/login');
+    expect(router.state.location.search).toBe('?next=%2Fadmin%2Fmerchants');
+  });
+
+  it('"/admin" leads to the overview when signed in', async () => {
+    mockStaffApi(base());
+    const { router } = renderApp('/admin');
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/overview');
+  });
+
+  it('"/admin" leads to the sign-in when signed out', async () => {
+    mockStaffApi({ 'GET /api/admin/auth/session': apiError(401, 'unauthorized', 'Please sign in.') });
+    const { router } = renderApp('/admin');
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(router.state.location.pathname).toBe('/admin/login');
+  });
+
+  it('never follows a "next" that leaves the console', async () => {
+    mockStaffApi(base());
+    const { router } = renderApp('/admin/login?next=https%3A%2F%2Fevil.example');
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(router.state.location.pathname).toBe('/admin/overview');
+  });
+
+  it('keeps a member with a temporary password on the password page', async () => {
+    mockStaffApi({ 'GET /api/admin/auth/session': { body: staffSession('reviewer', { mustChangePassword: true }) } });
+    const { router } = renderApp('/admin/merchants');
+    expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/admin/password');
+  });
+
+  it('shows a clear "no access" page when the role lacks the permission (the server refuses it as well)', async () => {
+    mockStaffApi(base('support'));
+    renderApp('/admin/verifications');
+    expect(await screen.findByText('You do not have access to this section')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Verifications' })).not.toBeInTheDocument();
+  });
+
+  it('a signed-in MERCHANT session does not open the console (separate realm)', async () => {
+    mockStaffApi({ 'GET /api/admin/auth/session': apiError(401, 'unauthorized', 'Please sign in.') });
+    renderApp('/admin/overview');
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(getAdminCsrfToken()).toBeNull();
+    expect(getCsrfToken()).toBeNull();
+  });
+});
+
+describe('navigation per role', () => {
+  const links = async (role: StaffRole) => {
+    mockStaffApi(base(role));
+    renderApp('/admin/overview');
+    const nav = await screen.findByRole('navigation', { name: 'Staff console' });
+    return within(nav)
+      .getAllByRole('link')
+      .map((a) => a.textContent);
+  };
+
+  it('support sees read-only sections only', async () => {
+    expect(await links('support')).toEqual(['Overview', 'Merchants', 'Payments', 'Payout accounts']);
+  });
+  it('a reviewer also sees verifications', async () => {
+    expect(await links('reviewer')).toEqual(['Overview', 'Merchants', 'Payments', 'Verifications', 'Payout accounts']);
+  });
+  it('an administrator sees everything', async () => {
+    expect(await links('admin')).toEqual(['Overview', 'Merchants', 'Payments', 'Verifications', 'Payout accounts', 'Audit log', 'Team']);
+  });
+
+  it('labels the console and the role in the header, and never names the card processor', async () => {
+    mockStaffApi(base('reviewer'));
+    const { container } = renderApp('/admin/overview');
+    await screen.findByRole('heading', { name: 'Overview' });
+    const header = container.querySelector('header')!;
+    expect(within(header).getByText('Staff console')).toBeInTheDocument();
+    expect(within(header).getByText('Reviewer')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/stripe|gateway|processor/i);
+  });
+
+  it('marks the pages as not to be indexed while the console is open, and removes the tag on leave', async () => {
+    mockStaffApi(base());
+    const { unmount } = renderApp('/admin/overview');
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(document.head.querySelector('meta[name="robots"][content*="noindex"]')).not.toBeNull();
+    unmount();
+    expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  });
+
+  it('keeps the tab title free of names and ids', async () => {
+    mockStaffApi({ ...base(), 'GET /api/admin/merchants': page([]) });
+    renderApp('/admin/merchants');
+    await screen.findByRole('heading', { name: 'Merchants' });
+    expect(document.title).toBe('Merchants · Staff console');
+  });
+});
+
+describe('overview', () => {
+  it('shows the queues with links, the merchant counts and the live volume per currency', async () => {
+    mockStaffApi(base('reviewer'));
+    renderApp('/admin/overview');
+    expect(await screen.findByText('Verifications waiting')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
+    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(2);
+    const table = screen.getByRole('table', { name: /Live volume/ });
+    expect(within(table).getByText('$12,345.00')).toBeInTheDocument();
+    expect(within(table).getByText('120')).toBeInTheDocument();
+  });
+
+  it('does not offer a queue link the role cannot open', async () => {
+    mockStaffApi(base('support'));
+    renderApp('/admin/overview');
+    await screen.findByText('Verifications waiting');
+    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(1);
+  });
+
+  it('shows an error with a retry when the overview cannot be loaded', async () => {
+    let fail = true;
+    mockStaffApi({
+      'GET /api/admin/auth/session': { body: staffSession('admin') },
+      'GET /api/admin/overview': () => (fail ? apiError(403, 'forbidden', 'You cannot see this.') : { body: overview }),
+    });
+    renderApp('/admin/overview');
+    expect(await screen.findByText('We could not load the overview')).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Verifications waiting')).toBeInTheDocument();
+  });
+});
+
+describe('staff session realm', () => {
+  it('sends the staff CSRF token (not the merchant one) and drops everything at sign-out', async () => {
+    const m = mockStaffApi({
+      ...base(),
+      'POST /api/admin/auth/logout': ok,
+    });
+    const { router } = renderApp('/admin/overview');
+    await screen.findByRole('heading', { name: 'Overview' });
+    expect(getAdminCsrfToken()).toBe('staff-csrf-1');
+    expect(getCsrfToken()).toBeNull();
+
+    await userEvent.click(screen.getAllByRole('button', { name: /Account menu for Sam Reviewer/ })[0]!);
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Sign out/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/login'));
+    const logout = m.calls.find((c) => c.url === '/api/admin/auth/logout')!;
+    expect(logout.headers['x-csrf-token']).toBe('staff-csrf-1');
+    expect(getAdminCsrfToken()).toBeNull();
+    // what was loaded is gone: going back asks again instead of showing a cached page
+    expect(document.body.textContent).not.toContain('Verifications waiting');
+  });
+
+  it('a server-ended session (401) sends the member to the sign-in with a notice', async () => {
+    let n = 0;
+    mockStaffApi({
+      'GET /api/admin/auth/session': { body: staffSession('admin') },
+      'GET /api/admin/overview': () => (n++ === 0 ? apiError(401, 'unauthorized', 'Please sign in.') : { body: overview }),
+    });
+    const { router } = renderApp('/admin/overview');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/login'));
+    expect(await screen.findByText('You were signed out')).toBeInTheDocument();
+    expect(getAdminCsrfToken()).toBeNull();
+  });
+
+  it('knows whether the step-up window is open', async () => {
+    mockStaffApi({ ...base(), 'GET /api/admin/auth/session': { body: staffSession('admin', { stepUpUntil: inFuture() }) } });
+    renderApp('/admin/overview');
+    await screen.findByRole('heading', { name: 'Overview' });
+  });
+});

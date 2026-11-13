@@ -57,6 +57,8 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
     if (env.isProd && req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
     // The logo inside e-mails is loaded by mail clients from other origins: the only response that may be embedded cross-origin.
     if (path === '/email-logo.png') reply.header('cross-origin-resource-policy', 'cross-origin');
+    // The staff console is not for search engines (its API answers must not be indexed or cached either).
+    if (/^\/(api\/)?admin(\/|$)/.test(path)) reply.header('x-robots-tag', 'noindex, nofollow');
     if (isMachinePath(req.url) || NO_STORE_PATHS.has(path)) {
       reply.header('cache-control', 'no-store');
       reply.header('pragma', 'no-cache');

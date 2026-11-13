@@ -39,6 +39,20 @@ export const setUnauthorizedHandler = (fn: (() => void) | null) => {
   unauthorizedHandler = fn;
 };
 
+/**
+ * The staff console is a separate realm (ADR-0014): its own CSRF token and its own "session ended" handler, so a merchant session and a
+ * staff session in the same browser can never end, refresh or authorise each other. Calls opt in with `realm: 'admin'`.
+ */
+let adminCsrfToken: string | null = null;
+export const setAdminCsrfToken = (t: string | null) => {
+  adminCsrfToken = t;
+};
+export const getAdminCsrfToken = () => adminCsrfToken;
+let adminUnauthorizedHandler: (() => void) | null = null;
+export const setAdminUnauthorizedHandler = (fn: (() => void) | null) => {
+  adminUnauthorizedHandler = fn;
+};
+
 export interface ApiOptions<T> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -48,6 +62,8 @@ export interface ApiOptions<T> {
   schema?: ZodType<T>;
   /** For endpoints where 401 is an expected answer (login, reauth, initial session probe): do not trigger the sign-out flow. */
   expect401?: boolean;
+  /** `'admin'` = the staff console realm (its own CSRF token and 401 handler). Default: the merchant realm. */
+  realm?: 'admin';
 }
 
 export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): Promise<T> {
@@ -57,7 +73,8 @@ export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): 
 
   const headers: Record<string, string> = { accept: 'application/json' };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
-  if (method !== 'GET' && csrfToken) headers['x-csrf-token'] = csrfToken;
+  const csrf = opts.realm === 'admin' ? adminCsrfToken : csrfToken;
+  if (method !== 'GET' && csrf) headers['x-csrf-token'] = csrf;
 
   let res: Response;
   try {
@@ -97,7 +114,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): 
       Number.isFinite(ra) && ra > 0 ? ra : undefined,
       env?.requestId,
     );
-    if (res.status === 401 && !opts.expect401) unauthorizedHandler?.();
+    if (res.status === 401 && !opts.expect401) (opts.realm === 'admin' ? adminUnauthorizedHandler : unauthorizedHandler)?.();
     throw err;
   }
   if (opts.schema) {

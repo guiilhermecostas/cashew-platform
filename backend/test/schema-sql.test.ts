@@ -28,7 +28,7 @@ describe('database/schema.sql', () => {
 
     const expected = await catalog(viaMigrations.admin);
     expect(expected.columns.length).toBeGreaterThan(150);
-    expect(expected.rls.length).toBe(24);
+    expect(expected.rls.length).toBe(27);
     expect(await catalog(viaFile.admin)).toEqual(expected);
   });
 

@@ -1,0 +1,208 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import type { StaffPermission } from '@cashew/shared';
+import { SkipLink } from '../../components/SkipLink';
+import { Avatar, Badge, Icon, Menu, MenuHeader, MenuItem, MenuSeparator, type IconName } from '../../components/ui';
+import { useMediaQuery } from '../../lib/hooks';
+import { ROLE_LABEL } from './labels';
+import { useAuthedStaff } from './session';
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: IconName;
+  /** Shown only to roles that hold it (the server enforces the same rule). */
+  permission?: StaffPermission;
+}
+const NAV: Array<{ label: string; items: NavItem[] }> = [
+  { label: 'Overview', items: [{ to: '/admin/overview', label: 'Overview', icon: 'home' }] },
+  {
+    label: 'Operations',
+    items: [
+      { to: '/admin/merchants', label: 'Merchants', icon: 'wallet', permission: 'merchants:read' },
+      { to: '/admin/payments', label: 'Payments', icon: 'payments', permission: 'payments:read' },
+    ],
+  },
+  {
+    label: 'Reviews',
+    items: [
+      { to: '/admin/verifications', label: 'Verifications', icon: 'shield', permission: 'kyc:review' },
+      { to: '/admin/payout-accounts', label: 'Payout accounts', icon: 'bank', permission: 'payout_accounts:read' },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { to: '/admin/audit', label: 'Audit log', icon: 'inbox', permission: 'audit:read' },
+      { to: '/admin/team', label: 'Team', icon: 'user', permission: 'staff:manage' },
+    ],
+  },
+];
+const TITLES: Array<[string, string]> = [
+  ['/admin/overview', 'Overview'],
+  ['/admin/merchants', 'Merchants'],
+  ['/admin/payments', 'Payments'],
+  ['/admin/verifications', 'Verifications'],
+  ['/admin/payout-accounts', 'Payout accounts'],
+  ['/admin/audit', 'Audit log'],
+  ['/admin/team', 'Team'],
+];
+const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? 'Staff console';
+
+function SideNav({ onNavigate }: { onNavigate: () => void }) {
+  const { can } = useAuthedStaff();
+  return (
+    <nav aria-label="Staff console" className="nav">
+      {NAV.map((g) => {
+        const items = g.items.filter((i) => !i.permission || can(i.permission));
+        if (items.length === 0) return null;
+        return (
+          <div key={g.label} role="group" aria-label={g.label} className="nav-group">
+            <div className="nav-sec" aria-hidden="true">
+              {g.label}
+            </div>
+            {items.map((n) => (
+              <NavLink key={n.to} to={n.to} onClick={onNavigate} className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}>
+                <Icon name={n.icon} size={18} />
+                <span>{n.label}</span>
+              </NavLink>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
+  const { staff, logout } = useAuthedStaff();
+  const navigate = useNavigate();
+  const items = (
+    <>
+      <MenuHeader>
+        <b>{staff.name}</b>
+        <span className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {staff.email}
+        </span>
+        <span className="muted small">{ROLE_LABEL[staff.role]}</span>
+      </MenuHeader>
+      <MenuSeparator />
+      <MenuItem to="/admin/password" icon={<Icon name="lock" />}>
+        Change password
+      </MenuItem>
+      <MenuItem
+        danger
+        icon={<Icon name="logout" />}
+        onSelect={() => {
+          void logout().then(() => navigate('/admin/login', { replace: true }));
+        }}
+      >
+        Sign out
+      </MenuItem>
+    </>
+  );
+  if (variant === 'card')
+    return (
+      <Menu
+        up
+        block
+        align="left"
+        triggerClassName="user-card"
+        label={`Account menu for ${staff.name}`}
+        trigger={
+          <>
+            <Avatar name={staff.name} src={null} />
+            <span className="user-card-text">
+              <span className="user-card-name">{staff.name}</span>
+              <span className="user-card-mail">{ROLE_LABEL[staff.role]}</span>
+            </span>
+            <Icon name="chevrons" size={16} />
+          </>
+        }
+      >
+        {items}
+      </Menu>
+    );
+  return (
+    <Menu triggerClassName="avatar-btn" label={`Account menu for ${staff.name}`} trigger={<Avatar name={staff.name} src={null} />}>
+      {items}
+    </Menu>
+  );
+}
+
+/** The staff shell: sidebar with only the sections the role may open, a header that always says this is the staff console. */
+export function AdminLayout() {
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  const mobile = useMediaQuery('(max-width: 860px)');
+  const sidebar = useRef<HTMLElement>(null);
+  const { staff } = useAuthedStaff();
+
+  useEffect(() => {
+    if (sidebar.current) (sidebar.current as HTMLElement & { inert: boolean }).inert = mobile && !open;
+  }, [mobile, open]);
+  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+  useEffect(() => {
+    document.getElementById('main')?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
+  return (
+    <div className="shell adm-shell">
+      <SkipLink />
+      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label="Sidebar">
+        <div className="side-top">
+          <Link to="/admin/overview" className="side-brand" aria-label="Staff console home">
+            <img src="/logo.png" width={42} height={42} alt="" />
+            <span className="side-brand-text">
+              <span className="side-brand-name">
+                Cash<i>.</i>ew
+              </span>
+              <span className="side-brand-sub">Staff console</span>
+            </span>
+          </Link>
+        </div>
+        <SideNav onNavigate={() => setOpen(false)} />
+        <div className="side-foot">
+          <StaffMenu variant="card" />
+        </div>
+      </aside>
+      {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
+      <div className="panel">
+        <header className="panel-head">
+          {mobile && (
+            <>
+              <button
+                type="button"
+                className="icon-btn ghost"
+                aria-label="Open navigation"
+                aria-expanded={open}
+                aria-controls="sidebar"
+                onClick={() => setOpen((o) => !o)}
+              >
+                <Icon name="sidebar" />
+              </button>
+              <span className="vr" aria-hidden="true" />
+            </>
+          )}
+          <span className="panel-title">{pageTitle(location.pathname)}</span>
+          <div className="head-actions">
+            <Badge tone="brand">Staff console</Badge>
+            <Badge>{ROLE_LABEL[staff.role]}</Badge>
+            <StaffMenu variant="avatar" />
+          </div>
+        </header>
+        <main id="main" className="content" tabIndex={-1}>
+          <div className="content-inner">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

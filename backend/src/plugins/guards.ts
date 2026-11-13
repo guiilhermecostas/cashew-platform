@@ -18,6 +18,10 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** 'origin-only' = unauthenticated endpoints (login, signup…): Origin is checked, no CSRF token needed. */
     csrf?: 'origin-only';
+    /** Set on every route of the staff console (modules/admin): the merchant session / CSRF machinery stays out of it. */
+    realm?: 'staff';
+    /** Staff routes that stay usable while the staff member still has to replace a temporary password. */
+    mustChangeOk?: boolean;
   }
 }
 
@@ -35,23 +39,33 @@ export function setSessionCookie(reply: FastifyReply, ctx: Ctx, token: string, e
 export const clearSessionCookie = (reply: FastifyReply, ctx: Ctx) =>
   reply.clearCookie(cookieName(ctx.env.isProd), { httpOnly: true, secure: ctx.env.cookieSecure, sameSite: 'strict', path: '/' });
 
-const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const SAFE = SAFE_METHODS;
+const STAFF_PATH = /^\/api\/admin(\/|\?|$)/;
 
-/** Global onRequest hook: resolves the session cookie, then enforces Origin + CSRF on state-changing requests. */
-export async function authenticateRequest(req: FastifyRequest, _reply: FastifyReply, ctx: Ctx, sessions: SessionService) {
-  req.auth = null;
-  if (!req.url.startsWith('/api/')) return;
-  const token = req.cookies[cookieName(ctx.env.isProd)];
-  if (token) req.auth = await sessions.resolve(token);
-
-  if (SAFE.has(req.method)) return;
-  // 1) Origin allow-list (defends login CSRF and anything cookie-authenticated). Browsers always send Origin on POST.
+/** Origin allow-list for state-changing requests (defends login CSRF and anything cookie-authenticated). Browsers always send Origin on POST. */
+export function assertAllowedOrigin(req: FastifyRequest, ctx: Ctx): void {
   const origin = req.headers.origin;
   if (origin) {
     if (!ctx.env.origins.includes(origin.replace(/\/$/, ''))) throw new AppError('origin_invalid', 'Request origin is not allowed.', 403);
   } else if (req.headers['sec-fetch-site'] !== 'same-origin') {
     throw new AppError('origin_invalid', 'Missing Origin header.', 403);
   }
+}
+
+/** Global onRequest hook: resolves the session cookie, then enforces Origin + CSRF on state-changing requests. */
+export async function authenticateRequest(req: FastifyRequest, _reply: FastifyReply, ctx: Ctx, sessions: SessionService) {
+  req.auth = null;
+  if (!req.url.startsWith('/api/')) return;
+  // The staff console is a separate realm with its own cookie, session and CSRF secret (modules/admin): a merchant cookie must neither
+  // authenticate there nor make a staff request demand a merchant CSRF token. Decided by the URL AND by the matched route.
+  if (STAFF_PATH.test(req.url) || req.routeOptions?.config?.realm === 'staff') return;
+  const token = req.cookies[cookieName(ctx.env.isProd)];
+  if (token) req.auth = await sessions.resolve(token);
+
+  if (SAFE.has(req.method)) return;
+  // 1) Origin allow-list.
+  assertAllowedOrigin(req, ctx);
   // 2) Synchroniser CSRF token for authenticated requests.
   if (req.auth && req.routeOptions.config.csrf !== 'origin-only') {
     const sent = req.headers['x-csrf-token'];

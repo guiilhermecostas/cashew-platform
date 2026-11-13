@@ -370,6 +370,8 @@ describe('home', () => {
     });
     renderApp('/home');
     expect(await screen.findByText('Welcome to Cash.ew')).toBeInTheDocument();
+    // The empty state is text only: no decorative icon above the title.
+    expect(document.querySelector('.empty .empty-icon')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Create payment' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Hello, Ada' })).toBeInTheDocument();
     for (const label of ['Approved', 'Available balance']) expect(screen.getByRole('article', { name: label })).toBeInTheDocument();

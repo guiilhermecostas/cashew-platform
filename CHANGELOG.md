@@ -4,6 +4,22 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Staff console (`/admin`)
+
+- **API `/api/admin`** (backend; the web app is built separately): overview, merchants (search, detail with live totals and ledger balance), sales across all merchants (filters, search, keyset pagination),
+  identity verification queue and history with the decrypted application and document downloads, payout-account review, audit trail and team. Contract in `shared/src/admin.ts`
+  ([ADR-0014](docs/adr/0014-staff-console.md), operator guide [`docs/admin.md`](docs/admin.md)).
+- **A separate realm.** New tables `staff_users`, `staff_sessions`, `staff_login_challenges` (migration `0002_admin_console`; RLS deny-all, grants per table, no DELETE on staff), own cookie
+  (`__Host-cw_admin`), own CSRF secret; merchant and staff sessions never authenticate on each other's API. Password then a **mandatory authenticator code** at every sign-in, 15 min idle / 8 h absolute
+  sessions, **step-up** (a code from the last 5 minutes) for every decision, roles `support` / `reviewer` / `admin` from one table in `@cashew/shared`, every route permission-checked.
+- **Least data, full trail.** Payout accounts show holder + masked label only; reading an application or a document and every decision is audited (`admin.*`, staff id, no e-mail/secrets). Decisions only apply to
+  what is waiting for review (two reviewers at once: one decision, one 409); a payout account is approved only for a verified business; `accounts.kyc_reviewed_by` records who decided.
+- **Provisioning** with `npm run admin:create` / `admin:reset` (one-time temporary password + authenticator secret, no secret arguments; allowed in production). Optional `ADMIN_ALLOWED_IPS` (404 for other
+  addresses). `X-Robots-Tag: noindex, nofollow` on `/admin` and `/api/admin`.
+- **Security fix (also merchants):** `checkTotp` validated every candidate time step against the current time (otplib's `check` ignores `epoch`), so a code that was just used could be accepted once more as the
+  "next" step. It now generates the code of each candidate step and compares it; a used step can never be reused.
+- New error code `password_change_required`. `approveKyc` / `rejectKyc` take an optional reviewer id and `via: 'review'`; `approvePayoutAccount` / `rejectPayoutAccount` an optional `{ staff: true }`.
+
 ### Database: SQLite -> PostgreSQL (Supabase)
 
 - **One engine: PostgreSQL 15+.** `node:sqlite` is gone. The backend uses `pg` (node-postgres) through an async `Db` (`await db.one/all/run/tx/ping`, `?` placeholders converted to `$n`, `tx` on one dedicated

@@ -5,8 +5,8 @@ import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
 import type { UserRow } from '../../lib/session.js';
 
 /**
- * The review side of payout accounts. Approval is performed by Cash.ew staff through an internal tool that is NOT part of this repository yet;
- * it is expected to call `approvePayoutAccount` / `rejectPayoutAccount` (the dev-only routes in modules/dev do the same for QA).
+ * The review side of payout accounts. Approval is performed by Cash.ew staff in the staff console (modules/admin, ADR-0014), which calls
+ * `approvePayoutAccount` / `rejectPayoutAccount` with `{ staff: true }` (the dev-only routes in modules/dev do the same for QA, without it).
  * Both are state-checked (only an account `in_review` can be decided), transactional, audited (ids and currency only) and announce the decision by e-mail.
  */
 interface ReviewRow {
@@ -38,12 +38,27 @@ async function mailOwners(ctx: Ctx, row: ReviewRow, decision: Parameters<typeof 
   }
 }
 
+/** `staff`: the decision comes from the staff console: the audit entry gets the `admin.` prefix and the business must already be verified. */
+export interface ReviewOptions {
+  staff?: boolean;
+}
+const auditType = (opts: ReviewOptions, what: 'approved' | 'rejected') => `${opts.staff ? 'admin.' : ''}payout_account.${what}`;
+
 /** `in_review` -> `approved`. Already approved: no-op (false). Rejected: 409. */
-export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: string): Promise<boolean> {
+export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: string, opts: ReviewOptions = {}): Promise<boolean> {
   const row = await ctx.db.tx(async () => {
     const r = await load(ctx, id);
     if (r.status === 'approved') return null;
     if (r.status !== 'in_review') throw new AppError('conflict', 'Only a payout account that is in review can be approved.', 409);
+    if (opts.staff) {
+      const kyc = await ctx.db.one<{ kyc_status: string }>('SELECT kyc_status FROM accounts WHERE id = ?', r.account_id);
+      if (kyc?.kyc_status !== 'approved')
+        throw new AppError(
+          'kyc_invalid_state',
+          'Verify the business first: a payout account can only be approved for a verified business.',
+          409,
+        );
+    }
     await ctx.db.run(
       "UPDATE bank_accounts SET status = 'approved', reviewed_at = ?, reviewed_by = ?, rejection_reason = NULL WHERE id = ? AND status = 'in_review'",
       new Date().toISOString(),
@@ -51,7 +66,7 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
       id,
     );
     await ctx.audit.record(
-      'payout_account.approved',
+      auditType(opts, 'approved'),
       { accountId: r.account_id },
       { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
     );
@@ -63,7 +78,13 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
 }
 
 /** `in_review` -> `rejected` with a reason the owner will read. Already rejected: no-op (false). Approved: 409. A rejected account frees the currency slot. */
-export async function rejectPayoutAccount(ctx: Ctx, id: string, reason: string, reviewerId: string): Promise<boolean> {
+export async function rejectPayoutAccount(
+  ctx: Ctx,
+  id: string,
+  reason: string,
+  reviewerId: string,
+  opts: ReviewOptions = {},
+): Promise<boolean> {
   const text = reason.trim().slice(0, 300) || 'We could not verify this bank account.';
   const row = await ctx.db.tx(async () => {
     const r = await load(ctx, id);
@@ -77,7 +98,7 @@ export async function rejectPayoutAccount(ctx: Ctx, id: string, reason: string, 
       id,
     );
     await ctx.audit.record(
-      'payout_account.rejected',
+      auditType(opts, 'rejected'),
       { accountId: r.account_id },
       { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
     );

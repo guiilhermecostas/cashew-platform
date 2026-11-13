@@ -26,6 +26,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
+    "admin:create": "npm run admin:create -w @cashew/backend --",
+    "admin:reset": "npm run admin:reset -w @cashew/backend --",
     "seed:demo": "npm run seed:demo -w @cashew/backend",
     "migrate": "npm run migrate -w @cashew/backend --",
     "db:schema": "npm run db:schema -w @cashew/backend --",

@@ -1,0 +1,21 @@
+import { parseArgs } from 'node:util';
+import { createStaff } from '../modules/admin/provision.js';
+import { printCredentials } from './admin-print.js';
+import { openCtx } from './bootstrap.js';
+
+const USAGE = 'Usage: npm run admin:create -- --email <address> --name "<full name>" --role <support|reviewer|admin>';
+const { values } = parseArgs({ options: { email: { type: 'string' }, name: { type: 'string' }, role: { type: 'string' } }, strict: true });
+if (!values.email || !values.name || !values.role) {
+  console.error(USAGE);
+  process.exit(1);
+}
+
+const { ctx, close } = await openCtx({ allowProduction: true });
+try {
+  printCredentials('created', await createStaff(ctx, { email: values.email, name: values.name, role: values.role }));
+} catch (e) {
+  console.error(`Could not create the staff member: ${e instanceof Error ? e.message : 'unknown error'}`);
+  process.exitCode = 1;
+} finally {
+  await close();
+}

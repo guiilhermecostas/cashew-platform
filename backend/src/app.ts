@@ -21,6 +21,8 @@ import { isMachinePath, registerWeb } from './plugins/web.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { accountRoutes } from './modules/account/routes.js';
 import { kycRoutes } from './modules/kyc/routes.js';
+import { adminRoutes } from './modules/admin/routes.js';
+import { StaffSessionService } from './modules/admin/session.js';
 import { payoutAccountRoutes } from './modules/payout-accounts/routes.js';
 import { paymentRoutes } from './modules/payments/routes.js';
 import { kpiRoutes } from './modules/kpi/routes.js';
@@ -81,10 +83,12 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   const ctx: Ctx = { env, db, audit, mailer, gateways, webhookSender, log: app.log };
   const webhooks = new WebhookDispatcher(ctx, opts.webhooks?.dispatcher);
   const sessions = new SessionService(db);
+  const staffSessions = new StaffSessionService(db);
   app.decorate('ctx', ctx);
   app.decorate('sessions', sessions);
   app.decorate('webhooks', webhooks);
   app.decorateRequest('auth', null);
+  app.decorateRequest('staff', null);
   app.decorateRequest('apiKey', null);
   if (!env.isTest) {
     const g = gateways.describe();
@@ -146,6 +150,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   app.get('/api/health', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => ({ status: 'ok' }));
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(accountRoutes, { prefix: '/api/account' });
+  await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });
   await app.register(paymentRoutes, { prefix: '/api' });
@@ -165,13 +170,20 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
         .status(404)
         .send({ error: { code: 'not_found', message: 'Not found.', ...(isMachinePath(req.url) ? { requestId: req.id } : {}) } }),
     );
+  if (env.isProd && env.adminAllowedIps.length === 0)
+    app.log.warn(
+      'ADMIN_ALLOWED_IPS is not set: the staff console answers from any address (password + authenticator code still protect it). Restrict it to your office / VPN addresses.',
+    );
   if (env.trustProxy === true && env.isProd)
     app.log.warn(
       'TRUST_PROXY=true trusts every X-Forwarded-For hop: a client can fake its IP. Use a hop count (e.g. 1) or the proxy addresses.',
     );
 
   const purge = setInterval(() => {
-    sessions.purgeExpired().catch((e) => app.log.warn({ e }, 'purge failed'));
+    sessions
+      .purgeExpired()
+      .then(() => staffSessions.purgeExpired())
+      .catch((e) => app.log.warn({ e }, 'purge failed'));
   }, 3_600_000);
   purge.unref();
   // Open checkout sessions expire after 24 h (also lazily whenever one is read); the sweep also trims old idempotency keys/webhook events.

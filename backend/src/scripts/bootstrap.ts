@@ -7,14 +7,17 @@ import { ConsoleMailer } from '../lib/mailer.js';
 import { GatewayRegistry } from '../modules/gateway/registry.js';
 import { createWebhookSender } from '../modules/webhooks/sender.js';
 
-/** Shared start-up for developer scripts. These scripts create verified users and approve KYC, so they must never run against production. */
-export async function openCtx(): Promise<{ ctx: Ctx; close: () => Promise<void> }> {
-  if (process.env.NODE_ENV === 'production') {
+/**
+ * Shared start-up for scripts. The developer scripts create verified users and approve KYC, so they refuse to run in production; the staff
+ * console scripts (`admin:create`, `admin:reset`) pass `allowProduction`: creating the first administrator is their whole point.
+ */
+export async function openCtx(opts: { allowProduction?: boolean } = {}): Promise<{ ctx: Ctx; close: () => Promise<void> }> {
+  if (process.env.NODE_ENV === 'production' && !opts.allowProduction) {
     console.error('Refusing to run: this script is for local development only (NODE_ENV=production).');
     process.exit(1);
   }
   const env = loadEnv();
-  if (env.isProd) {
+  if (env.isProd && !opts.allowProduction) {
     console.error('Refusing to run in production.');
     process.exit(1);
   }

@@ -18,3 +18,4 @@ supersede instead.
 | [0011](0011-webhook-delivery-outbox.md)                | Merchant webhooks: outbox, HMAC signature, pinned-IP egress   | Accepted           |
 | [0012](0012-payout-accounts-two-factors-and-review.md) | Payout accounts: two factors, manual review, one per currency | Accepted           |
 | [0013](0013-postgresql-on-supabase.md)                 | PostgreSQL on Supabase: roles, RLS deny-all, pooler, locking  | Accepted           |
+| [0014](0014-staff-console.md)                          | Staff console: separate realm, mandatory TOTP, step-up, roles | Accepted           |

@@ -16,6 +16,8 @@
     "db:create": "tsx --env-file-if-exists=.env src/scripts/create-db.ts",
     "seed:demo": "tsx --env-file=.env src/scripts/seed-demo.ts",
     "seed:kpi": "tsx --env-file=.env src/scripts/seed-kpi.ts",
+    "admin:create": "tsx --env-file-if-exists=.env src/scripts/admin-create.ts",
+    "admin:reset": "tsx --env-file-if-exists=.env src/scripts/admin-reset.ts",
     "dev:approve-kyc": "tsx --env-file=.env src/scripts/approve-kyc.ts",
     "smoke:prod": "tsx test/smoke/prod-smoke.ts"
   },

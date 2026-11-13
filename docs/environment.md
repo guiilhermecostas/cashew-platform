@@ -69,6 +69,12 @@ with a hint (no secrets) and **`/readyz` answers 503 until it works**, so a depl
 trouble only shows as `"mail":"degraded"` (still 200): a provider outage must not make the platform restart the service. The queue lives in memory: a crash loses messages
 that were not delivered yet (the user can ask for a new code).
 
+### Staff console
+
+| Name                | Required?                 | What it does                                                                                                                                                                                                   | Typical value                  | Security notes                                                                                                                                                                 |
+| ------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_ALLOWED_IPS` | no (recommended in prod.) | Comma-separated IP addresses / CIDR ranges (IPv4 or IPv6) allowed to use `/api/admin`; every other address gets a plain 404 before any authentication. Empty = no restriction. Invalid values stop the server. | `203.0.113.7, 198.51.100.0/24` | Needs a correct `TRUST_PROXY` (the address is the one Fastify derives from it). Not a secret. Staff accounts are created with `npm run admin:create` ([`admin.md`](admin.md)). |
+
 ## Health endpoints and deployment files
 
 | Endpoint       | What it answers                                                                                                                                     |

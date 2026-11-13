@@ -6,7 +6,7 @@ strategy: [ADR-0013](../docs/adr/0013-postgresql-on-supabase.md).
 | File           | What it is                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app-role.sql` | **Step 1.** Creates the role the server connects as: `cashew_app` (LOGIN, not superuser, no CREATEDB / CREATEROLE / BYPASSRLS), with its timeouts. Hand-written. Edit the password. |
-| `schema.sql`   | **Step 2.** The complete current schema: 24 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
+| `schema.sql`   | **Step 2.** The complete current schema: 27 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
 
 ## Create the database in Supabase (the exact steps)
 
@@ -105,6 +105,9 @@ Keep backups encrypted and off the server; the uploads folder with mode `700`, f
 | `kyc_documents`           | Metadata of uploaded KYC files (the encrypted bytes are on disk in `UPLOAD_DIR`).                      |
 | `bank_accounts`           | Payout bank accounts (in review / approved / rejected): encrypted details + a masked label.            |
 | `payout_account_requests` | Payout-account additions waiting for the e-mail code and manual review.                                |
+| `staff_users`             | Staff console accounts (separate from merchants): role, password hash, encrypted authenticator secret. |
+| `staff_sessions`          | Staff sessions (SHA-256 of the cookie only) with the step-up time.                                     |
+| `staff_login_challenges`  | Short-lived second-factor challenges of staff sign-in.                                                 |
 | `ledger_entries`          | Append-only money ledger; a balance is always the SUM of entries. Amounts are integers in minor units. |
 | `payments`                | Payments with an outcome (succeeded / failed / refunded). There is never a "pending" payment.          |
 | `checkout_sessions`       | Payment links / sessions (open, completed, expired) and their link to the processor intent.            |

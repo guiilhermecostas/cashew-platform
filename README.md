@@ -46,6 +46,7 @@ Online in a few clicks: **Render** runs ONE web service (the API and the built w
 | Payments   | Card payments (USD/EUR) via Stripe PaymentIntents + hosted checkout · payment sessions API (`/v1`, idempotency keys) · signed webhooks · refunds · built-in sandbox gateway — [`docs/payments.md`](docs/payments.md) |
 | Developers | API keys (hash-only storage, shown once) · signed webhook delivery (HMAC, outbox, retries, send-time SSRF guard) — [`docs/webhooks.md`](docs/webhooks.md)                                                            |
 | Platform   | Hash-chained audit log · field-level encryption · strict CSP · CSRF + Origin checks                                                                                                                                  |
+| Staff      | Staff console at `/admin`: merchants, sales, identity verification and payout-account review · separate realm, mandatory authenticator, step-up, roles, audit — [`docs/admin.md`](docs/admin.md)                     |
 
 ## Repository
 
@@ -62,12 +63,12 @@ Frontend and backend import only from `shared`, never from each other. Details: 
 
 ## Documentation
 
-- [Project structure](docs/project-structure.md) · [Environment variables](docs/environment.md) · [Database](database/README.md) · [Architecture](docs/architecture.md) · [Security model](docs/security.md) · [API reference](docs/api.md) · [Card payments (Stripe)](docs/payments.md) · [Merchant webhooks](docs/webhooks.md) · [KPI dashboard](docs/kpi.md)
+- [Project structure](docs/project-structure.md) · [Environment variables](docs/environment.md) · [Database](database/README.md) · [Architecture](docs/architecture.md) · [Security model](docs/security.md) · [API reference](docs/api.md) · [Card payments (Stripe)](docs/payments.md) · [Merchant webhooks](docs/webhooks.md) · [KPI dashboard](docs/kpi.md) · [Staff console](docs/admin.md)
 - [Developer portal & example project](docs/developer-portal.md) · [Development guide](docs/development.md) · [ADRs](docs/adr/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
 ## Common commands
 
-`npm run dev` · `npm test` · `npm run typecheck` · `npm run lint` · `npm run format:check` · `npm run build` · `npm run smoke:prod` · `npm run check:secrets` · `npm run secrets:generate` · `npm run migrate` · `npm run db:schema` · `npm run db:create`
+`npm run dev` · `npm test` · `npm run typecheck` · `npm run lint` · `npm run format:check` · `npm run build` · `npm run smoke:prod` · `npm run check:secrets` · `npm run secrets:generate` · `npm run migrate` · `npm run db:schema` · `npm run db:create` · `npm run admin:create` · `npm run admin:reset`
 
 ## Roadmap (not in this MVP)
 

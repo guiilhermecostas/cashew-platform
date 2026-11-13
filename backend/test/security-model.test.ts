@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { APP_GRANTS, APPEND_ONLY_TABLES, DATA_API_ROLES } from '../src/db/migrations/0001_init.js';
+import { APPEND_ONLY_TABLES, DATA_API_ROLES } from '../src/db/migrations/0001_init.js';
+import { ALL_APP_GRANTS as APP_GRANTS } from '../src/db/migrations/grants.js';
 import { approvedUser, makeApp, tamper, type TestCtx } from './helpers.js';
 
 /**

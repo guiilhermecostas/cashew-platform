@@ -260,6 +260,9 @@ and payouts to bank accounts are **ledger-only** today (no real bank transfer). 
 3. Make a **test payment end to end**: **Developers > API keys > Create key** (in Test mode). Create a payment link (**Payments > Create payment link**, or the API example in the Developers page), open the link, pay (with the sandbox button or the Stripe test card), and see the payment on **Payments** and the balance on **Home**.
 4. Sign out and sign in again.
 5. In Render > **Logs** make sure there are no red `error` lines.
+6. **Create the first administrator for the staff console** (`/admin`, [`admin.md`](admin.md)). In Render > your service > **Shell** (or locally, with `backend/.env` pointing at this database) run
+   `npm run admin:create -- --email you@your-company.com --name "Your Name" --role admin`. It prints a temporary password and an authenticator key **once**: add the key to an authenticator app,
+   open `https://app.your-domain.com/admin`, sign in, choose a new password. Then add `ADMIN_ALLOWED_IPS` (your office / VPN addresses) in Render > Environment.
 
 ---
 
@@ -272,7 +275,7 @@ Nothing here is optional for a payments business. Tick each one.
 - [ ] **Backups.** Supabase **Pro** (daily backups) and consider the **Point-in-Time Recovery** add-on. Render disk snapshots are taken daily (check in the disk settings). Do a **restore drill** once ([`database/README.md`](../database/README.md)). Keep `ENCRYPTION_KEY` and `PASSWORD_PEPPER` in two safe places.
 - [ ] **Monitoring.** Create a free monitor (UptimeRobot, Better Stack...) on `https://app.your-domain.com/readyz` that alerts you by e-mail/SMS when it is not 200. Turn on Render's failure notifications (Account Settings > Notifications).
 - [ ] **Logs.** Render keeps recent logs; for longer retention and search add a **Log Stream** (Render Workspace Settings > Log Streams: Better Stack, Datadog, Papertrail...). Logs contain no passwords, codes, tokens or full e-mail addresses.
-- [ ] **KYC and payouts.** There is **no review back-office in this repository**: live mode needs an approved identity check and payouts are ledger-only. Decide how you will review businesses and move real money before enabling live mode (`docs/security.md` section 11 items 6 and 8).
+- [ ] **KYC and payouts.** Identity verifications and payout accounts are reviewed in the **staff console** (`/admin`, [`admin.md`](admin.md)): create the administrators, set `ADMIN_ALLOWED_IPS`, agree who reviews and by which criteria. Payouts themselves are still ledger-only: decide how you will move real money before enabling live mode (`docs/security.md` section 11 item 8).
 - [ ] **Card processor approval** for live mode (Connect or equivalent), then the `STRIPE_LIVE_*` keys and the live webhook.
 - [ ] **Paid plans** for Render (Starter or higher) and Supabase (Pro). Free tiers sleep, pause and have no backups.
 - [ ] **Security items still open** in `docs/security.md` section 11 (breached-password check, a penetration test, object storage for uploads, ...). Read that list and decide.

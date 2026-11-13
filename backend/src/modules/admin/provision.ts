@@ -1,0 +1,115 @@
+import { randomBytes } from 'node:crypto';
+import { StaffRoleSchema, type StaffRole, emailSchema } from '@cashew/shared';
+import { z } from 'zod';
+import { isUniqueViolation } from '../../db/client.js';
+import type { Ctx } from '../../lib/context.js';
+import { encryptField } from '../../lib/crypto.js';
+import { AppError, parse } from '../../lib/errors.js';
+import { newId } from '../../lib/ids.js';
+import { hashPassword } from '../../lib/password.js';
+import { generateTotpSecret, staffTotpUri } from '../../lib/totp.js';
+
+/**
+ * Creating and re-issuing staff accounts. There is no sign-up and no invitation e-mail: an operator with access to the database credentials runs
+ * the CLI (`npm run admin:create`), which hands over a one-time temporary password and the authenticator secret. The first sign-in replaces the password.
+ */
+export interface StaffCredentials {
+  id: string;
+  email: string;
+  role: StaffRole;
+  /** Shown ONCE by the caller; only its hash is stored. The member must replace it at the first sign-in. */
+  temporaryPassword: string;
+  /** Base32 authenticator secret, shown ONCE (stored encrypted). */
+  totpSecret: string;
+  otpauthUri: string;
+}
+
+const NewStaffSchema = z
+  .object({
+    email: emailSchema,
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      // eslint-disable-next-line no-control-regex
+      .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'Invalid characters'),
+    role: StaffRoleSchema,
+  })
+  .strict();
+
+/** 192 bits of randomness (32 URL-safe characters): far beyond any password policy, and nobody has to invent one. */
+const temporaryPassword = () => randomBytes(24).toString('base64url');
+
+async function secrets(ctx: Ctx, id: string, email: string) {
+  const password = temporaryPassword();
+  const secret = generateTotpSecret();
+  return {
+    password,
+    secret,
+    hash: await hashPassword(ctx.env.PASSWORD_PEPPER, password),
+    enc: encryptField(ctx.env.encryptionKey, secret, `staff:${id}:mfa`),
+    uri: staffTotpUri(email, secret),
+  };
+}
+
+export async function createStaff(
+  ctx: Ctx,
+  input: { email: string; name: string; role: string },
+  createdBy = 'cli',
+): Promise<StaffCredentials> {
+  const { email, name, role } = parse(NewStaffSchema, input);
+  const id = newId('stf');
+  const s = await secrets(ctx, id, email);
+  const now = new Date().toISOString();
+  try {
+    await ctx.db.tx(async () => {
+      await ctx.db.run(
+        `INSERT INTO staff_users (id, email, name, role, password_hash, password_changed_at, must_change_password, mfa_secret_enc, created_at, created_by)
+         VALUES (?,?,?,?,?,?,1,?,?,?)`,
+        id,
+        email,
+        name,
+        role,
+        s.hash,
+        now,
+        s.enc,
+        now,
+        createdBy,
+      );
+      await ctx.audit.record('admin.staff.created', {}, { staffId: id, role, by: createdBy });
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new AppError('conflict', 'A staff member with this e-mail address already exists.', 409);
+    throw e;
+  }
+  return { id, email, role, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };
+}
+
+/** Lost password or device: a new temporary password and a new authenticator secret; every session is signed out and the member must set a new password. */
+export async function resetStaff(ctx: Ctx, rawEmail: string, resetBy = 'cli'): Promise<StaffCredentials> {
+  const { email } = parse(z.object({ email: emailSchema }).strict(), { email: rawEmail });
+  const staff = await ctx.db.one<{ id: string; email: string; role: StaffRole }>(
+    'SELECT id, email, role FROM staff_users WHERE lower(email) = lower(?)',
+    email,
+  );
+  if (!staff) throw new AppError('not_found', 'No staff member with this e-mail address.', 404);
+  const s = await secrets(ctx, staff.id, staff.email);
+  await ctx.db.tx(async () => {
+    await ctx.db.run(
+      'UPDATE staff_users SET password_hash = ?, password_changed_at = ?, must_change_password = 1, mfa_secret_enc = ?, mfa_last_step = NULL WHERE id = ?',
+      s.hash,
+      new Date().toISOString(),
+      s.enc,
+      staff.id,
+    );
+    await ctx.db.run(
+      'UPDATE staff_sessions SET revoked_at = ? WHERE staff_id = ? AND revoked_at IS NULL',
+      new Date().toISOString(),
+      staff.id,
+    );
+    await ctx.db.run('DELETE FROM staff_login_challenges WHERE staff_id = ?', staff.id);
+    await ctx.audit.record('admin.staff.reset', {}, { staffId: staff.id, by: resetBy });
+  });
+  return { id: staff.id, email: staff.email, role: staff.role, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };
+}

@@ -8,6 +8,16 @@ export type AuthEvent = 'logout' | 'login';
 export const AUTH_CHANNEL = 'cw-auth';
 export const AUTH_STORAGE_KEY = 'cw-auth-event';
 
+/** The staff console signals on its own channel, so signing out of one realm never signs out the other. */
+export const ADMIN_AUTH_CHANNEL = 'cw-admin-auth';
+export const ADMIN_AUTH_STORAGE_KEY = 'cw-admin-auth-event';
+export interface AuthSyncNames {
+  channel: string;
+  storageKey: string;
+}
+const MERCHANT_NAMES: AuthSyncNames = { channel: AUTH_CHANNEL, storageKey: AUTH_STORAGE_KEY };
+export const ADMIN_NAMES: AuthSyncNames = { channel: ADMIN_AUTH_CHANNEL, storageKey: ADMIN_AUTH_STORAGE_KEY };
+
 export interface AuthSync {
   post: (type: AuthEvent) => void;
   close: () => void;
@@ -15,9 +25,9 @@ export interface AuthSync {
 
 const asEvent = (v: unknown): AuthEvent | null => (v === 'logout' || v === 'login' ? v : null);
 
-export function openAuthSync(onEvent: (type: AuthEvent) => void): AuthSync {
+export function openAuthSync(onEvent: (type: AuthEvent) => void, names: AuthSyncNames = MERCHANT_NAMES): AuthSync {
   if (typeof BroadcastChannel !== 'undefined') {
-    const ch = new BroadcastChannel(AUTH_CHANNEL);
+    const ch = new BroadcastChannel(names.channel);
     ch.onmessage = (e: MessageEvent<unknown>) => {
       const type = asEvent((e.data as { type?: unknown } | null)?.type);
       if (type) onEvent(type);
@@ -34,7 +44,7 @@ export function openAuthSync(onEvent: (type: AuthEvent) => void): AuthSync {
     };
   }
   const onStorage = (e: StorageEvent) => {
-    if (e.key !== AUTH_STORAGE_KEY || !e.newValue) return;
+    if (e.key !== names.storageKey || !e.newValue) return;
     const type = asEvent(e.newValue.split(':')[0]);
     if (type) onEvent(type);
   };
@@ -42,8 +52,8 @@ export function openAuthSync(onEvent: (type: AuthEvent) => void): AuthSync {
   return {
     post: (type) => {
       try {
-        localStorage.setItem(AUTH_STORAGE_KEY, `${type}:${Date.now()}`);
-        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.setItem(names.storageKey, `${type}:${Date.now()}`);
+        localStorage.removeItem(names.storageKey);
       } catch {
         /* storage unavailable: other tabs fall back to their next API call */
       }

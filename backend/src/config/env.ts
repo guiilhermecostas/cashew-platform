@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { parseIpAllowList } from '../lib/ip-allowlist.js';
 import { parseMailbox } from '../lib/mailbox.js';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
@@ -95,6 +96,12 @@ const EnvSchema = z.object({
   MAIL_FROM: emptyToUndefined(z.string().trim().max(320).optional()),
   MAIL_REPLY_TO: emptyToUndefined(z.string().trim().max(320).optional()),
 
+  /**
+   * Staff console (ADR-0014): only these client addresses (comma-separated IPs / CIDR ranges) may use /api/admin; everybody else gets a plain 404.
+   * Optional (empty = no restriction: the password and the authenticator code still protect it). Recommended in production.
+   */
+  ADMIN_ALLOWED_IPS: emptyToUndefined(z.string().trim().max(2000).optional()),
+
   // ── Stripe (platform keys, server-side only; all optional) ──────────────────────────────────────────────────────
   // A TEST variable must hold a test credential and a LIVE variable a live one: a mix-up is refused at boot.
   /** Without Stripe test keys, test mode runs on the built-in sandbox gateway. Without live keys, live payments answer 503. */
@@ -133,6 +140,8 @@ export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY'> & {
   encryptionKey: Buffer;
   /** Parsed TRUST_PROXY (see {@link TrustProxy}). */
   trustProxy: TrustProxy;
+  /** Parsed ADMIN_ALLOWED_IPS (validated); empty = the staff console is not restricted by address. */
+  adminAllowedIps: string[];
   /** Present when MAIL_DRIVER=smtp (validated). */
   smtp?: SmtpConfig;
   stripe: { test: StripeModeConfig; live: StripeModeConfig };
@@ -187,6 +196,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const trustProxy = parseTrustProxy(e.TRUST_PROXY);
   if (trustProxy === null)
     problems.push('TRUST_PROXY: use false, true, a number of proxy hops (e.g. 1) or a comma-separated list of proxy IPs/CIDRs');
+
+  const adminIps = parseIpAllowList(e.ADMIN_ALLOWED_IPS);
+  if ('problem' in adminIps) problems.push(`ADMIN_ALLOWED_IPS: ${adminIps.problem}`);
 
   const smtpMissing = (['SMTP_HOST', 'MAIL_FROM'] as const).filter((k) => !e[k]);
   const from = e.MAIL_FROM ? parseMailbox(e.MAIL_FROM) : null;
@@ -247,6 +259,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     cookieSecure: e.COOKIE_SECURE ?? isProd,
     encryptionKey: Buffer.from(e.ENCRYPTION_KEY, 'base64'),
     trustProxy: trustProxy as TrustProxy,
+    adminAllowedIps: 'entries' in adminIps ? adminIps.entries : [],
     ...(e.MAIL_DRIVER === 'smtp' && from
       ? {
           smtp: {

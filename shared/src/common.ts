@@ -19,6 +19,8 @@ export const ERROR_CODES = [
   'weak_password',
   'token_invalid',
   'recent_auth_required',
+  /** Staff console: a temporary password must be replaced before anything else. */
+  'password_change_required',
   'kyc_required',
   'kyc_invalid_state',
   'insufficient_funds',

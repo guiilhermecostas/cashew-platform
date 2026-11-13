@@ -13,8 +13,9 @@ for that, and a bank account that can receive live payouts the second it is type
   approval** the wizard route refuses and accounts are added in Settings > Payouts through a **two-step confirmation**: a code e-mailed to the user **and** a code from their authenticator app
   (TOTP must already be on), submitted together; the request (details encrypted, 10 minutes) is destroyed after 5 wrong attempts. A wrong TOTP counts against the sign-in lockout.
   The new account then waits for review. Removal needs the authenticator code too.
-- **Approval is manual**, done by Cash.ew staff through an internal tool that is not part of this repository yet. The backend capability exists as
-  `approvePayoutAccount` / `rejectPayoutAccount` (state-checked, transactional, audited, e-mails the owner); there are no admin routes. Development-only routes under `/api/dev` call the same functions.
+- **Approval is manual**, done by Cash.ew staff in the staff console ([ADR-0014](0014-staff-console.md), `/admin`). The backend capability is
+  `approvePayoutAccount` / `rejectPayoutAccount` (state-checked, transactional, audited, e-mails the owner); the console calls it behind a staff session, a fresh authenticator code and the rule that the
+  business must already be verified. Development-only routes under `/api/dev` call the same functions.
 
 **Consequences.** (+) a stolen session cannot redirect money without the user's phone and mailbox, and nothing receives live payouts unreviewed; the rules live in one place
 (`modules/payout-accounts`) and the database backs the invariant. (-) a legitimate change takes a review cycle and requires two-factor authentication; accounts already in place are

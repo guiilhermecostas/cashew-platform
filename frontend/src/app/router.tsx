@@ -30,6 +30,8 @@ const CompletePage = lazy(() => import('../features/checkout/CompletePage'));
 // Legal pages: public, signed in or out, loaded on demand.
 const TermsPage = lazy(() => import('../features/legal/TermsPage'));
 const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
+// Staff console (/admin/*): its own chunk, its own session; merchants never download it (ADR-0014).
+const AdminApp = lazy(() => import('../features/admin/AdminApp'));
 const lazyPage = (node: JSX.Element) => <Suspense fallback={<PageSpinner />}>{node}</Suspense>;
 
 /**
@@ -73,6 +75,7 @@ export const routes: RouteObject[] = [
       { path: '/privacy', element: lazyPage(<PrivacyPage />) },
     ],
   },
+  { path: '/admin/*', element: lazyPage(<AdminApp />), errorElement: <RouteError /> },
   ...(import.meta.env.DEV ? [{ path: '/dev/mailbox', element: <DevMailboxPage /> } satisfies RouteObject] : []),
   {
     element: <RequireAuth />,

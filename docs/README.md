@@ -7,6 +7,7 @@
 | [deployment.md](deployment.md) · [pt-BR](deployment.pt-BR.md) | **Putting it online** (Supabase + Render): step by step, e-mail DNS, go-live checklist, troubleshooting |
 | [environment.md](environment.md)                              | Every `.env` file and variable, dev vs production, rotation                                             |
 | [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                           |
+| [admin.md](admin.md)                                          | **Staff console** (`/admin`): roles, creating the first administrator, daily review work, lost device   |
 | [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                   |
 | [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                      |
 | [payments.md](payments.md)                                    | Card payments through Stripe, the sandbox gateway, payouts                                              |

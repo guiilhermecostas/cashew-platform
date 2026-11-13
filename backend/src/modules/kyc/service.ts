@@ -209,17 +209,35 @@ async function notifyUsers(ctx: Ctx, accountId: string, approved: boolean, reaso
   }
 }
 
-/** Marks the account as verified. Idempotent: returns false when it was already approved. Used by dev routes, scripts and the auto-approve timer. */
-export async function approveKyc(ctx: Ctx, accountId: string, via: 'auto' | 'dev' | 'script' | 'review' = 'dev'): Promise<boolean> {
+/**
+ * Marks the account as verified. Idempotent: returns false when nothing changed.
+ * `via: 'review'` WITH a `reviewerId` is the staff console: the decision is taken ONLY on an application that is waiting for review (the UPDATE
+ * itself checks it, so an approval can never overwrite a rejection that was decided a moment earlier), it records who decided and the audit entry
+ * is the `admin.` one. The other callers (dev routes, scripts, the auto-approve timer, `review` without a reviewer) keep their original,
+ * unconditional behaviour.
+ */
+export async function approveKyc(
+  ctx: Ctx,
+  accountId: string,
+  via: 'auto' | 'dev' | 'script' | 'review' = 'dev',
+  reviewerId: string | null = null,
+): Promise<boolean> {
+  const review = via === 'review' && reviewerId !== null;
   const changed = await ctx.db.tx(async () => {
     const r = await ctx.db.run(
-      "UPDATE accounts SET kyc_status = 'approved', kyc_reviewed_at = ?, kyc_rejection_reason = NULL WHERE id = ? AND kyc_status != 'approved'",
+      `UPDATE accounts SET kyc_status = 'approved', kyc_reviewed_at = ?, kyc_reviewed_by = ?, kyc_rejection_reason = NULL
+        WHERE id = ? AND ${review ? "kyc_status = 'pending_review'" : "kyc_status != 'approved'"}`,
       new Date().toISOString(),
+      reviewerId,
       accountId,
     );
     if (r.changes !== 1) return false;
     await approveWizardPayoutAccounts(ctx, accountId); // the identity review covers the accounts added in the wizard: same transaction
-    await ctx.audit.record('kyc.approved', { accountId }, { via });
+    await ctx.audit.record(
+      review ? 'admin.kyc.approved' : 'kyc.approved',
+      { accountId },
+      { via, ...(reviewerId ? { staffId: reviewerId } : {}) },
+    );
     return true;
   });
   if (changed) await notifyUsers(ctx, accountId, true);
@@ -227,16 +245,29 @@ export async function approveKyc(ctx: Ctx, accountId: string, via: 'auto' | 'dev
 }
 
 /** Rejects an application that is waiting for review. The reason is shown to the user, so keep it free of internal notes. */
-export async function rejectKyc(ctx: Ctx, accountId: string, reason: string, via: 'dev' | 'script' | 'review' = 'dev'): Promise<void> {
+export async function rejectKyc(
+  ctx: Ctx,
+  accountId: string,
+  reason: string,
+  via: 'dev' | 'script' | 'review' = 'dev',
+  reviewerId: string | null = null,
+): Promise<void> {
   const text = reason.trim().slice(0, 300) || 'We could not verify the information you provided.';
-  const r = await ctx.db.run(
-    "UPDATE accounts SET kyc_status = 'rejected', kyc_reviewed_at = ?, kyc_rejection_reason = ? WHERE id = ? AND kyc_status = 'pending_review'",
-    new Date().toISOString(),
-    text,
-    accountId,
-  );
-  if (r.changes !== 1) throw new AppError('kyc_invalid_state', 'Only applications that are under review can be rejected.', 409);
-  await ctx.audit.record('kyc.rejected', { accountId }, { via });
+  await ctx.db.tx(async () => {
+    const r = await ctx.db.run(
+      "UPDATE accounts SET kyc_status = 'rejected', kyc_reviewed_at = ?, kyc_reviewed_by = ?, kyc_rejection_reason = ? WHERE id = ? AND kyc_status = 'pending_review'",
+      new Date().toISOString(),
+      reviewerId,
+      text,
+      accountId,
+    );
+    if (r.changes !== 1) throw new AppError('kyc_invalid_state', 'Only applications that are under review can be rejected.', 409);
+    await ctx.audit.record(
+      via === 'review' && reviewerId !== null ? 'admin.kyc.rejected' : 'kyc.rejected',
+      { accountId },
+      { via, ...(reviewerId ? { staffId: reviewerId } : {}) },
+    );
+  });
   await notifyUsers(ctx, accountId, false, text);
 }
 

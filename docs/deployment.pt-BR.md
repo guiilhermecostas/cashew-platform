@@ -260,6 +260,9 @@ e os repasses para contas bancárias são hoje **apenas no razão (ledger)** (ne
 3. Faça um **pagamento de teste de ponta a ponta**: **Developers > API keys > Create key** (em modo Test). Crie um link de pagamento (**Payments > Create payment**, ou o exemplo de API na página Developers), abra o link, pague (com o botão do sandbox ou o cartão de teste da Stripe) e veja o pagamento em **Payments** e o saldo em **Home**.
 4. Saia e entre de novo.
 5. No Render > **Logs** confirme que não há linhas vermelhas de `error`.
+6. **Crie o primeiro administrador do painel interno** (`/admin`, [`admin.md`](admin.md), em inglês). No Render > seu serviço > **Shell** (ou na sua máquina, com `backend/.env` apontando para este banco) rode
+   `npm run admin:create -- --email voce@sua-empresa.com --name "Seu Nome" --role admin`. Ele mostra **uma única vez** uma senha temporária e uma chave do autenticador: coloque a chave num app autenticador,
+   abra `https://app.seu-dominio.com/admin`, entre e escolha uma senha nova. Depois adicione `ADMIN_ALLOWED_IPS` (os endereços do seu escritório / VPN) em Render > Environment.
 
 ---
 
@@ -272,7 +275,7 @@ Nada aqui é opcional para um negócio de pagamentos. Marque cada item.
 - [ ] **Backups.** Supabase **Pro** (backups diários) e considere o extra **Point-in-Time Recovery**. Os snapshots do disco do Render são diários (confira nas configurações do disco). Faça um **teste de restauração** uma vez ([`database/README.md`](../database/README.md)). Guarde `ENCRYPTION_KEY` e `PASSWORD_PEPPER` em dois lugares seguros.
 - [ ] **Monitoramento.** Crie um monitor grátis (UptimeRobot, Better Stack...) em `https://app.seu-dominio.com/readyz` que avise por e-mail/SMS quando não for 200. Ligue as notificações de falha do Render (Account Settings > Notifications).
 - [ ] **Logs.** O Render guarda logs recentes; para retenção maior e busca adicione um **Log Stream** (Render Workspace Settings > Log Streams: Better Stack, Datadog, Papertrail...). Os logs não contêm senhas, códigos, tokens nem e-mails completos.
-- [ ] **KYC e repasses.** **Não há back-office de revisão neste repositório**: o modo real exige uma verificação de identidade aprovada e os repasses são só no razão. Decida como vai revisar as empresas e movimentar dinheiro de verdade antes de ligar o modo real (`docs/security.md` seção 11 itens 6 e 8).
+- [ ] **KYC e repasses.** As verificações de identidade e as contas de repasse são revisadas no **painel interno** (`/admin`, [`admin.md`](admin.md)): crie os administradores, defina `ADMIN_ALLOWED_IPS`, combine quem revisa e com quais critérios. Os repasses em si continuam só no razão: decida como vai movimentar dinheiro de verdade antes de ligar o modo real (`docs/security.md` seção 11 item 8).
 - [ ] **Aprovação do processador de cartões** para o modo real (Connect ou equivalente), depois as chaves `STRIPE_LIVE_*` e o webhook real.
 - [ ] **Planos pagos** no Render (Starter ou maior) e no Supabase (Pro). Planos grátis dormem, pausam e não têm backups.
 - [ ] **Itens de segurança ainda em aberto** em `docs/security.md` seção 11 (verificação de senhas vazadas, teste de invasão, armazenamento de objetos para uploads, ...). Leia essa lista e decida.

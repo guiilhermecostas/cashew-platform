@@ -15,3 +15,4 @@ export * from './legal.js';
 export * from './kpi.js';
 export * from './kpi-analysis.js';
 export * from './webhooks.js';
+export * from './admin.js';

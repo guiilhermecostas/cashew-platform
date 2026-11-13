@@ -533,4 +533,90 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON payout_account_requests TO cashew_app;
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0001_init', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0002_admin_console ────────────────────────────────────────────────────
+-- ── staff ─────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS staff_users (
+  id                   TEXT PRIMARY KEY,
+  email                TEXT NOT NULL,     -- unique case-insensitively: see uq_staff_email_lower
+  name                 TEXT NOT NULL,
+  role                 TEXT NOT NULL CHECK (role IN ('support','reviewer','admin')),
+  password_hash        TEXT NOT NULL,     -- argon2id over HMAC(pepper, password), like the merchants'
+  password_changed_at  TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),  -- a temporary password must be replaced at once
+  mfa_secret_enc       TEXT NOT NULL,     -- authenticator (TOTP) secret, AES-256-GCM, AAD "staff:<id>:mfa". Mandatory: there is no staff without it
+  mfa_last_step        INTEGER,           -- TOTP replay protection
+  disabled_at          TEXT,              -- set = cannot sign in, sessions revoked
+  last_login_at        TEXT,
+  created_at           TEXT NOT NULL,
+  created_by           TEXT               -- the staff id, or 'cli'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_email_lower ON staff_users (lower(email));
+
+-- Only the SHA-256 of the cookie value is stored. step_up_at: the last time an authenticator code was entered in this session (decisions need it fresh).
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  id           TEXT PRIMARY KEY,
+  staff_id     TEXT NOT NULL REFERENCES staff_users(id) ON DELETE CASCADE,
+  csrf_secret  TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  expires_at   TEXT NOT NULL,
+  step_up_at   TEXT,
+  ip           TEXT,
+  user_agent   TEXT,
+  revoked_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_staff_sessions_staff ON staff_sessions(staff_id);
+
+-- A correct password only yields one of these; the authenticator code turns it into a session. Five attempts, five minutes.
+CREATE TABLE IF NOT EXISTS staff_login_challenges (
+  id         TEXT PRIMARY KEY,           -- sha256 of the opaque challenge id
+  staff_id   TEXT NOT NULL REFERENCES staff_users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  ip         TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_staff_challenges_staff ON staff_login_challenges(staff_id);
+
+-- ── review bookkeeping and listing indexes ────────────────────────────────
+-- Who decided the identity review (a staff id, or NULL for the older / automatic paths).
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS kyc_reviewed_by TEXT;
+CREATE INDEX IF NOT EXISTS idx_accounts_created ON accounts(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_accounts_kyc_status ON accounts(kyc_status, kyc_submitted_at, id);
+CREATE INDEX IF NOT EXISTS idx_payments_mode_created ON payments(mode, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_bank_status_created ON bank_accounts(status, created_at, id) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_audit_type ON audit_log(type, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_account ON audit_log(account_id, id DESC);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE staff_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE staff_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE staff_login_challenges ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON staff_users;
+CREATE POLICY cashew_app_access ON staff_users FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON staff_sessions;
+CREATE POLICY cashew_app_access ON staff_sessions FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON staff_login_challenges;
+CREATE POLICY cashew_app_access ON staff_login_challenges FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON staff_users FROM %I', r);
+      EXECUTE format('REVOKE ALL ON staff_sessions FROM %I', r);
+      EXECUTE format('REVOKE ALL ON staff_login_challenges FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON staff_users FROM PUBLIC;
+REVOKE ALL ON staff_sessions FROM PUBLIC;
+REVOKE ALL ON staff_login_challenges FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON staff_users TO cashew_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON staff_sessions TO cashew_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON staff_login_challenges TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0002_admin_console', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;
