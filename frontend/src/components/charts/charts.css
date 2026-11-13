@@ -1,0 +1,46 @@
+/* Bar chart + heatmap marks. The shared chart chrome (.chart, .gl, .chart-tip, .legend) lives in styles/components.css. */
+.chart svg:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.chart .bar {
+  transition: opacity 0.12s;
+}
+.chart .bar.on {
+  opacity: 1;
+  filter: brightness(1.06);
+}
+.chart .cell {
+  transition: opacity 0.1s;
+}
+.chart .cell.on {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.heat-legend span:first-child {
+  margin-right: 4px;
+}
+.heat-legend span:last-child {
+  margin-left: 4px;
+}
+.heat-legend i {
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart .bar,
+  .chart .cell {
+    transition: none;
+  }
+}

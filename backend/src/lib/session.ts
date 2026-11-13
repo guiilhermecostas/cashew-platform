@@ -1,0 +1,146 @@
+import type { AccountDto, SessionDto, UserDto } from '@cashew/shared';
+import type { Db } from '../db/client.js';
+import { randomToken, sha256 } from './crypto.js';
+
+export const IDLE_MS = 30 * 60_000; // sign out after 30 minutes of inactivity
+export const ABSOLUTE_MS = 12 * 3_600_000; // and never keep a session longer than 12 hours
+export const REAUTH_WINDOW_MS = 10 * 60_000; // "recent password confirmation" window for sensitive actions
+
+export interface UserRow {
+  id: string;
+  account_id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  password_hash: string;
+  email_verified_at: string | null;
+  mfa_secret_enc: string | null;
+  mfa_pending_enc: string | null;
+  mfa_enabled_at: string | null;
+  mfa_last_step: number | null;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
+}
+export interface AccountRow {
+  id: string;
+  kyc_status: 'not_started' | 'in_progress' | 'pending_review' | 'approved' | 'rejected';
+  kyc_business_type: string | null;
+  kyc_country: string | null;
+  kyc_submitted_at: string | null;
+  kyc_reviewed_at: string | null;
+  kyc_rejection_reason: string | null;
+  created_at: string;
+}
+export interface SessionRow {
+  id: string;
+  user_id: string;
+  csrf_secret: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  reauth_at: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  revoked_at: string | null;
+}
+export interface AuthContext {
+  user: UserRow;
+  account: AccountRow;
+  session: SessionRow;
+}
+
+export const toUserDto = (u: UserRow): UserDto => ({
+  id: u.id,
+  email: u.email,
+  firstName: u.first_name,
+  lastName: u.last_name,
+  phone: u.phone,
+  emailVerified: !!u.email_verified_at,
+  mfaEnabled: !!u.mfa_enabled_at,
+  createdAt: u.created_at,
+});
+export const toAccountDto = (a: AccountRow): AccountDto => ({
+  id: a.id,
+  kycStatus: a.kyc_status,
+  liveEnabled: a.kyc_status === 'approved',
+});
+export const toSessionDto = (c: AuthContext): SessionDto => ({
+  user: toUserDto(c.user),
+  account: toAccountDto(c.account),
+  csrfToken: c.session.csrf_secret,
+  expiresAt: c.session.expires_at,
+});
+
+export class SessionService {
+  constructor(private db: Db) {}
+
+  /** Always issues a brand-new random token (never reuses an incoming one → no session fixation). */
+  async create(userId: string, ip: string | null, userAgent: string | null, opts: { reauthed?: boolean } = {}) {
+    const token = randomToken(32);
+    const now = new Date();
+    const expires = new Date(now.getTime() + ABSOLUTE_MS).toISOString();
+    await this.db.run(
+      'INSERT INTO sessions (id, user_id, csrf_secret, created_at, last_seen_at, expires_at, reauth_at, ip, user_agent) VALUES (?,?,?,?,?,?,?,?,?)',
+      sha256(token),
+      userId,
+      randomToken(32),
+      now.toISOString(),
+      now.toISOString(),
+      expires,
+      opts.reauthed ? now.toISOString() : null,
+      ip,
+      userAgent?.slice(0, 300) ?? null,
+    );
+    return { token, expiresAt: expires };
+  }
+
+  async resolve(token: string): Promise<AuthContext | null> {
+    const s = await this.db.one<SessionRow>('SELECT * FROM sessions WHERE id = ?', sha256(token));
+    if (!s || s.revoked_at) return null;
+    const now = Date.now();
+    if (Date.parse(s.expires_at) <= now || now - Date.parse(s.last_seen_at) > IDLE_MS) {
+      await this.revoke(s.id);
+      return null;
+    }
+    const user = await this.db.one<UserRow>('SELECT * FROM users WHERE id = ?', s.user_id);
+    if (!user) return null;
+    const account = await this.db.one<AccountRow>('SELECT * FROM accounts WHERE id = ?', user.account_id);
+    if (!account) return null;
+    if (now - Date.parse(s.last_seen_at) > 60_000) {
+      // throttle writes
+      s.last_seen_at = new Date(now).toISOString();
+      await this.db.run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', s.last_seen_at, s.id);
+    }
+    return { user, account, session: s };
+  }
+
+  async revoke(id: string) {
+    await this.db.run('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', new Date().toISOString(), id);
+  }
+  async revokeAllForUser(userId: string, exceptId?: string) {
+    await this.db.run(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id != ?',
+      new Date().toISOString(),
+      userId,
+      exceptId ?? '',
+    );
+  }
+  async markReauth(id: string) {
+    await this.db.run('UPDATE sessions SET reauth_at = ? WHERE id = ?', new Date().toISOString(), id);
+  }
+  listForUser(userId: string) {
+    return this.db.all<SessionRow>(
+      'SELECT * FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC',
+      userId,
+      new Date().toISOString(),
+    );
+  }
+  async purgeExpired() {
+    const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    await this.db.run('DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)', cutoff, cutoff);
+    await this.db.run('DELETE FROM login_challenges WHERE expires_at < ?', new Date().toISOString());
+    await this.db.run('DELETE FROM email_tokens WHERE expires_at < ?', cutoff);
+  }
+}

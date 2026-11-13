@@ -1,0 +1,46 @@
+/* Sign-up e-mail code dialog + dev mailbox */
+.code-field .control {
+  font-family: var(--mono);
+  font-size: 26px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  height: 52px;
+  padding-left: calc(12px + 0.3em);
+}
+.code-meta {
+  display: grid;
+  gap: var(--sp-3);
+  font-size: var(--font-sm);
+  color: var(--text-2);
+}
+.code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--font-sm);
+}
+
+.mail-frame {
+  width: 100%;
+  height: 360px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--qr-bg); /* e-mail HTML is authored for a light canvas */
+}
+.mail-code {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  margin: var(--sp-4) 0 0;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-ctl);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+.mail-code b {
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: 0.2em;
+}

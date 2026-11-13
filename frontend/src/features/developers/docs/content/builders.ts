@@ -1,0 +1,230 @@
+import { CreatePaymentSessionRequestSchema, MAX_CHARGE, MIN_CHARGE, parseMajorToMinor } from '@cashew/shared';
+import type { Req } from './model';
+
+/** The request builder (playground): field definitions + a pure `build` that validates and returns the request to render. */
+export interface MetaPair {
+  k: string;
+  v: string;
+}
+export type Values = Record<string, string | MetaPair[]>;
+export type FieldDef =
+  | { kind: 'text'; key: string; label: string; hint?: string; placeholder?: string; mono?: boolean; maxLength?: number }
+  | { kind: 'select'; key: string; label: string; hint?: string; options: Array<[string, string]> }
+  | { kind: 'metadata'; key: string; label: string; hint?: string };
+export type BuildResult = { ok: true; req: Req } | { ok: false; errors: Record<string, string> };
+export interface BuilderDef {
+  id: string;
+  title: string;
+  /** What the form is for, one sentence. */
+  intro: string;
+  fields: FieldDef[];
+  defaults: Values;
+  build: (v: Values) => BuildResult;
+}
+
+export const EXAMPLE_ID = 'pay_8Zq2xT1mK9aB4cD6eF8gHj';
+export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
+export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+const str = (v: Values, k: string) => (typeof v[k] === 'string' ? (v[k] as string).trim() : '');
+const pairs = (v: Values, k: string) => (Array.isArray(v[k]) ? (v[k] as MetaPair[]) : []);
+
+/** Converts "12.34" to 1234 with the shared helper and checks the range the API enforces. */
+export function amountToMinor(input: string): { ok: true; minor: number } | { ok: false; message: string } {
+  if (!input.trim()) return { ok: false, message: 'Enter an amount.' };
+  const minor = parseMajorToMinor(input);
+  if (minor === null) return { ok: false, message: 'Use numbers only, with at most 2 decimals (e.g. 25.00).' };
+  if (minor < MIN_CHARGE) return { ok: false, message: 'The minimum is 0.50.' };
+  if (minor > MAX_CHARGE) return { ok: false, message: 'The maximum is 999,999.99.' };
+  return { ok: true, minor };
+}
+
+const createBuilder: BuilderDef = {
+  id: 'create',
+  title: 'Create a payment session',
+  intro: 'Fill in the form and the snippets below update as you type. Nothing is sent anywhere: this page only writes code for you.',
+  fields: [
+    {
+      kind: 'text',
+      key: 'amount',
+      label: 'Amount (major units)',
+      hint: 'e.g. 25.00. Converted to minor units (cents) for the API.',
+      mono: true,
+    },
+    {
+      kind: 'select',
+      key: 'currency',
+      label: 'Currency',
+      options: [
+        ['usd', 'USD'],
+        ['eur', 'EUR'],
+      ],
+    },
+    { kind: 'text', key: 'description', label: 'Description', hint: 'Optional, up to 200 characters.', maxLength: 200 },
+    { kind: 'text', key: 'customerEmail', label: 'Customer email', hint: 'Optional.', maxLength: 254 },
+    { kind: 'metadata', key: 'metadata', label: 'Metadata', hint: 'Optional, up to 10 pairs. Never put secrets here.' },
+    {
+      kind: 'text',
+      key: 'idempotencyKey',
+      label: 'Idempotency-Key',
+      hint: 'Optional. 1-64 characters: letters, numbers, _ or -.',
+      mono: true,
+      maxLength: 64,
+    },
+    {
+      kind: 'text',
+      key: 'returnUrl',
+      label: 'Return URL',
+      hint: 'Optional. https:// (http://localhost works in development).',
+      mono: true,
+      maxLength: 2048,
+    },
+  ],
+  defaults: {
+    amount: '25.00',
+    currency: 'usd',
+    description: 'Order #1042',
+    customerEmail: '',
+    metadata: [{ k: 'order_id', v: '1042' }],
+    idempotencyKey: 'order-1042',
+    returnUrl: '',
+  },
+  build(v) {
+    const errors: Record<string, string> = {};
+    const a = amountToMinor(str(v, 'amount'));
+    if (!a.ok) errors.amount = a.message;
+    const idem = str(v, 'idempotencyKey');
+    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = 'Use 1 to 64 characters: letters, numbers, "_" or "-".';
+    const metadata: Record<string, string> = {};
+    const rows = pairs(v, 'metadata').filter((p) => p.k.trim() || p.v.trim());
+    for (const p of rows) metadata[p.k.trim()] = p.v;
+    if (rows.length && Object.keys(metadata).length !== rows.length && !errors.metadata)
+      errors.metadata = 'Metadata keys must be unique and not empty.';
+    const body = {
+      amount: a.ok ? a.minor : 0,
+      currency: (str(v, 'currency') || 'usd').toLowerCase(),
+      ...(str(v, 'description') ? { description: str(v, 'description') } : {}),
+      ...(str(v, 'customerEmail') ? { customerEmail: str(v, 'customerEmail') } : {}),
+      ...(Object.keys(metadata).length ? { metadata } : {}),
+      ...(str(v, 'returnUrl') ? { returnUrl: str(v, 'returnUrl') } : {}),
+    };
+    // The request schema of the API itself is the validator: what passes here is accepted by the server.
+    const parsed = CreatePaymentSessionRequestSchema.safeParse(body);
+    if (!parsed.success)
+      for (const i of parsed.error.issues) {
+        const key = String(i.path[0] ?? '_');
+        if (key !== 'amount' && !errors[key]) errors[key] = i.message;
+      }
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return {
+      ok: true,
+      req: { method: 'POST', path: '/v1/payment-sessions', ...(idem ? { headers: { 'Idempotency-Key': idem } } : {}), body },
+    };
+  },
+};
+
+const idField: FieldDef = {
+  kind: 'text',
+  key: 'id',
+  label: 'Payment session id',
+  hint: 'The id returned when you created the session (pay_ + 22 characters).',
+  mono: true,
+};
+const idError = (id: string) => (PAYMENT_ID_RE.test(id) ? undefined : 'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".');
+
+const retrieveBuilder: BuilderDef = {
+  id: 'retrieve',
+  title: 'Retrieve a payment session',
+  intro: 'Paste a session id to get a ready-to-run request.',
+  fields: [idField],
+  defaults: { id: EXAMPLE_ID },
+  build(v) {
+    const id = str(v, 'id');
+    const e = idError(id);
+    return e ? { ok: false, errors: { id: e } } : { ok: true, req: { method: 'GET', path: `/v1/payment-sessions/${id}` } };
+  },
+};
+
+const listBuilder: BuilderDef = {
+  id: 'list',
+  title: 'List payment sessions',
+  intro: 'Choose filters and page size.',
+  fields: [
+    { kind: 'text', key: 'limit', label: 'Limit', hint: '1 to 100 (default 25).', mono: true },
+    {
+      kind: 'select',
+      key: 'status',
+      label: 'Status',
+      options: [
+        ['', 'Any'],
+        ['open', 'open'],
+        ['succeeded', 'succeeded'],
+        ['failed', 'failed'],
+        ['refunded', 'refunded'],
+        ['expired', 'expired'],
+      ],
+    },
+    {
+      kind: 'select',
+      key: 'currency',
+      label: 'Currency',
+      options: [
+        ['', 'Any'],
+        ['usd', 'usd'],
+        ['eur', 'eur'],
+      ],
+    },
+    { kind: 'text', key: 'cursor', label: 'Cursor', hint: 'Optional: the nextCursor of the previous page.', mono: true, maxLength: 200 },
+  ],
+  defaults: { limit: '10', status: '', currency: '', cursor: '' },
+  build(v) {
+    const errors: Record<string, string> = {};
+    const limit = str(v, 'limit');
+    if (limit && !(/^\d{1,3}$/.test(limit) && +limit >= 1 && +limit <= 100)) errors.limit = 'Use a whole number from 1 to 100.';
+    if (Object.keys(errors).length) return { ok: false, errors };
+    const query: Record<string, string | number> = {};
+    if (limit) query.limit = +limit;
+    if (str(v, 'status')) query.status = str(v, 'status');
+    if (str(v, 'currency')) query.currency = str(v, 'currency');
+    if (str(v, 'cursor')) query.cursor = str(v, 'cursor');
+    return { ok: true, req: { method: 'GET', path: '/v1/payment-sessions', ...(Object.keys(query).length ? { query } : {}) } };
+  },
+};
+
+const refundBuilder: BuilderDef = {
+  id: 'refund',
+  title: 'Refund a payment',
+  intro: 'Leave the amount empty for a full refund, or enter a part of the payment for a partial refund.',
+  fields: [
+    idField,
+    { kind: 'text', key: 'amount', label: 'Amount (major units)', hint: 'Optional. Empty = everything that is left.', mono: true },
+  ],
+  defaults: { id: EXAMPLE_ID, amount: '10.00' },
+  build(v) {
+    const errors: Record<string, string> = {};
+    const id = str(v, 'id');
+    const e = idError(id);
+    if (e) errors.id = e;
+    const amount = str(v, 'amount');
+    let minor: number | null = null;
+    if (amount) {
+      minor = parseMajorToMinor(amount);
+      if (minor === null || minor < 1) errors.amount = 'Use numbers only, with at most 2 decimals (e.g. 10.00).';
+    }
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return { ok: true, req: { method: 'POST', path: `/v1/payment-sessions/${id}/refunds`, body: minor === null ? {} : { amount: minor } } };
+  },
+};
+
+const balanceBuilder: BuilderDef = {
+  id: 'balance',
+  title: 'Retrieve your balance',
+  intro: 'No parameters: the balance of the key’s mode is returned.',
+  fields: [],
+  defaults: {},
+  build: () => ({ ok: true, req: { method: 'GET', path: '/v1/balance' } }),
+};
+
+export const BUILDERS: Record<string, BuilderDef> = Object.fromEntries(
+  [createBuilder, retrieveBuilder, listBuilder, refundBuilder, balanceBuilder].map((b) => [b.id, b]),
+);

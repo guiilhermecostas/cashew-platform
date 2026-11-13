@@ -1,0 +1,174 @@
+# Changelog
+
+All notable changes are documented here ([Keep a Changelog](https://keepachangelog.com), [SemVer](https://semver.org)).
+
+## [Unreleased]
+
+### Database: SQLite -> PostgreSQL (Supabase)
+
+- **One engine: PostgreSQL 15+.** `node:sqlite` is gone. The backend uses `pg` (node-postgres) through an async `Db` (`await db.one/all/run/tx/ping`, `?` placeholders converted to `$n`, `tx` on one dedicated
+  connection with savepoints for nesting and a bounded retry on deadlock). `int8`/`numeric` parse to JS numbers and an unsafe integer throws. `@typescript-eslint/no-floating-promises` is an error for the backend.
+  Decisions, locking table and follow-ups: [ADR-0013](docs/adr/0013-postgresql-on-supabase.md) (ADR-0003 superseded).
+- **Schema.** A single clean baseline `0001_init` (the SQLite history is collapsed). Timestamps stay `TEXT` (ISO-8601 UTC; `timestamptz` is a follow-up), money is `BIGINT`, e-mail uniqueness is a unique index on
+  `lower(email)`, `AUTOINCREMENT` became identity columns, `INSERT OR IGNORE/REPLACE` became `ON CONFLICT`, the payment search folds accents with `lower()` + `translate()` (no extension).
+- **Security model.** Role `cashew_app` (database/app-role.sql): not superuser, no CREATEDB/CREATEROLE/BYPASSRLS, least-privilege grants per table, timeouts per role. `ledger_entries` and `audit_log` are append-only
+  (no UPDATE/DELETE privilege + a trigger for everybody). Row Level Security on every table with a policy only for `cashew_app`; `anon`, `authenticated`, `service_role` revoked (today and by default for new
+  objects), so the Supabase Data API reaches nothing. Production requires TLS (`DATABASE_URL`, optional `DATABASE_CA_CERT`), the role `cashew_app`, and refuses `DATABASE_ADMIN_URL` on the server.
+- **Concurrency.** Every critical section is explicit (payout: account row lock; provider events: `ON CONFLICT` + session row lock; idempotency keys: `ON CONFLICT`; audit chain: advisory lock right before COMMIT;
+  TOTP replay / attempt counters / lockout: conditional or locked updates). Fixed along the way: a payout instant is taken after the lock (parallel payouts could overspend), a parallel failed login can no longer lift a
+  lock, parallel wrong codes can no longer exceed the attempt cap, sandbox confirmations that lose a race answer 409.
+- **`database/schema.sql`** is paste-ready for the Supabase SQL Editor (idempotent) next to `database/app-role.sql`; both are tested (the file equals the migrations through the catalogs, RLS/grants, append-only rules).
+  `npm run db:create` / `npm run migrate [-- --print]` use `DATABASE_ADMIN_URL`; the server never migrates and refuses to start on a database that is behind.
+- **Local development without Docker.** `npm run dev:db` (embedded PostgreSQL on 127.0.0.1:54329, data in `backend/data/pg`); `npm run dev` starts it first; `npm run setup` writes `DATABASE_URL`/`DATABASE_ADMIN_URL`.
+  `backend/data/cashew.db` is left untouched as a backup (its data is not migrated).
+- **Tests on a real PostgreSQL** (embedded-postgres, started once per run, one database per test file cloned from a migrated template, torn down at the end), including race tests on two server instances
+  (20 parallel payouts against a balance that allows 3, audit-chain forks, idempotency, TOTP replay, attempt caps, lockout). CI needs no service container.
+
+### Deployment: Render + Supabase (single origin)
+
+- **Production mailer (SMTP).** `SmtpMailer` (nodemailer) behind the `Mailer` interface: `MAIL_DRIVER=smtp|console`, `SMTP_HOST/PORT/SECURE/USER/PASS`, `MAIL_FROM`, `MAIL_REPLY_TO`. TLS enforced
+  (STARTTLS required or implicit TLS, certificate always verified, TLS 1.2+), pooled connections with timeouts, background queue with bounded retries and exponential backoff for temporary errors (no retry for
+  5xx/credentials/TLS), CR/LF header-injection rejection, multipart text + branded HTML for every message (the text-only mails get the shell too), `Auto-Submitted` / `X-Auto-Response-Suppress`, Message-ID on the sender
+  domain. Logs carry only a message id, a masked recipient, the template kind and the outcome. A boot check logs a clear, secret-free hint and `/readyz` stays 503 until the transport works. Console mailer still refused in production.
+- **Single-origin serving** of `frontend/dist`: explicit routes for every built file (no traversal, dotfiles or listing), `/assets/*` immutable for a year, everything else revalidated, build-time Brotli/gzip
+  (`frontend/scripts/precompress.mjs`), SPA fallback for client routes, JSON 404 for unknown `/api`, `/v1`, `/webhooks` and for missing files, HEAD, HSTS (`max-age=31536000; includeSubDomains`) only for HTTPS requests through the trusted proxy,
+  `Cross-Origin-Resource-Policy: cross-origin` for the e-mail logo only. Security headers moved to `plugins/security-headers.ts`; in production `WEB_DIST` defaults to `<repo>/frontend/dist` and the server refuses to start without the built app.
+- **`TRUST_PROXY`** is now `false | true | <hop count> | <proxy IPs/CIDRs>` and required in production (Render: `1`). A hop count is converted to a function, because Fastify treats a bare number as "trust nothing".
+- **Health and lifecycle.** `GET /healthz` (liveness) and `GET /readyz` (database `SELECT 1` with timeout, pending migrations, mail transport; 200/503; fixed words only), outside `/api`, no-store, not rate limited, not logged.
+  Graceful shutdown on SIGTERM/SIGINT (drain in-flight requests up to 10 s, close the mail queue, timers and database pool), safe fatal handling of `uncaughtException` / `unhandledRejection` (sanitised log, non-zero exit).
+  `X-Request-Id` is accepted when well formed, replaced otherwise, and echoed. Request URLs are logged with query values removed (`/reset-password?token=[redacted]`); errors go through `describeError`; credential-named keys are censored.
+- **Production boot validation** reports every problem at once: https `APP_ORIGIN`, `COOKIE_SECURE`, explicit `TRUST_PROXY`, `MAIL_DRIVER=smtp` + SMTP/`MAIL_FROM`, placeholder secrets, dev-only switches (plus the database rules).
+- **Render and containers.** `render.yaml` (Blueprint: Frankfurt, Starter, 1 GB disk for encrypted uploads, `/readyz` health check, every variable declared, secrets `sync: false`), multi-stage `Dockerfile` (non-root, production dependencies only,
+  `HEALTHCHECK`) and `.dockerignore`. `npm run secrets:generate` prints fresh `ENCRYPTION_KEY` / `PASSWORD_PEPPER`.
+- **Repository hygiene.** `.gitattributes` (LF, binary types), a stricter `.gitignore` (keys, certificates, editor and test output), `npm run check:secrets` (known key shapes, private keys, credentials in URLs,
+  secret-looking assignments, high-entropy strings; documented placeholders and test fixtures allowed) wired into CI.
+- **Verification.** `npm run smoke:prod` runs the BUILT server in production mode (real SMTP against a fake server, Postgres with TLS, an HTTPS front proxy) and drives Chrome through sign-up with the e-mailed code, sign-in,
+  dashboard, every Developers tab, a sandbox payment, sign-out and the public pages, asserting zero CSP violations and zero console errors; CI job `deploy-check` also builds the Docker image.
+- **Docs.** [`docs/deployment.md`](docs/deployment.md) and [`docs/deployment.pt-BR.md`](docs/deployment.pt-BR.md) (accounts and cost, GitHub, Supabase, secrets, Render, domain, e-mail with SPF/DKIM/DMARC for Resend, Postmark and Amazon SES,
+  Stripe test mode, first run, go-live checklist, troubleshooting); README, `docs/environment.md`, `docs/architecture.md` (production topology) and `docs/security.md` §11 updated.
+
+### Changed
+
+- **Project reorganised into `backend/`, `frontend/`, `shared/` and `database/`** (preparing the deployment). `apps/api` → `backend/` (`@cashew/backend`), `apps/web` → `frontend/` (`@cashew/frontend`),
+  `packages/shared` → `shared/` (`@cashew/shared`, same name). Root scripts, CI, docs and generators follow (`dev:api`/`dev:web` are now `dev:backend`/`dev:frontend`; use
+  `-w @cashew/backend` / `-w @cashew/frontend`). The backend's environment file moved from the repository root to **`backend/.env`** (loaded with `--env-file=.env` from `backend/`;
+  `npm run setup` creates it); `backend/data/` (database and uploads) moved with it, unchanged. ESLint now rejects imports between `frontend` and `backend`.
+  See [`docs/project-structure.md`](docs/project-structure.md).
+- `frontend/vite.config.ts` also reads `API_TARGET` from `frontend/.env(.local)` (a shell variable still wins; the default is unchanged).
+
+### Added
+
+- **`database/schema.sql`**: the complete current SQLite schema (24 tables, `STRICT`), generated from the migrations and including the `schema_migrations` rows, plus
+  [`database/README.md`](database/README.md) (create, back up, restore, table list). `npm run db:schema` regenerates it, `npm run db:create` creates an empty database from it
+  (refuses to overwrite). A backend test fails if the file and the migrations ever drift apart and checks that the app boots on a database created from the file.
+- **Environment templates**: `backend/.env.example` (every backend variable, grouped, with required/optional, default, how to generate and development vs production values;
+  dev-only switches flagged) and `frontend/.env.example` (no variable is required). The root `.env.example` was removed. New reference: [`docs/environment.md`](docs/environment.md).
+- `docs/project-structure.md` and a `docs/README.md` index.
+
+### Removed
+
+- Stray scripts and output inside the web app folder (`req-*.sh`, `listloop.sh`, `retry429.sh`, `smoke.sh`, `s3.out`), build outputs and caches (`dist/`).
+- Unused code: `MfaStatus`, `PAYOUT_CURRENCIES`, `STATUS_TONE` (payout accounts), `clientIp`, `describeError`, `formatTime`, `getPayoutDto`, `isLang`, `rowText`, `useFocusOn`, and
+  unused CSS rules (`.method-tile`, `.docs-steps`, `.docs-check`, `.docs-inline-code`, `.docs-facts`, `.docs-compare`, `.section-title`, `.phone-row`, `.env-dot`, `.only-mobile`).
+
+### Fixed
+
+- **Creating a live payout no longer dead-ends in Settings / the verification page.** The Create payout dialog used to learn what was missing only by failing (no two-factor
+  authentication, or no bank account in the currency) and then linked to `/settings` (Profile tab) or `/onboarding` (a "You're verified" page with no way to add a bank
+  account). Live mode now shows a checklist before the user types, with a link per unmet item to the exact place (`/settings?tab=security`, `/settings?tab=payouts`,
+  `/onboarding`), a disabled submit with the reason, and a refresh when the user comes back. Test payouts are unchanged and frictionless.
+
+### Added
+
+- **Search and filters on Payments.** A filter bar above the table finds a sale by customer e-mail (a customer "name" is part of the e-mail), description, payment id, amount
+  (`48`, `48.70`, `$48.70`, `€1,272.40`), method/network or status word (several words are AND-ed, case- and accent-insensitive, `/` focuses the box, `Esc` clears it), by **created date**
+  (the viewer's local calendar days, quick ranges Today / 7 / 30 / 90 days / This month, validated) and by **method** (Visa, Mastercard, Apple Pay, Google Pay), next to Status and
+  Currency. State lives in the URL (`?q=&status=&currency=&method=&from=&to=`; invalid values are ignored), changing a filter restarts pagination, the previous rows stay visible while
+  results load, active filters show as removable chips, an empty search has its own state, and matches are highlighted (text nodes only, never HTML). The footer reads "Showing 25 of 143
+  payments matching your filters". **Export CSV now exports exactly the filtered list** (all pages, up to 5,000 rows, filters listed before the download, a warning when it is cut).
+  API: `GET /api/payments` gains `q`, `method`, `createdFrom` (inclusive), `createdTo` (exclusive) and an opt-in `includeTotal=true` (bounded `total`/`totalCapped` on the first page; without it the response is unchanged); the query is now strict
+  (unknown parameters answer 400). Words are bound as escaped LIKE parameters (no wildcard or SQL injection), every query stays scoped by account and mode, the existing index serves the
+  main path (no migration), and the search text is masked in request logs. See [`docs/api.md`](docs/api.md) and [`docs/payments.md`](docs/payments.md).
+- **Merchant webhooks are now delivered, signed and verifiable (ADR-0011, [`docs/webhooks.md`](docs/webhooks.md)).** Events `payment.succeeded | failed | refunded`, `payout.paid | failed`
+  and `webhook.test` are written to a transactional outbox (migration `0006`: `webhook_events`, `webhook_deliveries`, per-mode endpoints, rotation and health columns) in the same
+  transaction as the state change, and a background dispatcher sends them with `Cash.ew-Signature: t=<unix>,v1=<HMAC-SHA256(secret, "<t>.<raw body>")>` (one `v1` per active
+  secret), `Cash.ew-Event-Id|Event-Type|Delivery-Attempt` headers, 8 attempts with backoff from 1 min to 24 h, redirects never followed and automatic disabling after 20
+  consecutive failed deliveries. Egress is hardened at send time: URL re-validation, own DNS resolution, every answer must be public, connection to the validated IP (no rebinding),
+  ports 443/8443, TLS verified, capped response. Signing secrets are now `cwhs_…` (existing `whsec_…` secrets keep working), shown once, rolled with a 24 h overlap
+  (`POST /api/developers/webhooks/:id/rotate-secret`, step-up required). New dashboard routes: deliveries, event payload, send test event, resend. New env flag
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS` (development only, boot fails in production) accepts `http://localhost` targets.
+- Developers > Webhooks: endpoints per Test/Live mode, "Events to send" as one wrapping group of chips, status and last delivery, **Send test event**, **Roll secret**, Re-enable,
+  **Recent deliveries** with payload viewer and Resend. A **Webhooks** group in the documentation (setup, events, payloads, headers, HMAC verification with test vectors and a
+  signature calculator, retries, safe handling, testing, troubleshooting, security) and a webhook receiver in the Example project.
+- Dashboard: the Card tile is split per card network (Visa, Mastercard), each with its own approval rate, approved/total, volume and trend; the overview API returns `cardBrands`. Approval is now `succeeded` or `refunded` over all payments (refunds no longer lower the rate); Home lists only card, Apple Pay and Google Pay.
+- `GET /api/payouts/readiness?mode=&currency=` (session, strict query, `no-store`, 120/min): per-requirement status (`identity`, `two_step`, `bank_account`), `canPayout` and the
+  masked destination. Advisory: `POST /api/payouts` enforces the same predicates (`modules/payments/payout-requirements.ts`) and stays the authority. Shared schema
+  `PayoutReadinessSchema` in `packages/shared`.
+- Settings > **Payouts** tab (`/settings?tab=payouts`): one slot per currency (USD, EUR) with the account, its status badge (In review, Approved, Rejected with the reason), "Add <currency> payout
+  account" (disabled with an explanation while two-factor authentication is off or the currency already has one) and Remove. The bank form is the shared `features/bank-accounts` module (same
+  validation as the verification wizard); the verification page links to it after approval.
+- **Payout accounts have a review lifecycle** (migration `0007_payout_accounts`): `status` `in_review` -> `approved` | `rejected` (+ `reviewed_at/by`, `rejection_reason`); **live payouts only go to an
+  approved account** (`payout_account_not_approved` 409), readiness reports the state ("Your USD payout account is in review"). **One active account per currency** (`payout_account_exists` 409,
+  partial UNIQUE index). Existing accounts are backfilled (approved when their business was; duplicates per currency are retired, newest kept).
+- **Adding a payout account after approval needs two factors**: `POST /api/payout-accounts/requests` (stores the details encrypted, e-mails a 6-digit code), `.../:id/confirm` (e-mail code **and**
+  authenticator code in one call; 5 attempts; a wrong TOTP counts against the sign-in lockout; no replay), `.../:id/resend` (30 s cool-down, 5 sends); removal (`POST /:id/remove`) needs the authenticator
+  code and a recent password. Branded e-mails (Caju logo): code, "received, in review", decision, removal. The verification-wizard bank routes refuse once the business is approved. See ADR-0012 and
+  `docs/security.md` §6.
+- `approvePayoutAccount` / `rejectPayoutAccount` (state-checked, transactional, audited, e-mailed) for the future staff tool, `approveKyc` approves the accounts added in the wizard in the same
+  transaction, and dev-only `POST /api/dev/payout-accounts/:id/approve|reject`. Approval is performed by Cash.ew staff through an internal tool that is not part of this repository yet.
+- Shared contract `packages/shared/src/payout-accounts.ts`; new error codes `payout_account_exists`, `payout_account_not_approved`, `request_expired`.
+
+### Changed
+
+- Webhook endpoints are **per mode** (existing ones became Test endpoints) and the limit of 5 applies per mode. `GET /api/developers/webhooks` accepts `?mode=`; new signing secrets use the `cwhs_` prefix.
+- **A card payment is either approved or rejected; there is no "pending" payment (ADR-0010).** An unpaid hosted-checkout link is now a _checkout session_
+  (new `checkout_sessions` table, migration `0005`), not a payment. The payment row (`succeeded` | `failed`, later `refunded`) is created, with the session's id, when
+  the customer's card attempt has an outcome. `PAYMENT_STATUSES` no longer contains `pending`; the `payments.status` CHECK was rebuilt accordingly. Existing pending
+  rows move to `checkout_sessions` (ids, expiry and provider references preserved); sessions that merely expired or were cancelled stop being "failed" payments.
+- `PaymentSession.status` (`/v1/payment-sessions`, public checkout) is now `open | succeeded | failed | refunded | expired`; `?status=pending` answers 400.
+  Expired sessions create no payment (audit event `payment_session.expired`).
+- Dashboard: the Home "Pending" tile and the Approved/Pending chart tab are gone (three tiles remain: Approved, Available balance, Refunded); the overview no longer
+  returns `pending` / `pendingSeries`; Payments has no "Pending" filter or badge. Balance "pending" (funds not yet settled) and payout statuses are unchanged.
+
+### Added
+
+- Developers > Documentation is now a grouped, two-level reader (Get started, Payments, Account, Testing, Results & reliability, Launch, Tools): a left tree, one topic at a
+  time with breadcrumb and previous/next, an "On this page" rail with scroll-spy, grouped keyboard-navigable search, and deep links
+  (`?tab=docs&doc=create-payment#parameters`, back/forward work; old `doc=create` / `#docs-errors` links still resolve). The page-wide "Expand all / Collapse all" was removed.
+  Topics and sub-sections are typed data (`sub` blocks, `content/tree.ts`); the AI files are generated from the same tree. See `docs/developer-portal.md`.
+- Developers > **Example project** tab: a complete, runnable shop (HTML + JavaScript and a zero-dependency Node.js server that holds the secret key) with a file tree, syntax
+  highlighting, per-file Copy, a dependency-free "Download project (.zip)" built in the browser, a "Run it in 4 steps" panel and a flow diagram. The server computes prices,
+  uses an Idempotency-Key per order, reads the real status from the API, and is covered by tests that run the real `server.js` against a fake Cash.ew API.
+- **KPI dashboard** (`/kpi`, sidebar item "KPI"): sales, best days and hours (weekday x hour heatmap in the viewer's time zone), approval and decline reasons (neutral wording),
+  refunds, payouts, privacy-safe customer counts, generated insights, comparison with the previous period and a CSV download. New internal endpoint `GET /api/kpi`
+  (session only, strict query, `no-store`), shared contract `packages/shared/src/kpi.ts`, `BarChart` and `Heatmap` chart components, `npm run seed:kpi` (dev only).
+  Definitions: [`docs/kpi.md`](docs/kpi.md).
+- Sign-up now proves the e-mail first: `POST /api/auth/signup/start|verify|resend` with a 6-digit code (HTML + text e-mail with the Caju logo and Cash.ew wordmark),
+  the account is created only after the code is verified and the user lands in the dashboard signed in. Registered addresses get an identical response (no enumeration);
+  accepted Terms/Privacy versions are recorded. The one-step `POST /api/auth/signup` was removed (ADR-0009).
+- Hosted checkout (web): public `/pay/:id` and `/pay/:id/complete` pages in a minimal layout, lazy-loaded. Stripe Payment Element (cards) via Stripe.js loaded from
+  js.stripe.com, an amber test-mode banner with copyable test cards (test mode only), a clearly labelled simulated checkout when the sandbox gateway is active,
+  and a return page that polls our own status endpoint (never `redirect_status`).
+- Dashboard "Create payment" dialog (USD/EUR, optional description and email) that returns a shareable checkout link; "Add a simulated payment instantly" stays
+  available in test mode.
+- Developers > Documentation tab: sticky table of contents, cURL / Node.js / Python samples for every endpoint, test cards, error codes, rate limits and a going-live
+  checklist. The Vite dev server now also proxies `/v1` and `/webhooks`.
+- Documentation tab extras: live request builder (cURL, Node.js, Python, PHP, Go; follows the header's Test/Live mode, never accepts a secret key), search, scroll-spy table of
+  contents with deep-linkable anchors, "What you'll see" responses and "Common mistakes" per endpoint, a first-payment checklist and an end-to-end smoke-test script.
+- "Use with AI": copy or download `cashew-llm.md` (master prompt + full API reference) generated from the same typed docs data; static `/llms.txt` and `/llms-full.txt`
+  produced by `npm run docs:llm -w @cashew/web` (a test fails when they are stale).
+- New monorepo (`apps/api`, `apps/web`, `packages/shared`) replacing the previous prototypes.
+- Authentication: simple sign-up (contact details + email + password), Argon2id + pepper, server-side sessions, CSRF + Origin protection,
+  lockout, email verification, password reset, TOTP 2FA with backup codes, step-up re-authentication, session management, hash-chained audit log.
+- KYC wizard inside the authenticated app; encrypted documents and bank details.
+- USD / EUR balances on an append-only ledger, payments, payouts (test and live modes), API keys and webhooks.
+- Phone numbers: country selector with per-country formatting and validation (libphonenumber), stored as E.164.
+- Default profile picture (`apps/web/src/assets/images/default-avatar.png`) replaces initials in the sidebar user card and header; initials remain as fallback.
+- Card payments show their network (Visa / Mastercard).
+- Stripe-inspired web app and design system (light/dark).
+- Card payments (USD / EUR) through Stripe PaymentIntents with separate test and live modes: payment sessions created with secret API keys
+  (`/v1`, idempotency keys, per-key rate limits), hosted checkout (Stripe Payment Element, card data never touches the API), signed Stripe
+  webhooks as the source of truth (deduplicated, amount/currency/mode verified, one transaction), full and partial refunds, 24 h expiry,
+  and a built-in sandbox gateway when no Stripe test key is configured. Live mode answers `503 gateway_not_configured` without live keys.
+  Stripe credentials are prefix-checked at boot. Relaxed CSP only for the hosted checkout (`/pay/*`).
+- Documentation: architecture, security model, API reference, ADRs, CI workflow.

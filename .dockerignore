@@ -1,0 +1,41 @@
+# Keep the build context small and free of secrets: only source and manifests go into the image build.
+.git
+.gitignore
+.gitattributes
+.github
+.claude
+.vscode
+.idea
+.DS_Store
+
+# Secrets and local state (never baked into an image)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/data
+*.pem
+*.key
+secrets.env
+
+# Installed / built output is produced inside the image
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.vite
+test-results
+playwright-report
+
+# Not needed at run time
+**/test
+**/*.test.ts
+**/*.test.tsx
+docs
+database
+Dockerfile
+.dockerignore
+render.yaml
+*.log

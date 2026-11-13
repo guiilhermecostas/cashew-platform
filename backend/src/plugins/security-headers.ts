@@ -1,0 +1,68 @@
+import type { FastifyInstance } from 'fastify';
+import helmet from '@fastify/helmet';
+import type { Env } from '../config/env.js';
+import { isMachinePath } from './web.js';
+
+/** Strict CSP of the whole app; the hosted checkout (/pay/*) gets Stripe's hosts added and nothing else. */
+export const strictDirectives = (isProd: boolean): Record<string, string[]> => ({
+  'default-src': ["'self'"],
+  'script-src': ["'self'"],
+  'style-src': ["'self'"],
+  'style-src-attr': ["'unsafe-inline'"],
+  'img-src': ["'self'", 'data:'],
+  'font-src': ["'self'"],
+  'connect-src': ["'self'"],
+  'object-src': ["'none'"],
+  'base-uri': ["'none'"],
+  'form-action': ["'self'"],
+  'frame-ancestors': ["'none'"],
+  ...(isProd ? { 'upgrade-insecure-requests': [] } : {}),
+});
+export const checkoutDirectives = (isProd: boolean): Record<string, string[]> => ({
+  ...strictDirectives(isProd),
+  'script-src': ["'self'", 'https://js.stripe.com'],
+  'frame-src': ['https://js.stripe.com', 'https://hooks.stripe.com'],
+  'connect-src': ["'self'", 'https://api.stripe.com', 'https://m.stripe.network'],
+  'img-src': ["'self'", 'data:', 'https://*.stripe.com'],
+});
+export const serializeCsp = (d: Record<string, string[]>) =>
+  Object.entries(d)
+    .map(([k, v]) => (v.length ? `${k} ${v.join(' ')}` : k))
+    .join('; ');
+
+const NO_STORE_PATHS = new Set(['/healthz', '/readyz']);
+
+/**
+ * Security headers on every response (called once on the root instance, so the hooks apply to the whole app):
+ *
+ *  - CSP: strict everywhere; only the hosted checkout HTML (`/pay/*`) may load Stripe's scripts and frames.
+ *  - HSTS (`max-age=31536000; includeSubDomains`) only on requests that arrived over HTTPS through the trusted proxy: `req.protocol`
+ *    honours X-Forwarded-Proto exactly as far as TRUST_PROXY allows, so a client cannot trigger it with a header.
+ *  - nosniff, no-referrer, frame denial (X-Frame-Options + frame-ancestors), COOP/CORP same-origin, a restrictive Permissions-Policy.
+ *  - `Cache-Control: no-store` on every API / webhook / health response.
+ */
+export async function registerSecurityHeaders(app: FastifyInstance, env: Env): Promise<void> {
+  await app.register(helmet, {
+    contentSecurityPolicy: { useDefaults: false, directives: strictDirectives(env.isProd) },
+    hsts: false, // set below, only for requests that really arrived over HTTPS
+    referrerPolicy: { policy: 'no-referrer' },
+    crossOriginOpenerPolicy: { policy: 'same-origin' },
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+    xFrameOptions: { action: 'deny' },
+  });
+  app.addHook('onSend', async (req, reply) => {
+    const path = req.url.split('?')[0]!;
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    reply.header('x-request-id', req.id);
+    if (env.isProd && req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    // The logo inside e-mails is loaded by mail clients from other origins: the only response that may be embedded cross-origin.
+    if (path === '/email-logo.png') reply.header('cross-origin-resource-policy', 'cross-origin');
+    if (isMachinePath(req.url) || NO_STORE_PATHS.has(path)) {
+      reply.header('cache-control', 'no-store');
+      reply.header('pragma', 'no-cache');
+    }
+    // Hosted checkout (HTML only): the only place that may load Stripe's scripts/frames. Every other response keeps the strict policy.
+    if (/^\/pay(\/|$)/.test(path) && String(reply.getHeader('content-type') ?? '').startsWith('text/html'))
+      reply.header('content-security-policy', serializeCsp(checkoutDirectives(env.isProd)));
+  });
+}

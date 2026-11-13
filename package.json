@@ -1,0 +1,49 @@
+{
+  "name": "cashew-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cash.ew \u2014 multi-currency payments platform (USD / EUR)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "backend",
+    "frontend",
+    "shared"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "npm-run-all --parallel dev:db dev:api dev:frontend",
+    "dev:db": "npm run dev:db -w @cashew/backend",
+    "dev:api": "node scripts/wait-for-dev-db.mjs && npm run dev -w @cashew/backend",
+    "dev:backend": "npm run dev -w @cashew/backend",
+    "dev:frontend": "npm run dev -w @cashew/frontend",
+    "build": "npm run build -w @cashew/shared && npm run build -w @cashew/frontend && npm run build -w @cashew/backend",
+    "start": "npm run start -w @cashew/backend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present",
+    "seed:demo": "npm run seed:demo -w @cashew/backend",
+    "migrate": "npm run migrate -w @cashew/backend --",
+    "db:schema": "npm run db:schema -w @cashew/backend --",
+    "db:create": "npm run db:create -w @cashew/backend",
+    "audit:deps": "npm audit --omit=dev --audit-level=high",
+    "secrets:generate": "node scripts/generate-secrets.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "smoke:prod": "npm run smoke:prod -w @cashew/backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.14.0",
+    "npm-run-all2": "^7.0.1",
+    "playwright-core": "^1.65.0",
+    "prettier": "^3.4.2",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.18.2"
+  }
+}

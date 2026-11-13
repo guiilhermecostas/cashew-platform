@@ -1,0 +1,52 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run check:secrets
+      - run: npm run db:schema -- --check
+      # The backend tests start a real PostgreSQL themselves (embedded-postgres: binaries come with `npm ci`), no service container needed.
+      - run: npm test
+      - run: npm run build
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run audit:deps
+  # Production readiness: the production bundle is built, the container image builds, and the BUILT server is started in production mode
+  # (real SMTP mailer against a local fake, Postgres with TLS, HTTPS front proxy) and driven by a real browser: sign-up with the e-mailed
+  # code, sign-in, dashboard, developers, a sandbox payment, sign-out; zero CSP violations and zero console errors. See docs/deployment.md.
+  deploy-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run build
+      - run: npm run smoke:prod
+      - name: Container image builds (Dockerfile)
+        run: docker build -t cashew:ci .

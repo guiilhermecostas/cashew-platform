@@ -1,0 +1,34 @@
+# Cash.ew
+> Cash.ew is a payments platform for USD and EUR card payments. Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
+Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Outbound webhooks to merchants are not available yet: poll `GET /v1/payment-sessions/:id`.
+## Docs
+- [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.
+## Sections in the full guide
+- Overview: Accept card payments in USD and EUR with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+- First payment in 5 minutes: The shortest path from nothing to a paid test payment, using the dashboard.
+- Authentication: Authenticate server-to-server requests with a secret API key in the Authorization header.
+- Quickstart: Three steps from zero to a paid test payment.
+- Example project: A complete, runnable shop (HTML + JavaScript in the browser, a tiny Node.js server that holds the key) that already uses the payment API.
+- Create a payment: A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.
+- Retrieve a payment: Read a session’s current status, or page through all of them.
+- Hosted checkout: Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
+- Idempotency & retries: Make creating a session safe to retry.
+- Refunds: Return money for a succeeded payment.
+- Balance: Your available and pending funds per currency, for the mode of your key.
+- Webhooks overview: Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
+- Set up an endpoint: Register a public HTTPS URL, pick the events, and store the signing secret.
+- Events: Every event type, when it fires and which object it carries.
+- Event object & payloads: The envelope every event shares, and a complete example for each type.
+- Request headers: What every webhook request carries besides the JSON body.
+- Verify signatures (HMAC-SHA256): Prove that a request came from Cash.ew and was not changed: the exact algorithm, test vectors and working code.
+- Delivery, retries & failures: What counts as success, how often we retry, and what happens when your endpoint keeps failing.
+- Handle events safely: Answer fast, process each event once, and confirm money-related facts with the API.
+- Test your endpoint: Send test events, replay real ones and develop against your own machine.
+- Troubleshooting: The most common reasons a signature does not verify, and why deliveries fail.
+- Security best practices: Keep your secret safe, verify everything, and limit what a forged request can do.
+- Test mode & test cards: Build and test the whole flow with test keys. No real money ever moves in test mode.
+- Smoke test: One shell script that runs the whole flow end to end: create, print the checkout link, poll, refund.
+- Getting the result: webhooks or polling: How you learn that a customer paid: let Cash.ew call your server, or ask the API.
+- Errors: Every error uses the same envelope. Use the HTTP status for flow control and the code for logic.
+- Rate limits: Requests are limited per API key to keep the API fast for everyone.
+- Going live: Everything to check before taking real payments.

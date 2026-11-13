@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { KycStateDto } from '@cashew/shared';
+import { Banner, Button, PageHeader, PageSpinner, Stepper } from '../../components/ui';
+import { useDocumentTitle } from '../../lib/hooks';
+import { useSession } from '../../lib/session';
+import { getKyc, kycKey } from './api';
+import { BusinessStep } from './BusinessStep';
+import { DetailsStep } from './DetailsStep';
+import { DocumentsStep } from './DocumentsStep';
+import { PayoutStep } from './PayoutStep';
+import { ReviewStep } from './ReviewStep';
+import { ApprovedView, PendingView } from './StatusViews';
+import { firstIncompleteStep, isEditableStatus, nextStep, prevStep, WIZARD_STEPS, type WizardStepId } from './steps';
+import './onboarding.css';
+
+/** The editable wizard. `kyc` only changes through server responses; the visible step is local state (memory only — nothing is persisted in the browser). */
+function Wizard({ kyc, onSaved }: { kyc: KycStateDto; onSaved: (k: KycStateDto) => void }) {
+  const [step, setStep] = useState<WizardStepId>(() => firstIncompleteStep(kyc.steps));
+  const [moved, setMoved] = useState(false);
+  const go = (s: WizardStepId) => {
+    setMoved(true);
+    setStep(s);
+  };
+  const common = { kyc, onSaved };
+  return (
+    <div className="wizard">
+      <Stepper steps={WIZARD_STEPS.map((s) => ({ id: s.id, label: s.label }))} current={step} />
+      {kyc.status === 'rejected' && step !== 'review' && (
+        <Banner tone="bad" title="Your last submission was not approved">
+          {kyc.rejectionReason ?? 'We could not verify the information you provided.'} Update your details and submit again.
+        </Banner>
+      )}
+      <div aria-live="polite" className="sr-only">
+        Step {WIZARD_STEPS.findIndex((s) => s.id === step) + 1} of {WIZARD_STEPS.length}: {WIZARD_STEPS.find((s) => s.id === step)?.label}
+      </div>
+      {step === 'business' && <BusinessStep key="b" {...common} onNext={() => go('details')} />}
+      {step === 'details' && (
+        <DetailsStep key="d" {...common} onBack={() => go(prevStep('details'))} onNext={() => go(nextStep('details'))} />
+      )}
+      {step === 'documents' && (
+        <DocumentsStep key="doc" {...common} onBack={() => go(prevStep('documents'))} onNext={() => go(nextStep('documents'))} />
+      )}
+      {step === 'payout' && <PayoutStep key="p" {...common} onBack={() => go(prevStep('payout'))} onNext={() => go(nextStep('payout'))} />}
+      {step === 'review' && <ReviewStep key="r" {...common} onBack={() => go(prevStep('review'))} onEdit={go} />}
+      <FocusOnStep step={step} active={moved} />
+    </div>
+  );
+}
+
+/** After the user moves between steps, put focus on the new step heading (first render keeps the browser default). */
+function FocusOnStep({ step, active }: { step: WizardStepId; active: boolean }) {
+  useEffect(() => {
+    if (!active) return;
+    const h = document.querySelector<HTMLElement>('.wizard-card h2');
+    h?.focus();
+    window.scrollTo?.({ top: 0 });
+  }, [step, active]);
+  return null;
+}
+
+export function OnboardingPage() {
+  useDocumentTitle('Verify your identity');
+  const qc = useQueryClient();
+  const { account, refresh } = useSession();
+  const q = useQuery({
+    queryKey: kycKey,
+    queryFn: getKyc,
+    staleTime: 0,
+    // In development KYC auto-approves a few seconds after submit; poll while we wait for a decision.
+    refetchInterval: (query) => (query.state.data?.status === 'pending_review' ? 3000 : false),
+  });
+  const kyc = q.data;
+
+  // Keep the session (Live switch, banners) in step with the KYC status the server reports.
+  useEffect(() => {
+    if (kyc && account && kyc.status !== account.kycStatus) void refresh();
+  }, [kyc?.status, account?.kycStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = (k: KycStateDto) => qc.setQueryData(kycKey, k);
+
+  let body;
+  if (q.isPending) body = <PageSpinner label="Loading your verification…" />;
+  else if (q.isError || !kyc)
+    body = (
+      <Banner
+        tone="bad"
+        title="We couldn’t load your verification"
+        actions={
+          <Button size="sm" onClick={() => void q.refetch()}>
+            Try again
+          </Button>
+        }
+      >
+        {q.error?.message ?? 'Please try again.'}
+      </Banner>
+    );
+  else if (kyc.status === 'pending_review') body = <PendingView kyc={kyc} />;
+  else if (kyc.status === 'approved') body = <ApprovedView kyc={kyc} />;
+  else if (isEditableStatus(kyc.status)) body = <Wizard kyc={kyc} onSaved={save} />;
+
+  return (
+    <>
+      <PageHeader
+        title="Verify your identity"
+        subtitle="Confirm who you are to unlock live payments and payouts. Test mode works without it."
+      />
+      {body}
+    </>
+  );
+}

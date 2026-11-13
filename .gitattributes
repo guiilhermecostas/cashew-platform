@@ -1,0 +1,28 @@
+# Normalise line endings: the repository stores LF, a checkout on any OS gets what the tools expect (see .editorconfig).
+* text=auto eol=lf
+
+# Binary files: never touch or diff as text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.gz binary
+*.br binary
+
+# Generated or large files: collapsed in diffs, not merged line by line
+package-lock.json -diff linguist-generated=true
+database/schema.sql linguist-generated=true
+frontend/public/llms.txt linguist-generated=true
+frontend/public/llms-full.txt linguist-generated=true
+
+# Shell scripts must keep LF even on Windows checkouts
+*.sh text eol=lf
+Dockerfile text eol=lf

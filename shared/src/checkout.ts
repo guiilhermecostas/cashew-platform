@@ -1,0 +1,156 @@
+import { z } from 'zod';
+import { IsoDate, paginated } from './common.js';
+import { CURRENCIES } from './currency.js';
+import { ModeSchema, SessionStatusSchema } from './enums.js';
+import { emailSchema } from './validators.js';
+
+/**
+ * Card payments through the Cash.ew API. Amounts are integers in minor units (cents). Currencies: USD and EUR.
+ * A "payment session" is a payment LINK, not a payment: the merchant creates it with a secret API key, the customer pays it
+ * on the hosted checkout page (Stripe Payment Element — card data never touches Cash.ew), and the result arrives via webhook.
+ * The payment itself (status succeeded | failed) only exists once the customer's card attempt has an outcome.
+ */
+
+/** Smallest / largest amount accepted (minor units). 50 = $0.50 / €0.50, Stripe's minimum card charge for USD and EUR. */
+export const MIN_CHARGE = 50;
+export const MAX_CHARGE = 99_999_999;
+
+/** Accepts "usd" / "EUR" / " Usd " and normalises to the uppercase enum. Anything else → "unsupported currency". */
+export const CurrencyInputSchema = z
+  .string({ required_error: 'Currency is required' })
+  .trim()
+  .transform((v) => v.toUpperCase())
+  .pipe(z.enum(CURRENCIES, { errorMap: () => ({ message: 'Unsupported currency. Use "usd" or "eur".' }) }));
+
+/** Free-form merchant data echoed back on the payment: max 10 keys, short strings. Never put secrets in it. */
+export const MetadataSchema = z
+  .record(
+    z
+      .string()
+      .min(1)
+      .max(40)
+      .regex(/^[A-Za-z0-9_.-]+$/, 'Use letters, numbers, "_", "." or "-"'),
+    z.string().max(200),
+  )
+  .refine((m) => Object.keys(m).length <= 10, 'At most 10 metadata keys');
+
+/** https only (http://localhost is accepted for local development). Used for the "Return to merchant" link. */
+export const returnUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .url()
+  .refine((u) => u.startsWith('https://') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u), 'Use an https:// URL');
+
+export const CreatePaymentSessionRequestSchema = z
+  .object({
+    amount: z
+      .number({ required_error: 'Amount is required' })
+      .int('Amount must be an integer in minor units (cents)')
+      .min(MIN_CHARGE, `Minimum amount is ${MIN_CHARGE} (0.50)`)
+      .max(MAX_CHARGE),
+    currency: CurrencyInputSchema,
+    description: z.string().trim().max(200).optional(),
+    customerEmail: emailSchema.optional(),
+    metadata: MetadataSchema.optional(),
+    returnUrl: returnUrlSchema.optional(),
+  })
+  .strict();
+export type CreatePaymentSessionRequest = z.infer<typeof CreatePaymentSessionRequestSchema>;
+
+/**
+ * INTERNAL: which card processor sits behind a checkout. Used only by Cash.ew's own hosted checkout page. It must never
+ * appear in the merchant-facing API (/v1), the dashboard, the documentation or error messages: merchants integrate with
+ * Cash.ew only and must not need to know — or be able to tell — which acquirer is behind it.
+ */
+export const GATEWAYS = ['stripe', 'sandbox'] as const;
+export const GatewaySchema = z.enum(GATEWAYS);
+export type GatewayName = z.infer<typeof GatewaySchema>;
+
+/**
+ * What the merchant's server receives. Deliberately processor-agnostic: no provider names, no provider tokens or keys.
+ * The customer completes the payment on `checkoutUrl` (Cash.ew's hosted page); the merchant reads the outcome from the API.
+ */
+export const PaymentSessionSchema = z.object({
+  id: z.string(),
+  object: z.literal('payment_session'),
+  mode: ModeSchema,
+  amount: z.number().int(),
+  currency: z.enum(CURRENCIES),
+  /** open = waiting for the customer; then the payment's outcome (succeeded | failed | refunded); expired = never paid. */
+  status: SessionStatusSchema,
+  description: z.string().nullable(),
+  customerEmail: z.string().nullable(),
+  metadata: z.record(z.string()),
+  /** Hosted checkout page — send the customer here. */
+  checkoutUrl: z.string(),
+  expiresAt: IsoDate,
+  createdAt: IsoDate,
+});
+export type PaymentSessionDto = z.infer<typeof PaymentSessionSchema>;
+export const PaymentSessionPageSchema = paginated(PaymentSessionSchema);
+
+export const RefundRequestSchema = z.object({ amount: z.number().int().min(1).max(MAX_CHARGE).optional() }).strict();
+export const RefundSchema = z.object({
+  /** Cash.ew refund id (`ref_…`), never a processor id. */
+  id: z.string(),
+  paymentId: z.string(),
+  amount: z.number().int(),
+  currency: z.enum(CURRENCIES),
+  status: z.enum(['succeeded', 'pending']),
+  createdAt: IsoDate,
+});
+export type RefundDto = z.infer<typeof RefundSchema>;
+
+// ── public checkout (customer-facing, no authentication; the unguessable id is the capability) ──────────────────────
+export const TestCardSchema = z.object({ number: z.string(), brand: z.string(), outcome: z.string(), scenario: z.string().optional() });
+export type TestCard = z.infer<typeof TestCardSchema>;
+
+/** Cash.ew test cards (test mode only). Use any future expiry (e.g. 12/34), any 3-digit CVC (4 for Amex) and any postal code. Test mode only. */
+export const TEST_CARDS: TestCard[] = [
+  { number: '4242 4242 4242 4242', brand: 'Visa', outcome: 'Payment succeeds', scenario: 'success' },
+  { number: '5555 5555 5555 4444', brand: 'Mastercard', outcome: 'Payment succeeds', scenario: 'success' },
+  { number: '4000 0025 0000 3155', brand: 'Visa', outcome: 'Requires 3-D Secure authentication', scenario: 'requires_authentication' },
+  { number: '4000 0000 0000 9995', brand: 'Visa', outcome: 'Declined: insufficient funds', scenario: 'declined_funds' },
+  { number: '4000 0000 0000 0002', brand: 'Visa', outcome: 'Declined: generic decline', scenario: 'declined' },
+  { number: '4000 0000 0000 0069', brand: 'Visa', outcome: 'Declined: expired card' },
+  { number: '4000 0000 0000 0127', brand: 'Visa', outcome: 'Declined: incorrect CVC' },
+];
+export const TEST_CARD_HELP = {
+  expiry: 'Any future date, e.g. 12/34',
+  cvc: 'Any 3 digits (4 for American Express)',
+  postalCode: 'Any, e.g. 12345',
+} as const;
+
+/** Scenarios of the built-in sandbox gateway (used when no Stripe test key is configured). They mirror the test cards above. */
+export const SANDBOX_SCENARIOS = ['success', 'requires_authentication', 'declined_funds', 'declined'] as const;
+export const SandboxScenarioSchema = z.enum(SANDBOX_SCENARIOS);
+export const SandboxConfirmRequestSchema = z.object({ scenario: SandboxScenarioSchema }).strict();
+
+export const CheckoutPublicSchema = z.object({
+  id: z.string(),
+  mode: ModeSchema,
+  gateway: GatewaySchema,
+  merchantName: z.string(),
+  amount: z.number().int(),
+  currency: z.enum(CURRENCIES),
+  description: z.string().nullable(),
+  status: SessionStatusSchema,
+  failureCode: z.string().nullable(),
+  /** Present only while the payment can still be completed. */
+  publishableKey: z.string().nullable(),
+  clientSecret: z.string().nullable(),
+  returnUrl: z.string().nullable(),
+  expiresAt: IsoDate,
+  /** Test mode only. */
+  testCards: z.array(TestCardSchema).nullable(),
+});
+export type CheckoutPublicDto = z.infer<typeof CheckoutPublicSchema>;
+export const CheckoutStatusSchema = z.object({
+  status: SessionStatusSchema,
+  failureCode: z.string().nullable(),
+  returnUrl: z.string().nullable(),
+});
+
+/** Used by the dashboard ("Create payment link"): same body as the API, authenticated with the session cookie instead of a key. */
+export const DashboardCreateSessionRequestSchema = CreatePaymentSessionRequestSchema.extend({ mode: ModeSchema }).strict();

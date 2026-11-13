@@ -1,0 +1,61 @@
+/* One-time secret display (API keys, signing secrets, backup codes). Tokens only. */
+.secret-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.secret-value {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+  word-break: break-all;
+  user-select: all;
+  flex: 1;
+  min-width: 0;
+}
+.secret-value:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.secret-grid {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  counter-reset: code;
+}
+.secret-grid li {
+  counter-increment: code;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+.secret-grid li::before {
+  content: counter(code) '.';
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 1.6em;
+  text-align: right;
+}
+.secret-grid code {
+  user-select: all;
+  letter-spacing: 0.02em;
+}
+@media (max-width: 400px) {
+  .secret-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,271 @@
+/* Orange Shop: small, accessible, no external fonts or CDNs. Follows the system light/dark setting. */
+:root {
+  color-scheme: light dark;
+  --bg: #f7f7f7;
+  --surface: #ffffff;
+  --text: #171717;
+  --muted: #5c5c5c;
+  --border: #e2e2e2;
+  --brand: #f59a23;
+  --brand-hover: #e08a14;
+  --on-brand: #1a1205;
+  --accent-text: #b45309;
+  --good: #137a4b;
+  --bad: #b42318;
+  --focus: #b45309;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f0f;
+    --surface: #181818;
+    --text: #f5f5f5;
+    --muted: #a8a8a8;
+    --border: #2c2c2c;
+    --accent-text: #f7b24f;
+    --good: #5fd49a;
+    --bad: #ff8a7d;
+    --focus: #f7b24f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* classes such as .button set "display", which would otherwise win over the hidden attribute */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    15px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+.wrap {
+  width: min(100% - 32px, 760px);
+  margin-inline: auto;
+}
+
+.site-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header .wrap {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-block: 14px;
+}
+
+.brand {
+  margin: 0;
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--accent-text);
+}
+
+.tag {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+main {
+  padding-block: 28px 12px;
+}
+
+h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+.notice {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--bad);
+  border-radius: 8px;
+  color: var(--bad);
+  background: var(--surface);
+}
+
+.products {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.product-name {
+  margin: 0;
+  font-size: 16px;
+}
+
+.product-desc {
+  margin: 0;
+  color: var(--muted);
+}
+
+.product-price {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.buy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.qty-label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.qty {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--brand);
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--brand-hover);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.button-secondary {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.button-secondary:hover {
+  background: var(--bg);
+}
+
+.buy .button {
+  margin-left: auto;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.result {
+  padding: 24px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.result-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 0 8px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.result[data-state='paid'] .result-icon {
+  color: var(--good);
+  border-color: var(--good);
+}
+
+.result[data-state='failed'] .result-icon {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.result[data-state='waiting'] .result-icon {
+  color: var(--accent-text);
+  border-color: var(--brand);
+}
+
+.result h1:focus {
+  outline: none;
+}
+
+.result-amount {
+  margin: -8px 0 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.site-footer {
+  padding-block: 12px 28px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

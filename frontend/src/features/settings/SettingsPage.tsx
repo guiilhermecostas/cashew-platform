@@ -1,0 +1,46 @@
+import { useSearchParams } from 'react-router-dom';
+import { PageHeader, Tabs } from '../../components/ui';
+import { useDocumentTitle } from '../../lib/hooks';
+import { ActivityPanel } from './ActivityPanel';
+import { ChangePasswordCard } from './ChangePasswordCard';
+import { PayoutAccountsPanel } from './PayoutAccountsPanel';
+import { ProfilePanel } from './ProfilePanel';
+import { SessionsCard } from './SessionsCard';
+import { TwoFactorCard } from './TwoFactorCard';
+import './settings.css';
+
+const TABS = ['profile', 'security', 'payouts', 'activity'] as const;
+type Tab = (typeof TABS)[number];
+
+function SecurityPanel() {
+  return (
+    <div className="settings">
+      <ChangePasswordCard />
+      <TwoFactorCard />
+      <SessionsCard />
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  useDocumentTitle('Settings');
+  const [params, setParams] = useSearchParams();
+  const raw = params.get('tab');
+  const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : 'profile';
+  return (
+    <>
+      <PageHeader title="Settings" subtitle="Your profile, the security of your account and where your payouts go." />
+      <Tabs
+        label="Settings sections"
+        value={tab}
+        onChange={(t) => setParams(t === 'profile' ? {} : { tab: t }, { replace: true })}
+        items={[
+          { id: 'profile', label: 'Profile', content: <ProfilePanel /> },
+          { id: 'security', label: 'Security', content: <SecurityPanel /> },
+          { id: 'payouts', label: 'Payouts', content: <PayoutAccountsPanel /> },
+          { id: 'activity', label: 'Activity', content: <ActivityPanel /> },
+        ]}
+      />
+    </>
+  );
+}

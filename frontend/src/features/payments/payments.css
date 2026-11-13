@@ -1,0 +1,340 @@
+/* Payments feature styles (tokens only; no hard-coded colours). */
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: var(--sp-3);
+  align-items: start;
+}
+@media (max-width: 420px) {
+  .form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+.toolbar .field {
+  min-width: 140px;
+}
+@media (max-width: 480px) {
+  .toolbar .field {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+}
+
+/* ───────────── Payments filter bar: search · selects · created range · chips ───────────── */
+.pay-filters {
+  display: grid;
+  gap: var(--sp-3);
+}
+.pay-filters .toolbar > .field:not(.pay-search) {
+  min-width: 128px;
+}
+.pay-filters .toolbar > .pay-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+  max-width: 460px;
+}
+@media (max-width: 480px) {
+  .pay-filters .toolbar > .pay-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .pay-filters .toolbar > .field:not(.pay-search) {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+}
+/* the browser's own clear button is replaced by ours (consistent look, labelled, keyboard reachable) */
+input[type='search'].control::-webkit-search-cancel-button,
+input[type='search'].control::-webkit-search-decoration {
+  appearance: none;
+  display: none;
+}
+input[type='search'].control {
+  appearance: none;
+}
+.pay-search-hint {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font: 500 11px/1 var(--mono);
+  color: var(--muted);
+  background: var(--surface-2);
+  pointer-events: none;
+}
+@media (hover: none) {
+  .pay-search-hint {
+    display: none;
+  }
+}
+
+.pay-range {
+  display: grid;
+  gap: 3px;
+}
+.pay-range-dates {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.pay-range-dates .field {
+  width: 132px;
+}
+.pay-range-sep {
+  color: var(--muted);
+}
+/* quick ranges and the range error sit on their own row under the controls */
+.pay-presets {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.pay-range-error {
+  flex: 1 0 100%;
+}
+@media (max-width: 480px) {
+  .pay-range {
+    flex: 1 1 100%;
+  }
+  .pay-range-dates .field {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+input[type='date'].control {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pay-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 0 2px 0 var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--font-sm);
+  color: var(--text-2);
+}
+.pay-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 280px;
+}
+.pay-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pay-chip-x:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pay-chip-x:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+/* search match highlight: text only, the orange accent stays soft so the text keeps its contrast */
+mark.pay-hl {
+  background: var(--brand-soft);
+  color: inherit;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent);
+  padding: 0 1px;
+}
+
+.pay-results {
+  transition: opacity 0.15s;
+}
+.pay-results.pay-stale {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pay-results {
+    transition: none;
+  }
+}
+.export-filters {
+  margin: var(--sp-2) 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+
+.pay-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+.pay-amount .muted {
+  font-weight: 500;
+  font-size: 12px;
+  margin-left: 2px;
+}
+.cell-stack {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  max-width: 260px;
+}
+.cell-stack > .badge {
+  justify-self: start;
+}
+.trunc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.table td .badge {
+  white-space: nowrap;
+}
+
+.drawer-amount {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.dl {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.dl-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-base);
+}
+.dl-row dt {
+  color: var(--muted);
+}
+.dl-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 420px) {
+  .dl-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+/* ───────────── Payment method logos ───────────── */
+.mlogo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+.mlogo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mlogo-sm {
+  width: 30px;
+  height: 20px;
+  border-radius: 5px;
+}
+/* Bare mark: no tile, no border. Ink colours come from the theme so the glyphs read on any surface. */
+.mlogo-bare {
+  border: 0;
+  background: none;
+  border-radius: 0;
+  overflow: visible;
+  --mlogo-ink: var(--text);
+  --mlogo-ink-2: var(--muted);
+  --mlogo-visa: #1a1f71;
+}
+:root[data-theme='dark'] .mlogo-bare {
+  --mlogo-visa: #c7d0ff;
+}
+.method-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* create-payment dialog */
+.form-row-seg {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (max-width: 420px) {
+  .form-row-seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.simulate {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-2);
+}
+.simulate summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.simulate[open] summary {
+  margin-bottom: var(--sp-3);
+}
+.copyable-row {
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+}
+.copy-url {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+  font-size: var(--font-sm);
+}

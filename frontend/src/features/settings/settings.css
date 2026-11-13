@@ -1,0 +1,210 @@
+.settings {
+  display: grid;
+  gap: var(--gap);
+  max-width: 720px;
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.set-row > div:first-child {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.set-row b {
+  display: block;
+  font-size: var(--font-base);
+}
+.set-row p {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.email-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.email-line .control {
+  flex: 1 1 220px;
+}
+
+.qr-wrap {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+.qr {
+  width: 160px;
+  height: 160px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 8px;
+  background: var(--qr-bg);
+  image-rendering: pixelated;
+}
+.manual-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-width: 100%;
+}
+.manual-key code {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+  user-select: all;
+}
+
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px var(--card-pad);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.session:first-child {
+  border-top: 0;
+}
+.session b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-base);
+  flex-wrap: wrap;
+}
+.session span {
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 4px 8px;
+  position: relative;
+}
+.tl-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  padding: 6px 0 6px 20px;
+}
+.tl-item::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+.tl-item:first-child::before {
+  top: 13px;
+}
+.tl-item:last-child::before {
+  bottom: calc(100% - 18px);
+}
+.tl-dot {
+  position: absolute;
+  left: 0;
+  top: 11px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.tl-item[data-tone='good'] .tl-dot {
+  background: var(--good);
+}
+.tl-item[data-tone='warn'] .tl-dot {
+  background: var(--brand);
+}
+.tl-item[data-tone='bad'] .tl-dot {
+  background: var(--bad);
+}
+.tl-label {
+  font-size: var(--font-base);
+  font-weight: 500;
+}
+.tl-meta {
+  font-size: var(--font-sm);
+  color: var(--muted);
+  grid-column: 1;
+}
+.tl-time {
+  font-size: var(--font-sm);
+  color: var(--muted);
+  text-align: right;
+  grid-row: 1;
+  grid-column: 2;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .tl-item {
+    grid-template-columns: 1fr;
+  }
+  .tl-time {
+    grid-row: auto;
+    grid-column: 1;
+    text-align: left;
+  }
+}
+
+/* Settings > Payouts: one slot per currency */
+.payout-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-4);
+}
+.payout-slot {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.payout-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.payout-slot-head h3 {
+  margin: 0;
+  font-size: var(--font-base);
+}
+.payout-slot-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.payout-slot-note {
+  margin: 0;
+}
+.payout-slot .bank-item {
+  background: var(--surface-2);
+}

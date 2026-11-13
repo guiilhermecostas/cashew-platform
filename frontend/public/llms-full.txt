@@ -1,0 +1,2255 @@
+# Cash.ew payments: integration guide for AI assistants
+
+> Paste this whole document into an AI assistant (ChatGPT, Claude, Cursor, Copilot…) and ask it to integrate Cash.ew payments into your project. Base URL used below: `https://YOUR_CASHEW_BASE_URL`. Replace it with your Cash.ew API domain. Examples use the placeholder `YOUR_SECRET_KEY`.
+
+## Instructions for the AI assistant
+
+You are a senior backend engineer. Integrate **Cash.ew card payments (USD and EUR)** into the user's application, using ONLY the API reference in this document.
+
+Before you write any code, ask the user:
+1. Which programming language and web framework does their server use?
+2. Confirm they will use Cash.ew's **hosted checkout**: their server redirects the customer to `checkoutUrl` and Cash.ew collects the card.
+3. How do they store orders, so you know where to save the payment session id and mark an order as paid?
+
+Rules you MUST follow:
+1. **Server-side only.** Every call to `/v1` happens on the user's server. Never call it from a browser or mobile app and never put the secret key in client-side code.
+2. **The secret key comes from an environment variable** (for example `CASHEW_SECRET_KEY`). Never hard-code it, never log it, never commit it, never echo it in errors. Use the placeholder `YOUR_SECRET_KEY` in examples and docs.
+3. **Always send an `Idempotency-Key`** when creating a payment session (derive it from the order id), so retries never create duplicates.
+4. **Never trust the browser or a redirect for the outcome.** After the customer returns, verify the payment on the server with `GET /v1/payment-sessions/:id` and fulfil the order only when `status` is `succeeded`. Prefer signed webhooks (verify `Cash.ew-Signature`: HMAC-SHA256 over `<t>.<raw body>` with the endpoint's signing secret, constant-time compare, 5-minute tolerance, dedupe on the event id) and still confirm with the API; or poll (bounded) or check on return.
+5. **Amounts are integers in minor units** (cents): 25.00 is `2500`. Never use floats for money. Currencies are `usd` or `eur` only. The minimum amount is 50.
+6. **Handle every error code** in the reference (switch on `error.code`, not on the message). On `429 rate_limited` wait for the `Retry-After` seconds and retry; retry `500`, `502` and `503` with backoff; never retry `400` or `404`.
+7. **Use a test key and the test cards first** (test mode moves no real money). Switch to a live key only at the end, by changing the environment variable.
+8. **No card data on the user's servers**: never collect, store or log card numbers, expiry or CVC. Card details are entered only on Cash.ew's hosted checkout.
+9. **Produce tests** (for example with a mocked HTTP client) for: creating a session, an idempotent retry, handling a 429, and marking an order paid only after `status === "succeeded"`.
+10. **Integrate ONLY through Cash.ew's API and hosted checkout**; never ask for or handle raw card numbers, and do not assume or mention a payment processor.
+11. Keep the integration small and readable; explain what each file does and how to run the smoke test from the reference.
+
+# API reference
+
+## Overview
+
+Accept card payments in USD and EUR with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+
+Payment flow:
+
+1. Your server: POST /v1/payment-sessions
+2. Cash.ew: returns checkoutUrl
+3. Customer: pays on /pay/:id
+4. Your server: GET /v1/payment-sessions/:id
+
+Your server creates a payment session with a secret key. Cash.ew returns a checkout URL. The customer pays on the hosted checkout page, where Cash.ew collects the card details. Your server then retrieves the session to read the final status. Card details are typed into Cash.ew’s secure, encrypted card fields on the checkout page and never reach your server. Cash.ew confirms the result with the card network and records it, so you always read the outcome from the API.
+
+- **Base URL**: `https://YOUR_CASHEW_BASE_URL`
+- **Format**: JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).
+- **Currencies**: `usd` and `eur` (any letter case). Responses use upper case.
+- **Modes**: **Test** (`sk_test_` keys, simulated money) and **Live** (`sk_live_` keys, real money). The key decides the mode; they never mix.
+- **Endpoints**: `POST /v1/payment-sessions`, `GET /v1/payment-sessions/:id`, `GET /v1/payment-sessions`, `POST /v1/payment-sessions/:id/refunds`, `GET /v1/balance`.
+
+> **Base URL** The examples use the address of this app as the base URL. In production, use the API domain you were given when you deployed Cash.ew; the paths after it are the same.
+
+## First payment in 5 minutes
+
+The shortest path from nothing to a paid test payment, using the dashboard.
+
+1. **Pick Test mode**: Use the Test / Live switch in the header. Test mode uses simulated money, so you can experiment freely.
+2. **Create an API key**: Keys are created in the mode selected in the header. Copy the secret when it is shown: you will not see it again. (Open API keys in the dashboard)
+3. **Create a payment**: Create a payment in the dashboard (or call the API from the Quickstart below). You get a checkout link. (Create payment in the dashboard)
+4. **Open the checkout and pay with a test card**: Open the link, then pay with `4242 4242 4242 4242`, any future expiry, any CVC and any ZIP. If the checkout shows a Simulated checkout, pick an outcome there instead. (Go to Payments in the dashboard)
+5. **Read the result from your server**: Call `GET /v1/payment-sessions/:id` with your key and wait until `status` is no longer `open`. See "Getting the result".
+
+## Authentication
+
+Authenticate server-to-server requests with a secret API key in the Authorization header.
+
+Header:
+
+```http
+Authorization: Bearer YOUR_SECRET_KEY
+```
+
+- Keys are created under **Developers > API keys**, in the mode selected in the header: a **test** key (`sk_test_…`) works with simulated money; a **live** key (`sk_live_…`) moves real money and needs an approved account.
+- The secret is shown **once** when you create the key. Store it in an environment variable or a secrets manager.
+- **Never put a secret key in client-side code** (browsers, mobile apps, public repositories) and never paste one into a web page. Only your server should call `/v1`. Browsers only ever receive the hosted `checkoutUrl` of a payment session.
+- Always send the key in the `Authorization` header. A key in a URL or query string is refused, because URLs end up in logs and browser history.
+- **Rotate** by creating a new key, deploying it, then **revoking** the old one. A revoked key stops working immediately (401 `invalid_api_key`).
+
+**Common mistakes**
+
+- Using a test key against live data (or the reverse): each key only sees its own mode, so you get `404 not_found`.
+- Sending the key as `?api_key=…` or in a cookie. Only the `Authorization: Bearer` header works.
+- Committing the key to git. Use an environment variable.
+
+## Quickstart
+
+Three steps from zero to a paid test payment.
+
+### 1. Create a session on your server
+
+Send the amount and currency. Add an `Idempotency-Key` so a retry never creates a second session.
+
+Create a payment session (USD):
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1042" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1042',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+    description: 'Order #1042',
+    customerEmail: 'ada@example.com',
+    metadata: {
+      order_id: '1042',
+    },
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Python:
+
+```python
+import requests  # server-side only: keep the key out of client code
+
+res = requests.post(
+    "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions",
+    headers={
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "order-1042",
+    },
+    json={
+        "amount": 2500,
+        "currency": "usd",
+        "description": "Order #1042",
+        "customerEmail": "ada@example.com",
+        "metadata": {
+            "order_id": "1042",
+        },
+        "returnUrl": "https://shop.example.com/thanks",
+    },
+    timeout=10,
+)
+print(res.status_code, res.json())
+```
+
+PHP:
+
+```php
+<?php
+// Server-side only: never expose the key to a browser.
+$ch = curl_init('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_SECRET_KEY',
+        'Content-Type: application/json',
+        'Idempotency-Key: order-1042',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'amount' => 2500,
+        'currency' => 'usd',
+        'description' => 'Order #1042',
+        'customerEmail' => 'ada@example.com',
+        'metadata' => [
+            'order_id' => '1042',
+        ],
+        'returnUrl' => 'https://shop.example.com/thanks',
+    ]),
+    CURLOPT_TIMEOUT => 10,
+]);
+$response = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+echo $status, ' ', $response;
+```
+
+Go:
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Server-side only: never ship the key in client code.
+func main() {
+	payload := strings.NewReader(`{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}`)
+	req, _ := http.NewRequest("POST", "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions", payload)
+	req.Header.Set("Authorization", "Bearer YOUR_SECRET_KEY")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "order-1042")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(res.StatusCode, string(body))
+}
+```
+
+### 2. Send the customer to checkoutUrl
+
+Redirect the browser to `checkoutUrl` from the response. The customer pays on the hosted page; you never handle card details. In test mode use a "test card".
+
+### 3. Handle the result
+
+Read the final `status` from your server with `GET /v1/payment-sessions/:id` (see "Getting the result"), then fulfil the order only when it is `succeeded`. Never trust the browser alone.
+
+## Example project
+
+A complete, runnable shop (HTML + JavaScript in the browser, a tiny Node.js server that holds the key) that already uses the payment API.
+
+The customer picks a product, is sent to the hosted checkout, pays there and comes back to a page that shows the **verified** result read from the API. It follows every rule of this guide: the secret key lives only on the server, the amount is decided by the server, every order has its own `Idempotency-Key`, and the status is never taken from the URL.
+
+- Needs Node.js 18 or newer and a **test** key. No npm dependencies to install.
+- Run it in four steps: create a test key, copy `.env.example` to `.env`, run `node server.js`, open `http://localhost:3000`.
+- In the dashboard you can read every file, copy it, or download the whole project as one zip.
+
+Open the Example project tab to read, copy and download the project. (Open Example project in the dashboard)
+
+## Create a payment
+
+A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.
+
+**Endpoint:** `POST /v1/payment-sessions` : Create a payment session and get its checkout link. (limit: 30 requests/min per key)
+
+Headers: `Authorization: Bearer YOUR_SECRET_KEY`, `Content-Type: application/json` and optionally `Idempotency-Key`. Unknown properties are rejected.
+
+### Parameters
+
+**Request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | yes | Amount in minor units (cents): 2500 = 25.00. Whole numbers only, from 50 (0.50) to 99,999,999. |
+| `currency` | `string` | yes | "usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer on the checkout page. |
+| `customerEmail` | `string` | no | A valid email address, up to 254 characters. Stored lower-cased. |
+| `metadata` | `object` | no | Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it. |
+| `returnUrl` | `string` | no | Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters. |
+
+### Examples
+
+USD payment, all options:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1042" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1042',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+    description: 'Order #1042',
+    customerEmail: 'ada@example.com',
+    metadata: {
+      order_id: '1042',
+    },
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Python:
+
+```python
+import requests  # server-side only: keep the key out of client code
+
+res = requests.post(
+    "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions",
+    headers={
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "order-1042",
+    },
+    json={
+        "amount": 2500,
+        "currency": "usd",
+        "description": "Order #1042",
+        "customerEmail": "ada@example.com",
+        "metadata": {
+            "order_id": "1042",
+        },
+        "returnUrl": "https://shop.example.com/thanks",
+    },
+    timeout=10,
+)
+print(res.status_code, res.json())
+```
+
+PHP:
+
+```php
+<?php
+// Server-side only: never expose the key to a browser.
+$ch = curl_init('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_SECRET_KEY',
+        'Content-Type: application/json',
+        'Idempotency-Key: order-1042',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'amount' => 2500,
+        'currency' => 'usd',
+        'description' => 'Order #1042',
+        'customerEmail' => 'ada@example.com',
+        'metadata' => [
+            'order_id' => '1042',
+        ],
+        'returnUrl' => 'https://shop.example.com/thanks',
+    ]),
+    CURLOPT_TIMEOUT => 10,
+]);
+$response = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+echo $status, ' ', $response;
+```
+
+Go:
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Server-side only: never ship the key in client code.
+func main() {
+	payload := strings.NewReader(`{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}`)
+	req, _ := http.NewRequest("POST", "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions", payload)
+	req.Header.Set("Authorization", "Bearer YOUR_SECRET_KEY")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "order-1042")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(res.StatusCode, string(body))
+}
+```
+
+EUR payment:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1043" \
+  -d '{
+  "amount": 1999,
+  "currency": "eur",
+  "description": "Order #1043",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1043"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1043',
+  },
+  body: JSON.stringify({
+    amount: 1999,
+    currency: 'eur',
+    description: 'Order #1043',
+    customerEmail: 'ada@example.com',
+    metadata: {
+      order_id: '1043',
+    },
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Smallest possible request:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+### Response
+
+What you’ll see: response 201 (USD):
+
+```json
+{
+  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 2500,
+  "currency": "USD",
+  "status": "open",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": { "order_id": "1042" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z"
+}
+```
+
+What you’ll see: response 201 (EUR):
+
+```json
+{
+  "id": "pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 1999,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Order #1043",
+  "customerEmail": "ada@example.com",
+  "metadata": { "order_id": "1043" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "expiresAt": "2026-01-03T10:05:00.000Z",
+  "createdAt": "2026-01-02T10:05:00.000Z"
+}
+```
+
+### The payment session object & statuses
+
+**Payment session fields**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | Unique id of the session (and of the payment it creates): `pay_` + 22 characters. |
+| `object` | `"payment_session"` |  | Always "payment_session". |
+| `mode` | `"test" \| "live"` |  | Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones. |
+| `amount` | `integer` |  | Minor units. |
+| `currency` | `"USD" \| "EUR"` |  | Upper case. |
+| `status` | `string` |  | "open" while the customer has not paid, then "succeeded" or "failed"; "refunded" after a full refund; "expired" if it was never paid. |
+| `description` | `string \| null` |  | As sent, or null. |
+| `customerEmail` | `string \| null` |  | As sent (lower-cased), or null. |
+| `metadata` | `object` |  | As sent; an empty object when none. |
+| `checkoutUrl` | `string` |  | The hosted checkout page. Send the customer here. |
+| `expiresAt` | `ISO 8601` |  | Sessions expire 24 hours after creation. After that an unpaid session becomes "expired" and its checkout shows "expired". |
+| `createdAt` | `ISO 8601` |  | Creation time. |
+
+#### Statuses
+
+- **open**: A link waiting for the customer to pay. It is not a payment yet: no card has been charged.
+- **succeeded**: The card was charged. Funds enter your balance (net of fees). Partial refunds keep this status.
+- **failed**: The card was declined or authentication failed. A failed session cannot be paid again: create a new one.
+- **refunded**: Refunded in full.
+- **expired**: Nobody paid before `expiresAt`. No payment was created and nothing was charged.
+
+**Common mistakes**
+
+- Sending the amount in major units (`25.00`): it must be an integer in minor units, `2500`.
+- An amount below `50` (0.50) or a currency other than `usd` / `eur`: both answer `400 validation_error` with the field named in `fields`.
+- Creating the session in the browser. Only your server may hold the key.
+- Retrying a timed-out request without an `Idempotency-Key`: you can end up with two sessions.
+
+## Retrieve a payment
+
+Read a session’s current status, or page through all of them.
+
+### Get one payment
+
+**Endpoint:** `GET /v1/payment-sessions/:id` : Returns the payment session object. The session must belong to the mode of your key. (limit: 100 requests/min per key)
+
+What you’ll see: a session that was paid:
+
+```json
+{
+  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "object": "payment_session",
+  "status": "succeeded",
+  "amount": 2500,
+  "currency": "USD",
+  "...": "(same fields as above)"
+}
+```
+
+### List, filter & paginate
+
+**Endpoint:** `GET /v1/payment-sessions` : Newest first. Pages through every session of the mode of your key. (limit: 100 requests/min per key)
+
+**Query parameters**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `status` | `string` | no | `open`, `succeeded`, `failed`, `refunded` or `expired`. |
+| `currency` | `string` | no | `usd` or `eur` (any case). |
+| `limit` | `integer` | no | 1 to 100, default 25. |
+| `cursor` | `string` | no | Pass the `nextCursor` of the previous page. `nextCursor: null` means there are no more pages. |
+
+Filter: succeeded EUR sessions:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Next page (pass the previous nextCursor):
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Loop through every page:
+
+cURL:
+
+```bash
+# Walk through every page (needs jq). Replace YOUR_SECRET_KEY, or export CASHEW_SECRET_KEY first.
+KEY="${CASHEW_SECRET_KEY:-YOUR_SECRET_KEY}"
+CURSOR=""
+while :; do
+  PAGE=$(curl -sS -G "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+    -H "Authorization: Bearer $KEY" \
+    --data-urlencode "limit=100" \
+    --data-urlencode "cursor=$CURSOR")
+  echo "$PAGE" | jq -r '.data[] | [.id, .status, .amount, .currency] | @tsv'
+  CURSOR=$(echo "$PAGE" | jq -r '.nextCursor // empty')
+  [ -z "$CURSOR" ] && break
+done
+```
+
+Node.js:
+
+```js
+const BASE_URL = 'https://YOUR_CASHEW_BASE_URL';
+const headers = { Authorization: 'Bearer YOUR_SECRET_KEY' }; // server-side only
+
+async function* allSessions() {
+  let cursor;
+  do {
+    const url = new URL(`${BASE_URL}/v1/payment-sessions`);
+    url.searchParams.set('limit', '100');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const page = await (await fetch(url, { headers })).json();
+    yield* page.data;
+    cursor = page.nextCursor; // null on the last page
+  } while (cursor);
+}
+
+for await (const s of allSessions()) console.log(s.id, s.status, s.amount, s.currency);
+```
+
+What you’ll see:
+
+```json
+{
+  "data": [
+    { "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "succeeded", "...": "..." }
+  ],
+  "nextCursor": "opaque-cursor-string"
+}
+```
+
+**Common mistakes**
+
+- Expecting simulated payments created with “Add a simulated payment instantly” to appear: the list only contains sessions created through the API.
+- Building the cursor yourself: treat `nextCursor` as an opaque string.
+
+## Hosted checkout
+
+Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
+
+### What you do
+
+1. Create a payment session on your server and keep its `id` with your order.
+2. Redirect the customer (HTTP 303, or a link or button) to `checkoutUrl`.
+3. When the customer comes back (for example through your `returnUrl`) or after a short wait, read the result from the API.
+
+### What the checkout page does
+
+- Shows your business name, the amount, the currency and your `description`.
+- Collects the card in Cash.ew’s secure, encrypted card fields and handles card errors and 3-D Secure authentication for you.
+- Works the same in test and live mode. In test mode it also lists the "Cash.ew test cards".
+- Refuses to take a payment for a session that has expired (24 hours) or was already paid.
+
+### What happens after payment
+
+- The customer sees a confirmation (or a clear failure reason, such as a declined card) on the Cash.ew page.
+- If you sent a `returnUrl`, a **Return to merchant** button leads back to your site. Cash.ew does not add the result to that URL: never treat the visit itself as proof of payment.
+- Cash.ew confirms the result with the card network and updates the session’s `status` to `succeeded` or `failed`.
+
+### How to read the result
+
+- Call `GET /v1/payment-sessions/:id` from your server and fulfil the order only when `status` is `succeeded`.
+- If it is still `open`, poll every few seconds for a bounded time (see "Getting the result").
+- No card data ever touches your server or your website: the customer types the card only on the Cash.ew page.
+
+Redirect to the checkout (Node.js, Express):
+
+```js
+app.post('/checkout', async (req, res) => {
+  const response = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.CASHEW_SECRET_KEY}`, // server-side only
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `order-${req.body.orderId}`,
+    },
+    body: JSON.stringify({ amount: 2500, currency: 'usd', returnUrl: 'https://shop.example.com/complete' }),
+  });
+  const session = await response.json();
+  // Save session.id with the order, then send the customer to Cash.ew.
+  res.redirect(303, session.checkoutUrl);
+});
+
+// On https://shop.example.com/complete, ask YOUR server for GET /v1/payment-sessions/:id
+// and trust that status, never the URL the customer arrived with.
+```
+
+> **Do not trust the browser for the outcome** Landing on your `returnUrl` only means the customer left the checkout. Confirm the real result on your server with `GET /v1/payment-sessions/:id` before fulfilling an order.
+
+## Idempotency & retries
+
+Make creating a session safe to retry.
+
+Send a unique `Idempotency-Key` (1-64 characters: letters, numbers, `_` or `-`; for example your order id) when creating a session. If your request times out, repeat it with the same key within 24 hours: you get the original session back, with an `Idempotent-Replayed: true` response header, instead of a duplicate.
+
+Reusing a key with a **different** body, or while the first request is still running, answers `409 idempotency_conflict`. Only `POST /v1/payment-sessions` supports the header.
+
+1. First request (creates the session):
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-2001',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+2. Same key and body again (curl -i shows the replay header):
+
+```bash
+curl -i -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+What you’ll see for the repeat:
+
+```http
+HTTP/1.1 201 Created
+idempotent-replayed: true
+content-type: application/json; charset=utf-8
+
+{ "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "open", "...": "(the original session)" }
+```
+
+3. Same key, different body:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 9900,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-2001',
+  },
+  body: JSON.stringify({
+    amount: 9900,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see (409):
+
+```json
+{ "error": { "code": "idempotency_conflict", "message": "This Idempotency-Key was already used with a different request.", "requestId": "d563720c67ac67d4" } }
+```
+
+**Common mistakes**
+
+- Generating a new random key on every retry: that defeats the protection. Derive it from your order id.
+- Changing the amount between retries with the same key: that is a 409, create a new key for a new payment.
+
+## Refunds
+
+Return money for a succeeded payment.
+
+**Endpoint:** `POST /v1/payment-sessions/:id/refunds` : Refund all or part of a succeeded payment. (limit: 100 requests/min per key)
+
+**Refund request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | no | Minor units to refund, at least 1 and at most what is still refundable. Omit it (send `{}`) to refund the full remaining amount. |
+
+Full refund:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({}),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Partial refund (10.00):
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "amount": 1000
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    amount: 1000,
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see (201):
+
+```json
+{
+  "id": "ref_4Nf7aQ0cD2xK9mL3pQ8s",
+  "paymentId": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "amount": 1000,
+  "currency": "USD",
+  "status": "succeeded",
+  "createdAt": "2026-01-02T11:00:00.000Z"
+}
+```
+
+Only `succeeded` payments can be refunded. Partial refunds are allowed: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. Processing fees are not returned. The refund `status` is `succeeded` or `pending`.
+
+What you’ll see: refunding something that is not refundable (409):
+
+```json
+{ "error": { "code": "payment_not_refundable", "message": "Only succeeded payments that are not fully refunded can be refunded.", "requestId": "..." } }
+```
+
+**Common mistakes**
+
+- Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).
+- Refunding more than what is left: the second partial refund is limited to the remaining amount.
+- Expecting the fee back: processing fees are not returned.
+
+## Balance
+
+Your available and pending funds per currency, for the mode of your key.
+
+**Endpoint:** `GET /v1/balance` : Available and pending funds in USD and EUR. (limit: 100 requests/min per key)
+
+What you’ll see (200):
+
+```json
+{
+  "mode": "test",
+  "balances": [
+    { "currency": "USD", "available": 123400, "pending": 2500 },
+    { "currency": "EUR", "available": 0, "pending": 0 }
+  ],
+  "settlementDays": 2
+}
+```
+
+All amounts are minor units. `available` can be paid out; `pending` is still settling, and `settlementDays` is the settlement delay in days for live payments. Test balances are simulated and settle within minutes.
+
+**Common mistakes**
+
+- Reading a test balance as real money: test and live balances are separate ledgers and never mix.
+
+## Webhooks overview
+
+Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
+
+A **webhook** is an HTTPS request that Cash.ew sends to a URL on your server: a payment succeeded, a payment failed, a refund was booked, a payout was paid. You do not have to poll the API to find out. Every request is **signed with HMAC-SHA256**, so your server can check that it really came from Cash.ew and that nobody changed it on the way.
+
+### How it works
+
+1. Something happens in your account: a card payment succeeds, for example. Cash.ew records the **event** in the same step that records the payment, so an event never exists for something that did not happen, and never gets lost.
+2. Cash.ew sends a `POST` with a JSON body to every **endpoint** you registered for that event, in the same mode (test or live).
+3. The request carries a `Cash.ew-Signature` header. Your server recomputes it from the **raw body** and your **signing secret**, and rejects the request when it does not match.
+4. Your server answers with a `2xx` status **quickly**. Anything else (or no answer within 10 seconds) counts as a failure and is retried with backoff for about two days.
+
+The path of an event:
+
+```text
+payment succeeds ─▶ event saved with the payment ─▶ signed POST to your endpoint ─▶ your 2xx
+                                              │                                │
+                                              └── not a 2xx? retry: 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h
+```
+
+### What you can rely on
+
+- **At-least-once delivery**: An event is delivered at least once; during retries or after a resend you can receive it more than once. Deduplicate on the event `id`.
+- **No ordering guarantee**: Events can arrive out of order (a retry of an older event can land after a newer one). Never assume order; re-fetch the object when it matters.
+- **Test and live are separate**: Endpoints belong to a mode. A test payment never reaches a live endpoint, and the other way round.
+- **The same neutral objects as the API**: Payments are the same objects as `GET /v1/payment-sessions/:id`. Nothing in an event reveals how the card was processed.
+
+> **A payment exists only once a card was charged** An open checkout link nobody paid is a session, not a payment, and produces **no event**. You get `payment.succeeded` or `payment.failed` when the customer’s card attempt has an outcome. Sessions that merely expire send nothing.
+
+Ready to try it? Add an endpoint and send a test event. (Open Webhooks in the dashboard)
+
+## Set up an endpoint
+
+Register a public HTTPS URL, pick the events, and store the signing secret.
+
+### In the dashboard
+
+1. **Choose the mode**: Switch Test / Live in the header. Endpoints are **per mode**: add a test endpoint first.
+2. **Add the endpoint**: Developers > Webhooks > **Add endpoint**. Enter the HTTPS URL of your server and tick the events you want. A live endpoint needs approved identity verification and asks for your password. (Open Webhooks in the dashboard)
+3. **Copy the signing secret**: It starts with `cwhs_` and is shown **once**. Put it in your server’s secret store (for example `CASHEW_WEBHOOK_SECRET`). If you lose it, roll it from the endpoint: you get a new one and the old one keeps working for 24 hours.
+4. **Send a test event**: Press **Send test event** on the endpoint. You see the result at once, and the request in **Recent deliveries**.
+
+### What the URL must look like
+
+- `https://` with a certificate from a public authority (we verify it). Ports **443** and **8443** only.
+- A **public** address. Private networks, `localhost`, loopback, link-local and cloud-metadata addresses are refused, both when you save the URL and again every time we send (we resolve the name ourselves and connect to a public IP).
+- No credentials in the URL (`https://user:pass@…`). Authenticate requests with the signature, not with a secret in the address.
+- We **never follow redirects**: a `301`/`302` answer counts as a failure. Register the final URL.
+
+### Limits
+
+**Webhook limits**
+
+| What | Limit |
+| --- | --- |
+| Endpoints | 5 per mode (test, live) |
+| Your answer | a `2xx` within 10 seconds |
+| Request body | at most 64 KB (events are about 1 KB) |
+| Delivery log | kept 30 days |
+| Attempts per event | 8 over about two days |
+
+### Local development
+
+Cash.ew cannot reach `http://localhost` on your laptop, and it refuses private addresses on purpose. Use a **tunnel** that gives your local server a public HTTPS URL, such as ngrok or Cloudflare Tunnel, and register that URL as a **test** endpoint:
+
+Expose a local server on port 3000:
+
+```bash
+ngrok http 3000
+# -> https://a1b2-203-0-113-7.ngrok-free.app   register https://a1b2-….ngrok-free.app/webhooks/cashew
+```
+
+> **Running the Cash.ew API yourself in development?** Set `WEBHOOK_ALLOW_PRIVATE_TARGETS=true` in the API’s `.env`. Endpoints may then use `http://localhost:PORT` (and `127.0.0.1`, `[::1]`). It exists for local development only: the API **refuses to start** with it enabled in production, and it never opens private networks or metadata addresses.
+
+**Common mistakes**
+
+- Registering a URL that redirects (for example `http` to `https`, or a trailing-slash redirect): the redirect is not followed and every delivery fails.
+- Putting the live URL in a test endpoint or the other way round: test events never reach live endpoints.
+- Pasting the secret in your source code or a chat: it is a password.
+
+## Events
+
+Every event type, when it fires and which object it carries.
+
+**Event types**
+
+| Event | Fires when | `data.object` |
+| --- | --- | --- |
+| `payment.succeeded` | A card was charged: the payment is `succeeded`. Also when a retry succeeds after a declined attempt on the same session. | Payment session (`status: "succeeded"`) |
+| `payment.failed` | The customer’s card attempt was declined: the payment is `failed`. A later successful attempt on the same session sends `payment.succeeded`. | Payment session (`status: "failed"`, with `failureCode`) |
+| `payment.refunded` | A refund was booked, full or partial. One event per refund. | Refund |
+| `payout.paid` | A payout reached `paid`: the money arrived. | Payout (`status: "paid"`) |
+| `payout.failed` | A payout reached `failed`. | Payout (`status: "failed"`, with `failureReason`) |
+| `webhook.test` | Only when you press **Send test event**. You do not subscribe to it. | A short test message |
+
+### Payments versus sessions
+
+A **payment** exists only once a card was charged, and it has an outcome: `succeeded` or `failed` (and later `refunded`). There is no “pending” payment. An unpaid checkout link is a **session** (`open` or `expired`) and sends no event; read it with `GET /v1/payment-sessions/:id`. If you need to react to an abandoned link, check your open sessions after their 24 hours.
+
+### Choosing events
+
+- Subscribe only to what you act on. A shop usually needs `payment.succeeded`, `payment.failed` and `payment.refunded`.
+- An endpoint that is not subscribed to an event type never receives it.
+- You can change nothing about a delivered event: to react to new types later, add them to a new endpoint.
+
+- **payment.succeeded**: fulfil the order (after re-fetching the payment, see "Handle events safely").
+- **payment.failed**: tell the customer, offer another attempt.
+- **payment.refunded**: update the order and your accounting.
+- **payout.paid**: reconcile with your bank statement.
+
+## Event object & payloads
+
+The envelope every event shares, and a complete example for each type.
+
+### The envelope
+
+The request body is one JSON object. Its fields never change meaning within an `apiVersion`; new optional fields can appear, so **ignore fields you do not know**.
+
+**Event envelope**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | Unique event id (`evt_…`). The same event keeps the same id on every retry and resend: **use it to deduplicate**. |
+| `object` | `string` |  | Always `"event"`. |
+| `type` | `string` |  | What happened, e.g. `payment.succeeded`. See "Events". |
+| `apiVersion` | `string` |  | Version of this envelope. Currently `"2026-11-01"`. |
+| `mode` | `string` |  | `"test"` or `"live"`. Test events only go to test endpoints, live events only to live endpoints. |
+| `createdAt` | `string` |  | When the event was created (ISO 8601, UTC). Not the time of delivery: retries keep it. |
+| `data.object` | `object` |  | The object the event is about: a payment session, a refund or a payout (see the tables below). |
+
+### payment.succeeded
+
+payment.succeeded:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_7Hf3Qm9xTb2LkP0vWd8RcA",
+  "type": "payment.succeeded",
+  "createdAt": "2026-11-12T14:03:27.418Z",
+  "data": {
+    "object": {
+      "id": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "object": "payment_session",
+      "mode": "test",
+      "amount": 2500,
+      "currency": "USD",
+      "description": "Order #1042",
+      "customerEmail": "ada@example.com",
+      "metadata": {
+        "order_id": "1042"
+      },
+      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "expiresAt": "2026-11-13T14:01:55.902Z",
+      "createdAt": "2026-11-12T14:01:55.902Z",
+      "status": "succeeded",
+      "failureCode": null
+    }
+  }
+}
+```
+
+### payment.failed
+
+payment.failed:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_2Nc8Vx4KpR1mTz6LbQ9HsE",
+  "type": "payment.failed",
+  "createdAt": "2026-11-12T14:02:41.067Z",
+  "data": {
+    "object": {
+      "id": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "object": "payment_session",
+      "mode": "test",
+      "amount": 2500,
+      "currency": "USD",
+      "description": "Order #1042",
+      "customerEmail": "ada@example.com",
+      "metadata": {
+        "order_id": "1042"
+      },
+      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "expiresAt": "2026-11-13T14:01:55.902Z",
+      "createdAt": "2026-11-12T14:01:55.902Z",
+      "status": "failed",
+      "failureCode": "insufficient_funds"
+    }
+  }
+}
+```
+
+**Payment session object (payment.succeeded and payment.failed)**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | The payment session id (`pay_…`): the same id as in `GET /v1/payment-sessions/:id`. |
+| `object` | `string` |  | `"payment_session"`. |
+| `mode` | `string` |  | `"test"` or `"live"`. |
+| `amount` | `integer` |  | Amount in minor units (cents): `2500` = 25.00. |
+| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `status` | `string` |  | `succeeded` for `payment.succeeded`, `failed` for `payment.failed`. |
+| `description` | `string \| null` |  | What you sent when you created the session. |
+| `customerEmail` | `string \| null` |  | The customer e-mail you provided, if any. |
+| `metadata` | `object` |  | Your own key/value data from the session: the easiest way to find your order. |
+| `checkoutUrl` | `string` |  | The hosted checkout page of this session. |
+| `expiresAt` | `string` |  | When the session stops being payable (ISO 8601). |
+| `createdAt` | `string` |  | When the session was created (ISO 8601). |
+| `failureCode` | `string \| null` |  | Why the card was declined (`card_declined`, `insufficient_funds`, `expired_card`). `null` unless the payment failed. |
+
+### payment.refunded
+
+payment.refunded:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_5Wd1Gt7JzP3nYb0RkM8XaQ",
+  "type": "payment.refunded",
+  "createdAt": "2026-11-12T15:20:09.311Z",
+  "data": {
+    "object": {
+      "id": "ref_6Tm4Bc2LvN9xQa1ZrD7HwK",
+      "object": "refund",
+      "paymentId": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "amount": 1000,
+      "currency": "USD",
+      "status": "succeeded",
+      "totalRefunded": 1000,
+      "fullyRefunded": false,
+      "createdAt": "2026-11-12T15:20:09.311Z"
+    }
+  }
+}
+```
+
+**Refund object**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | The refund id (`ref_…`). |
+| `object` | `string` |  | `"refund"`. |
+| `paymentId` | `string` |  | The payment (session) that was refunded. |
+| `amount` | `integer` |  | Amount of THIS refund, in minor units. |
+| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `status` | `string` |  | `"succeeded"`. |
+| `totalRefunded` | `integer` |  | Everything refunded on the payment so far, this refund included. |
+| `fullyRefunded` | `boolean` |  | `true` when the whole payment has now been refunded. |
+| `createdAt` | `string` |  | When the refund was booked (ISO 8601). |
+
+### payout.paid
+
+payout.paid:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_9Lp6Ks3XwB0tVn2QdF5RjM",
+  "type": "payout.paid",
+  "createdAt": "2026-11-12T14:10:04.529Z",
+  "data": {
+    "object": {
+      "object": "payout",
+      "id": "po_3Fh9ZxLm2Qa7VtB0cRn4Ew",
+      "mode": "test",
+      "currency": "USD",
+      "amount": 12000,
+      "destination": "Test bank •••• 6789",
+      "arrivalDate": "2026-11-12T14:10:00.000Z",
+      "createdAt": "2026-11-12T14:00:00.000Z",
+      "status": "paid",
+      "failureReason": null
+    }
+  }
+}
+```
+
+### payout.failed
+
+payout.failed:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_4Zq0Mv8CtH5yRb1JnL3SxP",
+  "type": "payout.failed",
+  "createdAt": "2026-11-12T14:10:04.529Z",
+  "data": {
+    "object": {
+      "object": "payout",
+      "id": "po_3Fh9ZxLm2Qa7VtB0cRn4Ew",
+      "mode": "test",
+      "currency": "USD",
+      "amount": 12000,
+      "destination": "Test bank •••• 6789",
+      "arrivalDate": "2026-11-12T14:10:00.000Z",
+      "createdAt": "2026-11-12T14:00:00.000Z",
+      "status": "failed",
+      "failureReason": "The destination account could not be credited."
+    }
+  }
+}
+```
+
+**Payout object (payout.paid and payout.failed)**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | The payout id (`po_…`). |
+| `object` | `string` |  | `"payout"`. |
+| `mode` | `string` |  | `"test"` or `"live"`. |
+| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `amount` | `integer` |  | Amount in minor units. |
+| `status` | `string` |  | `paid` for `payout.paid`, `failed` for `payout.failed`. (Payouts also pass through `pending` and `in_transit` before.) |
+| `destination` | `string` |  | The destination account, masked (never the full number). |
+| `arrivalDate` | `string` |  | When the funds arrive (ISO 8601). |
+| `createdAt` | `string` |  | When the payout was requested (ISO 8601). |
+| `failureReason` | `string \| null` |  | Why a payout failed. `null` otherwise. |
+
+### webhook.test
+
+webhook.test:
+
+```json
+{
+  "object": "event",
+  "apiVersion": "2026-11-01",
+  "mode": "test",
+  "id": "evt_1Gk7Rt5VmC2xWq9BzN4LdY",
+  "type": "webhook.test",
+  "createdAt": "2026-11-12T14:00:00.000Z",
+  "data": {
+    "object": {
+      "object": "webhook_test",
+      "message": "This is a test event from Cash.ew."
+    }
+  }
+}
+```
+
+The dashboard shows the exact JSON of every delivered event: **Recent deliveries > View payload**.
+
+## Request headers
+
+What every webhook request carries besides the JSON body.
+
+**Request headers**
+
+| Header | Value |
+| --- | --- |
+| `Content-Type` | `application/json` |
+| `User-Agent` | `Cash.ew-Webhooks/1.0` |
+| `Cash.ew-Event-Id` | The event id (`evt_…`), the same as `id` in the body. Handy for logs and deduplication. |
+| `Cash.ew-Event-Type` | The event type, e.g. `payment.succeeded`. |
+| `Cash.ew-Delivery-Attempt` | Which attempt this is: `1` for the first, up to `8`. A resend starts again at `1`. |
+| `Cash.ew-Signature` | `t=<unix seconds>,v1=<hex>` (more `v1=` values while a secret is being rolled). See "Verify signatures". |
+
+A request, as your server receives it:
+
+```http
+POST /webhooks/cashew HTTP/1.1
+Host: shop.example.com
+Content-Type: application/json
+User-Agent: Cash.ew-Webhooks/1.0
+Cash.ew-Event-Id: evt_7Hf3Qm9xTb2LkP0vWd8RcA
+Cash.ew-Event-Type: payment.succeeded
+Cash.ew-Delivery-Attempt: 1
+Cash.ew-Signature: t=1767225600,v1=753e588eb706d98d21277a4ab048bcbd81025055b09ce09f043c61bcccc116e6
+
+{"id":"evt_7Hf3Qm9xTb2LkP0vWd8RcA","object":"event","type":"payment.succeeded", …}
+```
+
+> **Header names are case-insensitive** HTTP header names are case-insensitive: your framework may give you `cash.ew-signature` in lower case. Look it up case-insensitively.
+
+Do not use the `User-Agent` or the source IP to decide whether a request is genuine: both can be forged. **The signature is the only proof.**
+
+## Verify signatures (HMAC-SHA256)
+
+Prove that a request came from Cash.ew and was not changed: the exact algorithm, test vectors and working code.
+
+> **Always verify before you trust a request** Anyone who knows your endpoint URL can send it a request. An unverified “payment succeeded” is not a payment. Verify the signature on **every** request, and reject it with `400` when it does not match.
+
+### The algorithm
+
+1. Read the `Cash.ew-Signature` header. It looks like `t=1767225600,v1=<hex>`: a Unix timestamp in seconds, and one or more `v1` signatures separated by commas.
+2. Take the **raw request body**: the exact bytes you received, before any JSON parsing.
+3. Build the **signed payload** as a string: the timestamp, a dot, then the raw body: `"<t>.<raw body>"`.
+4. Compute `HMAC-SHA256` of the signed payload with your **signing secret** (the whole string including `cwhs_`, as UTF-8) and hex-encode it in lower case. That is the expected `v1`.
+5. Compare the expected value with **every** `v1` in the header using a **constant-time** comparison. One match is enough (there are several while you roll a secret).
+6. Reject the request when the timestamp is more than **300 seconds** away from your clock (replay protection), then **deduplicate on the event id**.
+
+In one line:
+
+```text
+signedPayload = t + "." + rawBody
+v1            = lowercase_hex( HMAC_SHA256( key = signingSecret, message = signedPayload ) )
+header        = "t=" + t + ",v1=" + v1          // more ",v1=…" while a secret is being rolled
+```
+
+### Use the raw body
+
+> **The #1 reason verification fails: a body parser got there first** The signature covers the exact bytes we sent. If your framework parses the JSON and you serialise it again, spaces, key order and escaping change and the signature no longer matches. Read the raw bytes, verify, and only then parse.
+
+**Getting the raw body**
+
+| Framework | How |
+| --- | --- |
+| Express | `express.raw({ type: "application/json" })` on the webhook route (before any `express.json()`); the body is a `Buffer`. |
+| Flask / FastAPI | Flask: `request.get_data()` before `request.get_json()`. FastAPI: `await request.body()`. |
+| PHP | `file_get_contents("php://input")`. Never use the already-decoded `$_POST`. |
+| Go `net/http` | `io.ReadAll(r.Body)` (limit it with `http.MaxBytesReader`). |
+| Next.js / other | Disable the body parser for that route and read the request as text or bytes. |
+
+### Working code
+
+Verify a Cash.ew webhook:
+
+Node.js:
+
+```js
+// Node.js 18+ with Express. The route must receive the RAW body: do NOT put express.json() before it.
+import express from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+const SECRET = process.env.CASHEW_WEBHOOK_SECRET; // the whole "cwhs_..." string
+const TOLERANCE_SECONDS = 300;
+const processed = new Set(); // in production keep processed event ids in your database or Redis
+
+function verifySignature(rawBody, header, secret) {
+  const parts = String(header ?? '').split(',').map((p) => p.trim().split('='));
+  const t = Number(parts.find(([k]) => k === 't')?.[1]);
+  const signatures = parts.filter(([k]) => k === 'v1').map(([, v]) => v);
+  if (!Number.isInteger(t) || signatures.length === 0) return false;
+  if (Math.abs(Date.now() / 1000 - t) > TOLERANCE_SECONDS) return false; // replay protection
+  const expected = createHmac('sha256', secret).update(`${t}.`).update(rawBody).digest();
+  return signatures.some((hex) => {
+    const given = Buffer.from(hex, 'hex');
+    return given.length === expected.length && timingSafeEqual(given, expected); // constant time
+  });
+}
+
+const app = express();
+app.post('/webhooks/cashew', express.raw({ type: 'application/json', limit: '128kb' }), (req, res) => {
+  if (!verifySignature(req.body, req.get('Cash.ew-Signature'), SECRET)) return res.sendStatus(400);
+  const event = JSON.parse(req.body.toString('utf8')); // parse only AFTER the signature checked out
+  if (processed.has(event.id)) return res.sendStatus(200); // a retry or a resend: already handled
+  processed.add(event.id);
+  res.sendStatus(200); // answer fast (2xx), then do the work
+  setImmediate(() => handleEvent(event));
+});
+
+function handleEvent(event) {
+  // Treat the event as a hint: re-fetch the payment with GET /v1/payment-sessions/:id before you ship anything.
+  console.log('verified event', event.type, event.id);
+}
+
+app.listen(3000);
+```
+
+Python:
+
+```python
+# Python 3.9+ with Flask. Read the RAW body (request.get_data()) before anything parses it.
+import hashlib
+import hmac
+import os
+import time
+
+from flask import Flask, abort, request
+
+app = Flask(__name__)
+SECRET = os.environ["CASHEW_WEBHOOK_SECRET"].encode()  # the whole "cwhs_..." string
+TOLERANCE_SECONDS = 300
+processed = set()  # in production keep processed event ids in your database or Redis
+
+
+def verify_signature(raw_body, header):
+    if not header:
+        return False
+    timestamp, signatures = None, []
+    for part in header.split(","):
+        key, _, value = part.strip().partition("=")
+        if key == "t" and value.isdigit():
+            timestamp = int(value)
+        elif key == "v1":
+            signatures.append(value)
+    if timestamp is None or not signatures:
+        return False
+    if abs(time.time() - timestamp) > TOLERANCE_SECONDS:  # replay protection
+        return False
+    expected = hmac.new(SECRET, f"{timestamp}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected.encode(), s.encode()) for s in signatures)  # constant time
+
+
+@app.post("/webhooks/cashew")
+def cashew_webhook():
+    raw_body = request.get_data()  # exact bytes, not re-serialised JSON
+    if not verify_signature(raw_body, request.headers.get("Cash.ew-Signature")):
+        abort(400)
+    event = request.get_json(force=True)  # parse only AFTER the signature checked out
+    if event["id"] in processed:
+        return "", 200  # a retry or a resend: already handled
+    processed.add(event["id"])
+    # Answer fast (2xx) and hand the work to a queue/worker; re-fetch the payment from the API before shipping.
+    return "", 200
+```
+
+PHP:
+
+```php
+<?php
+// PHP 8+. Read the RAW body with php://input: do not json_decode() and json_encode() it before verifying.
+$secret = getenv('CASHEW_WEBHOOK_SECRET'); // the whole "cwhs_..." string
+$tolerance = 300;
+
+function verify_signature(string $raw, string $header, string $secret, int $tolerance): bool {
+    $timestamp = null;
+    $signatures = [];
+    foreach (explode(',', $header) as $part) {
+        [$key, $value] = array_pad(explode('=', trim($part), 2), 2, '');
+        if ($key === 't' && ctype_digit($value)) $timestamp = (int) $value;
+        if ($key === 'v1') $signatures[] = $value;
+    }
+    if ($timestamp === null || !$signatures) return false;
+    if (abs(time() - $timestamp) > $tolerance) return false; // replay protection
+    $expected = hash_hmac('sha256', $timestamp . '.' . $raw, $secret);
+    foreach ($signatures as $candidate) {
+        if (hash_equals($expected, $candidate)) return true; // constant time
+    }
+    return false;
+}
+
+$raw = file_get_contents('php://input');
+$headers = array_change_key_case(getallheaders(), CASE_LOWER);
+if (!verify_signature($raw, $headers['cash.ew-signature'] ?? '', $secret, $tolerance)) {
+    http_response_code(400);
+    exit;
+}
+
+$event = json_decode($raw, true); // parse only AFTER the signature checked out
+// Skip $event['id'] if you already processed it (a retry or a resend), then store it.
+http_response_code(200); // answer fast (2xx); do the work in a queue/worker
+// Re-fetch the payment with GET /v1/payment-sessions/:id before you ship anything.
+```
+
+Go:
+
+```go
+// Go 1.21+ with net/http. Read the RAW body (io.ReadAll) before anything decodes it.
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const toleranceSeconds = 300
+
+var (
+	secret    = os.Getenv("CASHEW_WEBHOOK_SECRET") // the whole "cwhs_..." string
+	mu        sync.Mutex
+	processed = map[string]bool{} // in production keep processed event ids in your database or Redis
+)
+
+func verifySignature(raw []byte, header string) bool {
+	timestamp := int64(-1)
+	var signatures []string
+	for _, part := range strings.Split(header, ",") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		switch key {
+		case "t":
+			if n, err := strconv.ParseInt(value, 10, 64); err == nil {
+				timestamp = n
+			}
+		case "v1":
+			signatures = append(signatures, value)
+		}
+	}
+	if timestamp < 0 || len(signatures) == 0 {
+		return false
+	}
+	if d := time.Now().Unix() - timestamp; d > toleranceSeconds || d < -toleranceSeconds { // replay protection
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(strconv.FormatInt(timestamp, 10) + "."))
+	mac.Write(raw)
+	expected := mac.Sum(nil)
+	for _, s := range signatures {
+		if got, err := hex.DecodeString(s); err == nil && hmac.Equal(got, expected) { // constant time
+			return true
+		}
+	}
+	return false
+}
+
+func webhook(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 128<<10)) // exact bytes, not re-encoded JSON
+	if err != nil || !verifySignature(raw, r.Header.Get("Cash.ew-Signature")) {
+		http.Error(w, "invalid signature", http.StatusBadRequest)
+		return
+	}
+	var event struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &event) != nil { // parse only AFTER the signature checked out
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	mu.Lock()
+	seen := processed[event.ID]
+	processed[event.ID] = true
+	mu.Unlock()
+	w.WriteHeader(http.StatusOK) // answer fast (2xx), then do the work
+	if !seen {
+		go log.Println("verified event", event.Type, event.ID) // re-fetch the payment from the API before shipping
+	}
+}
+
+func main() {
+	http.HandleFunc("/webhooks/cashew", webhook)
+	log.Fatal(http.ListenAndServe(":3000", nil))
+}
+```
+
+### Secret rotation
+
+When you **roll** a secret, the old one keeps signing for **24 hours** next to the new one, so you can deploy without dropping an event. During that time the header has two signatures, and a request is genuine when **either** matches:
+
+Header while a secret is being rolled:
+
+```text
+t=1767225600,v1=753e588eb706d98d21277a4ab048bcbd81025055b09ce09f043c61bcccc116e6,v1=1fdf120dcdc561bd25d6181c624f76ed33b720edd9a49d42933f5f4524b0a084
+```
+
+- Compare against every `v1`, as in the code above; deploy the new secret; after the window only the new one is sent.
+- Rolling needs your password. Rolling again inside the window replaces the older secret.
+
+### Compute it by hand (debugging)
+
+openssl one-liner:
+
+```bash
+# Recompute a signature by hand (debugging). Use the EXACT body bytes you received.
+SECRET='cwhs_docs_example_signing_key_do_not_use_0001'   # your endpoint's signing secret
+T=1767225600                                        # the t= value of the Cash.ew-Signature header
+BODY='{"id":"evt_docsExamplePaid0000002","type":"payment.succeeded"}'
+
+printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}'
+# -> 0a4bbf1f9601882b8201174265c78fbe3266b3d6b2fbb94d0787e9f20a372594   (compare with the v1= value)
+```
+
+Use `printf` (not `echo`: it adds a newline) and the body exactly as received. If your hand-computed value matches the header but your code does not, your code is signing something other than the raw bytes.
+
+### Test vectors
+
+Run your verification against these known values. They are checked against Cash.ew’s real signer in its test suite, so they cannot drift from what we send.
+
+**Signature test vectors (secret, timestamp, body, expected v1)**
+
+| Case | Secret | t | Body | Expected v1 |
+| --- | --- | --- | --- | --- |
+| Test event | `cwhs_docs_example_signing_key_do_not_use_0001` | 1767225600 | `{"id":"evt_docsExampleTest0000001","object":"event","type":"webhook.test","apiVersion":"2026-11-01","mode":"test","createdAt":"2026-01-01T00:00:00.000Z","data":{"object":{"object":"webhook_test","message":"This is a test event from Cash.ew."}}}` | `753e588eb706d98d21277a4ab048bcbd81025055b09ce09f043c61bcccc116e6` |
+| Minimal body | `cwhs_docs_example_signing_key_do_not_use_0001` | 1767225600 | `{"id":"evt_docsExamplePaid0000002","type":"payment.succeeded"}` | `0a4bbf1f9601882b8201174265c78fbe3266b3d6b2fbb94d0787e9f20a372594` |
+| Non-ASCII body (UTF-8 bytes are signed) | `cwhs_docs_example_signing_key_do_not_use_0001` | 1767225600 | `{"note":"unicode éà and spaces  kept"}` | `81a9ba1d2f4697d6d8873a5fc3fabea03d66c7b434bd673841069d11a1f44962` |
+
+**Rotation vector (two secrets)**
+
+| Current secret | Previous secret | Header |
+| --- | --- | --- |
+| `cwhs_docs_example_signing_key_do_not_use_0001` | `cwhs_docs_example_previous_key_0002` | `t=1767225600,v1=753e588eb706d98d21277a4ab048bcbd81025055b09ce09f043c61bcccc116e6,v1=1fdf120dcdc561bd25d6181c624f76ed33b720edd9a49d42933f5f4524b0a084` |
+
+With a fixed clock set to `t` (so the tolerance check passes) every vector must verify, and changing one character of the body must make it fail.
+
+## Delivery, retries & failures
+
+What counts as success, how often we retry, and what happens when your endpoint keeps failing.
+
+### What counts as success
+
+- A **`2xx` status within 10 seconds**: delivered. We read at most a few kilobytes of your answer and ignore its content.
+- Anything else is a failure: `3xx` (**redirects are never followed**), `4xx`, `5xx`, a timeout, a connection or DNS error, a TLS or certificate error, or a blocked address.
+- Answer `2xx` for events you do not care about: a `4xx` only makes us retry for days.
+
+### Retry schedule
+
+**Attempts**
+
+| Attempt | When |
+| --- | --- |
+| 1 | Immediately (when the event happens) |
+| 2 | 1 min after attempt 1 failed |
+| 3 | 5 min after attempt 2 failed |
+| 4 | 30 min after attempt 3 failed |
+| 5 | 2 h after attempt 4 failed |
+| 6 | 6 h after attempt 5 failed |
+| 7 | 12 h after attempt 6 failed |
+| 8 | 1 day after attempt 7 failed |
+
+A delivery gets **8 attempts** over roughly two days. Each wait has up to ±10% random jitter so retries do not arrive in lockstep. The body (and the event id) never changes between attempts; the timestamp in the signature does.
+
+### When an endpoint keeps failing
+
+- After **20 deliveries in a row** failed for good (all attempts used), the endpoint is **disabled automatically** and queued deliveries are given up. The dashboard shows why.
+- One successful delivery resets the counter.
+- Fix your endpoint, press **Send test event**, then **Re-enable**. Events that happened while it was disabled are not replayed automatically: resend them from **Recent deliveries**.
+- You can also disable an endpoint yourself at any time.
+
+### Resend
+
+In **Recent deliveries**, **Resend** sends the same event again (same id, same body, a fresh signature) to that endpoint and gives it the full retry policy. Delivery log entries are kept for 30 days.
+
+### Ordering and duplicates
+
+- Events are **not ordered**. A retry of `payment.failed` can arrive after the `payment.succeeded` of a second attempt. Use the object’s current state, not arrival order.
+- Events can be delivered **more than once**. Process each event id once.
+
+## Handle events safely
+
+Answer fast, process each event once, and confirm money-related facts with the API.
+
+### Answer fast, work later
+
+Verify the signature, save the event (or put it on a queue) and answer `2xx` **immediately**. Do the real work (e-mail, shipping, accounting) afterwards. A slow handler runs into the 10-second timeout and gets the event again.
+
+### Process each event once
+
+Delivery is at-least-once, so the same event can arrive twice. Store the event `id` (a unique column works well) and ignore ids you have already handled. Make your handler **idempotent**: shipping the same order twice must be impossible.
+
+Deduplicate with a unique constraint (SQL):
+
+```sql
+-- processed_events(id TEXT PRIMARY KEY, received_at TIMESTAMP)
+INSERT INTO processed_events (id, received_at) VALUES ($1, now())
+ON CONFLICT (id) DO NOTHING;
+-- 1 row inserted  -> first time: handle the event
+-- 0 rows inserted -> duplicate: answer 200 and do nothing
+```
+
+### Re-fetch before you ship
+
+An event tells you **something changed**; the API tells you **what is true now**. Before you fulfil an order or move money, read the payment from the API with your secret key and check `status` and `amount`. This also fixes out-of-order delivery.
+
+Fetch the payment named in the event:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+- Fulfil only when `status` is `succeeded` **and** `amount` / `currency` match your order.
+- Look your order up with your own data: put your order id in `metadata` when you create the session and read `data.object.metadata.order_id`.
+
+### Clocks and timestamps
+
+The 300-second tolerance is measured against **your** server clock. Keep your servers on NTP. If you reject valid requests as stale, check the clock before you widen the window.
+
+**Common mistakes**
+
+- Doing slow work before answering: the request times out and is retried while you are still processing.
+- Marking an order paid from the event alone, without checking the amount.
+- Assuming events arrive in order.
+- Answering `500` for an event you simply do not handle.
+
+## Test your endpoint
+
+Send test events, replay real ones and develop against your own machine.
+
+### Send test event
+
+On any endpoint press **Send test event**. Cash.ew sends a signed `webhook.test` right now, makes **one** attempt (no retries) and shows the result: the HTTP status and how long your server took. It works even while the endpoint is disabled, so you can check a fix before re-enabling it. Test events never count towards automatic disabling.
+
+### Trigger real test-mode events
+
+- Create a payment session with a **test key**, open `checkoutUrl` and pay with a "test card" (or the simulated checkout): you receive `payment.succeeded` or `payment.failed` on your test endpoint.
+- Refund it (`POST /v1/payment-sessions/:id/refunds`) to receive `payment.refunded`.
+- Create a test payout in **Balances** to receive `payout.paid` after it settles.
+
+### Replay an event
+
+Open **Recent deliveries**, press **View payload** to see the exact JSON, and **Resend** to deliver the same event again. Use it to test your idempotency (the second delivery must change nothing) and to catch up after an outage.
+
+### Develop locally
+
+- Expose your local server with a tunnel (see "Set up an endpoint") and register the tunnel URL as a **test** endpoint.
+- Print the raw body and the `Cash.ew-Signature` header while you build; compare with the "test vectors".
+- The **Example project** tab has a runnable server with a complete webhook receiver (`POST /webhooks/cashew`).
+
+### Simulate a delivery yourself
+
+Send a correctly signed request to your own server:
+
+```bash
+SECRET='cwhs_your_test_secret'
+URL='http://localhost:3000/webhooks/cashew'
+BODY='{"id":"evt_localTest00000000000001","object":"event","type":"webhook.test","apiVersion":"2026-11-01","mode":"test","createdAt":"2026-01-01T00:00:00.000Z","data":{"object":{"object":"webhook_test","message":"hello"}}}'
+T=$(date +%s)
+SIG=$(printf '%s.%s' "$T" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $NF}')
+
+curl -i "$URL" -X POST -H 'Content-Type: application/json' \
+  -H "Cash.ew-Event-Id: evt_localTest00000000000001" -H "Cash.ew-Event-Type: webhook.test" \
+  -H "Cash.ew-Signature: t=$T,v1=$SIG" --data-binary "$BODY"
+```
+
+Use `--data-binary` (not `-d`/`--data`, which can alter the body) so the bytes you sign are the bytes you send.
+
+## Troubleshooting
+
+The most common reasons a signature does not verify, and why deliveries fail.
+
+### Signature does not match
+
+**Signature problems**
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Always mismatches | The body was parsed and re-serialised before verifying. | Verify against the **raw bytes**. See "Use the raw body". |
+| Mismatches only for some events | Non-ASCII characters (accents, symbols) altered by a charset conversion. | Keep the body as bytes; use UTF-8 for the signed payload. |
+| Always mismatches, body untouched | Wrong secret: the test and the live endpoint have different secrets, or an old one. | Copy the secret of **this** endpoint. Use the whole string including `cwhs_`. |
+| Mismatches after rolling a secret | Only one `v1` was compared, or the new secret is not deployed yet. | Compare against every `v1` and deploy the new secret within 24 hours. |
+| Valid requests rejected as stale | Your server clock is off by more than five minutes. | Fix NTP. Do not remove the timestamp check. |
+| Works locally, fails behind a proxy | A reverse proxy or middleware decompresses, re-encodes or trims the body. | Pass the body through untouched on this route. |
+| Compare is always false | Comparing hex text to raw bytes, or upper vs lower case. | Decode both to bytes (or compare lower-case hex) and use a constant-time compare. |
+
+### Deliveries fail
+
+**Delivery problems (see Recent deliveries)**
+
+| You see | Meaning | Fix |
+| --- | --- | --- |
+| `HTTP 401` / `403` | Your server or a firewall refused the request. | Do not require a login on this route: authentication is the signature. Allow the request through your WAF. |
+| `HTTP 3xx` (redirect not followed) | Your URL redirects. We never follow redirects. | Register the final URL (check `http` vs `https`, trailing slash, `www`). |
+| `HTTP 404` | The path does not exist on your server. | Check the route and the URL you registered. |
+| `HTTP 5xx` | Your handler crashed or was overloaded. | Fix and wait for the retry, or **Resend**. |
+| Timed out | No answer within 10 seconds. | Answer first, work afterwards. |
+| Could not connect | Nothing listens there, or a firewall blocks it. | Check the host, port (443 or 8443) and firewall. |
+| TLS / certificate error | Expired, self-signed or wrong-name certificate; missing intermediate. | Install a valid public certificate with the full chain. |
+| Address not allowed | The URL points at a private or local address. | Use a public address (a tunnel for local development). |
+| Endpoint disabled | After 20 failed deliveries in a row. | Fix it, send a test event, re-enable. |
+
+- The delivery list shows the HTTP status, how long your server took and which attempt it was. **View payload** shows exactly what was sent.
+- We never show or store your server’s response text.
+
+## Security best practices
+
+Keep your secret safe, verify everything, and limit what a forged request can do.
+
+### Protect the signing secret
+
+- Keep it in your secret manager or an environment variable. Never in source control, client-side code, logs or chat.
+- One secret per endpoint: a leak affects one endpoint, and you can roll it from the dashboard without touching the others.
+- Roll it when someone who knew it leaves, and if you suspect a leak: the old one keeps working for 24 hours while you deploy the new one.
+- We store only an encrypted copy and show the secret once; support cannot read it back to you.
+
+### Verify, and verify properly
+
+- Verify every request on the **raw body**, compare in **constant time** and enforce the five-minute tolerance.
+- Reject with `400` and do **nothing** when verification fails: no processing, no “maybe it is fine”.
+- Deduplicate on the event id; a captured request replayed within five minutes is the same event.
+- Do not rely on source IPs: Cash.ew’s egress addresses can change, and IPs are not proof of identity.
+
+### Transport and hosting
+
+- HTTPS only, with a valid certificate. We refuse plain `http://` for real endpoints.
+- Keep the webhook route small: limit the body size (events are about 1 KB; 128 KB is generous), no heavy work, no redirects.
+- Treat every field as untrusted input (descriptions and metadata come from your own sessions, but still escape them before showing them anywhere).
+- Answer errors with a bare status: do not echo stack traces or the secret.
+
+### Money decisions
+
+- Confirm money-related facts with the API (`GET /v1/payment-sessions/:id`) before shipping goods; compare amount and currency with your order.
+- Log event ids and outcomes, never the secret or full payloads containing customer data you do not need.
+
+## Test mode & test cards
+
+Build and test the whole flow with test keys. No real money ever moves in test mode.
+
+> **Test mode — no real money moves** Use `sk_test_…` keys and the cards below. Real cards are not accepted with test keys.
+
+### Test keys & the simulated checkout
+
+- **Test keys**: create one under Developers > API keys while the header is on **Test**. Sessions created with it are test sessions and show up in the dashboard under **Test**.
+- Test mode uses a separate ledger: balances, payments and refunds created with test keys are simulated and never mix with live money.
+- Test payments never reach a bank and test payouts never move real funds.
+- **Simulated checkout**: in test mode the checkout can run as a **Simulated checkout** when card processing is not configured in this environment. It is clearly labelled, has no card field, you pick an outcome (success, requires authentication, declined funds, declined) and Cash.ew records it. Live mode never falls back to the simulator.
+
+### Test cards
+
+| Card number | Brand | Result |
+| --- | --- | --- |
+| `4242 4242 4242 4242` | Visa | Payment succeeds |
+| `5555 5555 5555 4444` | Mastercard | Payment succeeds |
+| `4000 0025 0000 3155` | Visa | Requires 3-D Secure authentication |
+| `4000 0000 0000 9995` | Visa | Declined: insufficient funds |
+| `4000 0000 0000 0002` | Visa | Declined: generic decline |
+| `4000 0000 0000 0069` | Visa | Declined: expired card |
+| `4000 0000 0000 0127` | Visa | Declined: incorrect CVC |
+
+- Expiry: Any future date, e.g. 12/34
+- CVC: Any 3 digits (4 for American Express)
+- ZIP / postal code: Any, e.g. 12345
+
+**Common mistakes**
+
+- Using a real card number in test mode: it is declined. Use the test cards above.
+- Using `4242…` in live mode: it is declined.
+
+## Smoke test
+
+One shell script that runs the whole flow end to end: create, print the checkout link, poll, refund.
+
+Needs only `curl` and `jq`. Export `CASHEW_BASE_URL` and `CASHEW_SECRET_KEY` (a **test** key) in your shell, save the script as `smoke.sh`, then run `bash smoke.sh`.
+
+smoke.sh:
+
+```bash
+#!/usr/bin/env bash
+# End-to-end smoke test: create -> pay -> poll -> refund. Needs only curl and jq.
+#   export CASHEW_BASE_URL="https://YOUR_CASHEW_BASE_URL"
+#   export CASHEW_SECRET_KEY="YOUR_SECRET_KEY"   # a TEST key (sk_test_...) from Developers > API keys
+set -euo pipefail
+: "${CASHEW_BASE_URL:?set CASHEW_BASE_URL}" "${CASHEW_SECRET_KEY:?set CASHEW_SECRET_KEY}"
+AUTH="Authorization: Bearer $CASHEW_SECRET_KEY"
+
+echo "1/4 Creating a payment session..."
+SESSION=$(curl -sS -X POST "$CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: smoke-$(date +%s)" \
+  -d '{"amount":2500,"currency":"usd","description":"Smoke test"}')
+ID=$(echo "$SESSION" | jq -r '.id // empty')
+if [ -z "$ID" ]; then echo "$SESSION" | jq .; exit 1; fi
+
+echo "2/4 Open this URL and pay (test card 4242 4242 4242 4242, or pick an outcome on the simulated checkout):"
+echo "$SESSION" | jq -r '.checkoutUrl'
+
+echo "3/4 Waiting for the result (up to 3 minutes)..."
+STATUS=open
+for i in $(seq 1 90); do
+  STATUS=$(curl -sS "$CASHEW_BASE_URL/v1/payment-sessions/$ID" -H "$AUTH" | jq -r '.status')
+  echo "  status: $STATUS"
+  [ "$STATUS" != "open" ] && break
+  sleep 2
+done
+
+if [ "$STATUS" = "succeeded" ]; then
+  echo "4/4 Refunding the payment in full..."
+  curl -sS -X POST "$CASHEW_BASE_URL/v1/payment-sessions/$ID/refunds" \
+    -H "$AUTH" -H "Content-Type: application/json" -d '{}' | jq .
+else
+  echo "4/4 The payment ended as '$STATUS': nothing to refund."
+fi
+```
+
+**Common mistakes**
+
+- Running it with a live key: it would create a real payment session. Use a test key.
+- Forgetting to pay: the script waits up to 3 minutes for you to open the link and pay.
+
+## Getting the result: webhooks or polling
+
+How you learn that a customer paid: let Cash.ew call your server, or ask the API.
+
+> **Webhooks are the recommended way** Cash.ew calls your server with a **signed** request when a payment succeeds, fails or is refunded. Verify the signature, then confirm the payment with the API. See the **Webhooks** group: start with "Webhooks overview" and "Verify signatures".
+
+- Cash.ew confirms every result with the card network itself and records it on the session. You do not call or configure anything for that: the only thing that changes a payment’s `status` is Cash.ew’s own confirmation.
+- **With webhooks:** register an endpoint under Developers > Webhooks. You receive `payment.succeeded` / `payment.failed` as they happen, and still confirm the payment with `GET /v1/payment-sessions/:id` before you ship.
+- **With polling** (no public endpoint needed, or as a safety net): poll `GET /v1/payment-sessions/:id` until `status` is no longer `open`, or fetch it when the customer comes back to your `returnUrl`.
+- The hosted checkout’s return page polls Cash.ew every 2 seconds for up to a minute and never trusts anything in the URL the customer arrives with.
+
+Poll for the result:
+
+cURL:
+
+```bash
+# Poll every 2 seconds until the status is no longer "open" (needs jq).
+ID=pay_8Zq2xT1mK9aB4cD6eF8gHj
+for i in $(seq 1 60); do
+  STATUS=$(curl -sS "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/$ID" -H "Authorization: Bearer YOUR_SECRET_KEY" | jq -r '.status')
+  echo "status: $STATUS"
+  [ "$STATUS" != "open" ] && break
+  sleep 2
+done
+```
+
+Node.js:
+
+```js
+const BASE_URL = 'https://YOUR_CASHEW_BASE_URL';
+
+async function waitForResult(id, { tries = 30, delayMs = 2000 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    const res = await fetch(`${BASE_URL}/v1/payment-sessions/${id}`, {
+      headers: { Authorization: 'Bearer YOUR_SECRET_KEY' }, // server-side only
+    });
+    const session = await res.json();
+    if (session.status !== 'open') return session; // succeeded | failed | refunded | expired
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
+  return null; // still open: the customer may not have paid yet
+}
+```
+
+**Common mistakes**
+
+- Fulfilling the order when the customer lands on your return page: always check `status` with the API first.
+- Polling forever: stop after a bounded time and treat the payment as undecided; the session expires after 24 hours.
+
+## Errors
+
+Every error uses the same envelope. Use the HTTP status for flow control and the code for logic.
+
+### The error envelope
+
+Error envelope:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Please check the highlighted fields.",
+    "fields": { "amount": "Minimum amount is 50 (0.50)" },
+    "requestId": "req_..."
+  }
+}
+```
+
+`fields` appears on validation errors and maps field names to messages. `requestId` identifies the request: include it when you contact support. Messages are safe to show to users.
+
+### All error codes
+
+**Error codes**
+
+| HTTP | code | When |
+| --- | --- | --- |
+| 400 | `validation_error` | The body, query or header is invalid. `fields` says which field and why: amount below the minimum, unsupported currency, unknown property, bad Idempotency-Key. |
+| 401 | `invalid_api_key` | The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused. |
+| 403 | `kyc_required` | You used a live key but your account has not passed identity verification (KYC) yet. |
+| 404 | `not_found` | No such payment session in the mode of your key (test and live data never mix), or the id is malformed. |
+| 409 | `idempotency_conflict` | The Idempotency-Key was already used with a different request, or a request with this key is still being processed. |
+| 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, or the refund could not be processed. |
+| 429 | `rate_limited` | Too many requests. Wait for the number of seconds in the Retry-After header, then retry. |
+| 500 | `internal_error` | Something went wrong on our side. Safe to retry (use an Idempotency-Key when creating sessions). |
+| 502 | `processor_unavailable` | The card processing service failed or is unreachable. Nothing was created; safe to retry. |
+| 503 | `payments_unavailable` | Card payments are not enabled for this mode yet. |
+
+### 401 invalid_api_key
+
+A wrong or missing key (the placeholder is not a valid key):
+
+```bash
+curl -i "https://YOUR_CASHEW_BASE_URL/v1/balance" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+What you’ll see:
+
+```http
+HTTP/1.1 401 Unauthorized
+www-authenticate: Bearer realm="cashew"
+
+{ "error": { "code": "invalid_api_key", "message": "Invalid API key.", "requestId": "af29909512462b64" } }
+```
+
+### 400 validation_error
+
+Amount too small and an unsupported currency:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "amount": 10,
+  "currency": "gbp"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    amount: 10,
+    currency: 'gbp',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Please check the highlighted fields.",
+    "fields": { "amount": "Minimum amount is 50 (0.50)", "currency": "Unsupported currency. Use \"usd\" or \"eur\"." },
+    "requestId": "02836fa67386ed84"
+  }
+}
+```
+
+### 404 not_found
+
+A session id that does not exist in this mode:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_AAAAAAAAAAAAAAAAAAAAAA" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_AAAAAAAAAAAAAAAAAAAAAA', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see:
+
+```json
+{ "error": { "code": "not_found", "message": "Payment session not found.", "requestId": "6af22d93d524e815" } }
+```
+
+### 409 idempotency_conflict
+
+See "Idempotency & retries": the same `Idempotency-Key` with a different body.
+
+### 429 rate_limited
+
+Wait for the number of seconds in the `Retry-After` header, then retry. Do not retry in a tight loop.
+
+Retry on 429, honouring Retry-After:
+
+cURL:
+
+```bash
+# Retry on 429, waiting as long as the Retry-After header says.
+request() {
+  while :; do
+    CODE=$(curl -sS -o body.json -D headers.txt -w '%{http_code}' "$@")
+    [ "$CODE" != "429" ] && break
+    WAIT=$(awk -F': ' 'tolower($1)=="retry-after" {print $2+0}' headers.txt)
+    echo "rate limited, waiting ${WAIT:-5}s" >&2
+    sleep "${WAIT:-5}"
+  done
+  cat body.json
+}
+
+request "https://YOUR_CASHEW_BASE_URL/v1/balance" -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+async function call(url, init, attempt = 0) {
+  const res = await fetch(url, init);
+  if (res.status === 429 && attempt < 5) {
+    const wait = Number(res.headers.get('retry-after')) || 5; // seconds
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    return call(url, init, attempt + 1);
+  }
+  return res;
+}
+
+const res = await call('https://YOUR_CASHEW_BASE_URL/v1/balance', { headers: { Authorization: 'Bearer YOUR_SECRET_KEY' } });
+```
+
+What you’ll see:
+
+```http
+HTTP/1.1 429 Too Many Requests
+retry-after: 12
+
+{ "error": { "code": "rate_limited", "message": "Too many requests. Please wait a moment and try again.", "requestId": "..." } }
+```
+
+**Common mistakes**
+
+- Switching on the message text: messages can change, switch on `error.code`.
+- Retrying a 400 or 404: fix the request instead. Only 429, 500, 502 and 503 are worth retrying.
+
+## Rate limits
+
+Requests are limited per API key to keep the API fast for everyone.
+
+- **100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.
+- Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.
+- When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.
+- Creating sessions is safe to retry when you send an `Idempotency-Key`.
+- Polling a session every 2 to 5 seconds, for a bounded time, stays well within the limits.
+
+## Going live
+
+Everything to check before taking real payments.
+
+1. **Get approved (KYC)**: Complete identity verification in the dashboard. Live mode and live keys unlock once your account is approved; until then live keys answer `403 kyc_required`.
+2. **Turn on two-step sign-in (MFA)**: Protect the account that can create live keys and move money. Creating a live key asks you to confirm your password again.
+3. **Create a live key**: Switch the header to **Live**, then Developers > API keys > Create key. Store it in your server’s secrets manager. It is shown once.
+4. **Test the whole flow first**: Run create session, pay with a test card, read the result, refund, using a test key. Include a decline and a 3-D Secure card.
+5. **Switch your server to the live key**: Change only the key (and your base URL if it differs). Everything else stays identical.
+6. **Check live with a small real payment**: Pay a small amount with a real card, confirm it appears under Payments in Live mode, then refund it if you like.
+
+Cash.ew operates card processing for you: there is nothing to set up or configure on the card-processing side yourself.

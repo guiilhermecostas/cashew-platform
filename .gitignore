@@ -1,0 +1,36 @@
+node_modules/
+dist/
+coverage/
+# Environment files hold secrets: ignored everywhere, except the committed *.example templates
+.env
+.env.*
+!.env.example
+*.log
+# Runtime data (local PostgreSQL cluster in backend/data/pg, encrypted uploads): never committed, backed up separately
+data/
+.DS_Store
+.vite/
+*.tsbuildinfo
+
+# Keys and certificates: never part of the repository
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.env
+
+# Local tooling and editors (shared settings, if any, are added explicitly)
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+Thumbs.db
+.claude/settings.local.json
+.scratch/
+
+# Test / browser-automation output
+test-results/
+playwright-report/
+.playwright/
+*.tgz

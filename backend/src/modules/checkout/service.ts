@@ -1,0 +1,660 @@
+import {
+  CURRENCIES,
+  TEST_CARDS,
+  type CardBrand,
+  type CheckoutPublicDto,
+  type CreatePaymentSessionRequest,
+  type Currency,
+  type GatewayName,
+  type Mode,
+  type PaymentSessionDto,
+  type PaymentStatus,
+  type RefundDto,
+  type SessionStatus,
+} from '@cashew/shared';
+import type { Ctx } from '../../lib/context.js';
+import type { AuditActor } from '../../lib/audit.js';
+import { decryptField } from '../../lib/crypto.js';
+import { AppError, Errors } from '../../lib/errors.js';
+import { newId } from '../../lib/ids.js';
+import { GatewayError, type GatewayEvent } from '../gateway/types.js';
+import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
+import { decodeCursor, pageOf } from '../payments/cursor.js';
+import { calcFee } from '../payments/payments.js';
+import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
+
+export const SESSION_TTL_MS = 24 * 3_600_000;
+export const IDEMPOTENCY_TTL_MS = 24 * 3_600_000;
+const PROVIDER_EVENT_TTL_MS = 30 * 86_400_000;
+
+/** `pay_` + 16 random bytes (base64url). Anything else cannot be a payment id, so it is rejected before the database is touched. */
+export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
+
+/**
+ * A checkout session (a payment LINK, never a payment) joined with its payment, if one exists. The payment created for a session
+ * reuses the session's id, so `payment_*` / `failure_code` are NULL until the customer's card attempt has an outcome.
+ */
+export interface SessionRow {
+  id: string;
+  account_id: string;
+  mode: Mode;
+  amount: number;
+  currency: Currency;
+  description: string | null;
+  customer_email: string | null;
+  metadata: string;
+  return_url: string | null;
+  provider: GatewayName;
+  provider_ref: string | null;
+  /** The session's own lifecycle: open (waiting for the customer) → completed (a payment row exists) | expired (never paid). */
+  status: 'open' | 'completed' | 'expired';
+  expires_at: string;
+  created_at: string;
+  /** Card network seen before the payment existed (display only). */
+  card_brand: CardBrand | null;
+  payment_status: PaymentStatus | null;
+  payment_fee: number | null;
+  failure_code: string | null;
+}
+
+/** The session plus what its payment says. Every query selects through this so the join (always by id AND account) lives in one place. */
+const SELECT_SESSION = `SELECT s.id, s.account_id, s.mode, s.amount, s.currency, s.description, s.customer_email, s.metadata, s.return_url, s.provider,
+       s.provider_ref, s.status, s.expires_at, s.created_at, COALESCE(p.card_brand, s.card_brand) AS card_brand,
+       p.status AS payment_status, p.fee AS payment_fee, p.failure_code AS failure_code
+  FROM checkout_sessions s LEFT JOIN payments p ON p.id = s.id AND p.account_id = s.account_id`;
+
+const gatewayDown = () =>
+  new AppError('processor_unavailable', 'The card processing service is temporarily unavailable. Please try again.', 502);
+const notRefundable = (m: string) => new AppError('payment_not_refundable', m, 409);
+const isCurrency = (c: string): c is Currency => (CURRENCIES as readonly string[]).includes(c);
+
+export const checkoutUrl = (ctx: Ctx, id: string) => `${ctx.env.origins[0]}/pay/${id}`;
+
+export async function loadSession(ctx: Ctx, id: string, scope?: { accountId: string; mode: Mode }): Promise<SessionRow | null> {
+  const row = scope
+    ? await ctx.db.one<SessionRow>(`${SELECT_SESSION} WHERE s.id = ? AND s.account_id = ? AND s.mode = ?`, id, scope.accountId, scope.mode)
+    : await ctx.db.one<SessionRow>(`${SELECT_SESSION} WHERE s.id = ?`, id);
+  return row ?? null;
+}
+
+const metadataOf = (row: SessionRow): Record<string, string> => {
+  try {
+    const m = JSON.parse(row.metadata ?? '{}') as unknown;
+    return m && typeof m === 'object' ? (m as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+};
+export const isExpired = (row: SessionRow, now = Date.now()) => Date.parse(row.expires_at) <= now;
+/** Can still be paid: open (no card attempt has an outcome yet) and not past its expiry. */
+export const isPayable = (row: SessionRow, now = Date.now()) => row.status === 'open' && !row.payment_status && !isExpired(row, now);
+/** What the merchant and the hosted page see: the payment's status once it exists, otherwise open | expired. */
+export const sessionStatusOf = (row: SessionRow, now = Date.now()): SessionStatus =>
+  row.payment_status ?? (row.status === 'expired' || isExpired(row, now) ? 'expired' : 'open');
+
+/**
+ * The merchant's view of a session. Deliberately processor-agnostic: no provider name, token, key or secret ever appears here
+ * (the hosted checkout page gets what it needs from its own public endpoint).
+ */
+export const toSessionDto = (ctx: Ctx, row: SessionRow): PaymentSessionDto => ({
+  id: row.id,
+  object: 'payment_session' as const,
+  mode: row.mode,
+  amount: Number(row.amount),
+  currency: row.currency,
+  status: sessionStatusOf(row),
+  description: row.description,
+  customerEmail: row.customer_email,
+  metadata: metadataOf(row),
+  checkoutUrl: checkoutUrl(ctx, row.id),
+  expiresAt: row.expires_at,
+  createdAt: row.created_at,
+});
+
+// ── create ──────────────────────────────────────────────────────────────────
+/**
+ * Creates a checkout session (an open payment link, NOT a payment) plus a gateway intent. Shared by the API-key endpoint and the
+ * dashboard. The payment row only appears once the customer's card attempt has an outcome. The session row is written first so the provider reference can always be traced back to it; if the gateway fails the row is removed again
+ * and the caller gets a clean 502 (nothing from the provider is forwarded).
+ */
+export async function createSession(
+  ctx: Ctx,
+  p: {
+    accountId: string;
+    mode: Mode;
+    body: CreatePaymentSessionRequest;
+    via: 'api' | 'dashboard';
+    keyId?: string | null;
+    actor: AuditActor;
+  },
+): Promise<PaymentSessionDto> {
+  const gateway = ctx.gateways.forMode(p.mode); // throws gateway_not_configured (live without keys) before anything is written
+  const now = new Date();
+  const id = newId('pay');
+  const { body } = p;
+  await ctx.db.run(
+    `INSERT INTO checkout_sessions (id, account_id, mode, amount, currency, description, customer_email, metadata, return_url, provider, provider_ref,
+                                    status, expires_at, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,'open',?,?)`,
+    id,
+    p.accountId,
+    p.mode,
+    body.amount,
+    body.currency,
+    body.description || null,
+    body.customerEmail ?? null,
+    JSON.stringify(body.metadata ?? {}),
+    body.returnUrl ?? null,
+    gateway.name,
+    new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
+    now.toISOString(),
+  );
+  let intent;
+  try {
+    intent = await gateway.createIntent({
+      paymentId: id,
+      accountId: p.accountId,
+      mode: p.mode,
+      amount: body.amount,
+      currency: body.currency,
+      description: body.description || null,
+      metadata: body.metadata ?? {},
+    });
+  } catch (e) {
+    await ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ? AND provider_ref IS NULL', id, p.accountId);
+    ctx.log.error(
+      { gateway: gateway.name, mode: p.mode, detail: e instanceof GatewayError ? e.detail : 'unexpected' },
+      'payment session: gateway failed',
+    );
+    throw gatewayDown();
+  }
+  await ctx.db.run('UPDATE checkout_sessions SET provider_ref = ? WHERE id = ? AND account_id = ?', intent.providerRef, id, p.accountId);
+  await ctx.audit.record('payment_session.created', p.actor, {
+    sessionId: id,
+    mode: p.mode,
+    currency: body.currency,
+    amount: body.amount,
+    gateway: gateway.name,
+    via: p.via,
+    ...(p.keyId ? { keyId: p.keyId } : {}),
+  });
+  return toSessionDto(ctx, (await loadSession(ctx, id))!);
+}
+
+// ── state changes (webhook, sandbox confirm, expiry): idempotent, one transaction each ──────────────────────────
+export interface Evidence {
+  provider: GatewayName;
+  providerRef: string;
+  mode: Mode;
+  /** Amount of the payment as the provider reports it. Must equal ours. */
+  amount: number;
+  currency: string;
+  /** The mode our own metadata on the provider object claims (cashew_mode), if any. Must equal the payment's mode. */
+  claimedMode?: string | null;
+  /** Our payment id echoed back by the provider (metadata), if any. Must equal ours. */
+  paymentId?: string | null;
+  /** Provider event id: processed at most once. */
+  eventId?: string | null;
+  eventType?: string;
+}
+export type Outcome = 'applied' | 'noop' | 'duplicate' | 'unknown' | 'mismatch';
+
+const systemActor = (row: SessionRow): AuditActor => ({ accountId: row.account_id });
+
+/**
+ * Dedupe + lookup + verification, all inside one transaction.
+ *  - The provider event id is claimed with INSERT … ON CONFLICT DO NOTHING: of two concurrent deliveries of one event, the second waits for the
+ *    first to commit and then reports a duplicate.
+ *  - The session row is LOCKED (FOR UPDATE) in its own statement before it is read through the join: concurrent state changes of one payment
+ *    (a webhook, the sandbox confirmation, a refund) run one after the other, and the read that follows (a NEW statement, hence a new snapshot
+ *    under READ COMMITTED) sees what the previous one committed. The lock is released at COMMIT, after the ledger rows are written.
+ */
+function withSession(ctx: Ctx, ev: Evidence, fn: (row: SessionRow) => Promise<Outcome>): Promise<Outcome> {
+  return ctx.db.tx(async () => {
+    if (ev.eventId) {
+      const r = await ctx.db.run(
+        'INSERT INTO provider_events (id, provider, type, received_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING',
+        ev.eventId,
+        ev.provider,
+        ev.eventType ?? 'unknown',
+        new Date().toISOString(),
+      );
+      if (r.changes !== 1) return 'duplicate';
+    }
+    await ctx.db.run('SELECT id FROM checkout_sessions WHERE provider = ? AND provider_ref = ? FOR UPDATE', ev.provider, ev.providerRef);
+    const row = await ctx.db.one<SessionRow>(`${SELECT_SESSION} WHERE s.provider = ? AND s.provider_ref = ?`, ev.provider, ev.providerRef);
+    if (!row) return 'unknown'; // not ours (a Stripe account can carry other PaymentIntents)
+    const problems: string[] = [];
+    if (row.mode !== ev.mode || (ev.claimedMode && ev.claimedMode !== row.mode)) problems.push('mode');
+    if (Number(row.amount) !== ev.amount) problems.push('amount');
+    if (row.currency !== ev.currency.toUpperCase()) problems.push('currency');
+    if (ev.paymentId && ev.paymentId !== row.id) problems.push('payment_id');
+    if (problems.length) {
+      await ctx.audit.record('payment.mismatch', systemActor(row), { paymentId: row.id, mismatch: problems, event: ev.eventType ?? null });
+      return 'mismatch';
+    }
+    return fn(row);
+  });
+}
+
+/**
+ * The payment of a session is created here, the first time a card attempt has an outcome, with the SAME id as the session. The
+ * session is marked completed in the same transaction (always call this inside one).
+ */
+async function createPayment(
+  ctx: Ctx,
+  s: SessionRow,
+  o: { status: 'succeeded' | 'failed'; fee: number; net: number; brand: CardBrand | null; failureCode: string | null; at: Date },
+): Promise<void> {
+  await ctx.db.run(
+    `INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at)
+     VALUES (?,?,?,?,?,?,?,?,'card',?,?,?,?,?)`,
+    s.id,
+    s.account_id,
+    s.mode,
+    s.amount,
+    s.currency,
+    o.fee,
+    o.net,
+    o.status,
+    o.brand ?? s.card_brand,
+    s.description,
+    s.customer_email,
+    o.failureCode,
+    o.at.toISOString(),
+  );
+  await ctx.db.run("UPDATE checkout_sessions SET status = 'completed' WHERE id = ? AND account_id = ?", s.id, s.account_id);
+}
+
+/**
+ * Card charged → payment `succeeded`: fee, net and the two ledger entries are written together. The payment row is created now, or
+ * a `failed` one (an earlier declined attempt of the same session) is flipped. Replays and late duplicates change nothing.
+ * A success reported by the provider is always booked, even on an expired session: the money has moved.
+ */
+export function applyPaymentSucceeded(ctx: Ctx, ev: Evidence & { brand?: CardBrand | null }): Promise<Outcome> {
+  return withSession(ctx, ev, async (row) => {
+    if (row.payment_status === 'succeeded' || row.payment_status === 'refunded') return 'noop';
+    const fee = calcFee(Number(row.amount), row.currency);
+    const net = Number(row.amount) - fee;
+    const at = new Date();
+    if (row.payment_status === 'failed') {
+      const r = await ctx.db.run(
+        "UPDATE payments SET status = 'succeeded', fee = ?, net = ?, failure_code = NULL, card_brand = COALESCE(?, card_brand) WHERE id = ? AND account_id = ? AND status = 'failed'",
+        fee,
+        net,
+        ev.brand ?? null,
+        row.id,
+        row.account_id,
+      );
+      if (r.changes !== 1) return 'noop';
+    } else {
+      await createPayment(ctx, row, { status: 'succeeded', fee, net, brand: ev.brand ?? null, failureCode: null, at });
+    }
+    const base = {
+      accountId: row.account_id,
+      mode: row.mode,
+      currency: row.currency,
+      refId: row.id,
+      availableOn: new Date(at.getTime() + settlementMs(row.mode)),
+      createdAt: at,
+    };
+    await addLedgerEntry(ctx.db, { ...base, amount: Number(row.amount), type: 'payment' });
+    await addLedgerEntry(ctx.db, { ...base, amount: -fee, type: 'fee' });
+    await ctx.audit.record('payment.succeeded', systemActor(row), {
+      paymentId: row.id,
+      mode: row.mode,
+      currency: row.currency,
+      amount: Number(row.amount),
+      gateway: row.provider,
+    });
+    await emitPaymentEvent(ctx, 'payment.succeeded', row.account_id, row.id); // same transaction: announced if and only if booked
+    return 'applied';
+  });
+}
+
+/** Card declined → payment `failed` (created now). Any later attempt, or a payment that already has an outcome, is a no-op: a success is never downgraded. */
+export function applyPaymentFailed(ctx: Ctx, ev: Evidence & { failureCode: string }): Promise<Outcome> {
+  return withSession(ctx, ev, async (row) => {
+    if (row.payment_status) return 'noop';
+    await createPayment(ctx, row, { status: 'failed', fee: 0, net: 0, brand: null, failureCode: ev.failureCode, at: new Date() });
+    await ctx.audit.record('payment.failed', systemActor(row), { paymentId: row.id, mode: row.mode, failureCode: ev.failureCode });
+    await emitPaymentEvent(ctx, 'payment.failed', row.account_id, row.id);
+    return 'applied';
+  });
+}
+
+/** The provider cancelled the payment attempt before any charge: an open session is closed (`expired`) and NO payment is created. */
+export function applySessionCanceled(ctx: Ctx, ev: Evidence): Promise<Outcome> {
+  return withSession(ctx, ev, async (row) => {
+    if (row.payment_status) return 'noop';
+    const r = await ctx.db.run(
+      "UPDATE checkout_sessions SET status = 'expired' WHERE id = ? AND account_id = ? AND status = 'open'",
+      row.id,
+      row.account_id,
+    );
+    if (r.changes !== 1) return 'noop';
+    await ctx.audit.record('payment_session.expired', systemActor(row), { sessionId: row.id, mode: row.mode, reason: 'canceled' });
+    return 'applied';
+  });
+}
+
+/** Display-only: remembers the card network (visa | mastercard) once the provider tells us, on the payment or, if it does not exist yet, on the session. */
+export function applyCardDetails(ctx: Ctx, ev: Evidence & { brand: CardBrand | null }): Promise<Outcome> {
+  return withSession(ctx, ev, async (row) => {
+    if (!ev.brand || row.card_brand) return 'noop';
+    const table = row.payment_status ? 'payments' : 'checkout_sessions';
+    await ctx.db.run(
+      `UPDATE ${table} SET card_brand = ? WHERE id = ? AND account_id = ? AND card_brand IS NULL`,
+      ev.brand,
+      row.id,
+      row.account_id,
+    );
+    return 'applied';
+  });
+}
+
+/** Total already refunded on a payment, derived from the ledger (the single source of truth for money). */
+export async function refundedSoFar(ctx: Ctx, row: Pick<SessionRow, 'id' | 'account_id' | 'mode'>): Promise<number> {
+  return Number(
+    (await ctx.db.one<{ n: number }>(
+      "SELECT COALESCE(-SUM(amount), 0) AS n FROM ledger_entries WHERE account_id = ? AND mode = ? AND type = 'refund' AND ref_id = ?",
+      row.account_id,
+      row.mode,
+      row.id,
+    ))!.n,
+  );
+}
+
+/**
+ * Records a refund. `refundedTotal` is the TOTAL refunded on the payment so far (the provider's view); only the part we have not
+ * booked yet is written, so the same refund arriving through the API response AND the webhook is booked exactly once, in any order.
+ */
+export function applyRefund(
+  ctx: Ctx,
+  ev: Evidence & { refundedTotal: number; source: 'api' | 'dashboard' | 'webhook'; refundId?: string },
+): Promise<Outcome> {
+  return withSession(ctx, ev, async (row) => {
+    if (row.payment_status !== 'succeeded' && row.payment_status !== 'refunded') return 'noop';
+    const done = await refundedSoFar(ctx, row);
+    const delta = Math.min(ev.refundedTotal, Number(row.amount)) - done;
+    if (delta <= 0) return 'noop';
+    const at = new Date();
+    // Like the simulated refund: the money leaves immediately and the processing fee is not returned.
+    await addLedgerEntry(ctx.db, {
+      accountId: row.account_id,
+      mode: row.mode,
+      currency: row.currency,
+      amount: -delta,
+      type: 'refund',
+      refId: row.id,
+      availableOn: at,
+      createdAt: at,
+    });
+    const total = done + delta;
+    const full = total >= Number(row.amount);
+    await ctx.db.run(
+      'UPDATE payments SET status = ?, net = ? WHERE id = ? AND account_id = ?',
+      full ? 'refunded' : row.payment_status,
+      full ? 0 : Math.max(0, Number(row.amount) - Number(row.payment_fee) - total),
+      row.id,
+      row.account_id,
+    );
+    await ctx.audit.record('payment.refunded', systemActor(row), { paymentId: row.id, amount: delta, total, full, source: ev.source });
+    await emitRefundEvent(ctx, {
+      accountId: row.account_id,
+      mode: row.mode,
+      paymentId: row.id,
+      currency: row.currency,
+      amount: delta,
+      totalRefunded: total,
+      fullyRefunded: full,
+      ...(ev.refundId ? { refundId: ev.refundId } : {}),
+    });
+    return 'applied';
+  });
+}
+
+/** Maps a verified gateway event onto the state functions above. */
+export async function handleGatewayEvent(ctx: Ctx, provider: GatewayName, mode: Mode, ev: GatewayEvent): Promise<Outcome> {
+  if (ev.type === 'ignored' || !ev.providerRef) return 'noop';
+  const base: Evidence = {
+    provider,
+    mode,
+    claimedMode: ev.mode,
+    providerRef: ev.providerRef,
+    amount: ev.amount,
+    currency: ev.currency,
+    paymentId: ev.paymentId,
+    eventId: ev.id,
+    eventType: ev.rawType,
+  };
+  switch (ev.type) {
+    case 'payment_succeeded':
+      return applyPaymentSucceeded(ctx, { ...base, brand: ev.brand });
+    case 'payment_failed':
+      return applyPaymentFailed(ctx, { ...base, failureCode: ev.failureCode ?? 'card_declined' });
+    case 'payment_canceled':
+      return applySessionCanceled(ctx, base);
+    case 'card_details':
+      return applyCardDetails(ctx, { ...base, brand: ev.brand });
+    case 'payment_refunded':
+      return applyRefund(ctx, { ...base, refundedTotal: ev.refundedAmount, source: 'webhook' });
+  }
+}
+
+const evidenceOf = (row: SessionRow): Evidence => ({
+  provider: row.provider,
+  providerRef: row.provider_ref!,
+  mode: row.mode,
+  amount: Number(row.amount),
+  currency: row.currency,
+  paymentId: row.id,
+});
+
+/** Test mode, sandbox gateway only: the hosted page "pays" with a simulated card. Goes through the same state functions as a webhook. */
+export function confirmSandbox(
+  ctx: Ctx,
+  row: SessionRow,
+  scenario: 'success' | 'requires_authentication' | 'declined_funds' | 'declined',
+): Promise<Outcome> {
+  const ev = evidenceOf(row);
+  if (scenario === 'success' || scenario === 'requires_authentication') return applyPaymentSucceeded(ctx, { ...ev, brand: 'visa' });
+  return applyPaymentFailed(ctx, { ...ev, failureCode: scenario === 'declined_funds' ? 'insufficient_funds' : 'card_declined' });
+}
+
+// ── refunds ─────────────────────────────────────────────────────────────────
+const locks = new Map<string, Promise<unknown>>();
+/** Serialises work per payment inside this process (two refunds of one payment never interleave their provider calls). */
+async function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (locks.get(key) ?? Promise.resolve()).catch(() => undefined).then(fn);
+  locks.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (locks.get(key) === run) locks.delete(key);
+  }
+}
+
+/** Full (no amount) or partial refund of a succeeded provider payment, through the gateway it was paid with. */
+export function refundSession(
+  ctx: Ctx,
+  p: { accountId: string; mode: Mode; paymentId: string; amount?: number; via: 'api' | 'dashboard' },
+): Promise<RefundDto> {
+  return withLock(p.paymentId, async () => {
+    const row = await loadSession(ctx, p.paymentId, { accountId: p.accountId, mode: p.mode });
+    if (!row) throw Errors.notFound('Payment not found.');
+    if (row.payment_status !== 'succeeded') throw notRefundable('Only succeeded payments that are not fully refunded can be refunded.');
+    const done = await refundedSoFar(ctx, row);
+    const remaining = Number(row.amount) - done;
+    const amount = p.amount ?? remaining;
+    if (amount < 1 || amount > remaining) throw notRefundable(`The refund exceeds the refundable amount (${remaining} remaining).`);
+    if (!row.provider_ref) throw notRefundable('This payment has no provider reference.');
+    const gateway = ctx.gateways.byName(row.provider, row.mode);
+    let refund;
+    try {
+      refund = await gateway.refund({
+        providerRef: row.provider_ref,
+        paymentId: row.id,
+        amount,
+        // Same refund retried → same key (the provider returns the first result); a different refund has a different key.
+        idempotencyKey: `cashew_refund_${row.id}_${done}_${amount}`,
+      });
+    } catch (e) {
+      ctx.log.error({ gateway: row.provider, detail: e instanceof GatewayError ? e.detail : 'unexpected' }, 'refund failed');
+      if (e instanceof GatewayError && e.kind === 'rejected') throw notRefundable('This refund could not be processed.');
+      throw gatewayDown();
+    }
+    const refundId = newId('ref'); // our own id: processor ids never leave the server
+    await applyRefund(ctx, { ...evidenceOf(row), refundedTotal: done + refund.amount, source: p.via, refundId });
+    return {
+      id: refundId,
+      paymentId: row.id,
+      amount: refund.amount,
+      currency: row.currency,
+      status: refund.status,
+      createdAt: new Date().toISOString(),
+    };
+  });
+}
+
+// ── expiry ──────────────────────────────────────────────────────────────────
+/**
+ * Open session past expires_at → `expired`; NO payment is created (nothing was charged). The provider payment is cancelled so the
+ * customer can no longer pay it. A session whose card attempt already has an outcome (a payment exists) is never touched.
+ */
+export async function expireSession(ctx: Ctx, row: SessionRow): Promise<void> {
+  if (row.status !== 'open' || row.payment_status) return;
+  if (row.provider_ref) {
+    try {
+      const r = await ctx.gateways.byName(row.provider, row.mode).cancel(row.provider_ref);
+      if (r === 'already_succeeded') return; // paid in the meantime: the webhook will book it
+    } catch (e) {
+      // Provider unreachable: still expire (we no longer hand out the client secret); a late payment is booked by its webhook.
+      ctx.log.warn({ gateway: row.provider, detail: e instanceof GatewayError ? e.detail : 'unexpected' }, 'cancel on expiry failed');
+    }
+  }
+  await ctx.db.tx(async () => {
+    const r = await ctx.db.run(
+      "UPDATE checkout_sessions SET status = 'expired' WHERE id = ? AND account_id = ? AND status = 'open' AND expires_at <= ?",
+      row.id,
+      row.account_id,
+      new Date().toISOString(),
+    );
+    if (r.changes === 1)
+      await ctx.audit.record('payment_session.expired', systemActor(row), { sessionId: row.id, mode: row.mode, reason: 'timeout' });
+  });
+}
+
+/** Lazy expiry on access: returns the up-to-date row. */
+export async function freshSession(ctx: Ctx, row: SessionRow): Promise<SessionRow> {
+  if (row.status !== 'open' || row.payment_status || !isExpired(row)) return row;
+  await expireSession(ctx, row);
+  return (await loadSession(ctx, row.id)) ?? row;
+}
+
+/** Expires every due open session (optionally only one account's). Returns how many were due. */
+export async function expireDue(ctx: Ctx, o: { now?: Date; limit?: number; accountId?: string } = {}): Promise<number> {
+  const due = await ctx.db.all<SessionRow>(
+    `${SELECT_SESSION} WHERE s.status = 'open' AND s.expires_at <= ?${o.accountId ? ' AND s.account_id = ?' : ''} ORDER BY s.expires_at ASC LIMIT ?`,
+    (o.now ?? new Date()).toISOString(),
+    ...(o.accountId ? [o.accountId] : []),
+    o.limit ?? 100,
+  );
+  for (const row of due) await expireSession(ctx, row);
+  return due.length;
+}
+
+/** Periodic sweep (see app.ts): expires due sessions and deletes old idempotency keys / processed webhook events. */
+export async function sweepExpired(ctx: Ctx, now: Date = new Date()): Promise<number> {
+  const n = await expireDue(ctx, { now });
+  await ctx.db.run('DELETE FROM idempotency_keys WHERE created_at < ?', new Date(now.getTime() - IDEMPOTENCY_TTL_MS).toISOString());
+  await ctx.db.run('DELETE FROM provider_events WHERE received_at < ?', new Date(now.getTime() - PROVIDER_EVENT_TTL_MS).toISOString());
+  return n;
+}
+
+export async function listSessions(
+  ctx: Ctx,
+  accountId: string,
+  mode: Mode,
+  q: { status?: SessionStatus; currency?: string; limit: number; cursor?: string },
+) {
+  const cur = decodeCursor(q.cursor);
+  const nowIso = new Date().toISOString();
+  const where = ['s.account_id = ?', 's.mode = ?'];
+  const args: (string | number)[] = [accountId, mode];
+  if (q.status) {
+    // Same rule as sessionStatusOf(): the payment's status if it exists, else expired (flagged or past its expiry) or open.
+    where.push("COALESCE(p.status, CASE WHEN s.status = 'expired' OR s.expires_at <= ? THEN 'expired' ELSE 'open' END) = ?");
+    args.push(nowIso, q.status);
+  }
+  if (q.currency) {
+    where.push('s.currency = ?');
+    args.push(q.currency);
+  }
+  if (cur) {
+    where.push('(s.created_at < ? OR (s.created_at = ? AND s.id < ?))');
+    args.push(cur.at, cur.at, cur.id);
+  }
+  const rows = await ctx.db.all<SessionRow>(
+    `${SELECT_SESSION} WHERE ${where.join(' AND ')} ORDER BY s.created_at DESC, s.id DESC LIMIT ?`,
+    ...args,
+    q.limit + 1,
+  );
+  return pageOf(rows, q.limit);
+}
+
+// ── hosted checkout (public) ────────────────────────────────────────────────
+/** Company legal name from the (encrypted) KYC details when there is one, else the owner's name. Decryption failures are swallowed. */
+export async function merchantName(ctx: Ctx, accountId: string): Promise<string> {
+  const acct = await ctx.db.one<{ kyc_details_enc: string | null }>('SELECT kyc_details_enc FROM accounts WHERE id = ?', accountId);
+  if (acct?.kyc_details_enc) {
+    try {
+      const d = JSON.parse(decryptField(ctx.env.encryptionKey, acct.kyc_details_enc, `account:${accountId}:kyc`)) as {
+        legalName?: unknown;
+      };
+      if (typeof d.legalName === 'string' && d.legalName.trim()) return d.legalName.trim().slice(0, 120);
+    } catch {
+      /* fall back to the owner's name */
+    }
+  }
+  const u = await ctx.db.one<{ first_name: string; last_name: string }>(
+    'SELECT first_name, last_name FROM users WHERE account_id = ? ORDER BY created_at ASC, id ASC LIMIT 1',
+    accountId,
+  );
+  return u ? `${u.first_name} ${u.last_name}`.trim() : 'Merchant';
+}
+
+/** What the customer's browser may know. No email, no account/key identifiers; secrets only while the payment can still be completed. */
+export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<CheckoutPublicDto> {
+  let publishableKey: string | null = null;
+  let clientSecret: string | null = null;
+  if (isPayable(row) && row.provider_ref) {
+    const gw = ctx.gateways.byName(row.provider, row.mode);
+    try {
+      clientSecret = await gw.retrieveClientSecret(row.provider_ref);
+    } catch (e) {
+      ctx.log.error(
+        { gateway: row.provider, detail: e instanceof GatewayError ? e.detail : 'unexpected' },
+        'checkout: client secret unavailable',
+      );
+      throw gatewayDown();
+    }
+    publishableKey = gw.publishableKey;
+  }
+  return {
+    id: row.id,
+    mode: row.mode,
+    gateway: row.provider,
+    merchantName: await merchantName(ctx, row.account_id),
+    amount: Number(row.amount),
+    currency: isCurrency(row.currency) ? row.currency : 'USD',
+    description: row.description,
+    status: sessionStatusOf(row),
+    failureCode: row.failure_code,
+    publishableKey,
+    clientSecret,
+    returnUrl: row.return_url,
+    expiresAt: row.expires_at,
+    testCards: row.mode === 'test' ? TEST_CARDS : null,
+  };
+}

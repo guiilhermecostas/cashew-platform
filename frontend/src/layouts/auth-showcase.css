@@ -1,0 +1,199 @@
+/* Left panel of the auth screens. A fixed dark palette in both themes (like a product hero): neutral, one orange accent, no decoration. */
+.auth-showcase {
+  --sc-text: #f4f4f5;
+  --sc-muted: #a1a1aa;
+  --sc-card: #16171a;
+  --sc-line: rgb(255 255 255 / 9%);
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 44px 48px;
+  color: var(--sc-text);
+  background:
+    radial-gradient(760px 420px at 100% 0%, rgb(245 154 35 / 15%), transparent 62%),
+    linear-gradient(rgb(255 255 255 / 3.5%) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgb(255 255 255 / 3.5%) 1px, transparent 1px) 0 0 / 44px 44px,
+    #0e0f11;
+}
+.sc-eyebrow {
+  margin: 0 0 12px;
+  color: #f59a23;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.auth-showcase h2 {
+  margin: 0;
+  max-width: 460px;
+  font-size: 28px;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+}
+.sc-lead {
+  margin: 14px 0 0;
+  max-width: 440px;
+  color: var(--sc-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* illustrative product preview */
+.sc-preview {
+  position: relative;
+  width: min(420px, 100%);
+  margin: 0 auto;
+  padding: 18px 0 26px;
+}
+.sc-card {
+  padding: 18px 20px 14px;
+  border: 1px solid var(--sc-line);
+  border-radius: 14px;
+  background: var(--sc-card);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 70%);
+}
+.sc-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sc-muted);
+  font-size: 12.5px;
+}
+.sc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+}
+.sc-pill {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--sc-line);
+  border-radius: 999px;
+  font-size: 11px;
+}
+.sc-amount {
+  margin-top: 12px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.sc-amount small {
+  color: var(--sc-muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.sc-meta {
+  margin-top: 2px;
+  color: var(--sc-muted);
+  font-size: 12.5px;
+}
+.sc-chart {
+  display: block;
+  width: 100%;
+  height: 64px;
+  margin-top: 14px;
+}
+.sc-caption {
+  margin-top: 6px;
+  color: var(--sc-muted);
+  font-size: 11.5px;
+}
+.sc-chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--sc-line);
+  border-radius: 10px;
+  background: #1d1e22;
+  color: var(--sc-text);
+  font-size: 12.5px;
+  box-shadow: 0 12px 30px -10px rgb(0 0 0 / 70%);
+  white-space: nowrap;
+}
+.sc-chip code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 7%);
+  color: var(--sc-muted);
+  font:
+    11px/1.4 ui-monospace,
+    'SF Mono',
+    Menlo,
+    Consolas,
+    monospace;
+}
+.sc-chip-a {
+  left: -14px;
+  bottom: 0;
+}
+.sc-chip-b {
+  right: -14px;
+  top: 0;
+}
+
+/* assurances */
+.sc-list {
+  list-style: none;
+  margin: 0;
+  padding: 22px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 26px;
+  border-top: 1px solid var(--sc-line);
+}
+.sc-list li {
+  min-width: 0;
+  padding-left: 14px;
+  border-left: 2px solid rgb(245 154 35 / 80%);
+}
+.sc-list b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sc-list span {
+  display: block;
+  margin-top: 2px;
+  color: var(--sc-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.sc-foot {
+  margin: 0;
+  color: var(--sc-muted);
+  font-size: 12px;
+}
+
+/* smaller laptops: drop the illustration before anything gets cramped */
+@media (max-height: 760px) {
+  .sc-preview {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .auth-showcase {
+    padding: 32px 28px;
+  }
+  .auth-showcase h2 {
+    font-size: 24px;
+  }
+  .sc-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc-chip-a {
+    left: 0;
+  }
+  .sc-chip-b {
+    right: 0;
+  }
+}

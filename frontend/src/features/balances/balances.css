@@ -1,0 +1,125 @@
+/* Balances feature styles (tokens only). */
+.balance-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin: 0 0 var(--sp-3);
+}
+.balance-figures dt {
+  font-size: var(--font-sm);
+  color: var(--text-2);
+  font-weight: 500;
+}
+.balance-figures dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.balance-main {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.balance-sub {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.balance-actions {
+  gap: var(--sp-3);
+}
+.section-head {
+  font-size: 14px;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+@media (max-width: 400px) {
+  .balance-figures {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+}
+
+/* Live payout requirements (create-payout dialog) */
+.payout-req {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  padding: var(--sp-3) var(--sp-4);
+}
+.payout-req-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.payout-req-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.payout-req-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 30px;
+  padding: var(--sp-1) 0;
+  font-size: var(--font-base);
+}
+.payout-req-item + .payout-req-item {
+  border-top: 1px solid var(--border);
+}
+.payout-req-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.payout-req-item .btn {
+  flex: none;
+}
+.req-ok {
+  color: var(--good);
+  flex: none;
+}
+.req-open {
+  color: var(--warn);
+  flex: none;
+}
+.payout-req-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: var(--font-base);
+  color: var(--text-2);
+}
+.payout-blocked {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--font-sm);
+}
+.payout-req-reason {
+  display: block;
+  color: var(--bad);
+  font-size: var(--font-sm);
+}

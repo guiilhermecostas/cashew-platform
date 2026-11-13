@@ -1,0 +1,17 @@
+# Documentation index
+
+| Document                                                      | What it covers                                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| [project-structure.md](project-structure.md)                  | What lives where (backend, frontend, shared, database) and who may import what                          |
+| [development.md](development.md)                              | Run locally, scripts, conventions, testing, troubleshooting                                             |
+| [deployment.md](deployment.md) · [pt-BR](deployment.pt-BR.md) | **Putting it online** (Supabase + Render): step by step, e-mail DNS, go-live checklist, troubleshooting |
+| [environment.md](environment.md)                              | Every `.env` file and variable, dev vs production, rotation                                             |
+| [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                           |
+| [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                   |
+| [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                      |
+| [payments.md](payments.md)                                    | Card payments through Stripe, the sandbox gateway, payouts                                              |
+| [webhooks.md](webhooks.md)                                    | Merchant webhooks: events, signature, retries                                                           |
+| [kpi.md](kpi.md)                                              | KPI dashboard definitions                                                                               |
+| [developer-portal.md](developer-portal.md)                    | The Developers page, documentation content and the example project                                      |
+| [adr/](adr/README.md)                                         | Architecture decision records                                                                           |
+| [../database/README.md](../database/README.md)                | Database schema file, create / back up / restore, list of tables                                        |

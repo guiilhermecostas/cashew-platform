@@ -1,0 +1,103 @@
+# ==============================================================================================================
+# Cash.ew on Render (Blueprint).  New > Blueprint > pick this repository: Render reads this file and creates the service.
+# Step-by-step guide for the owner: docs/deployment.md (English) and docs/deployment.pt-BR.md (Portugues).
+#
+# ONE web service runs everything: the API (/api, /v1, /webhooks), the health checks (/healthz, /readyz) and the built web app
+# on the SAME origin (the session cookie is `__Host-` + SameSite=Strict, so site and API must share one origin).
+# The database is Supabase Postgres (not created here). E-mail goes out through SMTP (Resend, Postmark or Amazon SES).
+#
+# NO real value is ever written in this file.
+#   - `value:`          a fixed, non-secret setting.
+#   - `sync: false`     a SECRET or a setting only you know: Render asks you for it when you create the Blueprint, it is never read from git.
+#   - generateValue     NOT used on purpose: ENCRYPTION_KEY and PASSWORD_PEPPER are permanent (a new value would make encrypted data
+#                       unreadable and every password invalid), so a platform that re-generates values is the wrong tool for them.
+#                       Create them once with `npm run secrets:generate` (docs/deployment.md, step 3) and keep a copy in a password manager.
+# Optional variables (Stripe keys, reply-to, database CA) are listed at the bottom as comments: add them in
+# Render > your service > Environment when you need them.
+# ==============================================================================================================
+services:
+  - type: web
+    name: cashew
+    runtime: node
+    # Virginia: the closest Render region to the Supabase project (AWS us-east-1, N. Virginia): every database round trip stays in one area.
+    # Customers in Europe see roughly 90-100 ms of extra latency. Region cannot be changed later: to move, change this line AND use a Supabase
+    # project in a nearby region (frankfurt, oregon, ohio, singapore also exist; docs/deployment.md, "Changing region later").
+    region: virginia
+    # `starter` is the cheapest plan that supports the persistent disk (KYC documents). `free` has NO disk and sleeps after 15 min:
+    # fine for a quick look, NOT for production (uploaded documents would vanish at every deploy). See docs/deployment.md section 0.
+    plan: starter
+    branch: main
+    autoDeployTrigger: commit # `checksPass` = deploy only after the GitHub CI passed; `off` = deploy by hand
+    # NODE_ENV=production is set for the build too, which makes npm skip devDependencies (vite, tsup, typescript...): ask for them explicitly.
+    # The prune afterwards removes them again, so the running service only holds what it needs.
+    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
+    startCommand: node backend/dist/server.js
+    # /readyz = database + schema + mail transport. A new version only receives traffic once it answers 200; a bad deploy keeps the old one running.
+    healthCheckPath: /readyz
+    maxShutdownDelaySeconds: 30 # SIGTERM -> the app drains in-flight requests for up to 10 s, then exits
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - '**/*.md'
+        - .github/**
+    # Persistent disk for the ENCRYPTED KYC documents (UPLOAD_DIR). A service with a disk cannot run more than one instance
+    # and each deploy restarts it (a few seconds of downtime): acceptable at launch, see docs/deployment.md.
+    disk:
+      name: cashew-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      # ── runtime ──────────────────────────────────────────────────────────────────────────────────────────
+      - key: NODE_VERSION
+        value: 22.16.0 # the repository needs Node >= 22.13 (package.json engines, .nvmrc)
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0 # Render reaches the service from outside the container; PORT is set by Render itself (do not add it)
+      - key: LOG_LEVEL
+        value: info
+      # ── public address and proxy ────────────────────────────────────────────────────────────────────────
+      - key: APP_ORIGIN # https://<name>.onrender.com first, then your own domain (https://app.your-domain.com). No trailing slash, no path.
+        sync: false
+      - key: TRUST_PROXY # how many proxies sit in front of the app: Render's load balancer = 1. Verify with docs/deployment.md step 4.
+        value: '1'
+      - key: COOKIE_SECURE
+        value: 'true'
+      # ── permanent secrets (create once: npm run secrets:generate) ───────────────────────────────────────
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: PASSWORD_PEPPER
+        sync: false
+      # ── database (Supabase, the POOLER connection string of the cashew_app role) ────────────────────────
+      - key: DATABASE_URL
+        sync: false
+      # ── e-mail (SMTP: Resend, Postmark or Amazon SES; docs/deployment.md step 6) ───────────────────────
+      - key: MAIL_DRIVER
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587' # 587 = STARTTLS (SMTP_SECURE=false), 465 = implicit TLS (SMTP_SECURE=true)
+      - key: SMTP_SECURE
+        value: 'false'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM # e.g. Cash.ew <no-reply@your-domain.com>: an address on the domain you authenticated (SPF/DKIM/DMARC)
+        sync: false
+      # ── storage ─────────────────────────────────────────────────────────────────────────────────────────
+      - key: UPLOAD_DIR
+        value: /var/data/uploads # on the persistent disk above
+      # ── development-only switches: pinned OFF (the app refuses to boot if they are on) ──────────────────
+      - key: KYC_AUTO_APPROVE
+        value: 'false'
+      - key: WEBHOOK_ALLOW_PRIVATE_TARGETS
+        value: 'false'
+      # ── OPTIONAL: add in Render > Environment when needed (leave out until then) ────────────────────────
+      # Card processor, TEST mode (without these, test mode uses the built-in sandbox gateway):
+      #   STRIPE_TEST_SECRET_KEY, STRIPE_TEST_PUBLISHABLE_KEY, STRIPE_TEST_WEBHOOK_SECRET
+      # Card processor, LIVE mode (real money: only after docs/deployment.md section 9):
+      #   STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_PUBLISHABLE_KEY, STRIPE_LIVE_WEBHOOK_SECRET
+      # Mail:      MAIL_REPLY_TO (e.g. support@your-domain.com)
+      # Database:  DATABASE_CA_CERT (PEM of the database CA, for strict certificate checking), DATABASE_POOL_MAX, DATABASE_STATEMENT_TIMEOUT_MS

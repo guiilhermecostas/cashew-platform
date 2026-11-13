@@ -1,0 +1,159 @@
+import type { FastifyInstance } from 'fastify';
+import multipart from '@fastify/multipart';
+import { z } from 'zod';
+import {
+  BankAccountRequestSchema,
+  DocumentTypeSchema,
+  KYC_MAX_FILE_BYTES,
+  KycBusinessStepSchema,
+  KycDetailsRequestSchema,
+} from '@cashew/shared';
+import { AppError, Errors, parse } from '../../lib/errors.js';
+import { actorOf, requireAuth, requireVerifiedEmail } from '../../plugins/guards.js';
+import { readDocument, removeDocument, storeDocument } from './documents.js';
+import {
+  addBankAccount,
+  assertEditable,
+  buildKycState,
+  loadAccount,
+  removeBankAccount,
+  saveBusiness,
+  saveDetails,
+  scheduleAutoApprove,
+  submitKyc,
+  touchDraft,
+} from './service.js';
+
+const UploadFieldsSchema = z.object({ type: DocumentTypeSchema });
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The 4-step identity-verification wizard. Every query is scoped by the caller's account id taken from the session — never from the request. */
+export async function kycRoutes(app: FastifyInstance) {
+  const { ctx } = app;
+  const { env, audit } = ctx;
+  const lim = (max: number, timeWindow: string) => ({ rateLimit: { max: env.isTest ? max * 1000 : max, timeWindow } });
+  const timers = new Set<NodeJS.Timeout>();
+  const state = (accountId: string) => buildKycState(ctx, accountId);
+  /** A malformed id can never belong to anybody, so it is reported exactly like an unknown one. */
+  const idParam = (req: { params: unknown }): string => {
+    const id = (req.params as { id?: unknown }).id;
+    if (typeof id !== 'string' || !ID_RE.test(id)) throw Errors.notFound();
+    return id;
+  };
+
+  // Strict limits: one file, 5 MB, only the two expected form fields. Registered here so no other route accepts multipart.
+  await app.register(multipart, {
+    limits: { fileSize: KYC_MAX_FILE_BYTES, files: 1, fields: 2, parts: 3, fieldSize: 64, fieldNameSize: 32, headerPairs: 40 },
+  });
+  app.addHook('preHandler', requireAuth);
+  app.addHook('onClose', async () => {
+    for (const t of timers) clearTimeout(t);
+  });
+
+  app.get('/', async (req) => state(req.auth!.account.id));
+
+  app.put('/business', async (req) => {
+    const body = parse(KycBusinessStepSchema, req.body);
+    await saveBusiness(ctx, req.auth!.account.id, body);
+    await audit.record('kyc.business_saved', actorOf(req));
+    return state(req.auth!.account.id);
+  });
+
+  app.put('/details', async (req) => {
+    const body = parse(KycDetailsRequestSchema, req.body);
+    await saveDetails(ctx, req.auth!.account.id, body);
+    await audit.record('kyc.details_saved', actorOf(req)); // never include the details themselves
+    return state(req.auth!.account.id);
+  });
+
+  // ── documents ───────────────────────────────────────────────────────────
+  app.post('/documents', { config: lim(20, '1 minute'), bodyLimit: KYC_MAX_FILE_BYTES + 64 * 1024 }, async (req, reply) => {
+    const accountId = req.auth!.account.id;
+    assertEditable(await loadAccount(ctx, accountId));
+    if (!req.isMultipart()) throw new AppError('file_rejected', 'Send the document as multipart/form-data.', 415);
+
+    let type: string | undefined;
+    let file: { data: Buffer; mime: string; name: string | undefined } | undefined;
+    try {
+      for await (const part of req.parts()) {
+        if (part.type === 'file') {
+          if (part.fieldname !== 'file' || file) throw new AppError('file_rejected', 'Upload exactly one file in the "file" field.', 400);
+          file = { data: await part.toBuffer(), mime: part.mimetype, name: part.filename };
+        } else {
+          if (part.fieldname !== 'type' || type !== undefined) throw new AppError('file_rejected', 'Unexpected form field.', 400);
+          type = String(part.value);
+        }
+      }
+    } catch (e) {
+      if (e instanceof AppError) throw e;
+      const code = (e as { code?: string }).code ?? '';
+      if (code === 'FST_REQ_FILE_TOO_LARGE') throw new AppError('file_rejected', 'The file is larger than 5 MB.', 413);
+      if (code.startsWith('FST_')) throw new AppError('file_rejected', 'The upload was rejected.', 400);
+      throw e;
+    }
+    const docType = parse(UploadFieldsSchema, { type }).type;
+    if (!file) throw new AppError('file_rejected', 'Attach a file in the "file" field.', 400);
+
+    const id = await storeDocument(ctx, accountId, { type: docType, fileName: file.name, declaredMime: file.mime, data: file.data });
+    await audit.record('kyc.document_uploaded', actorOf(req), { documentId: id, type: docType });
+    return reply.status(201).send(await state(accountId));
+  });
+
+  app.get('/documents/:id/download', { config: lim(30, '1 minute') }, async (req, reply) => {
+    const doc = await readDocument(ctx, req.auth!.account.id, idParam(req));
+    await audit.record('kyc.document_downloaded', actorOf(req), { documentId: idParam(req) });
+    return reply
+      .header('content-type', doc.mime)
+      .header('content-disposition', `attachment; filename="${doc.name}"; filename*=UTF-8''${encodeURIComponent(doc.name)}`)
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "default-src 'none'; sandbox")
+      .send(doc.data);
+  });
+
+  app.delete('/documents/:id', async (req) => {
+    const id = idParam(req);
+    await removeDocument(ctx, req.auth!.account.id, id);
+    await audit.record('kyc.document_deleted', actorOf(req), { documentId: id });
+    return state(req.auth!.account.id);
+  });
+
+  // ── payout bank accounts (verification wizard) ───────────────────────────
+  // Only BEFORE approval. Rows are created `in_review` (one active account per currency) and are approved together with the business. Once the
+  // business is approved, payout accounts are managed in Settings > Payouts (`/api/payout-accounts`: authenticator code + e-mail code + review),
+  // so these routes refuse: the stronger protections cannot be bypassed through the old path.
+  app.post('/bank-accounts', { config: lim(20, '1 hour') }, async (req, reply) => {
+    const body = parse(BankAccountRequestSchema, req.body);
+    const accountId = req.auth!.account.id;
+    await guardBankChange(accountId);
+    const dto = await addBankAccount(ctx, accountId, body);
+    await touchDraft(ctx, accountId);
+    await audit.record('kyc.bank_account_added', actorOf(req), { bankAccountId: dto.id, currency: dto.currency });
+    return reply.status(201).send(await state(accountId));
+  });
+
+  app.delete('/bank-accounts/:id', { config: lim(30, '1 hour') }, async (req) => {
+    const id = idParam(req);
+    const accountId = req.auth!.account.id;
+    await guardBankChange(accountId);
+    await removeBankAccount(ctx, accountId, id);
+    await audit.record('kyc.bank_account_removed', actorOf(req), { bankAccountId: id });
+    return state(accountId);
+  });
+
+  async function guardBankChange(accountId: string) {
+    const s = (await loadAccount(ctx, accountId)).kyc_status;
+    if (s === 'pending_review')
+      throw new AppError('kyc_invalid_state', 'Your verification is under review and cannot be changed right now.', 409);
+    if (s === 'approved')
+      throw new AppError('kyc_invalid_state', 'Your account is already verified. Manage payout accounts in Settings > Payouts.', 409);
+  }
+
+  // ── submit ──────────────────────────────────────────────────────────────
+  app.post('/submit', { preHandler: requireVerifiedEmail, config: lim(10, '1 hour') }, async (req) => {
+    const accountId = req.auth!.account.id;
+    await submitKyc(ctx, accountId);
+    await audit.record('kyc.submitted', actorOf(req));
+    if (env.KYC_AUTO_APPROVE && !env.isProd) scheduleAutoApprove(ctx, accountId, timers);
+    return state(accountId);
+  });
+}

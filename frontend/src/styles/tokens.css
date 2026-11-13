@@ -1,0 +1,142 @@
+/* Cash.ew design tokens. LIGHT is the default; html[data-theme="dark"] (set by lib/theme.ts, persisted) switches to dark.
+   The OS colour scheme is intentionally ignored. Neutral base + orange accent only. Contrast pairs are AA-checked. */
+:root {
+  color-scheme: light;
+
+  /* surfaces + text: page < panel < card < raised */
+  --bg: #ececec; /* page + sidebar */
+  --panel: #f7f7f7; /* the big inset main panel */
+  --surface: #ffffff; /* cards, dialogs, menus */
+  --surface-2: #f3f3f3; /* raised / hover / tiles */
+  --control-bg: #ffffff; /* inputs sitting on a card */
+  --border: #e4e4e4;
+  --border-strong: #cfcfcf;
+  --text: #171717;
+  --text-2: #404040;
+  --muted: #626262;
+  --placeholder: #757575;
+
+  /* brand (orange accent) */
+  --brand: #f59a23;
+  --brand-h: #e08a14;
+  --brand-soft: #fff4e0;
+  --brand-ink: #92400e;
+  --on-brand: #1a1205; /* dark text on orange fills */
+  --accent: #f59a23;
+  --accent-text: #b45309; /* orange used as TEXT / links on light surfaces (AA) */
+
+  /* status */
+  --good: #137a4b;
+  --good-bg: #d7f7e4;
+  --warn: #8a5100;
+  --warn-bg: #ffecc8;
+  --bad: #b42318;
+  --bad-bg: #fde3e0;
+  --info: #404040;
+  --info-bg: #ededed;
+  --neutral-bg: #efefef;
+  --on-bad: #ffffff;
+  --on-good: #ffffff;
+  --online: #16a765; /* "online" presence dot */
+
+  /* elevation */
+  --shadow-1: 0 1px 1px rgb(0 0 0 / 3%), 0 1px 3px rgb(0 0 0 / 4%);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 6%);
+  --scrim: rgb(0 0 0 / 45%);
+  --focus-ring: color-mix(in srgb, var(--brand) 35%, transparent);
+
+  /* shape */
+  --radius-sm: 6px;
+  --radius: 12px; /* cards */
+  --radius-lg: 14px; /* panel, dialogs */
+  --radius-ctl: 8px; /* buttons, inputs, selects */
+
+  /* density (compact): change these to retune the whole product */
+  --font-base: 13px;
+  --font-sm: 12px;
+  --control-h: 30px; /* buttons, inputs, selects */
+  --control-h-sm: 26px; /* small buttons; never below 24px (WCAG 2.2 target size) */
+  --row-h: 32px; /* table rows */
+  --card-pad: 14px;
+  --gap: 10px; /* default gap between cards / grid items */
+  --page-pad: 18px;
+  --sp-1: 2px;
+  --sp-2: 5px;
+  --sp-3: 8px;
+  --sp-4: 10px;
+  --sp-5: 16px;
+  --sp-6: 22px;
+  --sp-7: 32px;
+  --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* shell */
+  --side-w: 232px;
+  --side-rail: 60px; /* collapsed sidebar */
+  --head-h: 44px; /* panel header */
+  --shell-gap: 8px;
+  --qr-bg: #ffffff;
+  --thumb: #ffffff;
+
+  /* chart palette (categorical, validated order) */
+  --s1: #f59a23;
+  --s2: #404040;
+  --s3: #a3a3a3;
+  --s4: #92400e;
+  --s5: #4d7c0f;
+  --s6: #be123c;
+  --s7: #a21caf;
+  --s8: #57534e;
+  --grid: #e8e8e8;
+  --line-main: #f59a23;
+  --chart-text: #626262;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --panel: #101010;
+  --surface: #161616;
+  --surface-2: #1c1c1c;
+  --control-bg: #101010;
+  --border: #262626;
+  --border-strong: #363636;
+  --text: #f5f5f5;
+  --text-2: #d4d4d4;
+  --muted: #a3a3a3;
+  --placeholder: #7a7a7a;
+
+  --brand-h: #ffb04a;
+  --brand-soft: #2a1d08;
+  --brand-ink: #fbbf5a;
+  --accent-text: #f7b24f;
+
+  --good: #5fd49a;
+  --good-bg: #10331f;
+  --warn: #f0b64e;
+  --warn-bg: #3a2a0a;
+  --bad: #ff8a7d;
+  --bad-bg: #3d1713;
+  --info: #d4d4d4;
+  --info-bg: #262626;
+  --neutral-bg: #1f1f1f;
+  --on-bad: #2a0b07;
+  --on-good: #06201c;
+  --online: #3ecf8e;
+
+  --shadow-1: none;
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 55%);
+  --scrim: rgb(0 0 0 / 60%);
+
+  --s1: #f59a23;
+  --s2: #d4d4d4;
+  --s3: #8a8a8a;
+  --s4: #c2763a;
+  --s5: #84b13a;
+  --s6: #e0607e;
+  --s7: #c26ad0;
+  --s8: #a8a29e;
+  --grid: #222222;
+  --chart-text: #a3a3a3;
+}

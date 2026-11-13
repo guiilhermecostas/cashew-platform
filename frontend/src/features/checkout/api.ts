@@ -1,0 +1,79 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { CheckoutPublicSchema, CheckoutStatusSchema, type CheckoutPublicDto, type SandboxScenarioSchema } from '@cashew/shared';
+import type { z } from 'zod';
+import { get, isApiError, post } from '../../lib/api';
+
+export type CheckoutStatusDto = z.infer<typeof CheckoutStatusSchema>;
+export type SandboxScenario = z.infer<typeof SandboxScenarioSchema>;
+
+const enc = (id: string) => encodeURIComponent(id);
+
+/** Public (no auth) details of a payment session. The unguessable id in the URL is the only credential. */
+export const fetchCheckout = (id: string, signal?: AbortSignal) =>
+  get(`/api/checkout/${enc(id)}`, { schema: CheckoutPublicSchema, expect401: true, ...(signal ? { signal } : {}) });
+export const fetchCheckoutStatus = (id: string, signal?: AbortSignal) =>
+  get(`/api/checkout/${enc(id)}/status`, { schema: CheckoutStatusSchema, expect401: true, ...(signal ? { signal } : {}) });
+
+export function useCheckout(id: string) {
+  return useQuery({
+    queryKey: ['checkout', id],
+    queryFn: ({ signal }) => fetchCheckout(id, signal),
+    staleTime: 0,
+    gcTime: 0,
+    retry: (count, err) => (isApiError(err) && err.status >= 400 && err.status < 500 ? false : count < 2),
+  });
+}
+
+/** Sandbox gateway only: the server decides the outcome of the chosen scenario (nothing is decided in the browser). */
+export function useSandboxConfirm(id: string) {
+  return useMutation({
+    mutationFn: (scenario: SandboxScenario) => post(`/api/checkout/${enc(id)}/sandbox-confirm`, { scenario }, { expect401: true }),
+  });
+}
+
+export type CheckoutState = 'ready' | 'paid' | 'failed' | 'retry' | 'expired' | 'closed';
+
+/**
+ * What the page should show for a loaded session. `retry` = a failed attempt that can still be paid again.
+ * The server is the source of truth: a session without clientSecret (stripe) is closed even if it is not expired.
+ */
+export function checkoutState(c: CheckoutPublicDto, now = Date.now()): CheckoutState {
+  if (c.status === 'succeeded' || c.status === 'refunded') return 'paid';
+  const expired = c.status === 'expired' || Date.parse(c.expiresAt) <= now;
+  // The server only hands out the secrets while the payment can still be paid (sandbox included).
+  const hasForm = !!c.clientSecret && !!c.publishableKey;
+  if (c.status === 'expired') return 'expired';
+  if (c.status === 'failed') return !expired && hasForm ? 'retry' : 'failed';
+  if (expired) return 'expired';
+  return hasForm ? 'ready' : 'closed';
+}
+
+/** https (or http://localhost for development) only — same rule as the API. */
+export function safeReturnUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const local = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+    return u.protocol === 'https:' || local ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const FAILURE: Record<string, string> = {
+  card_declined: 'Your card was declined. Try another card or contact your bank.',
+  generic_decline: 'Your card was declined. Try another card or contact your bank.',
+  declined: 'Your card was declined. Try another card or contact your bank.',
+  insufficient_funds: 'Your card has insufficient funds. Try another card.',
+  expired_card: 'Your card has expired. Try another card.',
+  incorrect_cvc: "The card's security code is incorrect. Check it and try again.",
+  incorrect_number: 'The card number is incorrect. Check it and try again.',
+  authentication_failed: 'We could not verify your identity with your bank (3-D Secure). Try again or use another card.',
+  authentication_required: 'Your bank requires extra authentication (3-D Secure). Try again to complete it.',
+  processing_error: 'Something went wrong while processing your card. Try again in a moment.',
+  expired: 'This payment link has expired.',
+  canceled: 'This payment was canceled.',
+};
+/** Human message for a failureCode (never shows raw codes to the customer). */
+export const failureMessage = (code: string | null | undefined) =>
+  (code && FAILURE[code]) || 'The payment could not be completed. No money was taken. Please try again.';

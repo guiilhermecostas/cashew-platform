@@ -1,0 +1,182 @@
+/* Developers > Example project. Tokens only. Active item = subtle orange tint (not a solid pill). */
+.example {
+  max-width: 980px;
+}
+.example-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  flex-wrap: wrap;
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.example-hero-text {
+  display: grid;
+  gap: var(--sp-2);
+  flex: 1 1 360px;
+  min-width: 0;
+}
+.example-hero-text h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.example-hero-text p {
+  margin: 0;
+  line-height: 1.5;
+}
+.example-hero-actions {
+  display: grid;
+  gap: var(--sp-2);
+  justify-items: start;
+}
+.example-notes {
+  display: grid;
+  gap: var(--sp-3);
+}
+.example-notes code.mono,
+.example-steps code.mono,
+.example-how code.mono {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--neutral-bg);
+}
+.example a {
+  color: var(--accent-text);
+}
+.example-steps,
+.example-how {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: var(--sp-4);
+  line-height: 1.55;
+}
+.example-steps > li {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.example-steps > li > p {
+  margin: 0;
+}
+.example-how {
+  margin-top: var(--sp-4);
+  gap: var(--sp-3);
+}
+.example .docs-flow {
+  margin: 0;
+}
+
+.example-browser {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+.example-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1px;
+}
+.example-tree ul ul {
+  margin-left: var(--sp-3);
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--border);
+}
+.example-folder-name {
+  display: block;
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--mono);
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.example-file {
+  display: block;
+  width: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--font-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.example-file:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.example-file[aria-current='true'] {
+  background: var(--brand-soft);
+  border-left-color: var(--brand);
+  color: var(--text);
+  font-weight: 600;
+}
+.example-viewer {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.example-viewer-head h3 {
+  margin: 0;
+  font-size: var(--font-base);
+}
+.example-viewer-head p {
+  margin: 2px 0 0;
+}
+.example-viewer .code,
+.example-steps .code {
+  min-width: 0;
+  max-width: 100%;
+}
+.example-viewer .code pre {
+  max-height: 520px;
+}
+@media (max-width: 760px) {
+  .example-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .example-tree ul ul {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .example-tree > ul {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .example-folder {
+    grid-column: 1 / -1;
+  }
+  .example-tree ul ul {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* syntax colours (AA on --surface-2 / --control-bg in both themes) */
+.hl-comment {
+  color: var(--muted);
+  font-style: italic;
+}
+.hl-string {
+  color: var(--good);
+}
+.hl-keyword,
+.hl-tag {
+  color: var(--accent-text);
+}
+.hl-number,
+.hl-attr {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.hl-key {
+  color: var(--brand-ink);
+}
+:root[data-theme='dark'] .hl-key {
+  color: var(--brand-ink);
+}

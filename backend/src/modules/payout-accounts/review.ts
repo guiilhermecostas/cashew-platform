@@ -1,0 +1,111 @@
+import type { Currency } from '@cashew/shared';
+import type { Ctx } from '../../lib/context.js';
+import { AppError, Errors } from '../../lib/errors.js';
+import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
+import type { UserRow } from '../../lib/session.js';
+
+/**
+ * The review side of payout accounts. Approval is performed by Cash.ew staff through an internal tool that is NOT part of this repository yet;
+ * it is expected to call `approvePayoutAccount` / `rejectPayoutAccount` (the dev-only routes in modules/dev do the same for QA).
+ * Both are state-checked (only an account `in_review` can be decided), transactional, audited (ids and currency only) and announce the decision by e-mail.
+ */
+interface ReviewRow {
+  id: string;
+  account_id: string;
+  currency: Currency;
+  label: string;
+  status: 'in_review' | 'approved' | 'rejected';
+}
+const load = async (ctx: Ctx, id: string): Promise<ReviewRow> => {
+  // FOR UPDATE: two reviewers deciding the same account at once queue up; the second one then sees the first one's decision.
+  const row = await ctx.db.one<ReviewRow>(
+    'SELECT id, account_id, currency, label, status FROM bank_accounts WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+    id,
+  );
+  if (!row) throw Errors.notFound('Payout account not found.');
+  return row;
+};
+
+async function mailOwners(ctx: Ctx, row: ReviewRow, decision: Parameters<typeof payoutAccountDecisionMail>[4]) {
+  const origin = ctx.env.origins[0]!;
+  for (const u of await ctx.db.all<Pick<UserRow, 'email' | 'first_name'>>(
+    'SELECT email, first_name FROM users WHERE account_id = ?',
+    row.account_id,
+  )) {
+    void ctx.mailer
+      .send(payoutAccountDecisionMail(u.email, u.first_name, origin, { currency: row.currency, label: row.label }, decision))
+      .catch(() => undefined); // mail problems never block a decision
+  }
+}
+
+/** `in_review` -> `approved`. Already approved: no-op (false). Rejected: 409. */
+export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: string): Promise<boolean> {
+  const row = await ctx.db.tx(async () => {
+    const r = await load(ctx, id);
+    if (r.status === 'approved') return null;
+    if (r.status !== 'in_review') throw new AppError('conflict', 'Only a payout account that is in review can be approved.', 409);
+    await ctx.db.run(
+      "UPDATE bank_accounts SET status = 'approved', reviewed_at = ?, reviewed_by = ?, rejection_reason = NULL WHERE id = ? AND status = 'in_review'",
+      new Date().toISOString(),
+      reviewerId,
+      id,
+    );
+    await ctx.audit.record(
+      'payout_account.approved',
+      { accountId: r.account_id },
+      { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
+    );
+    return r;
+  });
+  if (!row) return false;
+  await mailOwners(ctx, row, { approved: true });
+  return true;
+}
+
+/** `in_review` -> `rejected` with a reason the owner will read. Already rejected: no-op (false). Approved: 409. A rejected account frees the currency slot. */
+export async function rejectPayoutAccount(ctx: Ctx, id: string, reason: string, reviewerId: string): Promise<boolean> {
+  const text = reason.trim().slice(0, 300) || 'We could not verify this bank account.';
+  const row = await ctx.db.tx(async () => {
+    const r = await load(ctx, id);
+    if (r.status === 'rejected') return null;
+    if (r.status !== 'in_review') throw new AppError('conflict', 'Only a payout account that is in review can be rejected.', 409);
+    await ctx.db.run(
+      "UPDATE bank_accounts SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, rejection_reason = ? WHERE id = ? AND status = 'in_review'",
+      new Date().toISOString(),
+      reviewerId,
+      text,
+      id,
+    );
+    await ctx.audit.record(
+      'payout_account.rejected',
+      { accountId: r.account_id },
+      { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
+    );
+    return r;
+  });
+  if (!row) return false;
+  await mailOwners(ctx, row, { approved: false, reason: text });
+  return true;
+}
+
+/**
+ * Accounts added through the verification wizard are covered by the identity review: approving the business approves them, in the same
+ * transaction as the KYC decision (called by `approveKyc`). Accounts added later (Settings > Payouts) are never touched by it, because they only
+ * exist once the business is already approved.
+ */
+export async function approveWizardPayoutAccounts(ctx: Ctx, accountId: string): Promise<number> {
+  const rows = await ctx.db.all<Pick<ReviewRow, 'id' | 'currency'>>(
+    "SELECT id, currency FROM bank_accounts WHERE account_id = ? AND status = 'in_review' AND deleted_at IS NULL",
+    accountId,
+  );
+  const now = new Date().toISOString();
+  for (const r of rows) {
+    await ctx.db.run(
+      "UPDATE bank_accounts SET status = 'approved', reviewed_at = ?, reviewed_by = 'kyc' WHERE id = ? AND status = 'in_review'",
+      now,
+      r.id,
+    );
+    await ctx.audit.record('payout_account.approved', { accountId }, { bankAccountId: r.id, currency: r.currency, reviewer: 'kyc' });
+  }
+  return rows.length;
+}

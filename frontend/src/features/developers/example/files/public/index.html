@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Orange Shop - pay with Cash.ew</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <p class="brand">Orange Shop</p>
+        <p class="tag">An example store that takes payments with Cash.ew</p>
+      </div>
+    </header>
+
+    <main class="wrap" id="main">
+      <h1>Pick something to buy</h1>
+      <p class="lead">
+        You pay on Cash.ew's secure hosted page. In test mode no real money moves: use the test cards from the Cash.ew documentation.
+      </p>
+
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <ul id="products" class="products" aria-label="Products" aria-busy="true"></ul>
+    </main>
+
+    <footer class="wrap site-footer">
+      <p>Example project. The prices live on the server and the payment result is read from the Cash.ew API.</p>
+    </footer>
+  </body>
+</html>

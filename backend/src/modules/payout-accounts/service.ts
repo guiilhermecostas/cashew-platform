@@ -1,0 +1,349 @@
+import { randomInt } from 'node:crypto';
+import {
+  PAYOUT_CODE_LENGTH,
+  PAYOUT_REQUEST_TTL_MINUTES,
+  type Currency,
+  type PayoutAccountConfirm,
+  type PayoutAccountRemove,
+  type PayoutAccountRequestBody,
+  type PayoutAccountRequestResponse,
+} from '@cashew/shared';
+import type { Ctx } from '../../lib/context.js';
+import { decryptField, encryptField, hmacSha256, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
+import { AppError, Errors } from '../../lib/errors.js';
+import {
+  payoutAccountCodeMail,
+  payoutAccountReceivedMail,
+  payoutAccountRemovedMail,
+  type PayoutAccountInfo,
+} from '../../lib/payout-account-mails.js';
+import { checkTotp } from '../../lib/totp.js';
+import type { AccountRow, UserRow } from '../../lib/session.js';
+import { LoginGuard } from '../auth/service.js';
+import { maskEmail } from '../auth/signup-service.js';
+import { activeAccount, bankDetails, bankFromDetails, insertBankAccount, softDeleteBankAccount } from './accounts.js';
+
+const CODE_TTL_MS = PAYOUT_REQUEST_TTL_MINUTES * 60_000;
+const ABSOLUTE_TTL_MS = 30 * 60_000; // a request never lives longer than 30 minutes, however often it is resent
+const RESEND_COOLDOWN_MS = 30_000;
+const MAX_SENDS = 5;
+const MAX_ATTEMPTS = 5;
+const STARTS_PER_USER = { max: 10, windowMs: 3_600_000 };
+
+export interface Principal {
+  user: UserRow;
+  account: Pick<AccountRow, 'id' | 'kyc_status'>;
+}
+export interface Actor {
+  accountId: string | null;
+  userId: string | null;
+  ip: string;
+  userAgent: string | null;
+}
+
+interface RequestRow {
+  id: string;
+  account_id: string;
+  user_id: string;
+  currency: Currency;
+  account_holder: string;
+  details_enc: string;
+  label: string;
+  code_hash: string;
+  attempts: number;
+  sends: number;
+  last_sent_at: string;
+  expires_at: string;
+  created_at: string;
+}
+
+const REQUEST_ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
+
+/**
+ * Adding or removing a payout account after identity approval. Changing where money goes is the classic account-takeover payoff, so it needs
+ * (1) KYC approved, (2) two-factor authentication enabled, (3) a recent password confirmation (checked by the route), and, to add,
+ * (4) BOTH a code e-mailed to the user and a code from their authenticator app, in one call. The account then waits in `in_review`.
+ * Reuses the sign-up code design (HMAC at rest, 30 s resend cool-down, 5 sends, 5 attempts) and the sign-in MFA throttle (`LoginGuard`).
+ */
+export class PayoutAccountService {
+  private guard: LoginGuard;
+  constructor(private ctx: Ctx) {
+    this.guard = new LoginGuard(ctx.db);
+  }
+
+  private get origin() {
+    return this.ctx.env.origins[0]!;
+  }
+  private send(p: Promise<void>) {
+    p.catch((e) => this.ctx.log.error({ e }, 'mail send failed')); // delivery problems never fail or slow the request
+  }
+  private codeHash(id: string, code: string) {
+    return hmacSha256(this.ctx.env.PASSWORD_PEPPER, `payout-account:${id}:${code}`).toString('hex');
+  }
+  private newCode() {
+    return randomInt(0, 10 ** PAYOUT_CODE_LENGTH)
+      .toString()
+      .padStart(PAYOUT_CODE_LENGTH, '0');
+  }
+  private lockKey(u: Pick<UserRow, 'email'>) {
+    return LoginGuard.key(u.email);
+  }
+
+  /** Throws unless this principal may change payout accounts at all. */
+  assertAllowed(p: Principal): void {
+    if (p.account.kyc_status !== 'approved')
+      throw new AppError('kyc_required', 'Complete identity verification before changing payout accounts here.', 403);
+    if (!p.user.mfa_enabled_at)
+      throw new AppError('mfa_required', 'Turn on two-factor authentication before changing payout accounts.', 403);
+  }
+
+  /** Per-user limit (the routes also have per-IP limits). */
+  private async throttle(scope: string, userId: string, max: number, windowMs: number) {
+    if (!(await this.guard.throttle(`payout-account:${scope}`, userId, max, windowMs)))
+      throw new AppError('rate_limited', 'Too many attempts. Please wait a while and try again.', 429, undefined, { 'retry-after': '600' });
+  }
+
+  /** TOTP check with replay protection state read from the database. Returns the matched time step, or null. Does NOT consume it. */
+  private async totpStep(userId: string, code: string): Promise<number | null> {
+    const u = await this.ctx.db.one<Pick<UserRow, 'mfa_secret_enc' | 'mfa_last_step' | 'mfa_enabled_at'>>(
+      'SELECT mfa_secret_enc, mfa_last_step, mfa_enabled_at FROM users WHERE id = ?',
+      userId,
+    );
+    if (!u?.mfa_enabled_at || !u.mfa_secret_enc) return null;
+    return checkTotp(decryptField(this.ctx.env.encryptionKey, u.mfa_secret_enc, `user:${userId}:mfa`), code, u.mfa_last_step);
+  }
+  /** Consumes a time step (a step can be used once). False when it was already used meanwhile. */
+  private async claimStep(userId: string, step: number): Promise<boolean> {
+    const r = await this.ctx.db.run(
+      'UPDATE users SET mfa_last_step = ? WHERE id = ? AND (mfa_last_step IS NULL OR mfa_last_step < ?)',
+      step,
+      userId,
+      step,
+    );
+    return r.changes === 1;
+  }
+
+  private response(
+    requestId: string,
+    row: Pick<RequestRow, 'currency' | 'label' | 'expires_at' | 'last_sent_at'>,
+    email: string,
+  ): PayoutAccountRequestResponse {
+    return {
+      requestId,
+      currency: row.currency,
+      label: row.label,
+      emailMasked: maskEmail(email),
+      codeLength: PAYOUT_CODE_LENGTH,
+      expiresAt: row.expires_at,
+      resendAvailableAt: new Date(Date.parse(row.last_sent_at) + RESEND_COOLDOWN_MS).toISOString(),
+    };
+  }
+  private async load(p: Principal, requestId: string): Promise<RequestRow> {
+    if (!REQUEST_ID_RE.test(requestId)) throw Errors.notFound();
+    const row = await this.ctx.db.one<RequestRow>('SELECT * FROM payout_account_requests WHERE id = ?', sha256(requestId));
+    // another user's request is reported exactly like an unknown one
+    if (!row || row.user_id !== p.user.id || row.account_id !== p.account.id) throw Errors.notFound();
+    if (Date.parse(row.expires_at) <= Date.now()) {
+      await this.ctx.db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
+      throw new AppError('request_expired', 'This request expired. Please start again.', 410);
+    }
+    return row;
+  }
+
+  /** Step A: validate, store the details encrypted, e-mail the code. */
+  async start(p: Principal, body: PayoutAccountRequestBody, actor: Actor): Promise<PayoutAccountRequestResponse> {
+    this.assertAllowed(p);
+    await this.throttle('start', p.user.id, STARTS_PER_USER.max, STARTS_PER_USER.windowMs);
+    const { db, env } = this.ctx;
+    const have = await activeAccount(db, p.account.id, body.currency);
+    if (have)
+      throw new AppError(
+        'payout_account_exists',
+        `You already have a ${body.currency} payout account (${have.status === 'approved' ? 'approved' : 'in review'}). Remove it first to add another.`,
+        409,
+      );
+
+    const { secret, label } = bankDetails(body);
+    const requestId = randomToken(32);
+    const id = sha256(requestId);
+    const code = this.newCode();
+    const now = Date.now();
+    const sent = new Date(now).toISOString();
+    const expiresAt = new Date(now + CODE_TTL_MS).toISOString();
+    await db.tx(async () => {
+      await db.run('DELETE FROM payout_account_requests WHERE expires_at < ?', sent);
+      await db.run('DELETE FROM payout_account_requests WHERE user_id = ? AND currency = ?', p.user.id, body.currency); // a new request replaces the previous one
+      await db.run(
+        'INSERT INTO payout_account_requests (id, account_id, user_id, currency, account_holder, details_enc, label, code_hash, attempts, sends, last_sent_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?)',
+        id,
+        p.account.id,
+        p.user.id,
+        body.currency,
+        body.accountHolder,
+        encryptField(env.encryptionKey, JSON.stringify(secret), `payout-request:${id}`),
+        label,
+        this.codeHash(id, code),
+        sent,
+        expiresAt,
+        sent,
+      );
+    });
+    this.send(
+      this.ctx.mailer.send(
+        payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { currency: body.currency, label }, new Date(now)),
+      ),
+    );
+    await this.ctx.audit.record('payout_account.code_sent', actor, { currency: body.currency });
+    return this.response(requestId, { currency: body.currency, label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+  }
+
+  /** A new e-mail code for the same request (30 s cool-down, 5 sends). */
+  async resend(p: Principal, requestId: string, actor: Actor): Promise<PayoutAccountRequestResponse> {
+    this.assertAllowed(p);
+    const { db } = this.ctx;
+    const row = await this.load(p, requestId);
+    const now = Date.now();
+    const wait = Date.parse(row.last_sent_at) + RESEND_COOLDOWN_MS - now;
+    if (wait > 0) {
+      const secs = Math.ceil(wait / 1000);
+      throw new AppError('rate_limited', `Please wait ${secs} seconds before asking for another code.`, 429, undefined, {
+        'retry-after': String(secs),
+      });
+    }
+    if (row.sends >= MAX_SENDS) {
+      await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
+      throw new AppError('request_expired', 'Too many codes were requested. Please start again.', 410);
+    }
+    const sent = new Date(now).toISOString();
+    const expiresAt = new Date(Math.min(now + CODE_TTL_MS, Date.parse(row.created_at) + ABSOLUTE_TTL_MS)).toISOString();
+    if (Date.parse(expiresAt) <= now) {
+      await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
+      throw new AppError('request_expired', 'This request expired. Please start again.', 410);
+    }
+    const code = this.newCode();
+    // Optimistic guard: only the request that still sees the last_sent_at it read may send (parallel resends cannot skip the cool-down).
+    const upd = await db.run(
+      'UPDATE payout_account_requests SET code_hash = ?, attempts = 0, sends = sends + 1, last_sent_at = ?, expires_at = ? WHERE id = ? AND last_sent_at = ?',
+      this.codeHash(row.id, code),
+      sent,
+      expiresAt,
+      row.id,
+      row.last_sent_at,
+    );
+    if (upd.changes !== 1)
+      throw new AppError('rate_limited', 'Please wait a moment before asking for another code.', 429, undefined, { 'retry-after': '30' });
+    this.send(
+      this.ctx.mailer.send(
+        payoutAccountCodeMail(
+          p.user.email,
+          p.user.first_name,
+          code,
+          this.origin,
+          { currency: row.currency, label: row.label },
+          new Date(now),
+        ),
+      ),
+    );
+    await this.ctx.audit.record('payout_account.code_resent', actor, { currency: row.currency });
+    return this.response(requestId, { currency: row.currency, label: row.label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+  }
+
+  /** Step B: BOTH factors must be right, in one call. The failure never says which one was wrong. */
+  async confirm(
+    p: Principal,
+    requestId: string,
+    body: PayoutAccountConfirm,
+    actor: Actor,
+  ): Promise<{ accountId: string; currency: Currency; label: string }> {
+    this.assertAllowed(p);
+    const { db, env } = this.ctx;
+    const row = await this.load(p, requestId);
+    const key = this.lockKey(p.user);
+    await this.guard.assertNotLocked(key);
+    await this.throttle('confirm', p.user.id, 30, 3_600_000);
+    // Claim one attempt atomically BEFORE comparing the codes: any number of parallel guesses together can never exceed MAX_ATTEMPTS.
+    const claimed = await db.one<{ attempts: number }>(
+      'UPDATE payout_account_requests SET attempts = attempts + 1 WHERE id = ? AND attempts < ? RETURNING attempts',
+      row.id,
+      MAX_ATTEMPTS,
+    );
+
+    // both checks always run, so timing does not reveal which factor failed
+    const emailOk = safeEqual(this.codeHash(row.id, body.emailCode), row.code_hash);
+    const step = await this.totpStep(p.user.id, body.totpCode);
+    if (!claimed || !emailOk || step === null) {
+      if (step === null) await this.guard.fail(key); // a wrong authenticator code counts against the same throttle as signing in
+      const attempts = claimed?.attempts ?? MAX_ATTEMPTS;
+      if (attempts >= MAX_ATTEMPTS) {
+        await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
+        await this.ctx.audit.record('payout_account.request_locked', actor, { currency: row.currency });
+        throw new AppError('request_expired', 'Too many incorrect codes. Please start again.', 410);
+      }
+      await this.ctx.audit.record('payout_account.confirm_failed', actor, { currency: row.currency });
+      throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
+    }
+
+    const secret = JSON.parse(decryptField(env.encryptionKey, row.details_enc, `payout-request:${row.id}`)) as Record<string, string>;
+    const created = await db.tx(async () => {
+      if (!(await this.claimStep(p.user.id, step)))
+        throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400); // replay
+      const bank = await insertBankAccount(this.ctx, {
+        accountId: p.account.id,
+        body: bankFromDetails(row.currency, row.account_holder, secret),
+        status: 'in_review',
+      });
+      // Consume the request: of two parallel confirmations only one deletes it, the other rolls back (nothing is created twice).
+      const consumed = await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
+      if (consumed.changes !== 1) throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
+      return bank;
+    });
+    await this.ctx.audit.record('payout_account.submitted', actor, { bankAccountId: created.id, currency: created.currency });
+    this.send(
+      this.ctx.mailer.send(
+        payoutAccountReceivedMail(p.user.email, p.user.first_name, this.origin, { currency: created.currency, label: created.label }),
+      ),
+    );
+    return { accountId: created.id, currency: created.currency, label: created.label };
+  }
+
+  /** Removes an account. In review / approved: needs the authenticator code too. A rejected one is only a dismissal. */
+  async remove(p: Principal, bankId: string, body: PayoutAccountRemove | null, actor: Actor): Promise<PayoutAccountInfo> {
+    this.assertAllowed(p);
+    const { db } = this.ctx;
+    const row = await db.one<{ status: string; currency: Currency; label: string }>(
+      'SELECT status, currency, label FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
+      bankId,
+      p.account.id,
+    );
+    if (!row) throw Errors.notFound('Payout account not found.');
+    const needsCode = row.status !== 'rejected';
+    let step: number | null = null;
+    if (needsCode) {
+      const key = this.lockKey(p.user);
+      await this.guard.assertNotLocked(key);
+      await this.throttle('remove', p.user.id, 20, 3_600_000);
+      step = body ? await this.totpStep(p.user.id, body.totpCode) : null;
+      if (step === null) {
+        await this.guard.fail(key);
+        throw new AppError('code_invalid', 'That code is not correct.', 400, { totpCode: 'That code is not correct' });
+      }
+    }
+    const removed = await db.tx(async () => {
+      if (step !== null && !(await this.claimStep(p.user.id, step)))
+        throw new AppError('code_invalid', 'That code is not correct.', 400, { totpCode: 'That code is not correct' });
+      return softDeleteBankAccount(db, p.account.id, bankId);
+    });
+    await this.ctx.audit.record('payout_account.removed', actor, {
+      bankAccountId: bankId,
+      currency: removed.currency,
+      was: removed.status,
+    });
+    if (needsCode)
+      this.send(
+        this.ctx.mailer.send(
+          payoutAccountRemovedMail(p.user.email, p.user.first_name, this.origin, { currency: removed.currency, label: removed.label }),
+        ),
+      );
+    return { currency: removed.currency, label: removed.label };
+  }
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Your order - Orange Shop</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/complete.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <p class="brand">Orange Shop</p>
+        <p class="tag">An example store that takes payments with Cash.ew</p>
+      </div>
+    </header>
+
+    <main class="wrap" id="main">
+      <section class="result" aria-labelledby="result-title" data-state="waiting">
+        <p id="result-icon" class="result-icon" aria-hidden="true">…</p>
+        <h1 id="result-title" tabindex="-1">Checking your payment…</h1>
+        <p id="result-text" class="lead" role="status" aria-live="polite">
+          We are asking Cash.ew for the result. This usually takes a few seconds.
+        </p>
+        <p id="result-amount" class="result-amount" hidden></p>
+        <div class="actions">
+          <button id="check-again" class="button button-secondary" type="button" hidden>Check again</button>
+          <button id="refund" class="button button-secondary" type="button" hidden>Refund this test payment</button>
+          <a class="button" href="/">Back to shop</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap site-footer">
+      <p>The result shown here is read from the Cash.ew API by the server, not from this page's address.</p>
+    </footer>
+  </body>
+</html>

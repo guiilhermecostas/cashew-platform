@@ -1,0 +1,116 @@
+import type { ErrorCode } from '@cashew/shared';
+import type { ZodType } from 'zod';
+
+/**
+ * Typed fetch wrapper for the Cash.ew API.
+ * - Same-origin only (Vite proxies /api in dev; the API serves the app in prod), cookies via `credentials: 'same-origin'`.
+ * - The CSRF token lives in this module's memory only — never in web storage.
+ * - Every failure becomes an `ApiError` (code/message/fields/retryAfter).
+ * - A 401 on a normal call means the session ended: the registered handler clears the session and routes to /login.
+ */
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: ErrorCode | 'network_error' | 'unknown',
+    message: string,
+    public readonly fields?: Record<string, string>,
+    /** Seconds, from the Retry-After header (429 account_locked / rate_limited). */
+    public readonly retryAfter?: number,
+    public readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+  is(...codes: Array<ErrorCode | 'network_error' | 'unknown'>) {
+    return codes.includes(this.code);
+  }
+}
+
+export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
+
+let csrfToken: string | null = null;
+export const setCsrfToken = (t: string | null) => {
+  csrfToken = t;
+};
+export const getCsrfToken = () => csrfToken;
+
+let unauthorizedHandler: (() => void) | null = null;
+export const setUnauthorizedHandler = (fn: (() => void) | null) => {
+  unauthorizedHandler = fn;
+};
+
+export interface ApiOptions<T> {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined | null>;
+  signal?: AbortSignal;
+  /** Validate (and type) the JSON response. */
+  schema?: ZodType<T>;
+  /** For endpoints where 401 is an expected answer (login, reauth, initial session probe): do not trigger the sign-out flow. */
+  expect401?: boolean;
+}
+
+export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): Promise<T> {
+  const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
+  const url = new URL(path.startsWith('/') ? path : `/${path}`, window.location.origin);
+  for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (opts.body !== undefined) headers['content-type'] = 'application/json';
+  if (method !== 'GET' && csrfToken) headers['x-csrf-token'] = csrfToken;
+
+  let res: Response;
+  try {
+    res = await fetch(url.pathname + url.search, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: opts.signal ?? null,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : null,
+    });
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    throw new ApiError(0, 'network_error', 'We could not reach Cash.ew. Check your connection and try again.');
+  }
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!res.ok) {
+    const env = (data as { error?: { code?: ErrorCode; message?: string; fields?: Record<string, string>; requestId?: string } } | null)
+      ?.error;
+    const ra = Number(res.headers.get('retry-after'));
+    const err = new ApiError(
+      res.status,
+      env?.code ?? 'unknown',
+      env?.message ?? 'Something went wrong. Please try again.',
+      env?.fields,
+      Number.isFinite(ra) && ra > 0 ? ra : undefined,
+      env?.requestId,
+    );
+    if (res.status === 401 && !opts.expect401) unauthorizedHandler?.();
+    throw err;
+  }
+  if (opts.schema) {
+    const parsed = opts.schema.safeParse(data);
+    if (!parsed.success) throw new ApiError(res.status, 'unknown', 'Received an unexpected response from the server.');
+    return parsed.data;
+  }
+  return data as T;
+}
+
+export const get = <T>(path: string, o: Omit<ApiOptions<T>, 'method' | 'body'> = {}) => api<T>(path, { ...o, method: 'GET' });
+export const post = <T>(path: string, body?: unknown, o: Omit<ApiOptions<T>, 'method' | 'body'> = {}) =>
+  api<T>(path, { ...o, method: 'POST', body: body ?? {} });
+export const patch = <T>(path: string, body: unknown, o: Omit<ApiOptions<T>, 'method' | 'body'> = {}) =>
+  api<T>(path, { ...o, method: 'PATCH', body });
+export const del = <T>(path: string, o: Omit<ApiOptions<T>, 'method' | 'body'> = {}) => api<T>(path, { ...o, method: 'DELETE' });
