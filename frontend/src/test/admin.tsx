@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS, type StaffRole, type StaffSessionDto } from '@cashew/shared';
+import { ROLE_PERMISSIONS, requirementsFor, type StaffRole, type StaffSessionDto } from '@cashew/shared';
 import { mockApi, unauthorized } from './helpers';
 
 /** A staff session as the API returns it. */
@@ -46,6 +46,7 @@ export const merchant = (over: Record<string, unknown> = {}) => ({
   kycStatus: 'approved',
   businessType: 'company',
   country: 'DE',
+  blockedAt: null,
   owner: {
     userId: 'usr_1',
     name: 'Grace Hopper',
@@ -62,9 +63,9 @@ export const merchant = (over: Record<string, unknown> = {}) => ({
 export const payoutAccount = (over: Record<string, unknown> = {}) => ({
   id: 'ba_1',
   accountId: 'acct_merchant_0000001',
-  currency: 'EUR',
-  holder: 'Acme GmbH',
-  label: 'IBAN •••• 4321',
+  network: 'tron',
+  name: 'Main wallet',
+  label: 'Tron (TRC20) · TXyz12…9aBc',
   status: 'in_review',
   createdAt: '2026-04-02T09:00:00.000Z',
   reviewedAt: null,
@@ -74,6 +75,14 @@ export const payoutAccount = (over: Record<string, unknown> = {}) => ({
   kycStatus: 'approved',
   ...over,
 });
+
+const DE_COMPANY_RULES = requirementsFor('DE', 'company');
+const rule = (slot: (typeof DE_COMPANY_RULES)[number]['slot']) => {
+  const r = DE_COMPANY_RULES.find((x) => x.slot === slot)!;
+  return { ...r, accepted: [...r.accepted] };
+};
+const REGISTRATION_RULE = rule('company_registration');
+const IDENTITY_RULE = rule('identity_document');
 
 export const verificationDetail = (over: Record<string, unknown> = {}) => ({
   accountId: 'acct_merchant_0000001',
@@ -85,10 +94,18 @@ export const verificationDetail = (over: Record<string, unknown> = {}) => ({
   owner: { name: 'Grace Hopper', email: 'grace@acme.test' },
   rejectionReason: null,
   details: { businessType: 'company', legalName: 'Acme GmbH', registrationNumber: 'HRB 123456', city: 'Berlin' },
+  documentChecklist: [
+    { ...REGISTRATION_RULE, satisfied: true, chosenKind: 'handelsregisterauszug', missingSides: [] },
+    { ...IDENTITY_RULE, satisfied: false, chosenKind: 'national_id', missingSides: ['back'] },
+  ],
   documents: [
     {
       id: 'doc_1',
       type: 'company_registration',
+      kind: 'handelsregisterauszug',
+      kindLabel: 'Handelsregisterauszug',
+      side: 'single',
+      counts: true,
       originalName: 'register.pdf',
       mime: 'application/pdf',
       sizeBytes: 20480,
@@ -112,7 +129,117 @@ export const staffMember = (over: Record<string, unknown> = {}) => ({
 });
 
 export const overview = {
-  merchants: { total: 42, verified: 30, newLast7Days: 5 },
-  queues: { verificationsPending: 3, payoutAccountsInReview: 2 },
+  merchants: { total: 42, verified: 30, newLast7Days: 5, blocked: 1 },
+  queues: { verificationsPending: 3, payoutAccountsInReview: 2, withdrawalsOpen: 4 },
   volume30d: [{ currency: 'USD', payments: 120, amount: 1_234_500, fees: 45_000 }],
 };
+
+// ── fees ────────────────────────────────────────────────────────────────────
+export const feeRule = (over: Record<string, unknown> = {}) => ({
+  id: 'fee_default_usd',
+  accountId: null,
+  method: '*',
+  currency: 'USD',
+  installments: 0,
+  percentBps: 290,
+  fixedAmount: 30,
+  updatedAt: '2026-03-01T10:00:00.000Z',
+  updatedBy: 'System',
+  ...over,
+});
+export const feeRate = (over: Record<string, unknown> = {}) => ({
+  method: 'card',
+  currency: 'USD',
+  installments: 1,
+  percentBps: 290,
+  fixedAmount: 30,
+  source: 'default',
+  ruleId: 'fee_default_usd',
+  ...over,
+});
+export const EUR_DEFAULT = feeRule({ id: 'fee_default_eur', currency: 'EUR', percentBps: 150, fixedAmount: 25 });
+/** `GET /api/admin/fees/defaults`: both catch-all rules and the schedule they produce. */
+export const feeDefaults = (over: Record<string, unknown> = {}) => ({
+  rules: [feeRule(), EUR_DEFAULT],
+  schedule: [
+    feeRate(),
+    feeRate({ method: 'apple_pay' }),
+    feeRate({ currency: 'EUR', percentBps: 150, fixedAmount: 25, ruleId: 'fee_default_eur' }),
+  ],
+  ...over,
+});
+/** `GET /api/admin/merchants/:id/fees`: no custom rules unless given. */
+export const merchantFees = (over: Record<string, unknown> = {}) => ({
+  accountId: 'acct_merchant_0000001',
+  rules: [],
+  schedule: [
+    feeRate({ ruleId: 'fee_default_usd' }),
+    feeRate({ currency: 'EUR', percentBps: 150, fixedAmount: 25, ruleId: 'fee_default_eur' }),
+  ],
+  ...over,
+});
+export const customRule = (over: Record<string, unknown> = {}) =>
+  feeRule({
+    id: 'fee_custom_0000000001',
+    accountId: 'acct_merchant_0000001',
+    method: 'card',
+    currency: 'USD',
+    installments: 0,
+    percentBps: 500,
+    fixedAmount: 100,
+    updatedBy: 'Sam Reviewer',
+    ...over,
+  });
+export const preview = (over: Record<string, unknown> = {}) => ({
+  amount: 10_000,
+  fee: 600,
+  net: 9_400,
+  percentBps: 500,
+  fixedAmount: 100,
+  source: 'merchant',
+  ruleId: 'fee_custom_0000000001',
+  ...over,
+});
+
+// ── withdrawals (ADR-0017) ──────────────────────────────────────────────────
+export const withdrawal = (over: Record<string, unknown> = {}) => ({
+  id: 'po_0000000000000001',
+  accountId: 'acct_merchant_0000001',
+  merchant: { name: 'Grace Hopper', email: 'grace@acme.test' },
+  status: 'pending',
+  network: 'tron',
+  destination: 'Tron (TRC20) · TXyz12…9aBc',
+  amount: 10_000,
+  currency: 'USD',
+  grossUsd: 10_000,
+  fee: 500,
+  usdtAmount: 9_500,
+  exchangeRate: null,
+  txHash: null,
+  failureReason: null,
+  createdAt: '2026-04-03T09:00:00.000Z',
+  processedAt: null,
+  processedBy: null,
+  ...over,
+});
+/** `GET /api/admin/payout-settings`: the platform's withdrawal terms. */
+export const payoutSettings = (over: Record<string, unknown> = {}) => ({
+  feeUsd: 500,
+  minUsd: 10_000,
+  minEur: 10_000,
+  eurUsdRatePpm: 1_085_000,
+  rateUpdatedAt: '2026-04-01T08:00:00.000Z',
+  maxWithdrawalUsd: 5_000_000,
+  maxDailyUsd: 10_000_000,
+  walletCooloffHours: 24,
+  securityPauseHours: 24,
+  updatedAt: '2026-04-01T08:00:00.000Z',
+  ...over,
+});
+/** `GET /api/admin/merchants/:id/payout-terms`: the platform's terms with no override unless given. */
+export const merchantPayoutTerms = (over: Record<string, unknown> = {}) => ({
+  fee: { overrideUsd: null, defaultUsd: 500, effectiveUsd: 500 },
+  maxWithdrawal: { overrideUsd: null, defaultUsd: 5_000_000, effectiveUsd: 5_000_000 },
+  maxDaily: { overrideUsd: null, defaultUsd: 10_000_000, effectiveUsd: 10_000_000 },
+  ...over,
+});

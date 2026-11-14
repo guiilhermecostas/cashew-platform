@@ -64,6 +64,8 @@ export interface ApiOptions<T> {
   expect401?: boolean;
   /** `'admin'` = the staff console realm (its own CSRF token and 401 handler). Default: the merchant realm. */
   realm?: 'admin';
+  /** Extra request headers (e.g. `Idempotency-Key`). Never `x-csrf-token` / `content-type` / `accept`: those are set here. */
+  headers?: Record<string, string>;
 }
 
 export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): Promise<T> {
@@ -71,7 +73,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): 
   const url = new URL(path.startsWith('/') ? path : `/${path}`, window.location.origin);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
 
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { ...opts.headers, accept: 'application/json' };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   const csrf = opts.realm === 'admin' ? adminCsrfToken : csrfToken;
   if (method !== 'GET' && csrf) headers['x-csrf-token'] = csrf;

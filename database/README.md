@@ -6,7 +6,7 @@ strategy: [ADR-0013](../docs/adr/0013-postgresql-on-supabase.md).
 | File           | What it is                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app-role.sql` | **Step 1.** Creates the role the server connects as: `cashew_app` (LOGIN, not superuser, no CREATEDB / CREATEROLE / BYPASSRLS), with its timeouts. Hand-written. Edit the password. |
-| `schema.sql`   | **Step 2.** The complete current schema: 27 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
+| `schema.sql`   | **Step 2.** The complete current schema: 29 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
 
 ## Create the database in Supabase (the exact steps)
 
@@ -45,7 +45,7 @@ Later schema changes arrive as new migrations: run `npm run migrate -- --print` 
 
 ## `schema.sql` is generated: do not edit it
 
-The source of truth is the append-only migrations in `backend/src/db/migrations/` (today one baseline, `0001_init`, replacing the earlier history). To change the schema add a **new** migration and regenerate:
+The source of truth is the append-only migrations in `backend/src/db/migrations/` (`0001_init` baseline, `0002_admin_console`, `0003_fee_rules`, `0004_account_block`, `0005_usdt_payouts`, `0006_kyc_document_kinds`). To change the schema add a **new** migration and regenerate:
 
 ```bash
 npm run db:schema               # rewrites database/schema.sql
@@ -90,32 +90,34 @@ Keep backups encrypted and off the server; the uploads folder with mode `700`, f
 
 ## Tables
 
-| Table                     | Purpose                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `schema_migrations`       | Migrations already applied (id + timestamp). The runner skips these.                                   |
-| `accounts`                | A merchant account: KYC status and the encrypted KYC details. Owns all money data.                     |
-| `users`                   | A person who signs in (e-mail, Argon2id hash, 2FA state, accepted terms). One per account for now.     |
-| `sessions`                | Server-side sessions, stored as the SHA-256 of the cookie value (+ CSRF secret, expiry, step-up time). |
-| `login_challenges`        | Pending second factor after a correct password.                                                        |
-| `login_attempts`          | Lockout counters keyed by hash of the e-mail (independent of whether the account exists).              |
-| `email_tokens`            | One-time e-mail verification and password-reset tokens (hash only).                                    |
-| `mfa_backup_codes`        | Hashed TOTP backup codes.                                                                              |
-| `pending_registrations`   | Sign-up waiting for the 6-digit e-mail code; the account does not exist until it is proven.            |
-| `audit_log`               | Hash-chained, append-only security/audit events.                                                       |
-| `kyc_documents`           | Metadata of uploaded KYC files (the encrypted bytes are on disk in `UPLOAD_DIR`).                      |
-| `bank_accounts`           | Payout bank accounts (in review / approved / rejected): encrypted details + a masked label.            |
-| `payout_account_requests` | Payout-account additions waiting for the e-mail code and manual review.                                |
-| `staff_users`             | Staff console accounts (separate from merchants): role, password hash, encrypted authenticator secret. |
-| `staff_sessions`          | Staff sessions (SHA-256 of the cookie only) with the step-up time.                                     |
-| `staff_login_challenges`  | Short-lived second-factor challenges of staff sign-in.                                                 |
-| `ledger_entries`          | Append-only money ledger; a balance is always the SUM of entries. Amounts are integers in minor units. |
-| `payments`                | Payments with an outcome (succeeded / failed / refunded). There is never a "pending" payment.          |
-| `checkout_sessions`       | Payment links / sessions (open, completed, expired) and their link to the processor intent.            |
-| `payouts`                 | Payouts from the available balance to a bank account.                                                  |
-| `api_keys`                | Merchant API keys (SHA-256 hash only; the secret is shown once).                                       |
-| `webhooks`                | Merchant webhook endpoints (encrypted signing secret, events, mode, health).                           |
-| `webhook_events`          | Outbox of merchant events, written in the same transaction as the state change.                        |
-| `webhook_deliveries`      | Delivery attempts of each event to each endpoint (status, retries, errors as fixed codes).             |
-| `idempotency_keys`        | Stored `Idempotency-Key` results of the public API (24 h).                                             |
-| `provider_events`         | Ids of processed processor (Stripe) webhook events, so replays are no-ops.                             |
-| `dev_outbox`              | Development-only mailbox (e-mails are stored here instead of being sent).                              |
+| Table                     | Purpose                                                                                                                    |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `schema_migrations`       | Migrations already applied (id + timestamp). The runner skips these.                                                       |
+| `accounts`                | A merchant account: KYC status and the encrypted KYC details. Owns all money data.                                         |
+| `users`                   | A person who signs in (e-mail, Argon2id hash, 2FA state, accepted terms). One per account for now.                         |
+| `sessions`                | Server-side sessions, stored as the SHA-256 of the cookie value (+ CSRF secret, expiry, step-up time).                     |
+| `login_challenges`        | Pending second factor after a correct password.                                                                            |
+| `login_attempts`          | Lockout counters keyed by hash of the e-mail (independent of whether the account exists).                                  |
+| `email_tokens`            | One-time e-mail verification and password-reset tokens (hash only).                                                        |
+| `mfa_backup_codes`        | Hashed TOTP backup codes.                                                                                                  |
+| `pending_registrations`   | Sign-up waiting for the 6-digit e-mail code; the account does not exist until it is proven.                                |
+| `audit_log`               | Hash-chained, append-only security/audit events.                                                                           |
+| `kyc_documents`           | Metadata of uploaded KYC files (the encrypted bytes are on disk in `UPLOAD_DIR`).                                          |
+| `bank_accounts`           | Payout wallets (the historical table name): network, encrypted address, HMAC for uniqueness, masked label, review status.  |
+| `payout_account_requests` | Wallet additions waiting for the e-mail code and manual review.                                                            |
+| `payout_settings`         | One row: the platform's withdrawal fee, minimums, EUR→USD rate, limits and the two anti-takeover pauses.                   |
+| `staff_users`             | Staff console accounts (separate from merchants): role, password hash, encrypted authenticator secret.                     |
+| `staff_sessions`          | Staff sessions (SHA-256 of the cookie only) with the step-up time.                                                         |
+| `staff_login_challenges`  | Short-lived second-factor challenges of staff sign-in.                                                                     |
+| `fee_rules`               | Configurable fee rates: per merchant (or the platform defaults), method, currency and installments.                        |
+| `ledger_entries`          | Append-only money ledger; a balance is always the SUM of entries. Amounts are integers in minor units.                     |
+| `payments`                | Payments with an outcome (succeeded / failed / refunded), with the fee rate frozen at payment time. Never a "pending" one. |
+| `checkout_sessions`       | Payment links / sessions (open, completed, expired) and their link to the processor intent.                                |
+| `payouts`                 | Withdrawals in USDT: amount, frozen fee/rate, USDT amount, wallet, status, tx hash, idempotency key.                       |
+| `api_keys`                | Merchant API keys (SHA-256 hash only; the secret is shown once).                                                           |
+| `webhooks`                | Merchant webhook endpoints (encrypted signing secret, events, mode, health).                                               |
+| `webhook_events`          | Outbox of merchant events, written in the same transaction as the state change.                                            |
+| `webhook_deliveries`      | Delivery attempts of each event to each endpoint (status, retries, errors as fixed codes).                                 |
+| `idempotency_keys`        | Stored `Idempotency-Key` results of the public API (24 h).                                                                 |
+| `provider_events`         | Ids of processed processor (Stripe) webhook events, so replays are no-ops.                                                 |
+| `dev_outbox`              | Development-only mailbox (e-mails are stored here instead of being sent).                                                  |

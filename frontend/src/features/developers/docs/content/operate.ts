@@ -1,4 +1,4 @@
-import { SANDBOX_SCENARIOS } from '@cashew/shared';
+import { SANDBOX_SCENARIOS, SUPPORT_EMAIL } from '@cashew/shared';
 import type { DocSection } from './model';
 import { POLL, REQ, RES, RETRY_429, SMOKE_TEST, curlWithHeaders, sampleOf } from './examples';
 
@@ -20,6 +20,11 @@ export const ERROR_ROWS: ErrorRow[] = [
     when: 'The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused.',
   },
   { status: 403, code: 'kyc_required', when: 'You used a live key but your account has not passed identity verification (KYC) yet.' },
+  {
+    status: 403,
+    code: 'account_blocked',
+    when: `Your account was blocked by Cash.ew, so every call is refused (test and live keys) until it is unblocked. Do not retry: contact ${SUPPORT_EMAIL}.`,
+  },
   {
     status: 404,
     code: 'not_found',
@@ -98,7 +103,7 @@ export const operateSections = (base: string): DocSection[] => [
         items: [
           '**Test keys**: create one under Developers > API keys while the header is on **Test**. Sessions created with it are test sessions and show up in the dashboard under **Test**.',
           'Test mode uses a separate ledger: balances, payments and refunds created with test keys are simulated and never mix with live money.',
-          'Test payments never reach a bank and test payouts never move real funds.',
+          'Test payments never reach a card network and test withdrawals never move real funds.',
           `**Simulated checkout**: in test mode the checkout can run as a **Simulated checkout** when card processing is not configured in this environment. It is clearly labelled, has no card field, you pick an outcome (${SANDBOX_SCENARIOS.map((s) => s.replace(/_/g, ' ')).join(', ')}) and Cash.ew records it. Live mode never falls back to the simulator.`,
         ],
       },

@@ -4,12 +4,13 @@ import { useDocumentTitle } from '../../lib/hooks';
 import { ActivityPanel } from './ActivityPanel';
 import { ChangePasswordCard } from './ChangePasswordCard';
 import { PayoutAccountsPanel } from './PayoutAccountsPanel';
+import { PricingPanel } from './PricingPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { SessionsCard } from './SessionsCard';
 import { TwoFactorCard } from './TwoFactorCard';
 import './settings.css';
 
-const TABS = ['profile', 'security', 'payouts', 'activity'] as const;
+const TABS = ['profile', 'security', 'payouts', 'pricing', 'activity'] as const;
 type Tab = (typeof TABS)[number];
 
 function SecurityPanel() {
@@ -29,7 +30,10 @@ export function SettingsPage() {
   const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : 'profile';
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your profile, the security of your account and where your payouts go." />
+      <PageHeader
+        title="Settings"
+        subtitle="Your profile, the security of your account, where your payouts go and what you pay per payment."
+      />
       <Tabs
         label="Settings sections"
         value={tab}
@@ -38,6 +42,7 @@ export function SettingsPage() {
           { id: 'profile', label: 'Profile', content: <ProfilePanel /> },
           { id: 'security', label: 'Security', content: <SecurityPanel /> },
           { id: 'payouts', label: 'Payouts', content: <PayoutAccountsPanel /> },
+          { id: 'pricing', label: 'Pricing', content: <PricingPanel /> },
           { id: 'activity', label: 'Activity', content: <ActivityPanel /> },
         ]}
       />

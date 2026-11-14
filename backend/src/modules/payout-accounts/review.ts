@@ -1,4 +1,4 @@
-import type { Currency } from '@cashew/shared';
+import type { PayoutNetwork } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
@@ -7,19 +7,19 @@ import type { UserRow } from '../../lib/session.js';
 /**
  * The review side of payout accounts. Approval is performed by Cash.ew staff in the staff console (modules/admin, ADR-0014), which calls
  * `approvePayoutAccount` / `rejectPayoutAccount` with `{ staff: true }` (the dev-only routes in modules/dev do the same for QA, without it).
- * Both are state-checked (only an account `in_review` can be decided), transactional, audited (ids and currency only) and announce the decision by e-mail.
+ * Both are state-checked (only an account `in_review` can be decided), transactional, audited (ids and network only) and announce the decision by e-mail.
  */
 interface ReviewRow {
   id: string;
   account_id: string;
-  currency: Currency;
+  network: PayoutNetwork;
   label: string;
   status: 'in_review' | 'approved' | 'rejected';
 }
 const load = async (ctx: Ctx, id: string): Promise<ReviewRow> => {
   // FOR UPDATE: two reviewers deciding the same account at once queue up; the second one then sees the first one's decision.
   const row = await ctx.db.one<ReviewRow>(
-    'SELECT id, account_id, currency, label, status FROM bank_accounts WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+    'SELECT id, account_id, network, label, status FROM bank_accounts WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
     id,
   );
   if (!row) throw Errors.notFound('Payout account not found.');
@@ -32,9 +32,7 @@ async function mailOwners(ctx: Ctx, row: ReviewRow, decision: Parameters<typeof 
     'SELECT email, first_name FROM users WHERE account_id = ?',
     row.account_id,
   )) {
-    void ctx.mailer
-      .send(payoutAccountDecisionMail(u.email, u.first_name, origin, { currency: row.currency, label: row.label }, decision))
-      .catch(() => undefined); // mail problems never block a decision
+    void ctx.mailer.send(payoutAccountDecisionMail(u.email, u.first_name, origin, { label: row.label }, decision)).catch(() => undefined); // mail problems never block a decision
   }
 }
 
@@ -68,7 +66,7 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
     await ctx.audit.record(
       auditType(opts, 'approved'),
       { accountId: r.account_id },
-      { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
+      { bankAccountId: id, network: r.network, reviewer: reviewerId },
     );
     return r;
   });
@@ -77,7 +75,7 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
   return true;
 }
 
-/** `in_review` -> `rejected` with a reason the owner will read. Already rejected: no-op (false). Approved: 409. A rejected account frees the currency slot. */
+/** `in_review` -> `rejected` with a reason the owner will read. Already rejected: no-op (false). Approved: 409. A rejected wallet stops counting toward the limit. */
 export async function rejectPayoutAccount(
   ctx: Ctx,
   id: string,
@@ -85,7 +83,7 @@ export async function rejectPayoutAccount(
   reviewerId: string,
   opts: ReviewOptions = {},
 ): Promise<boolean> {
-  const text = reason.trim().slice(0, 300) || 'We could not verify this bank account.';
+  const text = reason.trim().slice(0, 300) || 'We could not verify this wallet.';
   const row = await ctx.db.tx(async () => {
     const r = await load(ctx, id);
     if (r.status === 'rejected') return null;
@@ -100,7 +98,7 @@ export async function rejectPayoutAccount(
     await ctx.audit.record(
       auditType(opts, 'rejected'),
       { accountId: r.account_id },
-      { bankAccountId: id, currency: r.currency, reviewer: reviewerId },
+      { bankAccountId: id, network: r.network, reviewer: reviewerId },
     );
     return r;
   });
@@ -115,8 +113,8 @@ export async function rejectPayoutAccount(
  * exist once the business is already approved.
  */
 export async function approveWizardPayoutAccounts(ctx: Ctx, accountId: string): Promise<number> {
-  const rows = await ctx.db.all<Pick<ReviewRow, 'id' | 'currency'>>(
-    "SELECT id, currency FROM bank_accounts WHERE account_id = ? AND status = 'in_review' AND deleted_at IS NULL",
+  const rows = await ctx.db.all<Pick<ReviewRow, 'id' | 'network'>>(
+    "SELECT id, network FROM bank_accounts WHERE account_id = ? AND status = 'in_review' AND deleted_at IS NULL",
     accountId,
   );
   const now = new Date().toISOString();
@@ -126,7 +124,7 @@ export async function approveWizardPayoutAccounts(ctx: Ctx, accountId: string): 
       now,
       r.id,
     );
-    await ctx.audit.record('payout_account.approved', { accountId }, { bankAccountId: r.id, currency: r.currency, reviewer: 'kyc' });
+    await ctx.audit.record('payout_account.approved', { accountId }, { bankAccountId: r.id, network: r.network, reviewer: 'kyc' });
   }
   return rows.length;
 }

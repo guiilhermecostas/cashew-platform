@@ -1,15 +1,20 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import type { BankAccountStatus, KycStatus } from '@cashew/shared';
+import type { KycStatus, PayoutAccountStatus, PayoutStatus } from '@cashew/shared';
 import { Badge, Banner, Button, DataTable, Dialog, EmptyState, Input, Textarea, useToast, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { isApiError } from '../../lib/api';
 import { useDebouncedCallback, useSubmit } from '../../lib/hooks';
-import { KYC_LABEL, KYC_TONE, PAYOUT_LABEL, PAYOUT_TONE } from './labels';
+import { KYC_LABEL, KYC_TONE, PAYOUT_LABEL, PAYOUT_TONE, WITHDRAWAL_LABEL, WITHDRAWAL_TONE } from './labels';
 import { useStaff } from './session';
 
 export const KycBadge = ({ status }: { status: KycStatus }) => <Badge tone={KYC_TONE[status]}>{KYC_LABEL[status]}</Badge>;
-export const PayoutBadge = ({ status }: { status: BankAccountStatus }) => <Badge tone={PAYOUT_TONE[status]}>{PAYOUT_LABEL[status]}</Badge>;
+export const PayoutBadge = ({ status }: { status: PayoutAccountStatus }) => (
+  <Badge tone={PAYOUT_TONE[status]}>{PAYOUT_LABEL[status]}</Badge>
+);
+export const WithdrawalBadge = ({ status }: { status: PayoutStatus }) => (
+  <Badge tone={WITHDRAWAL_TONE[status]}>{WITHDRAWAL_LABEL[status]}</Badge>
+);
 
 /** A person: name over e-mail address. */
 export function Person({ name, email }: { name: string; email: string | null }) {
@@ -151,7 +156,15 @@ export interface StaffActionDialogProps {
   confirmLabel: string;
   danger?: boolean;
   /** Asks for the reason the merchant will read (rejections). */
-  reason?: { label: string; hint: string };
+  reason?: {
+    label: string;
+    hint: string;
+    /** What to say when it is empty (default: asks for a reason the merchant will read). */ missing?: string;
+  };
+  /** Fields of the action itself (a form), shown above the reason / code. They belong to the parent, which keeps their state. */
+  children?: ReactNode;
+  /** Checked first, before anything is sent: return false (after showing the problem next to the field) to keep the dialog open. */
+  validate?: () => boolean;
   /** Runs the decision. A `recent_auth_required` answer reopens the code field and keeps the dialog open. */
   run: (reason: string) => Promise<void>;
   /** Called after success (refresh data, toast copy). */
@@ -172,6 +185,8 @@ export function StaffActionDialog({
   confirmLabel,
   danger,
   reason,
+  children,
+  validate,
   run,
   successTitle,
 }: StaffActionDialogProps) {
@@ -197,9 +212,10 @@ export function StaffActionDialog({
 
   const [submit, pending] = useSubmit(async () => {
     setFailure(null);
+    if (validate && !validate()) return;
     const next: typeof errors = {};
     const why = text.trim();
-    if (reason && !why) next.reason = 'Give the merchant a reason';
+    if (reason && !why) next.reason = reason.missing ?? 'Give the merchant a reason';
     if (needCode && !CODE_PATTERN.test(code.trim())) next.code = 'Enter the 6-digit code from your authenticator app';
     setErrors(next);
     if (next.reason || next.code) return;
@@ -260,6 +276,7 @@ export function StaffActionDialog({
             {failure}
           </Banner>
         )}
+        {children}
         {reason && (
           <Textarea
             data-autofocus=""
@@ -278,7 +295,7 @@ export function StaffActionDialog({
         )}
         {needCode && (
           <Input
-            {...(reason ? {} : { 'data-autofocus': '' })}
+            {...(reason || children ? {} : { 'data-autofocus': '' })}
             label="Authenticator code"
             hint="A decision needs a fresh code. If you just signed in, wait for the next one: a code cannot be used twice."
             inputMode="numeric"

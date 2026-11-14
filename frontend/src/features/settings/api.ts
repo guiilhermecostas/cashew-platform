@@ -4,6 +4,7 @@ import {
   MfaEnableResponseSchema,
   MfaSetupResponseSchema,
   OkSchema,
+  PricingSchema,
   SessionInfoSchema,
   SessionSchema,
   UserSchema,
@@ -15,6 +16,7 @@ import { del, get, patch, post } from '../../lib/api';
 export const mfaStatusKey = ['account', 'mfa-status'] as const;
 export const sessionsKey = ['account', 'sessions'] as const;
 export const activityKey = ['account', 'activity'] as const;
+export const pricingKey = ['account', 'pricing'] as const;
 
 const MfaStatusSchema = z.object({ enabled: z.boolean(), backupCodesRemaining: z.number().int() });
 
@@ -39,3 +41,6 @@ export const revokeSession = (id: string) => del(`/api/account/sessions/${encode
 export const revokeOtherSessions = () => post('/api/account/sessions/revoke-others', {}, { schema: OkSchema });
 export const listActivity = async (): Promise<AuditEventDto[]> =>
   (await get('/api/account/activity', { schema: z.object({ data: z.array(AuditEventSchema) }) })).data;
+
+/** The rates this account is charged (read-only; staff change them). */
+export const getPricing = () => get('/api/account/pricing', { schema: PricingSchema });

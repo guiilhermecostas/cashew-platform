@@ -1,18 +1,20 @@
 # Documentation index
 
-| Document                                                      | What it covers                                                                                          |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [project-structure.md](project-structure.md)                  | What lives where (backend, frontend, shared, database) and who may import what                          |
-| [development.md](development.md)                              | Run locally, scripts, conventions, testing, troubleshooting                                             |
-| [deployment.md](deployment.md) · [pt-BR](deployment.pt-BR.md) | **Putting it online** (Supabase + Render): step by step, e-mail DNS, go-live checklist, troubleshooting |
-| [environment.md](environment.md)                              | Every `.env` file and variable, dev vs production, rotation                                             |
-| [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                           |
-| [admin.md](admin.md)                                          | **Staff console** (`/admin`): roles, creating the first administrator, daily review work, lost device   |
-| [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                   |
-| [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                      |
-| [payments.md](payments.md)                                    | Card payments through Stripe, the sandbox gateway, payouts                                              |
-| [webhooks.md](webhooks.md)                                    | Merchant webhooks: events, signature, retries                                                           |
-| [kpi.md](kpi.md)                                              | KPI dashboard definitions                                                                               |
-| [developer-portal.md](developer-portal.md)                    | The Developers page, documentation content and the example project                                      |
-| [adr/](adr/README.md)                                         | Architecture decision records                                                                           |
-| [../database/README.md](../database/README.md)                | Database schema file, create / back up / restore, list of tables                                        |
+| Document                                                      | What it covers                                                                                                              |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [project-structure.md](project-structure.md)                  | What lives where (backend, frontend, shared, database) and who may import what                                              |
+| [development.md](development.md)                              | Run locally, scripts, conventions, testing, troubleshooting                                                                 |
+| [deployment.md](deployment.md) · [pt-BR](deployment.pt-BR.md) | **Putting it online** (Supabase + Render): step by step, e-mail DNS, go-live checklist, troubleshooting                     |
+| [environment.md](environment.md)                              | Every `.env` file and variable, dev vs production, rotation                                                                 |
+| [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                                               |
+| [admin.md](admin.md)                                          | **Staff console** (`/admin`): roles, creating the first administrator, daily review work, lost device                       |
+| [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                                       |
+| [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                                          |
+| [fees.md](fees.md)                                            | **Fees**: the rule (5 % + $1.00 on $100.00 → $6.00), precedence, frozen on each payment, configuring it in `/admin`         |
+| [kyc-documents.md](kyc-documents.md)                          | **Identity documents by country**: the catalogue (RG/CNH in Brazil…), replacement rules, adding a country, review checklist |
+| [payments.md](payments.md)                                    | Card payments through Stripe, the sandbox gateway, USDT withdrawals                                                         |
+| [webhooks.md](webhooks.md)                                    | Merchant webhooks: events, signature, retries                                                                               |
+| [kpi.md](kpi.md)                                              | KPI dashboard definitions                                                                                                   |
+| [developer-portal.md](developer-portal.md)                    | The Developers page, documentation content and the example project                                                          |
+| [adr/](adr/README.md)                                         | Architecture decision records                                                                                               |
+| [../database/README.md](../database/README.md)                | Database schema file, create / back up / restore, list of tables                                                            |

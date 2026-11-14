@@ -11,7 +11,8 @@ const FAMILIES = [
   { value: 'admin.', label: 'Staff actions' },
   { value: 'login.', label: 'Sign-ins' },
   { value: 'kyc.', label: 'Verification' },
-  { value: 'payout_account.', label: 'Payout accounts' },
+  { value: 'payout_account.', label: 'Payout wallets' },
+  { value: 'payout.', label: 'Withdrawals' },
 ];
 
 const columns: Array<Column<AdminAuditEventDto>> = [

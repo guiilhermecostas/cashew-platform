@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PDF, USD_BANK, addPayoutAccount, makeApp, mailsTo, payoutReadyUser, signedUp, type TestCtx } from './helpers.js';
-import { insertBankAccount } from '../src/modules/payout-accounts/accounts.js';
+import { PDF, TRON_WALLET, addPayoutAccount, makeApp, mailsTo, payoutReadyUser, signedUp, type TestCtx } from './helpers.js';
+import { insertPayoutAccount } from '../src/modules/payout-accounts/accounts.js';
 import { makeStaff, pendingMerchant, staffLogin, stepUp, type TestStaff } from './admin-helpers.js';
 
 let t: TestCtx;
@@ -220,11 +220,11 @@ describe('payout accounts: reviewing', () => {
     c: Awaited<ReturnType<typeof payoutReadyUser>>['c'];
   }> => {
     const u = await payoutReadyUser(t);
-    const id = await addPayoutAccount(t, u, USD_BANK);
+    const id = await addPayoutAccount(t, u, TRON_WALLET);
     return { id, accountId: u.accountId, email: u.email, c: u.c };
   };
 
-  it('the queue shows holder, masked label, owner and the business status, and never the bank details', async () => {
+  it('the queue shows name, network, masked label, owner and the business status, and never the address', async () => {
     const p = await inReview();
     const { c } = await reviewer(false);
     const r = await c.get('/api/admin/payout-accounts');
@@ -232,16 +232,16 @@ describe('payout accounts: reviewing', () => {
     const row = r.body.data.find((x: { id: string }) => x.id === p.id);
     expect(row).toMatchObject({
       accountId: p.accountId,
-      currency: 'USD',
-      holder: 'Ada Lovelace',
-      label: 'Account •••• 6789',
+      network: 'tron',
+      name: 'Main wallet',
+      label: 'Tron (TRC20) · TR7NHq…Lj6t',
       status: 'in_review',
       reviewedBy: null,
       rejectionReason: null,
       kycStatus: 'approved',
       owner: { email: p.email },
     });
-    expect(JSON.stringify(r.body)).not.toMatch(/000123456789|021000021|details/);
+    expect(JSON.stringify(r.body)).not.toMatch(/TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t|details/);
   });
 
   it('approval: a fresh code, the reviewer is named, the merchant is told and can use it, audited, idempotent', async () => {
@@ -257,16 +257,16 @@ describe('payout accounts: reviewing', () => {
     expect((await p.c.get('/api/payout-accounts')).body.data[0].status).toBe('approved');
     const rows = await audit('admin.payout_account.approved', p.accountId);
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.meta)).toMatchObject({ bankAccountId: p.id, currency: 'USD', reviewer: staff.id });
-    expect((await mailsTo(t, p.email)).filter((x) => /payout account is approved/.test(x.subject))).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.meta)).toMatchObject({ bankAccountId: p.id, network: 'tron', reviewer: staff.id });
+    expect((await mailsTo(t, p.email)).filter((x) => /payout wallet is approved/.test(x.subject))).toHaveLength(1);
 
     const again = await c.post(`/api/admin/payout-accounts/${p.id}/approve`);
     expect(again.status).toBe(200);
     expect(await audit('admin.payout_account.approved', p.accountId)).toHaveLength(1);
-    expect((await mailsTo(t, p.email)).filter((x) => /payout account is approved/.test(x.subject))).toHaveLength(1);
+    expect((await mailsTo(t, p.email)).filter((x) => /payout wallet is approved/.test(x.subject))).toHaveLength(1);
     // it moved from the queue to the history
     expect((await c.get('/api/admin/payout-accounts')).body.data.some((x: { id: string }) => x.id === p.id)).toBe(false);
-    const hist = await c.get('/api/admin/payout-accounts?status=approved&currency=USD');
+    const hist = await c.get('/api/admin/payout-accounts?status=approved&network=tron');
     expect(hist.body.data.find((x: { id: string }) => x.id === p.id).reviewedBy).toBe('Rita Reviewer');
   });
 
@@ -288,7 +288,7 @@ describe('payout accounts: reviewing', () => {
   it('cannot be approved while the business itself is not verified', async () => {
     const draft = await signedUp(t);
     const accountId = draft.session.account.id as string;
-    const bank = await insertBankAccount(t.app.ctx, { accountId, body: USD_BANK, status: 'in_review' });
+    const bank = await insertPayoutAccount(t.app.ctx, { accountId, body: TRON_WALLET, status: 'in_review' });
     const { c } = await reviewer();
     const r = await c.post(`/api/admin/payout-accounts/${bank.id}/approve`);
     expect(r.status).toBe(409);
@@ -308,7 +308,7 @@ describe('payout accounts: reviewing', () => {
     const wizard = (await c.get(`/api/admin/merchants/${m.accountId}`)).body.payoutAccounts[0];
     expect(wizard.reviewedBy).toBe('Identity review');
     const u = await payoutReadyUser(t);
-    const bank = await insertBankAccount(t.app.ctx, { accountId: u.accountId, body: USD_BANK, status: 'approved', reviewedBy: 'dev' });
+    const bank = await insertPayoutAccount(t.app.ctx, { accountId: u.accountId, body: TRON_WALLET, status: 'approved', reviewedBy: 'dev' });
     expect(
       (await c.get(`/api/admin/merchants/${u.accountId}`)).body.payoutAccounts.find((x: { id: string }) => x.id === bank.id).reviewedBy,
     ).toBe('System');
@@ -325,7 +325,7 @@ describe('payout accounts: reviewing', () => {
     expect([x.status, y.status].sort()).toEqual([200, 409]);
     const st = (await t.db.one<{ status: string }>('SELECT status FROM bank_accounts WHERE id = ?', p.id))!.status;
     expect(st).toBe(x.status === 200 ? 'approved' : 'rejected');
-    expect((await mailsTo(t, p.email)).filter((m) => /payout account (is approved|was not approved)/.test(m.subject))).toHaveLength(1);
+    expect((await mailsTo(t, p.email)).filter((m) => /payout wallet (is approved|was not approved)/.test(m.subject))).toHaveLength(1);
   });
 
   it('an unknown or malformed payout account id is a 404', async () => {

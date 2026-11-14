@@ -3,15 +3,16 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { KYC_MAX_FILE_BYTES } from '@cashew/shared';
 import { approveKyc as approveSvc, rejectKyc } from '../src/modules/kyc/service.js';
+import { decryptField } from '../src/lib/crypto.js';
 import { sanitizeFileName, sniffMime } from '../src/modules/kyc/documents.js';
 import {
   Client,
-  EUR_BANK,
+  ETH_WALLET,
   KYC_BUSINESS,
   KYC_DETAILS,
   PDF,
   PNG,
-  USD_BANK,
+  TRON_WALLET,
   completeKyc,
   makeApp,
   multipart,
@@ -30,15 +31,17 @@ afterAll(async () => {
   await t.app.close();
 });
 
-const fresh = async () => {
+/** A signed-up user. By default the business step is already saved (US, individual): uploads are judged by the account's country rules. */
+const fresh = async (withBusiness = true) => {
   const u = await signedUp(t);
+  if (withBusiness) expect((await u.c.put('/api/kyc/business', KYC_BUSINESS)).status).toBe(200);
   return { ...u, accountId: u.session.account.id as string };
 };
 const uploadDir = (accountId: string) => join(t.env.UPLOAD_DIR, accountId);
 
 describe('KYC wizard', () => {
   it('starts empty, then walks the 4 steps and submit → approve', async () => {
-    const u = await fresh();
+    const u = await fresh(false);
     const s0 = (await u.c.get('/api/kyc')).body;
     expect(s0).toMatchObject({
       status: 'not_started',
@@ -55,6 +58,10 @@ describe('KYC wizard', () => {
       country: 'US',
       steps: { business: true },
       requiredDocuments: ['identity_document', 'proof_of_address'],
+      documentRequirements: [
+        { slot: 'identity_document', satisfied: false, chosenKind: null, missingSides: [] },
+        { slot: 'proof_of_address', satisfied: false, chosenKind: null, missingSides: [] },
+      ],
     });
 
     const s2 = (await u.c.put('/api/kyc/details', KYC_DETAILS)).body;
@@ -66,7 +73,7 @@ describe('KYC wizard', () => {
     expect(s3.steps.documents).toBe(true);
     expect(s3.documents).toHaveLength(2);
 
-    // not submittable until a bank account exists, and the email must be verified (sign-up already proves it: simulate an unverified address)
+    // not submittable until a payout wallet exists, and the email must be verified (sign-up already proves it: simulate an unverified address)
     await t.db.run('UPDATE users SET email_verified_at = NULL WHERE email = ?', u.email);
     expect((await u.c.post('/api/kyc/submit')).body.error.code).toBe('email_not_verified');
     await verifyEmail(t, u.email);
@@ -75,9 +82,9 @@ describe('KYC wizard', () => {
     expect(early.body.error.code).toBe('kyc_invalid_state');
     expect(early.body.error.fields).toEqual({ payout: 'Incomplete' });
 
-    const s4 = (await u.c.post('/api/kyc/bank-accounts', USD_BANK)).body;
+    const s4 = (await u.c.post('/api/kyc/payout-accounts', TRON_WALLET)).body;
     expect(s4.steps.payout).toBe(true);
-    expect(s4.bankAccounts[0]).toMatchObject({ currency: 'USD', label: 'Account •••• 6789' });
+    expect(s4.payoutAccounts[0]).toMatchObject({ network: 'tron', name: 'Main wallet', label: 'Tron (TRC20) · TR7NHq…Lj6t' });
 
     const sub = await u.c.post('/api/kyc/submit');
     expect(sub.status).toBe(200);
@@ -120,7 +127,7 @@ describe('KYC wizard', () => {
       await u.c.put('/api/kyc/details', KYC_DETAILS),
       await uploadDoc(u.c, 'identity_document', PDF()),
       await u.c.del(`/api/kyc/documents/${doc}`),
-      await u.c.post('/api/kyc/bank-accounts', EUR_BANK),
+      await u.c.post('/api/kyc/payout-accounts', ETH_WALLET),
     ]) {
       expect(r.status).toBe(409);
       expect(r.body.error.code).toBe('kyc_invalid_state');
@@ -131,7 +138,7 @@ describe('KYC wizard', () => {
   });
 
   it('step 2 must match step 1, and changing the business type clears saved details', async () => {
-    const u = await fresh();
+    const u = await fresh(false);
     expect((await u.c.put('/api/kyc/details', KYC_DETAILS)).status).toBe(409); // step 1 missing
     await u.c.put('/api/kyc/business', KYC_BUSINESS);
     const company = {
@@ -154,19 +161,19 @@ describe('KYC wizard', () => {
     const s = (await u.c.put('/api/kyc/business', { businessType: 'company', country: 'DE' })).body;
     expect(s.steps.details).toBe(false);
     expect(s.details).toBeNull();
-    expect(s.requiredDocuments).toEqual(['company_registration', 'identity_document']);
+    expect(s.requiredDocuments).toEqual(['company_registration', 'identity_document']); // Germany: the registry extract and the representative's ID
     const after = (await u.c.put('/api/kyc/details', company)).body;
     // national / tax ids are never echoed
     expect(JSON.stringify(after)).not.toMatch(/REG-998877|TAX-112233/);
     expect(after.details.legalName).toBe('Analytical Engines Ltd');
   });
 
-  it('encrypts details, bank data and documents at rest', async () => {
+  it('encrypts details, wallet addresses and documents at rest', async () => {
     const u = await fresh();
     await u.c.put('/api/kyc/business', KYC_BUSINESS);
     await u.c.put('/api/kyc/details', KYC_DETAILS);
-    await u.c.post('/api/kyc/bank-accounts', EUR_BANK);
-    await u.c.post('/api/kyc/bank-accounts', USD_BANK);
+    await u.c.post('/api/kyc/payout-accounts', ETH_WALLET);
+    await u.c.post('/api/kyc/payout-accounts', TRON_WALLET);
     const marker = 'TOP-SECRET-DOCUMENT-BYTES-0123456789';
     await uploadDoc(u.c, 'identity_document', PDF(marker), { name: 'my-passport.pdf' });
 
@@ -181,11 +188,12 @@ describe('KYC wizard', () => {
     expect(banks).toHaveLength(2);
     for (const b of banks) {
       expect(b.details_enc.startsWith('v1.')).toBe(true);
-      expect(b.details_enc).not.toMatch(/DE89|370400440532013000|021000021|000123456789/);
-      expect(b.label).not.toMatch(/DE89|021000021|00012345/);
+      expect(b.details_enc).not.toContain(TRON_WALLET.address);
+      expect(b.details_enc.toLowerCase()).not.toContain(ETH_WALLET.address.toLowerCase());
+      expect(b.label).not.toContain(TRON_WALLET.address);
     }
-    expect(banks.map((b) => b.label).sort()).toEqual(['Account •••• 6789', 'IBAN •••• 3000']);
-    expect(JSON.stringify((await u.c.get('/api/kyc')).body)).not.toMatch(/370400440532013000|021000021|000123456789/);
+    expect(banks.map((b) => b.label).sort()).toEqual(['Ethereum (ERC20) · 0xdac1…1ec7', 'Tron (TRC20) · TR7NHq…Lj6t']);
+    expect(JSON.stringify((await u.c.get('/api/kyc')).body)).not.toContain(TRON_WALLET.address);
 
     const files = readdirSync(uploadDir(u.accountId));
     expect(files).toHaveLength(1);
@@ -195,30 +203,31 @@ describe('KYC wizard', () => {
     expect(bytes.subarray(0, 5).toString()).not.toBe('%PDF-');
   });
 
-  it('only ever shows masked bank labels; one active account per currency; delete is soft and frees the currency', async () => {
+  it('only ever shows masked wallet labels; the same wallet cannot be added twice; delete is soft and frees it', async () => {
     const u = await fresh();
-    const first = await u.c.post('/api/kyc/bank-accounts', USD_BANK);
+    const first = await u.c.post('/api/kyc/payout-accounts', TRON_WALLET);
     expect(first.status).toBe(201);
-    expect(first.body.bankAccounts[0]).toMatchObject({ label: 'Account •••• 6789', status: 'in_review', rejectionReason: null });
-    const again = await u.c.post('/api/kyc/bank-accounts', { ...USD_BANK, accountNumber: '000123450000' });
+    expect(first.body.payoutAccounts[0]).toMatchObject({ label: 'Tron (TRC20) · TR7NHq…Lj6t', status: 'in_review', rejectionReason: null });
+    expect(JSON.stringify(first.body)).not.toContain(TRON_WALLET.address);
+    const again = await u.c.post('/api/kyc/payout-accounts', { ...TRON_WALLET, name: 'Again' });
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('payout_account_exists');
-    expect(again.body.error.message).toMatch(/already have a USD payout account \(in review\)/);
-    expect((await u.c.post('/api/kyc/bank-accounts', EUR_BANK)).status).toBe(201); // another currency is fine
-    const id = (await u.c.get('/api/kyc')).body.bankAccounts[0].id as string;
-    expect((await u.c.del(`/api/kyc/bank-accounts/${id}`)).body.bankAccounts).toHaveLength(1);
+    expect(again.body.error.message).toMatch(/already registered/);
+    expect((await u.c.post('/api/kyc/payout-accounts', ETH_WALLET)).status).toBe(201); // another wallet is fine
+    const id = (await u.c.get('/api/kyc')).body.payoutAccounts[0].id as string;
+    expect((await u.c.del(`/api/kyc/payout-accounts/${id}`)).body.payoutAccounts).toHaveLength(1);
     expect((await t.db.one<{ deleted_at: string }>('SELECT deleted_at FROM bank_accounts WHERE id = ?', id))!.deleted_at).toBeTruthy();
-    expect((await u.c.post('/api/kyc/bank-accounts', USD_BANK)).status).toBe(201);
-    expect((await u.c.del(`/api/kyc/bank-accounts/${id}`)).status).toBe(404); // already gone
+    expect((await u.c.post('/api/kyc/payout-accounts', TRON_WALLET)).status).toBe(201); // the removed wallet can be registered again
+    expect((await u.c.del(`/api/kyc/payout-accounts/${id}`)).status).toBe(404); // already gone
   });
 
   it('after approval the wizard routes refuse: payout accounts are then managed in Settings with two factors and a review', async () => {
     const u = await fresh();
-    await u.c.post('/api/kyc/bank-accounts', USD_BANK);
-    const id = (await u.c.get('/api/kyc')).body.bankAccounts[0].id as string;
+    await u.c.post('/api/kyc/payout-accounts', TRON_WALLET);
+    const id = (await u.c.get('/api/kyc')).body.payoutAccounts[0].id as string;
     await approveSvc(t.app.ctx, u.accountId);
     await reauth(u.c);
-    for (const r of [await u.c.post('/api/kyc/bank-accounts', EUR_BANK), await u.c.del(`/api/kyc/bank-accounts/${id}`)]) {
+    for (const r of [await u.c.post('/api/kyc/payout-accounts', ETH_WALLET), await u.c.del(`/api/kyc/payout-accounts/${id}`)]) {
       expect(r.status).toBe(409);
       expect(r.body.error.code).toBe('kyc_invalid_state');
       expect(r.body.error.message).toMatch(/Settings > Payouts/);
@@ -274,9 +283,12 @@ describe('document upload hardening', () => {
       expect(r.body.error.code, name).toBe('file_rejected');
     }
     expect((await uploadDoc(u.c, 'passport', PDF())).body.error.code).toBe('validation_error'); // unknown document type
-    const m = multipart({ type: 'identity_document', role: 'admin' }, { name: 'a.pdf', type: 'application/pdf', data: PDF() });
+    const m = multipart(
+      { type: 'identity_document', kind: 'passport', side: 'single', role: 'admin' },
+      { name: 'a.pdf', type: 'application/pdf', data: PDF() },
+    );
     expect((await u.c.req('POST', '/api/kyc/documents', m.payload, m.headers)).status).toBe(400); // unexpected field
-    const noFile = multipart({ type: 'identity_document' });
+    const noFile = multipart({ type: 'identity_document', kind: 'passport', side: 'single' });
     expect((await u.c.req('POST', '/api/kyc/documents', noFile.payload, noFile.headers)).status).toBe(400);
     expect((await u.c.post('/api/kyc/documents', { type: 'identity_document' })).status).toBe(415); // not multipart
     expect(existsSync(uploadDir(u.accountId)) ? readdirSync(uploadDir(u.accountId)) : []).toHaveLength(0);
@@ -353,20 +365,20 @@ describe('KYC isolation and hygiene', () => {
     const a = await fresh(),
       b = await fresh();
     const doc = (await uploadDoc(a.c, 'identity_document', PDF('a-only'))).body.documents[0].id as string;
-    const bank = (await a.c.post('/api/kyc/bank-accounts', USD_BANK)).body.bankAccounts[0].id as string;
+    const bank = (await a.c.post('/api/kyc/payout-accounts', TRON_WALLET)).body.payoutAccounts[0].id as string;
     expect((await b.c.raw(`/api/kyc/documents/${doc}/download`)).status).toBe(404);
     expect((await b.c.del(`/api/kyc/documents/${doc}`)).status).toBe(404);
-    expect((await b.c.del(`/api/kyc/bank-accounts/${bank}`)).status).toBe(404);
+    expect((await b.c.del(`/api/kyc/payout-accounts/${bank}`)).status).toBe(404);
     expect((await b.c.del('/api/kyc/documents/..%2F..%2Fetc')).status).toBe(404);
     expect((await b.c.get('/api/kyc')).body.documents).toEqual([]);
     expect((await a.c.get('/api/kyc')).body.documents).toHaveLength(1); // untouched
   });
 
   it('rejects unknown fields (mass assignment) on every KYC body', async () => {
-    const u = await fresh();
+    const u = await fresh(false);
     expect((await u.c.put('/api/kyc/business', { ...KYC_BUSINESS, kycStatus: 'approved' })).status).toBe(400);
     expect((await u.c.put('/api/kyc/details', { ...KYC_DETAILS, kycStatus: 'approved' })).status).toBe(400);
-    expect((await u.c.post('/api/kyc/bank-accounts', { ...USD_BANK, accountId: 'acct_x' })).status).toBe(400);
+    expect((await u.c.post('/api/kyc/payout-accounts', { ...TRON_WALLET, accountId: 'acct_x' })).status).toBe(400);
     expect((await u.c.get('/api/kyc')).body.status).toBe('not_started');
   });
 
@@ -374,7 +386,7 @@ describe('KYC isolation and hygiene', () => {
     const u = await fresh();
     await u.c.put('/api/kyc/business', KYC_BUSINESS);
     await u.c.put('/api/kyc/details', KYC_DETAILS);
-    await u.c.post('/api/kyc/bank-accounts', USD_BANK);
+    await u.c.post('/api/kyc/payout-accounts', TRON_WALLET);
     const rows = JSON.stringify(await t.db.all('SELECT type, meta FROM audit_log WHERE account_id = ?', u.accountId));
     expect(rows).not.toMatch(/Lovelace|1990|021000021|000123456789|London/);
   });
@@ -394,8 +406,8 @@ describe('KYC isolation and hygiene', () => {
   });
 
   it("dev routes approve/reject only the caller's own account", async () => {
-    const a = await fresh(),
-      b = await fresh();
+    const a = await fresh(false),
+      b = await fresh(false);
     expect((await new Client(t.app).post('/api/dev/kyc/approve')).status).toBe(401);
     expect((await a.c.post('/api/dev/kyc/reject', { reason: 'x' })).status).toBe(409); // nothing under review
     await verifyEmail(t, a.email);
@@ -408,5 +420,74 @@ describe('KYC isolation and hygiene', () => {
     expect((await a.c.post('/api/dev/kyc/reject', { reason: 'x', extra: 1 })).status).toBe(400);
     expect((await a.c.post('/api/dev/kyc/approve')).body.status).toBe('approved');
     expect((await b.c.get('/api/kyc')).body.status).toBe('not_started');
+  });
+});
+
+describe('tax IDs by country: Brazil needs a valid CPF / CNPJ, everywhere else they are optional', () => {
+  const CPF = '529.982.247-25';
+  const CNPJ = '11.222.333/0001-81';
+  const individual = { ...KYC_DETAILS };
+  const company = {
+    businessType: 'company',
+    legalName: 'Máquinas Analíticas Ltda',
+    registrationNumber: CNPJ,
+    addressLine1: 'Av. Paulista 1000',
+    city: 'São Paulo',
+    state: 'SP',
+    postalCode: '01310-100',
+    representativeFirstName: 'Ada',
+    representativeLastName: 'Lovelace',
+    representativeTitle: 'CEO',
+    representativeDateOfBirth: '1985-03-02',
+  };
+
+  it('an individual in Brazil must give a valid CPF; it is stored canonical and encrypted, and never echoed', async () => {
+    const u = await fresh();
+    expect((await u.c.put('/api/kyc/business', { businessType: 'individual', country: 'BR' })).status).toBe(200);
+    for (const taxId of [undefined, '', '529.982.247-26', '111.111.111-11', '1234', 'abcdefghijk']) {
+      const r = await u.c.put('/api/kyc/details', { ...individual, ...(taxId === undefined ? {} : { taxId }) });
+      expect(r.status, String(taxId)).toBe(400);
+      expect(r.body.error.fields.taxId, String(taxId)).toMatch(/CPF/);
+    }
+    const ok = await u.c.put('/api/kyc/details', { ...individual, taxId: CPF });
+    expect(ok.status).toBe(200);
+    const enc = (await t.db.one<{ kyc_details_enc: string }>('SELECT kyc_details_enc FROM accounts WHERE id = ?', u.accountId))!
+      .kyc_details_enc;
+    expect(enc).not.toContain('52998224725');
+    const stored = JSON.parse(decryptField(t.env.encryptionKey, enc, `account:${u.accountId}:kyc`));
+    expect(stored.taxId).toBe('52998224725'); // no punctuation
+    expect(JSON.stringify((await u.c.get('/api/kyc')).body)).not.toMatch(/52998224725|529\.982/); // never echoed
+  });
+
+  it('a company in Brazil must give a valid CNPJ as its registration number (letters allowed since the 2026 format)', async () => {
+    const u = await fresh();
+    await u.c.put('/api/kyc/business', { businessType: 'company', country: 'BR' });
+    const bad = await u.c.put('/api/kyc/details', { ...company, registrationNumber: '11.222.333/0001-82' });
+    expect([bad.status, bad.body.error.fields.registrationNumber]).toEqual([400, 'Enter a valid CNPJ']);
+    expect((await u.c.put('/api/kyc/details', { ...company, registrationNumber: '12.ABC.345/01DE-35' })).status).toBe(200);
+    expect((await u.c.put('/api/kyc/details', company)).status).toBe(200);
+    const stored = JSON.parse(
+      decryptField(
+        t.env.encryptionKey,
+        (await t.db.one<{ kyc_details_enc: string }>('SELECT kyc_details_enc FROM accounts WHERE id = ?', u.accountId))!.kyc_details_enc,
+        `account:${u.accountId}:kyc`,
+      ),
+    );
+    expect(stored.registrationNumber).toBe('11222333000181');
+  });
+
+  it('elsewhere a tax ID is optional free text; changing the country sends the user back to the details step', async () => {
+    const u = await fresh();
+    await u.c.put('/api/kyc/business', { businessType: 'individual', country: 'US' });
+    expect((await u.c.put('/api/kyc/details', individual)).status).toBe(200);
+    expect((await u.c.put('/api/kyc/details', { ...individual, taxId: 'whatever 123' })).status).toBe(200);
+    expect((await u.c.get('/api/kyc')).body.steps.details).toBe(true);
+    // the rules depend on the country: a change invalidates the details that were typed for the other one
+    await u.c.put('/api/kyc/business', { businessType: 'individual', country: 'BR' });
+    const after = (await u.c.get('/api/kyc')).body;
+    expect(after.country).toBe('BR');
+    expect(after.steps.details).toBe(false);
+    // and Brazil is a country like any other for step 1
+    expect((await u.c.put('/api/kyc/business', { businessType: 'individual', country: 'KP' })).status).toBe(400);
   });
 });

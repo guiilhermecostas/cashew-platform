@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ERROR_CODES, TEST_CARDS, WEBHOOK_ROTATION_VECTOR, WEBHOOK_TEST_VECTORS } from '@cashew/shared';
+import { ERROR_CODES, SUPPORT_EMAIL, TEST_CARDS, WEBHOOK_ROTATION_VECTOR, WEBHOOK_TEST_VECTORS } from '@cashew/shared';
 import { ERROR_ROWS } from './operate';
+import { SAMPLE_TX_HASH } from './webhooks-samples';
 import { MASTER_PROMPT, STATIC_BASE, buildLlmMarkdown, buildLlmsIndex } from './llm';
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -51,11 +52,13 @@ describe('LLM kit', () => {
       ...WEBHOOK_TEST_VECTORS.flatMap((v) => [v.secret, v.signature]),
       WEBHOOK_ROTATION_VECTOR.previousSecret,
       ...(WEBHOOK_ROTATION_VECTOR.header.match(/[0-9a-f]{64}/g) ?? []),
+      SAMPLE_TX_HASH, // the made-up transaction hash of the payout.paid example
     ];
     const stripped = documented.reduce((d, v) => d.split(v).join(''), doc);
     expect(stripped.match(/\b[A-Za-z0-9_]{40,}\b/g) ?? []).toEqual([]);
     const emails = doc.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) ?? [];
-    for (const e of emails) expect(e.endsWith('@example.com'), e).toBe(true);
+    // Only placeholders (@example.com) and the platform's own public support address (shared constant): never a person's e-mail address.
+    for (const e of emails) expect(e.endsWith('@example.com') || e.replace(/\.$/, '') === SUPPORT_EMAIL, e).toBe(true);
     expect(doc).toContain('YOUR_SECRET_KEY');
     expect(doc).toContain(STATIC_BASE);
   });

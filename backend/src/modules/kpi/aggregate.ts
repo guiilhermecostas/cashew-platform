@@ -1,4 +1,4 @@
-import type { KpiSeriesPoint, KpiTotals } from '@cashew/shared';
+import { PAYOUT_STATUSES, type KpiSeriesPoint, type KpiTotals, type PayoutStatus } from '@cashew/shared';
 import { payoutStatusAt } from '../payments/payouts.js';
 import { HOUR_MS, dayKey, weekdayOf, type BucketPlan, type ZoneClock } from './buckets.js';
 
@@ -24,10 +24,12 @@ export interface RefundRow {
 }
 export interface PayoutRow {
   amount: number;
-  status: string;
+  status: PayoutStatus;
   mode: 'test' | 'live';
   created_at: string;
   arrival_date: string;
+  /** When staff last moved a LIVE withdrawal (its completion time once `paid`). */
+  processed_at: string | null;
 }
 
 export const emptyTotals = (): KpiTotals => ({
@@ -136,7 +138,7 @@ export function aggregateRefunds(rows: RefundRow[], w: Win, totals: KpiTotals, s
   return { averageHoursToRefund: timed ? hours / timed : null, largest };
 }
 
-const PAYOUT_ORDER = ['pending', 'in_transit', 'paid', 'failed'] as const;
+const PAYOUT_ORDER = PAYOUT_STATUSES;
 
 /**
  * `rows` cover the previous AND the current window. Status is the effective status at `nowMs` (still-moving payouts are resolved by
@@ -157,7 +159,7 @@ export function aggregatePayouts(
   let paid = 0;
   for (const r of rows) {
     const created = Date.parse(r.created_at);
-    const status = r.status === 'pending' || r.status === 'in_transit' ? payoutStatusAt(r, nowMs) : r.status;
+    const status = payoutStatusAt(r, nowMs); // test: the simulated clock; live: exactly what is stored
     const amount = Number(r.amount);
     if (created < startMs) {
       if (status === 'paid') {
@@ -173,7 +175,7 @@ export function aggregatePayouts(
       slot.count++;
       slot.amount += amount;
     }
-    if (status === 'failed') continue;
+    if (status === 'failed' || status === 'canceled') continue;
     times.push(created);
     const s = series[w.plan.of(i)]!;
     s.payoutCount++;
@@ -181,7 +183,8 @@ export function aggregatePayouts(
     if (status === 'paid') {
       current.payoutCount++;
       current.payoutAmount += amount;
-      paidHours += Math.max(0, Date.parse(r.arrival_date) - created) / HOUR_MS;
+      // how long it took: the simulated arrival for a test payout, the moment staff completed it for a live one
+      paidHours += Math.max(0, Date.parse(r.mode === 'live' ? (r.processed_at ?? r.arrival_date) : r.arrival_date) - created) / HOUR_MS;
       paid++;
     }
   }

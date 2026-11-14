@@ -562,7 +562,7 @@ What you’ll see: response 201 (EUR):
 #### Statuses
 
 - **open**: A link waiting for the customer to pay. It is not a payment yet: no card has been charged.
-- **succeeded**: The card was charged. Funds enter your balance (net of fees). Partial refunds keep this status.
+- **succeeded**: The card was charged. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.
 - **failed**: The card was declined or authentication failed. A failed session cannot be paid again: create a new one.
 - **refunded**: Refunded in full.
 - **expired**: Nobody paid before `expiresAt`. No payment was created and nothing was charged.
@@ -996,7 +996,7 @@ What you’ll see: refunding something that is not refundable (409):
 
 - Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).
 - Refunding more than what is left: the second partial refund is limited to the remaining amount.
-- Expecting the fee back: processing fees are not returned.
+- Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.
 
 ## Balance
 
@@ -1051,7 +1051,7 @@ All amounts are minor units. `available` can be paid out; `pending` is still set
 
 Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
 
-A **webhook** is an HTTPS request that Cash.ew sends to a URL on your server: a payment succeeded, a payment failed, a refund was booked, a payout was paid. You do not have to poll the API to find out. Every request is **signed with HMAC-SHA256**, so your server can check that it really came from Cash.ew and that nobody changed it on the way.
+A **webhook** is an HTTPS request that Cash.ew sends to a URL on your server: a payment succeeded, a payment failed, a refund was booked, a withdrawal was paid. You do not have to poll the API to find out. Every request is **signed with HMAC-SHA256**, so your server can check that it really came from Cash.ew and that nobody changed it on the way.
 
 ### How it works
 
@@ -1139,8 +1139,8 @@ Every event type, when it fires and which object it carries.
 | `payment.succeeded` | A card was charged: the payment is `succeeded`. Also when a retry succeeds after a declined attempt on the same session. | Payment session (`status: "succeeded"`) |
 | `payment.failed` | The customer’s card attempt was declined: the payment is `failed`. A later successful attempt on the same session sends `payment.succeeded`. | Payment session (`status: "failed"`, with `failureCode`) |
 | `payment.refunded` | A refund was booked, full or partial. One event per refund. | Refund |
-| `payout.paid` | A payout reached `paid`: the money arrived. | Payout (`status: "paid"`) |
-| `payout.failed` | A payout reached `failed`. | Payout (`status: "failed"`, with `failureReason`) |
+| `payout.paid` | A USDT withdrawal reached `paid`: it was sent, with its `txHash`. | Payout (`status: "paid"`) |
+| `payout.failed` | A withdrawal reached `failed`: the amount went back to the balance. | Payout (`status: "failed"`, with `failureReason`) |
 | `webhook.test` | Only when you press **Send test event**. You do not subscribe to it. | A short test message |
 
 ### Payments versus sessions
@@ -1156,7 +1156,7 @@ A **payment** exists only once a card was charged, and it has an outcome: `succe
 - **payment.succeeded**: fulfil the order (after re-fetching the payment, see "Handle events safely").
 - **payment.failed**: tell the customer, offer another attempt.
 - **payment.refunded**: update the order and your accounting.
-- **payout.paid**: reconcile with your bank statement.
+- **payout.paid**: reconcile with the transfer on the blockchain (the `txHash`).
 
 ## Event object & payloads
 
@@ -1325,10 +1325,14 @@ payout.paid:
       "mode": "test",
       "currency": "USD",
       "amount": 12000,
-      "destination": "Test bank •••• 6789",
-      "arrivalDate": "2026-11-12T14:10:00.000Z",
-      "createdAt": "2026-11-12T14:00:00.000Z",
       "status": "paid",
+      "destination": "Test wallet (simulated)",
+      "network": null,
+      "fee": 500,
+      "usdtAmount": 11500,
+      "exchangeRate": null,
+      "txHash": "b6f1c0d27a94e5338b1f0a6c9d2e47751a3c8e90d4b2f6a1c7e3059d8b4a2f10",
+      "createdAt": "2026-11-12T14:00:00.000Z",
       "failureReason": null
     }
   }
@@ -1354,11 +1358,15 @@ payout.failed:
       "mode": "test",
       "currency": "USD",
       "amount": 12000,
-      "destination": "Test bank •••• 6789",
-      "arrivalDate": "2026-11-12T14:10:00.000Z",
-      "createdAt": "2026-11-12T14:00:00.000Z",
       "status": "failed",
-      "failureReason": "The destination account could not be credited."
+      "destination": "Test wallet (simulated)",
+      "network": null,
+      "fee": 500,
+      "usdtAmount": 11500,
+      "exchangeRate": null,
+      "txHash": null,
+      "createdAt": "2026-11-12T14:00:00.000Z",
+      "failureReason": "The wallet address is not valid on this network."
     }
   }
 }
@@ -1372,12 +1380,16 @@ payout.failed:
 | `object` | `string` |  | `"payout"`. |
 | `mode` | `string` |  | `"test"` or `"live"`. |
 | `currency` | `string` |  | `"USD"` or `"EUR"`. |
-| `amount` | `integer` |  | Amount in minor units. |
-| `status` | `string` |  | `paid` for `payout.paid`, `failed` for `payout.failed`. (Payouts also pass through `pending` and `in_transit` before.) |
-| `destination` | `string` |  | The destination account, masked (never the full number). |
-| `arrivalDate` | `string` |  | When the funds arrive (ISO 8601). |
-| `createdAt` | `string` |  | When the payout was requested (ISO 8601). |
-| `failureReason` | `string \| null` |  | Why a payout failed. `null` otherwise. |
+| `amount` | `integer` |  | What left the balance, in minor units of `currency`. The fee is deducted from it. |
+| `status` | `string` |  | `paid` for `payout.paid`, `failed` for `payout.failed`. (A withdrawal also passes through `pending` and `in_transit`, and the merchant can `canceled` it while it is pending: that sends no event.) |
+| `destination` | `string` |  | The destination wallet, masked: the network and the start and end of the address (never the full address). |
+| `network` | `string \| null` |  | The USDT network: `tron`, `ethereum`, `bsc`, `polygon` or `solana`. `null` for a simulated test withdrawal. |
+| `fee` | `integer` |  | The flat fee in US cents, deducted from the amount. Frozen when the withdrawal was requested. |
+| `usdtAmount` | `integer` |  | What is sent, in USDT cents (0.01 USDT): the amount in US dollars minus the fee. |
+| `exchangeRate` | `string \| null` |  | US dollars per 1 euro, e.g. `"1.0850"`, for a EUR balance (converted before the fee). `null` for USD. |
+| `txHash` | `string \| null` |  | The blockchain transaction hash, once the withdrawal is `paid`. |
+| `createdAt` | `string` |  | When the withdrawal was requested (ISO 8601). |
+| `failureReason` | `string \| null` |  | Why a withdrawal failed (the whole amount, fee included, went back to the balance). `null` otherwise. |
 
 ### webhook.test
 
@@ -1862,7 +1874,7 @@ On any endpoint press **Send test event**. Cash.ew sends a signed `webhook.test`
 
 - Create a payment session with a **test key**, open `checkoutUrl` and pay with a "test card" (or the simulated checkout): you receive `payment.succeeded` or `payment.failed` on your test endpoint.
 - Refund it (`POST /v1/payment-sessions/:id/refunds`) to receive `payment.refunded`.
-- Create a test payout in **Balances** to receive `payout.paid` after it settles.
+- Make a test withdrawal in **Balances** to receive `payout.paid` after it settles (a simulated hash, no funds move).
 
 ### Replay an event
 
@@ -1969,7 +1981,7 @@ Build and test the whole flow with test keys. No real money ever moves in test m
 
 - **Test keys**: create one under Developers > API keys while the header is on **Test**. Sessions created with it are test sessions and show up in the dashboard under **Test**.
 - Test mode uses a separate ledger: balances, payments and refunds created with test keys are simulated and never mix with live money.
-- Test payments never reach a bank and test payouts never move real funds.
+- Test payments never reach a card network and test withdrawals never move real funds.
 - **Simulated checkout**: in test mode the checkout can run as a **Simulated checkout** when card processing is not configured in this environment. It is clearly labelled, has no card field, you pick an outcome (success, requires authentication, declined funds, declined) and Cash.ew records it. Live mode never falls back to the simulator.
 
 ### Test cards
@@ -2123,6 +2135,7 @@ Error envelope:
 | 400 | `validation_error` | The body, query or header is invalid. `fields` says which field and why: amount below the minimum, unsupported currency, unknown property, bad Idempotency-Key. |
 | 401 | `invalid_api_key` | The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused. |
 | 403 | `kyc_required` | You used a live key but your account has not passed identity verification (KYC) yet. |
+| 403 | `account_blocked` | Your account was blocked by Cash.ew, so every call is refused (test and live keys) until it is unblocked. Do not retry: contact support@cajusub.com.br. |
 | 404 | `not_found` | No such payment session in the mode of your key (test and live data never mix), or the id is malformed. |
 | 409 | `idempotency_conflict` | The Idempotency-Key was already used with a different request, or a request with this key is still being processed. |
 | 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, or the refund could not be processed. |

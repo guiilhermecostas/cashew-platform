@@ -4,7 +4,7 @@ Multi-currency payments platform (**USD** and **EUR**) with a Stripe-inspired da
 verification (KYC) inside the app, payments, balances, payouts and developer tools.
 
 > **Status: MVP / pre-production.** Card payments run through Stripe (test mode by default, or the built-in sandbox without keys); card data goes
-> from the browser to Stripe and never touches this API. Payouts are ledger-only: no real money moves to a bank.
+> from the browser to Stripe and never touches this API. Withdrawals are paid in USDT and sent by staff by hand (no automated sender yet).
 > See [`docs/security.md`](docs/security.md) §11 for what must be done before going live.
 
 ## Run locally
@@ -38,15 +38,15 @@ Online in a few clicks: **Render** runs ONE web service (the API and the built w
 
 ## What's in the box
 
-| Area       | Highlights                                                                                                                                                                                                           |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth       | Sign-up with contact details + email + password only · Argon2id + pepper · lockout · 6-digit e-mail code at sign-up · password reset · TOTP 2FA + backup codes · step-up re-auth · device/session management         |
-| Onboarding | KYC wizard _after_ login (business type → legal details → documents → payout bank account), live mode unlocks on approval                                                                                            |
-| Money      | USD and EUR balances on an append-only ledger · test/live modes · payouts with double-spend protection                                                                                                               |
-| Payments   | Card payments (USD/EUR) via Stripe PaymentIntents + hosted checkout · payment sessions API (`/v1`, idempotency keys) · signed webhooks · refunds · built-in sandbox gateway — [`docs/payments.md`](docs/payments.md) |
-| Developers | API keys (hash-only storage, shown once) · signed webhook delivery (HMAC, outbox, retries, send-time SSRF guard) — [`docs/webhooks.md`](docs/webhooks.md)                                                            |
-| Platform   | Hash-chained audit log · field-level encryption · strict CSP · CSRF + Origin checks                                                                                                                                  |
-| Staff      | Staff console at `/admin`: merchants, sales, identity verification and payout-account review · separate realm, mandatory authenticator, step-up, roles, audit — [`docs/admin.md`](docs/admin.md)                     |
+| Area       | Highlights                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth       | Sign-up with contact details + email + password only · Argon2id + pepper · lockout · 6-digit e-mail code at sign-up · password reset · TOTP 2FA + backup codes · step-up re-auth · device/session management              |
+| Onboarding | KYC wizard _after_ login (business type → legal details → documents → payout wallet), live mode unlocks on approval                                                                                                       |
+| Money      | USD and EUR balances on an append-only ledger · test/live modes · withdrawals in USDT (flat fee, wallets, staff-driven) with double-spend protection                                                                      |
+| Payments   | Card payments (USD/EUR) via Stripe PaymentIntents + hosted checkout · payment sessions API (`/v1`, idempotency keys) · signed webhooks · refunds · built-in sandbox gateway — [`docs/payments.md`](docs/payments.md)      |
+| Developers | API keys (hash-only storage, shown once) · signed webhook delivery (HMAC, outbox, retries, send-time SSRF guard) — [`docs/webhooks.md`](docs/webhooks.md)                                                                 |
+| Platform   | Hash-chained audit log · field-level encryption · strict CSP · CSRF + Origin checks                                                                                                                                       |
+| Staff      | Staff console at `/admin`: merchants, sales, identity verification, payout-wallet review and the USDT withdrawal desk · separate realm, mandatory authenticator, step-up, roles, audit — [`docs/admin.md`](docs/admin.md) |
 
 ## Repository
 
@@ -72,5 +72,5 @@ Frontend and backend import only from `shared`, never from each other. Details: 
 
 ## Roadmap (not in this MVP)
 
-Stripe Connect / real payout rail & dispute handling (card payments via Stripe PaymentIntents are in: see `docs/payments.md`) · FX between USD/EUR · team members & roles · back-office KYC review ·
+Stripe Connect / an automated USDT sender with on-chain reconciliation & dispute handling (card payments via Stripe PaymentIntents are in: see `docs/payments.md`) · FX between USD/EUR · team members & roles · back-office KYC review ·
 invoicing/checkout products · Postgres + Redis + object storage for production.

@@ -19,14 +19,16 @@ import { MethodCell } from '../payments/MethodLogo';
 import { StatusBadge } from '../payments/meta';
 import { useMerchant } from './api';
 import { KeyValues, KycBadge, PayoutBadge, Person } from './components';
+import { AccountStatusCard } from './AccountStatusCard';
+import { MerchantPayoutTerms } from './MerchantPayoutTerms';
+import { PricingEditor } from './PricingEditor';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
 
 export function payoutColumns(): Array<Column<AdminPayoutAccountDto>> {
   return [
-    { key: 'currency', header: 'Currency', cell: (a) => a.currency },
-    { key: 'holder', header: 'Account holder', cell: (a) => a.holder },
-    { key: 'label', header: 'Account', cell: (a) => <span className="mono">{a.label}</span> },
+    { key: 'name', header: 'Wallet', cell: (a) => a.name },
+    { key: 'label', header: 'Address', cell: (a) => <span className="mono">{a.label}</span> },
     { key: 'status', header: 'Status', cell: (a) => <PayoutBadge status={a.status} /> },
     { key: 'added', header: 'Added', cell: (a) => <span className="nowrap">{formatDate(a.createdAt)}</span> },
   ];
@@ -88,6 +90,7 @@ export function MerchantDetailPage() {
         }
         actions={
           <>
+            {m.blockedAt && <Badge tone="bad">Blocked</Badge>}
             <KycBadge status={m.kycStatus} />
             {can('kyc:review') && m.kycStatus === 'pending_review' && (
               <LinkButton to={`/admin/verifications/${encodeURIComponent(m.accountId)}`} variant="primary">
@@ -98,6 +101,7 @@ export function MerchantDetailPage() {
         }
       />
       <div className="stack">
+        <AccountStatusCard merchant={m} />
         <div className="grid cols-2">
           <Card as="section" aria-label="Verification">
             <CardHeader title="Verification" level={2} />
@@ -156,21 +160,35 @@ export function MerchantDetailPage() {
           </div>
         </Card>
 
-        <section aria-label="Payout accounts" className="stack stack-2">
-          <h2 className="adm-h2">Payout accounts</h2>
+        <section aria-label="Payout wallets" className="stack stack-2">
+          <h2 className="adm-h2">Payout wallets</h2>
           <DataTable
-            caption="Payout accounts of this merchant"
+            caption="Payout wallets of this merchant"
             columns={payoutColumns()}
             rows={m.payoutAccounts}
             rowKey={(a) => a.id}
-            empty={<EmptyState icon={null} title="No payout accounts" />}
+            empty={<EmptyState icon={null} title="No payout wallets" />}
           />
           {can('payout_accounts:read') && m.payoutAccounts.some((a) => a.status === 'in_review') && (
             <p className="muted small">
-              One is waiting for a decision: <Link to="/admin/payout-accounts">open the payout accounts queue</Link>.
+              One is waiting for a decision: <Link to="/admin/payout-accounts">open the payout wallets queue</Link>.
             </p>
           )}
         </section>
+
+        {can('fees:read') && (
+          <section aria-label="Pricing" className="stack stack-2">
+            <h2 className="adm-h2">Pricing</h2>
+            <PricingEditor accountId={m.accountId} />
+          </section>
+        )}
+
+        {can('payouts:read') && (
+          <section aria-label="Withdrawal terms" className="stack stack-2">
+            <h2 className="adm-h2">Withdrawals</h2>
+            <MerchantPayoutTerms accountId={m.accountId} />
+          </section>
+        )}
 
         <section aria-label="Recent payments" className="stack stack-2">
           <h2 className="adm-h2">Recent payments</h2>

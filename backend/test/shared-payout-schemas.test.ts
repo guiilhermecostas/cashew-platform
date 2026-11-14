@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BankAccountSchema,
+  PayoutAccountSchema,
   ERROR_CODES,
   PayoutAccountConfirmSchema,
   PayoutAccountRejectSchema,
@@ -8,7 +8,7 @@ import {
   PayoutAccountRequestBodySchema,
   PayoutReadinessSchema,
 } from '@cashew/shared';
-import { EUR_BANK, USD_BANK } from './helpers.js';
+import { ETH_WALLET, SOL_WALLET, TRON_WALLET } from './helpers.js';
 
 /** The payout-account contract in shared (the API validates with it, the web app derives its types from it). */
 describe('payout account schemas', () => {
@@ -39,37 +39,53 @@ describe('payout account schemas', () => {
     expect(PayoutAccountRejectSchema.safeParse({ reason: 'ok', status: 'approved' }).success).toBe(false);
   });
 
-  it('the request body is the very same validated bank form as the verification wizard (checksums included)', () => {
-    expect(PayoutAccountRequestBodySchema.safeParse(USD_BANK).success).toBe(true);
-    expect(PayoutAccountRequestBodySchema.safeParse(EUR_BANK).success).toBe(true);
-    expect(PayoutAccountRequestBodySchema.safeParse({ ...USD_BANK, routingNumber: '123456789' }).success).toBe(false);
-    expect(PayoutAccountRequestBodySchema.safeParse({ ...EUR_BANK, iban: 'DE00 3704 0044 0532 0130 00' }).success).toBe(false);
-    expect(PayoutAccountRequestBodySchema.safeParse({ ...USD_BANK, status: 'approved' }).success).toBe(false); // mass assignment
-    expect(PayoutAccountRequestBodySchema.safeParse({ ...USD_BANK, currency: 'GBP' }).success).toBe(false);
+  it('the request body is a validated wallet (network, address, name), the same for the wizard and for Settings', () => {
+    for (const w of [TRON_WALLET, ETH_WALLET, SOL_WALLET])
+      expect(PayoutAccountRequestBodySchema.safeParse(w).success, w.network).toBe(true);
+    expect(PayoutAccountRequestBodySchema.safeParse({ ...TRON_WALLET, address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6u' }).success).toBe(false); // checksum
+    expect(PayoutAccountRequestBodySchema.safeParse({ ...ETH_WALLET, network: 'tron' }).success).toBe(false); // the address does not belong to the network
+    expect(PayoutAccountRequestBodySchema.safeParse({ ...TRON_WALLET, status: 'approved' }).success).toBe(false); // mass assignment
+    expect(PayoutAccountRequestBodySchema.safeParse({ ...TRON_WALLET, network: 'bitcoin' }).success).toBe(false);
+    expect(PayoutAccountRequestBodySchema.safeParse({ ...TRON_WALLET, currency: 'USD' }).success).toBe(false);
+    // the parsed address is canonical
+    expect(PayoutAccountRequestBodySchema.parse({ ...ETH_WALLET, address: ` ${ETH_WALLET.address} ` }).address).toBe(
+      ETH_WALLET.address.toLowerCase(),
+    );
   });
 
-  it('accounts carry a status; readiness exposes the account state and the new error codes exist', () => {
+  it('accounts carry a status; readiness exposes the wallets and the new error codes exist', () => {
     const acct = {
       id: 'bank_1',
-      currency: 'USD',
-      accountHolder: 'A',
-      label: 'Account •••• 1',
+      network: 'tron',
+      name: 'Main wallet',
+      label: 'Tron (TRC20) · TR7NHq…Lj6t',
       status: 'in_review',
       rejectionReason: null,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
-    expect(BankAccountSchema.safeParse(acct).success).toBe(true);
-    expect(BankAccountSchema.safeParse({ ...acct, status: 'pending' }).success).toBe(false);
+    expect(PayoutAccountSchema.safeParse(acct).success).toBe(true);
+    expect(PayoutAccountSchema.safeParse({ ...acct, status: 'pending' }).success).toBe(false);
+    expect(PayoutAccountSchema.safeParse({ ...acct, network: 'bitcoin' }).success).toBe(false);
     const readiness = {
       mode: 'live',
-      currency: 'USD',
       canPayout: false,
-      requirements: [{ id: 'bank_account', required: true, met: false }],
-      bankAccount: { id: 'bank_1', label: 'L', status: 'rejected', rejectionReason: 'No' },
+      requirements: [{ id: 'payout_account', required: true, met: false }],
+      payoutAccounts: [{ ...acct, status: 'rejected', rejectionReason: 'No' }],
     };
     expect(PayoutReadinessSchema.safeParse(readiness).success).toBe(true);
-    expect(PayoutReadinessSchema.safeParse({ ...readiness, bankAccount: { id: 'b', label: 'L' } }).success).toBe(false);
-    for (const code of ['payout_account_exists', 'payout_account_not_approved', 'request_expired', 'mfa_required'])
+    expect(PayoutReadinessSchema.safeParse({ ...readiness, payoutAccounts: [{ id: 'b', label: 'L' }] }).success).toBe(false);
+    for (const code of [
+      'payout_account_exists',
+      'payout_account_limit',
+      'payout_account_not_approved',
+      'fx_rate_unavailable',
+      'withdrawals_paused',
+      'wallet_cooling_off',
+      'withdrawal_limit_exceeded',
+      'idempotency_conflict',
+      'request_expired',
+      'mfa_required',
+    ])
       expect(ERROR_CODES).toContain(code);
   });
 });

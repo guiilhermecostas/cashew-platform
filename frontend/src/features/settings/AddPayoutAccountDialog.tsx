@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { BankAccountRequest, PayoutAccountRequestResponse } from '@cashew/shared';
+import { PAYOUT_NETWORK_META, type PayoutAccountRequestBody, type PayoutAccountRequestResponse } from '@cashew/shared';
 import { Banner, Button, Dialog, Icon, Input } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useCountdown, useSubmit } from '../../lib/hooks';
 import { payoutReadinessKey } from '../balances/api';
-import { BankAccountForm, type BankCurrency } from '../bank-accounts/BankAccountForm';
+import { WalletForm } from '../payout-wallets/WalletForm';
 import { PasswordConfirm } from './PasswordConfirm';
 import { confirmPayoutAccount, payoutAccountsKey, resendPayoutCode, startPayoutAccount } from './payoutAccountsApi';
 
@@ -13,25 +13,23 @@ type Step = 'details' | 'password' | 'confirm' | 'done';
 const SIX = /^\d{6}$/;
 
 /**
- * Add a payout account after identity approval: (1) the bank form, (2) an e-mailed code AND an authenticator code, (3) "submitted for review".
- * The request id returned by step 1 lives in this component's memory only. Typed numbers are cleared as soon as the request is stored server-side.
+ * Add a payout wallet after identity approval: (1) the wallet form, (2) an e-mailed code AND an authenticator code, (3) "submitted for review".
+ * The request id returned by step 1 lives in this component's memory only. The typed address is cleared as soon as the request is stored server-side.
  */
 export function AddPayoutAccountDialog({
   open,
-  currency,
-  defaultHolder,
+  defaultName,
   onClose,
 }: {
   open: boolean;
-  currency: BankCurrency;
-  /** Suggested account holder (legal name from verification, else the profile name). */
-  defaultHolder: string;
+  /** Suggested wallet name. */
+  defaultName: string;
   onClose: () => void;
 }) {
-  return open ? <AddFlow currency={currency} defaultHolder={defaultHolder} onClose={onClose} /> : null;
+  return open ? <AddFlow defaultName={defaultName} onClose={onClose} /> : null;
 }
 
-function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency; defaultHolder: string; onClose: () => void }) {
+function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () => void }) {
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('details');
   const [request, setRequest] = useState<PayoutAccountRequestResponse | null>(null);
@@ -57,7 +55,7 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
     Promise.all([qc.invalidateQueries({ queryKey: payoutAccountsKey }), qc.invalidateQueries({ queryKey: payoutReadinessKey })]);
 
   /** Step 1. Resolves false when the password has to be confirmed first (the typed values stay where they are). */
-  const begin = async (body: BankAccountRequest): Promise<boolean> => {
+  const begin = async (body: PayoutAccountRequestBody): Promise<boolean> => {
     try {
       const r = await startPayoutAccount(body);
       setRequest(r);
@@ -119,18 +117,13 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
     }
   });
 
-  const title =
-    step === 'done'
-      ? 'Submitted for review'
-      : step === 'confirm'
-        ? `Confirm your ${currency} payout account`
-        : `Add ${currency} payout account`;
+  const title = step === 'done' ? 'Submitted for review' : step === 'confirm' ? 'Confirm your payout wallet' : 'Add a payout wallet';
   const description =
     step === 'confirm'
       ? undefined
       : step === 'done'
         ? undefined
-        : 'Enter the bank details. For your security we will ask for two codes before the account is submitted for review.';
+        : 'Choose the network and enter the wallet address. For your security we will ask for two codes before the wallet is submitted for review.';
 
   return (
     <Dialog
@@ -154,7 +147,7 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
         ) : undefined
       }
     >
-      {/* The bank form stays mounted while the password is asked, so nothing typed is lost. */}
+      {/* The wallet form stays mounted while the password is asked, so nothing typed is lost. */}
       <div hidden={step !== 'details' && step !== 'password'}>
         <div hidden={step !== 'details'}>
           {notice && (
@@ -162,13 +155,7 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
               <Banner tone="warn">{notice}</Banner>
             </div>
           )}
-          <BankAccountForm
-            lockedCurrency={currency}
-            defaultHolder={defaultHolder}
-            submitLabel="Continue"
-            onSubmit={begin}
-            onCancel={onClose}
-          />
+          <WalletForm defaultName={defaultName} submitLabel="Continue" onSubmit={begin} onCancel={onClose} />
         </div>
         {step === 'password' && (
           <PasswordConfirm
@@ -190,7 +177,7 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
         <form
           id="payout-confirm-form"
           className="stack"
-          aria-label="Confirm payout account"
+          aria-label="Confirm payout wallet"
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -200,7 +187,7 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
         >
           <p className="muted" style={{ margin: 0 }}>
             We sent a {request.codeLength}-digit code to <b>{request.emailMasked}</b>. Enter it below together with the code from your
-            authenticator app to submit <b>{request.label}</b> ({request.currency}) for review.
+            authenticator app to submit <b>{request.label}</b> for review.
           </p>
           {formError && <Banner tone="bad">{formError}</Banner>}
           <Input
@@ -261,12 +248,10 @@ function AddFlow({ currency, defaultHolder, onClose }: { currency: BankCurrency;
               <Icon name="success" size={22} />
             </span>
             <div>
-              <b>
-                {request.currency} · {request.label}
-              </b>
+              <b>{request.label}</b>
               <p className="muted" style={{ margin: '4px 0 0' }}>
-                Your payout account is now <b>in review</b>. Approval is a manual check: we will email you as soon as there is a decision.
-                Live {request.currency} payouts unlock once it is approved; test payouts are not affected.
+                Your {PAYOUT_NETWORK_META[request.network].name} wallet is now <b>in review</b>. Approval is a manual check: we will email
+                you as soon as there is a decision. Live withdrawals can go to it once it is approved; test withdrawals are not affected.
               </p>
             </div>
           </div>

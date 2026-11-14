@@ -6,6 +6,7 @@ const META: Record<PayoutStatus, { label: string; tone: Tone; path: string }> = 
   in_transit: { label: 'In transit', tone: 'brand', path: 'M5 12h14M13 6l6 6-6 6' },
   paid: { label: 'Paid', tone: 'good', path: 'M5 12.5l4.5 4.5L19 7.5' },
   failed: { label: 'Failed', tone: 'bad', path: 'M6 6l12 12M18 6L6 18' },
+  canceled: { label: 'Canceled', tone: 'neutral', path: 'M6 12h12' },
 };
 
 export function PayoutStatusBadge({ status }: { status: PayoutStatus }) {

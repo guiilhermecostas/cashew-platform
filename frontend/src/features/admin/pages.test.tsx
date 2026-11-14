@@ -6,6 +6,7 @@ import {
   apiError,
   inFuture,
   merchant,
+  merchantFees,
   mockStaffApi,
   ok,
   page,
@@ -171,6 +172,8 @@ describe('merchant detail', () => {
     kycSubmittedAt: '2026-04-01T09:00:00.000Z',
     kycReviewedAt: null,
     kycRejectionReason: null,
+    blockedBy: null,
+    blockReason: null,
     users: [merchant().owner],
     payoutAccounts: [payoutAccount()],
     live: [{ currency: 'EUR', payments: 4, volume: 50_000, fees: 1_500, balance: 40_000 }],
@@ -179,11 +182,18 @@ describe('merchant detail', () => {
   };
 
   it('shows owner, verification, live figures, payout accounts and activity', async () => {
-    mockStaffApi({ ...as('reviewer'), 'GET /api/admin/merchants/acct_merchant_0000001': { body: detail } });
+    mockStaffApi({
+      ...as('reviewer'),
+      'GET /api/admin/merchants/acct_merchant_0000001': { body: detail },
+      'GET /api/admin/merchants/acct_merchant_0000001/fees': { body: merchantFees() },
+      'GET /api/admin/fees/preview': {
+        body: { amount: 10_000, fee: 320, net: 9_680, percentBps: 290, fixedAmount: 30, source: 'default', ruleId: 'fee_default_usd' },
+      },
+    });
     renderApp('/admin/merchants/acct_merchant_0000001');
     expect(await screen.findByRole('heading', { name: 'Grace Hopper' })).toBeInTheDocument();
     expect(screen.getByText('€500.00 · 4 payments')).toBeInTheDocument();
-    expect(screen.getByText('IBAN •••• 4321')).toBeInTheDocument();
+    expect(screen.getByText('Tron (TRC20) · TXyz12…9aBc')).toBeInTheDocument();
     expect(screen.getByText('login.success')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Review verification' })).toHaveAttribute('href', '/admin/verifications/acct_merchant_0000001');
   });
@@ -238,8 +248,57 @@ describe('verifications', () => {
     const dl = screen.getByRole('link', { name: 'Download register.pdf' });
     expect(dl).toHaveAttribute('href', '/api/admin/verifications/acct_merchant_0000001/documents/doc_1/download');
     expect(dl).toHaveAttribute('download');
-    expect(screen.getByText('Company registration')).toBeInTheDocument();
+    expect(screen.getAllByText('Company registration').length).toBeGreaterThan(0);
     expect(document.title).toBe('Verification · Staff console');
+  });
+
+  it('detail: shows which document each file is, its side, the country checklist, and flags files uploaded under other rules', async () => {
+    mockStaffApi({
+      ...as('reviewer'),
+      'GET /api/admin/verifications/acct_merchant_0000001': {
+        body: verificationDetail({
+          payoutAccounts: [], // (the payout wallets have their own tests)
+          documents: [
+            {
+              id: 'doc_1',
+              type: 'identity_document',
+              kind: 'rg',
+              kindLabel: 'RG (Registro Geral)',
+              side: 'front',
+              counts: false,
+              originalName: 'rg-frente.png',
+              mime: 'image/png',
+              sizeBytes: 1024,
+              uploadedAt: '2026-04-01T08:30:00.000Z',
+            },
+            {
+              id: 'doc_2',
+              type: 'proof_of_address',
+              kind: null,
+              kindLabel: null,
+              side: null,
+              counts: true,
+              originalName: 'old-bill.pdf',
+              mime: 'application/pdf',
+              sizeBytes: 2048,
+              uploadedAt: '2026-04-01T08:31:00.000Z',
+            },
+          ],
+        }),
+      },
+    });
+    renderApp('/admin/verifications/acct_merchant_0000001');
+    const list = await screen.findByRole('list', { name: 'Documents required in Germany' });
+    expect(within(list).getByText(/Handelsregisterauszug/)).toBeInTheDocument(); // the registration is complete: its kind is named
+    expect(within(list).getByText(/Personalausweis \(ID card\): missing back/)).toBeInTheDocument(); // two-sided and half done
+    const table = screen.getByRole('table', { name: 'Uploaded documents' });
+    const rg = within(table).getByText('rg-frente.png').closest('tr')!;
+    expect(within(rg).getByText('RG (Registro Geral)')).toBeInTheDocument();
+    expect(within(rg).getByText(/front/)).toBeInTheDocument();
+    expect(within(rg).getByText('Other rules')).toBeInTheDocument(); // it no longer counts under the merchant's country
+    const old = within(table).getByText('old-bill.pdf').closest('tr')!;
+    expect(within(old).getByText('Not specified')).toBeInTheDocument(); // uploaded before the country rules
+    expect(within(old).queryByText('Other rules')).not.toBeInTheDocument();
   });
 
   it('detail: a support member cannot open it', async () => {
@@ -399,11 +458,13 @@ describe('verifications', () => {
 describe('payout accounts', () => {
   const list = (items: object[]) => ({ 'GET /api/admin/payout-accounts': page(items) });
 
-  it('lists accounts in review with masked details only', async () => {
+  it('lists wallets in review with the masked address only', async () => {
     const m = mockStaffApi({ ...as('reviewer'), ...list([payoutAccount()]) });
     renderApp('/admin/payout-accounts');
-    expect(await screen.findByText('Acme GmbH')).toBeInTheDocument();
-    expect(screen.getByText('IBAN •••• 4321')).toBeInTheDocument();
+    expect(await screen.findByText('Main wallet')).toBeInTheDocument();
+    expect(screen.getByText('Tron (TRC20) · TXyz12…9aBc')).toBeInTheDocument();
+    expect(screen.getByText('Tron (TRC20)', { selector: 'td' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/TXyz12[A-Za-z0-9]{5,}9aBc/); // never more than the masked label
     expect(query(m.calls, '/api/admin/payout-accounts')).toMatchObject({ status: 'in_review' });
     await userEvent.click(screen.getByRole('tab', { name: 'Approved' }));
     await waitFor(() => expect(query(m.calls, '/api/admin/payout-accounts')).toMatchObject({ status: 'approved' }));
@@ -421,12 +482,12 @@ describe('payout accounts', () => {
       'POST /api/admin/payout-accounts/ba_1/approve': ok,
     });
     renderApp('/admin/payout-accounts');
-    await userEvent.click(await screen.findByRole('button', { name: 'Approve account IBAN •••• 4321' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Approve this payout account?' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve account Tron (TRC20) · TXyz12…9aBc' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve this payout wallet?' });
     await userEvent.type(within(dialog).getByLabelText('Authenticator code'), '123456');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve account' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve wallet' }));
     await waitFor(() => expect(m.calls.some((c) => c.url === '/api/admin/payout-accounts/ba_1/approve')).toBe(true));
-    expect(await screen.findByText('Payout account approved')).toBeInTheDocument();
+    expect(await screen.findByText('Payout wallet approved')).toBeInTheDocument();
   });
 
   it('reject needs a reason', async () => {
@@ -436,28 +497,28 @@ describe('payout accounts', () => {
       'POST /api/admin/payout-accounts/ba_1/reject': ok,
     });
     renderApp('/admin/payout-accounts');
-    await userEvent.click(await screen.findByRole('button', { name: 'Reject account IBAN •••• 4321' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reject this payout account?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject account' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject account Tron (TRC20) · TXyz12…9aBc' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject this payout wallet?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject wallet' }));
     expect(await within(dialog).findByText('Give the merchant a reason')).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText('Reason'), 'Holder name does not match.');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject account' }));
-    await waitFor(() => expect(m.calls.find((c) => c.url.endsWith('/reject'))?.body).toEqual({ reason: 'Holder name does not match.' }));
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'The address is not yours.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject wallet' }));
+    await waitFor(() => expect(m.calls.find((c) => c.url.endsWith('/reject'))?.body).toEqual({ reason: 'The address is not yours.' }));
   });
 
   it('approve is disabled, with the reason, while the merchant is not verified', async () => {
     mockStaffApi({ ...as('reviewer'), ...list([payoutAccount({ kycStatus: 'pending_review' })]) });
     renderApp('/admin/payout-accounts');
-    const approve = await screen.findByRole('button', { name: 'Approve account IBAN •••• 4321' });
+    const approve = await screen.findByRole('button', { name: 'Approve account Tron (TRC20) · TXyz12…9aBc' });
     expect(approve).toBeDisabled();
     expect(screen.getByLabelText(/identity verification is pending review/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reject account IBAN •••• 4321' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reject account Tron (TRC20) · TXyz12…9aBc' })).toBeEnabled();
   });
 
   it('support can read but not decide', async () => {
     mockStaffApi({ ...as('support'), ...list([payoutAccount()]) });
     renderApp('/admin/payout-accounts');
-    await screen.findByText('Acme GmbH');
+    await screen.findByText('Main wallet');
     expect(screen.queryByRole('button', { name: /Approve account/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reject account/ })).not.toBeInTheDocument();
   });
@@ -476,7 +537,7 @@ describe('payout accounts', () => {
     });
     renderApp('/admin/payout-accounts');
     await userEvent.click(await screen.findByRole('tab', { name: 'Rejected' }));
-    const table = await screen.findByRole('table', { name: /Payout accounts: rejected/ });
+    const table = await screen.findByRole('table', { name: /Payout wallets: rejected/ });
     expect(await within(table).findByText('Sam Reviewer')).toBeInTheDocument();
     expect(within(table).getByText('Name mismatch')).toBeInTheDocument();
   });

@@ -1,7 +1,9 @@
 import { randomInt } from 'node:crypto';
 import {
+  FALLBACK_FEE_RATES,
   PAYMENT_TOTAL_CAP,
   SUPPORTED_PAYMENT_METHODS,
+  computeFee,
   type CardBrand,
   type CreateTestPaymentRequest,
   type Currency,
@@ -11,9 +13,11 @@ import {
   type PaymentMethod,
   type PaymentStatus,
 } from '@cashew/shared';
+import { assertAccountActive } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
+import { feeForPayment } from '../fees/resolve.js';
 import { addLedgerEntry, settlementMs } from './ledger.js';
 import { decodeCursor, pageOf } from './cursor.js';
 import { paymentsWhere, type PaymentFilters } from './search.js';
@@ -51,10 +55,12 @@ export const toPaymentDto = (r: PaymentRow): PaymentDto => ({
   createdAt: r.created_at,
 });
 
-/** USD 2.9% + 30¢, EUR 1.5% + 25¢. Integer math, percentage rounded half up. */
+/**
+ * The platform's BUILT-IN rate (USD 2.9% + 30¢, EUR 1.5% + 25¢): the seed of the default fee rules and their last-resort fallback. What a merchant
+ * is really charged comes from its configured rules (modules/fees, ADR-0015); this helper only exists for code and tests that need the built-in number.
+ */
 export function calcFee(amount: number, currency: Currency): number {
-  const [bps, fixed] = currency === 'USD' ? [290, 30] : [150, 25]; // basis points (1/100 of a percent)
-  return Math.floor((amount * bps + 5_000) / 10_000) + fixed;
+  return computeFee(amount, FALLBACK_FEE_RATES[currency]).fee;
 }
 
 export const FAILURE_CODES = ['card_declined', 'insufficient_funds', 'expired_card'] as const;
@@ -89,6 +95,8 @@ export interface NewPayment {
   description?: string | null;
   customerEmail?: string | null;
   failureCode?: string | null;
+  /** 1 = a single payment (the default). Rules can differ per number of installments (ADR-0015). */
+  installments?: number;
   at?: Date;
 }
 
@@ -99,27 +107,32 @@ export interface NewPayment {
 export async function recordPayment(ctx: Ctx, p: NewPayment): Promise<PaymentDto> {
   const at = p.at ?? new Date();
   const ok = p.outcome === 'succeeded';
-  const fee = ok ? calcFee(p.amount, p.currency) : 0;
   const method = p.method ?? pick(methodsFor(p.currency));
-  const row: PaymentRow = {
-    id: newId('pay'),
-    account_id: p.accountId,
-    mode: p.mode,
-    amount: p.amount,
-    currency: p.currency,
-    fee,
-    net: ok ? p.amount - fee : 0,
-    status: ok ? 'succeeded' : 'failed',
-    method,
-    card_brand: method === 'card' ? (p.cardBrand ?? pick(['visa', 'mastercard'] as const)) : null,
-    description: p.description ?? null,
-    customer_email: p.customerEmail ?? null,
-    failure_code: ok ? null : (p.failureCode ?? pick(FAILURE_CODES)),
-    created_at: at.toISOString(),
-  };
+  const installments = p.installments ?? 1;
+  const id = newId('pay');
+  let row!: PaymentRow;
   await ctx.db.tx(async () => {
+    // The fee is looked up INSIDE the transaction that books the payment, and the rate that produced it is frozen on the row (a rule changed
+    // later never rewrites this payment). A failed payment charges nothing and has no rate.
+    const f = ok ? await feeForPayment(ctx, p.accountId, { amount: p.amount, currency: p.currency, method, installments }) : null;
+    row = {
+      id,
+      account_id: p.accountId,
+      mode: p.mode,
+      amount: p.amount,
+      currency: p.currency,
+      fee: f?.fee ?? 0,
+      net: f?.net ?? 0,
+      status: ok ? 'succeeded' : 'failed',
+      method,
+      card_brand: method === 'card' ? (p.cardBrand ?? pick(['visa', 'mastercard'] as const)) : null,
+      description: p.description ?? null,
+      customer_email: p.customerEmail ?? null,
+      failure_code: ok ? null : (p.failureCode ?? pick(FAILURE_CODES)),
+      created_at: at.toISOString(),
+    };
     await ctx.db.run(
-      'INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at, installments, fee_percent_bps, fee_fixed) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       row.id,
       row.account_id,
       row.mode,
@@ -134,19 +147,23 @@ export async function recordPayment(ctx: Ctx, p: NewPayment): Promise<PaymentDto
       row.customer_email,
       row.failure_code,
       row.created_at,
+      installments,
+      f?.percentBps ?? null,
+      f?.fixedAmount ?? null,
     );
-    if (ok) {
+    if (f) {
       const availableOn = new Date(at.getTime() + settlementMs(p.mode));
       const base = { accountId: p.accountId, mode: p.mode, currency: p.currency, refId: row.id, availableOn, createdAt: at };
       await addLedgerEntry(ctx.db, { ...base, amount: row.amount, type: 'payment' });
-      await addLedgerEntry(ctx.db, { ...base, amount: -fee, type: 'fee' });
+      await addLedgerEntry(ctx.db, { ...base, amount: -f.fee, type: 'fee' });
     }
     await emitPaymentEvent(ctx, ok ? 'payment.succeeded' : 'payment.failed', row.account_id, row.id); // same transaction as the payment
   });
   return toPaymentDto(row);
 }
 
-export function createTestPayment(ctx: Ctx, accountId: string, body: CreateTestPaymentRequest): Promise<PaymentDto> {
+export async function createTestPayment(ctx: Ctx, accountId: string, body: CreateTestPaymentRequest): Promise<PaymentDto> {
+  await assertAccountActive(ctx.db, accountId); // a blocked account creates no payments (ADR-0016)
   const outcome = body.outcome === 'random' ? (randomInt(100) < 90 ? 'succeeded' : 'failed') : body.outcome;
   return recordPayment(ctx, {
     accountId,

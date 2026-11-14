@@ -1,17 +1,11 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
 import { BusinessTypeSchema, CountrySchema, DocumentTypeSchema, KycStatusSchema } from './enums.js';
-import {
-  birthDateSchema,
-  ibanSchema,
-  nameSchema,
-  optionalText,
-  routingNumberSchema,
-  shortText,
-  usAccountNumberSchema,
-} from './validators.js';
+import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
+import { PayoutAccountSchema } from './payout-accounts.js';
+import { birthDateSchema, nameSchema, optionalText, shortText } from './validators.js';
 
-/** KYC is a 4-step wizard that lives INSIDE the authenticated app. Each step is saved independently (drafts). */
+/** KYC is a 5-step wizard that lives INSIDE the authenticated app (business, details, documents, payout wallet, review). Each step is saved independently (drafts). */
 
 // Step 1 — what kind of business, where
 export const KycBusinessStepSchema = z.object({ businessType: BusinessTypeSchema, country: CountrySchema }).strict();
@@ -32,6 +26,8 @@ export const KycIndividualDetailsSchema = z
     legalFirstName: nameSchema,
     legalLastName: nameSchema,
     dateOfBirth: birthDateSchema,
+    /** Required (and checked) in Brazil: the CPF. Optional free text elsewhere. See tax-ids.ts. */
+    taxId: optionalText(40),
     ...addressShape,
   })
   .strict();
@@ -57,42 +53,20 @@ export const KYC_MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const KYC_ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png'] as const;
 export const KycDocumentSchema = z.object({
   id: z.string(),
+  /** The slot the file fills (identity document, proof of address…). */
   type: DocumentTypeSchema,
+  /** Which kind of document it is ("rg", "passport"…) and which side. NULL only for files uploaded before the country rules existed. */
+  kind: z.string().nullable(),
+  side: DocumentSideSchema.nullable(),
+  /** False when the file no longer fits the rules (the country or business type changed): it is kept, but does not count until replaced. */
+  counts: z.boolean(),
   originalName: z.string(),
   sizeBytes: z.number().int(),
   uploadedAt: IsoDate,
 });
 export type KycDocumentDto = z.infer<typeof KycDocumentSchema>;
 
-// Step 4 — payout bank account. EUR → IBAN (SEPA). USD → ABA routing + account number.
-export const BankAccountRequestSchema = z.discriminatedUnion('currency', [
-  z.object({ currency: z.literal('EUR'), accountHolder: nameSchema, iban: ibanSchema }).strict(),
-  z
-    .object({
-      currency: z.literal('USD'),
-      accountHolder: nameSchema,
-      routingNumber: routingNumberSchema,
-      accountNumber: usAccountNumberSchema,
-    })
-    .strict(),
-]);
-export type BankAccountRequest = z.infer<typeof BankAccountRequestSchema>;
-export const BANK_ACCOUNT_STATUSES = ['in_review', 'approved', 'rejected'] as const;
-export const BankAccountStatusSchema = z.enum(BANK_ACCOUNT_STATUSES);
-export type BankAccountStatus = z.infer<typeof BankAccountStatusSchema>;
-export const BankAccountSchema = z.object({
-  id: z.string(),
-  currency: z.enum(['USD', 'EUR']),
-  accountHolder: z.string(),
-  /** Masked: "•••• 1234". Full numbers are encrypted at rest and never returned. */
-  label: z.string(),
-  /** A live payout may only go to an `approved` account. Approval is manual (identity review, or Cash.ew staff for accounts added later). */
-  status: BankAccountStatusSchema,
-  /** Why it was rejected (only when `status` is `rejected`). */
-  rejectionReason: z.string().nullable(),
-  createdAt: IsoDate,
-});
-export type BankAccountDto = z.infer<typeof BankAccountSchema>;
+// Step 4 — the payout wallet (USDT): the same body as Settings > Payouts, see payout-accounts.ts.
 
 export const KycStateSchema = z.object({
   status: KycStatusSchema,
@@ -105,8 +79,10 @@ export const KycStateSchema = z.object({
   /** Non-sensitive echo of step 2 so the form can be pre-filled. National IDs / tax IDs are never echoed. */
   details: z.record(z.string()).nullable(),
   documents: z.array(KycDocumentSchema),
-  bankAccounts: z.array(BankAccountSchema),
+  payoutAccounts: z.array(PayoutAccountSchema),
   /** Which document types are required for this businessType/country. */
   requiredDocuments: z.array(DocumentTypeSchema),
+  /** The country's rules for the documents, one entry per slot, with how far the person is (what is accepted, what is chosen, what is missing). */
+  documentRequirements: z.array(DocumentRequirementStateSchema),
 });
 export type KycStateDto = z.infer<typeof KycStateSchema>;

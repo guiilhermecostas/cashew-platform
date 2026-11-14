@@ -1,4 +1,11 @@
-import type { BankAccountStatus, KycStatus, StaffRole } from '@cashew/shared';
+import {
+  PAYOUT_NETWORK_META,
+  type KycStatus,
+  type PayoutAccountStatus,
+  type PayoutNetwork,
+  type PayoutStatus,
+  type StaffRole,
+} from '@cashew/shared';
 import type { Tone } from '../../components/ui';
 import { humanize } from '../../lib/format';
 
@@ -17,8 +24,25 @@ export const KYC_TONE: Record<KycStatus, Tone> = {
   rejected: 'bad',
 };
 
-export const PAYOUT_LABEL: Record<BankAccountStatus, string> = { in_review: 'In review', approved: 'Approved', rejected: 'Rejected' };
-export const PAYOUT_TONE: Record<BankAccountStatus, Tone> = { in_review: 'warn', approved: 'good', rejected: 'bad' };
+export const PAYOUT_LABEL: Record<PayoutAccountStatus, string> = { in_review: 'In review', approved: 'Approved', rejected: 'Rejected' };
+export const PAYOUT_TONE: Record<PayoutAccountStatus, Tone> = { in_review: 'warn', approved: 'good', rejected: 'bad' };
+
+/** The withdrawal lifecycle as the desk shows it. */
+export const WITHDRAWAL_LABEL: Record<PayoutStatus, string> = {
+  pending: 'Pending',
+  in_transit: 'In transit',
+  paid: 'Paid',
+  failed: 'Failed',
+  canceled: 'Canceled',
+};
+export const WITHDRAWAL_TONE: Record<PayoutStatus, Tone> = {
+  pending: 'warn',
+  in_transit: 'brand',
+  paid: 'good',
+  failed: 'bad',
+  canceled: 'neutral',
+};
+export const networkLabel = (n: PayoutNetwork | null): string => (n ? PAYOUT_NETWORK_META[n].label : '—');
 
 export const ROLE_LABEL: Record<StaffRole, string> = { support: 'Support', reviewer: 'Reviewer', admin: 'Administrator' };
 
@@ -26,6 +50,7 @@ export const DOCUMENT_LABEL: Record<string, string> = {
   identity_document: 'Identity document',
   proof_of_address: 'Proof of address',
   company_registration: 'Company registration',
+  company_tax_registration: 'Tax registration',
 };
 
 /** "legalFirstName" → "Legal first name". */

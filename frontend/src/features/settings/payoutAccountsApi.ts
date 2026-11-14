@@ -2,7 +2,8 @@ import { z } from 'zod';
 import {
   PayoutAccountListSchema,
   PayoutAccountRequestResponseSchema,
-  type BankAccountStatus,
+  PayoutNetworkSchema,
+  type PayoutAccountStatus,
   type PayoutAccountConfirm,
   type PayoutAccountRemove,
   type PayoutAccountRequestBody,
@@ -18,7 +19,7 @@ export const startPayoutAccount = (body: PayoutAccountRequestBody) =>
 /** Step B: BOTH codes in one call. */
 export const confirmPayoutAccount = (requestId: string, body: PayoutAccountConfirm) =>
   post(`/api/payout-accounts/requests/${encodeURIComponent(requestId)}/confirm`, body, {
-    schema: z.object({ ok: z.literal(true), accountId: z.string(), currency: z.enum(['USD', 'EUR']), label: z.string() }),
+    schema: z.object({ ok: z.literal(true), accountId: z.string(), network: PayoutNetworkSchema, label: z.string() }),
   });
 export const resendPayoutCode = (requestId: string) =>
   post(`/api/payout-accounts/requests/${encodeURIComponent(requestId)}/resend`, {}, { schema: PayoutAccountRequestResponseSchema });
@@ -26,4 +27,4 @@ export const resendPayoutCode = (requestId: string) =>
 export const removePayoutAccount = (id: string, body?: PayoutAccountRemove) =>
   post(`/api/payout-accounts/${encodeURIComponent(id)}/remove`, body ?? {}, { schema: PayoutAccountListSchema });
 
-export const STATUS_LABEL: Record<BankAccountStatus, string> = { in_review: 'In review', approved: 'Approved', rejected: 'Rejected' };
+export const STATUS_LABEL: Record<PayoutAccountStatus, string> = { in_review: 'In review', approved: 'Approved', rejected: 'Rejected' };

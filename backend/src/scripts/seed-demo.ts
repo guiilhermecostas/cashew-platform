@@ -1,13 +1,14 @@
-import type { BankAccountRequest, Currency, Mode } from '@cashew/shared';
+import { randomBytes } from 'node:crypto';
+import type { Currency, Mode, PayoutAccountRequestBody } from '@cashew/shared';
 import { encryptField } from '../lib/crypto.js';
 import { newId } from '../lib/ids.js';
 import { hashPassword } from '../lib/password.js';
 import type { Ctx } from '../lib/context.js';
-import { addBankAccount } from '../modules/kyc/service.js';
+import { addPayoutAccount } from '../modules/kyc/service.js';
 import { storeDocument } from '../modules/kyc/documents.js';
 import { DAY_MS, availableBalance } from '../modules/payments/ledger.js';
 import { recordPayment, refundPayment, methodsFor, randomCustomerEmail } from '../modules/payments/payments.js';
-import { TEST_DESTINATION, createPayout, syncPayoutStatuses } from '../modules/payments/payouts.js';
+import { createPayout, syncPayoutStatuses } from '../modules/payments/payouts.js';
 import { openCtx } from './bootstrap.js';
 
 export const DEMO_EMAIL = 'demo@cash.ew';
@@ -122,15 +123,22 @@ async function seedPayouts(
   accountId: string,
   mode: Mode,
   plan: { daysAgo: number; currency: Currency; share: number }[],
-  destination: (c: Currency) => { label: string; id: string | null },
+  walletFor: (c: Currency) => string | null,
 ): Promise<void> {
   for (const { daysAgo, currency, share } of plan) {
     const at = new Date(Date.now() - daysAgo * DAY_MS);
     const available = await availableBalance(ctx.db, accountId, mode, currency, at);
     const amount = Math.floor((available * share) / 10_000) * 10_000; // whole units
     if (amount < 100) continue;
-    const d = destination(currency);
-    await createPayout(ctx, { accountId, mode, currency, amount, destination: d.label, bankAccountId: d.id, at });
+    const { payout: p } = await createPayout(ctx, { accountId, mode, currency, amount, walletId: walletFor(currency), at });
+    // A live withdrawal is moved by staff, never by a timer: the older demo ones are shown as paid (a fake hash), the newest stays pending.
+    if (mode === 'live' && daysAgo > 2)
+      await ctx.db.run(
+        "UPDATE payouts SET status = 'paid', tx_hash = ?, processed_at = ? WHERE id = ?",
+        randomBytes(32).toString('hex'),
+        new Date(at.getTime() + DAY_MS).toISOString(),
+        p.id,
+      );
   }
   await syncPayoutStatuses(ctx, accountId);
 }
@@ -205,23 +213,49 @@ async function main() {
       accountId,
     );
 
-    const banks = await db.all<{ currency: Currency; id: string; label: string }>(
-      'SELECT currency, id, label FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL',
+    // Two demo wallets (public token contracts: valid addresses, not anyone's wallet), approved like the identity review does.
+    const wallets = await db.all<{ network: string; id: string }>(
+      'SELECT network, id FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL',
       accountId,
     );
-    const addBank = async (b: BankAccountRequest) => {
-      if (!banks.some((x) => x.currency === b.currency)) {
-        const d = await addBankAccount(ctx, accountId, b);
-        banks.push({ currency: d.currency, id: d.id, label: d.label });
+    const addWallet = async (b: PayoutAccountRequestBody) => {
+      if (!wallets.some((x) => x.network === b.network)) {
+        const d = await addPayoutAccount(ctx, accountId, b);
+        wallets.push({ network: d.network, id: d.id });
       }
     };
-    await addBank({ currency: 'USD', accountHolder: 'Demo Merchant', routingNumber: '021000021', accountNumber: '000123456789' });
-    await addBank({ currency: 'EUR', accountHolder: 'Demo Merchant', iban: 'DE89370400440532013000' });
+    await addWallet({ network: 'tron', name: 'Main wallet', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' });
+    await addWallet({ network: 'ethereum', name: 'Treasury', address: '0xdac17f958d2ee523a2206206994597c13d831ec7' });
+    await db.run(
+      "UPDATE bank_accounts SET status = 'approved', reviewed_at = ?, reviewed_by = 'kyc' WHERE account_id = ? AND status = 'in_review'",
+      now,
+      accountId,
+    );
+    // The demo's history is old: its wallets were approved and its password last changed days ago, so the anti-takeover waits do not apply to it.
+    const longAgo = new Date(Date.now() - 3 * DAY_MS).toISOString();
+    await db.run('UPDATE bank_accounts SET reviewed_at = ? WHERE account_id = ?', longAgo, accountId);
+    await db.run('UPDATE users SET password_changed_at = ? WHERE account_id = ?', longAgo, accountId);
+    // EUR balances need the platform's EUR->USD rate; the demo sets one if staff have not.
+    await db.run(
+      'UPDATE payout_settings SET eur_usd_rate_ppm = COALESCE(eur_usd_rate_ppm, 1085000), rate_updated_at = COALESCE(rate_updated_at, ?) WHERE id = 1',
+      now,
+    );
 
     if (!(await db.one('SELECT 1 FROM kyc_documents WHERE account_id = ?', accountId))) {
       await db.run("UPDATE accounts SET kyc_status = 'in_progress' WHERE id = ?", accountId); // documents may only be uploaded while editable
-      for (const type of ['identity_document', 'proof_of_address'] as const)
-        await storeDocument(ctx, accountId, { type, fileName: `${type}.pdf`, declaredMime: 'application/pdf', data: FAKE_PDF });
+      // The demo is a US individual: a passport (one file) and a utility bill (one file) satisfy the country rules.
+      for (const [type, kind] of [
+        ['identity_document', 'passport'],
+        ['proof_of_address', 'utility_bill'],
+      ] as const)
+        await storeDocument(ctx, accountId, {
+          type,
+          kind,
+          side: 'single',
+          fileName: `${type}.pdf`,
+          declaredMime: 'application/pdf',
+          data: FAKE_PDF,
+        });
       await db.run("UPDATE accounts SET kyc_status = 'approved' WHERE id = ?", accountId);
     }
 
@@ -231,10 +265,7 @@ async function main() {
     }
     const t = await seedPayments(ctx, accountId, 'test', { total: 180, days: 90, seed: 42, euroShare: 0.4 });
     const l = await seedPayments(ctx, accountId, 'live', { total: 36, days: 60, seed: 7, euroShare: 0.35 });
-    const bank = (c: Currency) => {
-      const b = banks.find((x) => x.currency === c)!;
-      return { label: b.label, id: b.id };
-    };
+    const wallet = (c: Currency) => wallets.find((x) => x.network === (c === 'USD' ? 'tron' : 'ethereum'))!.id;
     await seedPayouts(
       ctx,
       accountId,
@@ -245,7 +276,7 @@ async function main() {
         { daysAgo: 12, currency: 'EUR', share: 0.5 },
         { daysAgo: 4, currency: 'EUR', share: 0.4 },
       ],
-      () => ({ label: TEST_DESTINATION, id: null }),
+      () => null,
     );
     await seedPayouts(
       ctx,
@@ -256,7 +287,7 @@ async function main() {
         { daysAgo: 9, currency: 'EUR', share: 0.5 },
         { daysAgo: 1.25, currency: 'USD', share: 0.3 },
       ],
-      bank,
+      wallet,
     );
     console.log(
       `Seeded ${t.made} test payments (${t.refunds} refunded), ${l.made} live payments and payouts.\nSign in with ${DEMO_EMAIL} / ${DEMO_PASSWORD}`,

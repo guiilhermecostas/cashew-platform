@@ -4,16 +4,18 @@ import { calcFee, methodsFor } from '../src/modules/payments/payments.js';
 import { payoutStatusAt } from '../src/modules/payments/payouts.js';
 import {
   Client,
-  USD_BANK,
-  EUR_BANK,
-  addApprovedBank,
+  TRON_WALLET,
+  addApprovedWallet,
   addLedger,
   approvedUser,
   makeApp,
+  payoutReadyUser,
   reauth,
+  setEurRate,
   signedUp,
   type TestCtx,
   tamper,
+  withdraw,
 } from './helpers.js';
 
 let t: TestCtx;
@@ -376,8 +378,10 @@ describe('live mode gate', () => {
   });
 });
 
-describe('payouts', () => {
-  it('test payout: debits the ledger, uses the test destination and progresses with time', async () => {
+describe('payouts (withdrawals in USDT)', () => {
+  const WALLET_LABEL = 'Tron (TRC20) · TR7NHq…Lj6t';
+
+  it('test withdrawal: debits the ledger, takes the flat fee, uses the simulated destination and progresses with time', async () => {
     const { c, session } = await signedUp(t);
     await pay(c, 100_000);
     await settle(session.account.id);
@@ -388,43 +392,63 @@ describe('payouts', () => {
       currency: 'USD',
       amount: 50_000,
       status: 'pending',
-      destination: 'Test bank •••• 6789',
+      destination: 'Test wallet (simulated)',
+      network: null,
+      fee: 500, // US$5.00 flat
+      usdtAmount: 49_500, // the fee is DEDUCTED from what is withdrawn
+      exchangeRate: null,
+      txHash: null,
       failureReason: null,
     });
-    expect(r.body.arrivalDate).toBeTruthy();
-    expect(await balance(c, 'USD')).toMatchObject({ available: 97_070 - 50_000 });
+    expect(r.body.arrivalDate).toBeUndefined(); // a withdrawal arrives when it is sent, there is no promised date
+    expect(await balance(c, 'USD')).toMatchObject({ available: 97_070 - 50_000 }); // the WHOLE amount leaves the balance, fee included
     expect((await c.get('/api/payouts')).body.data[0].status).toBe('pending');
-    const age = (s: number) =>
-      t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - s * 1000).toISOString(), r.body.id);
+    const age = (sec: number) =>
+      t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - sec * 1000).toISOString(), r.body.id);
     await age(30);
     expect((await c.get('/api/payouts')).body.data[0].status).toBe('in_transit');
     expect((await t.db.one<{ status: string }>('SELECT status FROM payouts WHERE id = ?', r.body.id))!.status).toBe('in_transit'); // persisted on read
     await age(100);
-    expect((await c.get('/api/payouts')).body.data[0].status).toBe('paid');
+    const paid = (await c.get('/api/payouts')).body.data[0];
+    expect(paid.status).toBe('paid');
+    expect(paid.txHash).toMatch(/^[0-9a-f]{64}$/); // a simulated hash: the sandbox moves no money
     expect(await t.db.one("SELECT 1 FROM audit_log WHERE type = 'payout.created'")).toBeTruthy();
   });
 
-  it('status is a pure function of elapsed time (unit)', () => {
-    const base = { created_at: new Date(0).toISOString(), arrival_date: new Date(2 * 86_400_000).toISOString() };
-    const at = (mode: 'test' | 'live', ms: number) => payoutStatusAt({ ...base, mode }, ms);
-    expect([at('test', 5_000), at('test', 25_000), at('test', 95_000)]).toEqual(['pending', 'in_transit', 'paid']);
-    expect([at('live', 3_600_000), at('live', 36 * 3_600_000), at('live', 2 * 86_400_000)]).toEqual(['pending', 'in_transit', 'paid']);
+  it('status of a test payout follows the clock; a LIVE payout is exactly what is stored (no time makes it paid)', () => {
+    const base = {
+      created_at: new Date(0).toISOString(),
+      arrival_date: new Date(2 * 86_400_000).toISOString(),
+      status: 'pending' as const,
+    };
+    const test = (ms: number) => payoutStatusAt({ ...base, mode: 'test' }, ms);
+    expect([test(5_000), test(25_000), test(95_000)]).toEqual(['pending', 'in_transit', 'paid']);
+    const live = (status: 'pending' | 'in_transit' | 'paid' | 'failed' | 'canceled', ms: number) =>
+      payoutStatusAt({ ...base, mode: 'live', status }, ms);
+    expect([live('pending', 3_600_000), live('pending', 400 * 86_400_000), live('in_transit', 400 * 86_400_000)]).toEqual([
+      'pending',
+      'pending',
+      'in_transit',
+    ]);
+    expect([live('paid', 0), live('failed', 0), live('canceled', 0)]).toEqual(['paid', 'failed', 'canceled']);
+    expect(payoutStatusAt({ ...base, mode: 'test', status: 'canceled' }, 1e12)).toBe('canceled'); // a finished one never moves
   });
 
   it('refuses to overdraw (409 insufficient_funds) and ignores pending funds', async () => {
     const { c, session } = await signedUp(t);
     await pay(c, 100_000); // captured but not settled yet
-    const r1 = await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 1_000 });
+    const r1 = await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 10_000 });
     expect(r1.status).toBe(409);
     expect(r1.body.error.code).toBe('insufficient_funds');
     await settle(session.account.id);
-    expect((await c.post('/api/payouts', { mode: 'test', currency: 'EUR', amount: 1_000 })).status).toBe(409); // wrong currency
+    await setEurRate(t);
+    expect((await c.post('/api/payouts', { mode: 'test', currency: 'EUR', amount: 10_000 })).body.error.code).toBe('insufficient_funds'); // wrong currency
     expect((await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 97_071 })).status).toBe(409);
     expect((await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 97_070 })).status).toBe(201);
     expect((await balance(c, 'USD')).available).toBe(0);
   });
 
-  it('double-spend race: two payouts that together exceed the balance → exactly one succeeds', async () => {
+  it('double-spend race: two withdrawals that together exceed the balance → exactly one succeeds', async () => {
     const { c, session } = await signedUp(t);
     await pay(c, 100_000);
     await settle(session.account.id); // available 97 070
@@ -442,44 +466,56 @@ describe('payouts', () => {
     expect((await balance(c, 'USD')).available).toBe(7_070);
   });
 
-  it('live payouts need KYC, MFA, a fresh password confirmation and a bank account in that currency', async () => {
-    const u = await approvedUser(t);
-    const acct = u.session.account.id as string;
+  it('live withdrawals need identity, e-mail, MFA, a fresh password confirmation, an approved wallet and a fresh authenticator code', async () => {
+    const u = await payoutReadyUser(t, { mfa: false });
+    const acct = u.accountId;
     await addLedger(t, acct, 'live', 'USD', 500_000);
-    const live = { mode: 'live', currency: 'USD', amount: 10_000 };
+    const wallet = await addApprovedWallet(t, acct, TRON_WALLET);
+    const live = { mode: 'live', currency: 'USD', amount: 10_000, payoutAccountId: wallet.id };
 
+    await reauth(u.c);
     const noMfa = await u.c.post('/api/payouts', live);
     expect(noMfa.status).toBe(403);
     expect(noMfa.body.error.code).toBe('forbidden');
     expect(noMfa.body.error.message).toMatch(/two-factor/i);
-    await t.db.run('UPDATE users SET mfa_enabled_at = ? WHERE email = ?', new Date().toISOString(), u.email);
+    expect(noMfa.body.error.message).toMatch(/Settings/);
+    const { enableMfa } = await import('./helpers.js');
+    const secret = await enableMfa(u.c, u.password);
+    const ready = { ...u, secret };
 
     await t.db.run('UPDATE sessions SET reauth_at = ?', new Date(Date.now() - 11 * 60_000).toISOString());
     expect((await u.c.post('/api/payouts', live)).body.error.code).toBe('recent_auth_required');
     await reauth(u.c);
+    const noCode = await u.c.post('/api/payouts', live);
+    expect([noCode.status, noCode.body.error.code]).toEqual([400, 'validation_error']);
 
-    const noBank = await u.c.post('/api/payouts', live);
-    expect(noBank.status).toBe(409);
-    expect(noBank.body.error.message).toMatch(/USD payout account/);
-    await addApprovedBank(t, acct, USD_BANK);
-    await addApprovedBank(t, acct, EUR_BANK);
-    expect((await u.c.post('/api/payouts', { ...live, currency: 'EUR' })).status).toBe(409); // has a bank, but no EUR funds
+    await setEurRate(t);
+    expect((await withdraw(t, ready, { ...live, currency: 'EUR' })).body.error.code).toBe('insufficient_funds'); // has a wallet, but no EUR funds
 
-    const ok = await u.c.post('/api/payouts', live);
+    const ok = await withdraw(t, ready, live);
     expect(ok.status).toBe(201);
-    expect(ok.body).toMatchObject({ mode: 'live', destination: 'Account •••• 6789', status: 'pending' });
-    const days = (Date.parse(ok.body.arrivalDate) - Date.parse(ok.body.createdAt)) / 86_400_000;
-    expect(days).toBeCloseTo(2, 3); // live payouts arrive in 2 days
+    expect(ok.body).toMatchObject({
+      mode: 'live',
+      destination: WALLET_LABEL,
+      network: 'tron',
+      status: 'pending',
+      fee: 500,
+      usdtAmount: 9_500,
+    });
+    expect(ok.body.arrivalDate).toBeUndefined();
     expect((await u.c.get('/api/payouts?mode=live')).body.data).toHaveLength(1);
     expect((await u.c.get('/api/payouts?mode=test')).body.data).toHaveLength(0);
     expect((await u.c.get('/api/balances?mode=live')).body.balances[0].available).toBe(490_000);
+    // a LIVE withdrawal does not move by itself: only staff can
+    await t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - 5 * 86_400_000).toISOString(), ok.body.id);
+    expect((await u.c.get('/api/payouts?mode=live')).body.data[0].status).toBe('pending');
   });
 
-  it('paginates payouts and rejects unknown fields', async () => {
+  it('paginates payouts and rejects unknown fields, small amounts and non-integers', async () => {
     const { c, session } = await signedUp(t);
     await pay(c, 1_000_000);
     await settle(session.account.id);
-    for (let i = 0; i < 5; i++) await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 1_000 + i });
+    for (let i = 0; i < 5; i++) await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 10_000 + i });
     const p1 = (await c.get('/api/payouts?limit=2')).body;
     const p2 = (await c.get(`/api/payouts?limit=2&cursor=${p1.nextCursor}`)).body;
     const p3 = (await c.get(`/api/payouts?limit=2&cursor=${p2.nextCursor}`)).body;
@@ -487,13 +523,17 @@ describe('payouts', () => {
     expect(new Set([...p1.data, ...p2.data, ...p3.data].map((p: { id: string }) => p.id)).size).toBe(5);
     expect(p3.nextCursor).toBeNull();
     for (const body of [
-      { mode: 'test', currency: 'USD', amount: 1_000, status: 'paid' },
+      { mode: 'test', currency: 'USD', amount: 10_000, status: 'paid' },
       { mode: 'test', currency: 'USD', amount: 99 },
-      { currency: 'USD', amount: 1_000 },
-      { mode: 'test', currency: 'USD', amount: 10.5 },
+      { currency: 'USD', amount: 10_000 },
+      { mode: 'test', currency: 'USD', amount: 10_000.5 },
     ]) {
       expect((await c.post('/api/payouts', body)).status, JSON.stringify(body)).toBe(400);
     }
+    // below the minimum (US$100.00) is a validation error that names the amount
+    const small = await c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 9_999 });
+    expect([small.status, small.body.error.code]).toEqual([400, 'validation_error']);
+    expect(small.body.error.message).toBe('The minimum withdrawal is US$100.00.');
   });
 });
 

@@ -140,7 +140,7 @@ npm run secrets:generate
 
 It prints two lines, `ENCRYPTION_KEY=...` and `PASSWORD_PEPPER=...`. Nothing is saved on your computer. **Copy both into your password manager now.**
 
-> **Never change them afterwards.** `ENCRYPTION_KEY` locks the identity-verification documents, bank details and 2FA secrets: a new value makes all of them unreadable.
+> **Never change them afterwards.** `ENCRYPTION_KEY` locks the identity-verification documents, payout wallet addresses and 2FA secrets: a new value makes all of them unreadable.
 > `PASSWORD_PEPPER` is mixed into every password: a new value makes every password invalid. If you lose them, the data is gone. That is why Render is **not** allowed to
 > generate them for you (it could regenerate them later): you create them once, here.
 
@@ -193,7 +193,7 @@ _Note on `APP_ORIGIN`:_ Render gives the service the address `https://<name>.onr
 
 ## 6. E-mail that really arrives (SMTP, SPF, DKIM, DMARC)
 
-Cash.ew sends the 6-digit sign-up code, payout-account codes and security notices. It uses **SMTP**, so any of the three providers below works. You need **a sender address on your own domain**,
+Cash.ew sends the 6-digit sign-up code, payout-wallet codes, withdrawal notices and security notices. It uses **SMTP**, so any of the three providers below works. You need **a sender address on your own domain**,
 for example `no-reply@your-domain.com`, written in `MAIL_FROM` as `Cash.ew <no-reply@your-domain.com>`.
 
 **What the three DNS records are, in one line each** (the provider shows you the exact values; you add them at your domain registrar):
@@ -249,7 +249,7 @@ Without Stripe keys the app uses a built-in **sandbox** (simulated payments): go
 4. Test with Stripe's test card `4242 4242 4242 4242`, any future date, any CVC. The payment must appear in the dashboard.
 
 **Live mode (real money) is a separate decision.** Before using `STRIPE_LIVE_*`: a platform that processes payments for **many merchants** through one Stripe account normally needs **Stripe Connect** or Stripe's explicit approval,
-and payouts to bank accounts are **ledger-only** today (no real bank transfer). Resolve both with Stripe and legal advice first: see [`security.md`](security.md) section 11 and [`payments.md`](payments.md). The live webhook endpoint is `https://app.your-domain.com/webhooks/stripe/live`.
+and withdrawals are **USDT sent by hand by staff** today (no automated sender). Resolve both with Stripe and legal advice first: see [`security.md`](security.md) section 11 and [`payments.md`](payments.md). The live webhook endpoint is `https://app.your-domain.com/webhooks/stripe/live`.
 
 ---
 
@@ -275,7 +275,7 @@ Nothing here is optional for a payments business. Tick each one.
 - [ ] **Backups.** Supabase **Pro** (daily backups) and consider the **Point-in-Time Recovery** add-on. Render disk snapshots are taken daily (check in the disk settings). Do a **restore drill** once ([`database/README.md`](../database/README.md)). Keep `ENCRYPTION_KEY` and `PASSWORD_PEPPER` in two safe places.
 - [ ] **Monitoring.** Create a free monitor (UptimeRobot, Better Stack...) on `https://app.your-domain.com/readyz` that alerts you by e-mail/SMS when it is not 200. Turn on Render's failure notifications (Account Settings > Notifications).
 - [ ] **Logs.** Render keeps recent logs; for longer retention and search add a **Log Stream** (Render Workspace Settings > Log Streams: Better Stack, Datadog, Papertrail...). Logs contain no passwords, codes, tokens or full e-mail addresses.
-- [ ] **KYC and payouts.** Identity verifications and payout accounts are reviewed in the **staff console** (`/admin`, [`admin.md`](admin.md)): create the administrators, set `ADMIN_ALLOWED_IPS`, agree who reviews and by which criteria. Payouts themselves are still ledger-only: decide how you will move real money before enabling live mode (`docs/security.md` section 11 item 8).
+- [ ] **KYC and payouts.** Identity verifications and payout accounts are reviewed in the **staff console** (`/admin`, [`admin.md`](admin.md)): create the administrators, set `ADMIN_ALLOWED_IPS`, agree who reviews and by which criteria. Withdrawals are paid in USDT by staff from a company wallet (`docs/payments.md`, "Withdrawals"): fund that wallet, decide who processes the desk, and **set the EUR→USD rate in Admin > Payout settings** before anyone withdraws from a euro balance.
 - [ ] **Card processor approval** for live mode (Connect or equivalent), then the `STRIPE_LIVE_*` keys and the live webhook.
 - [ ] **Paid plans** for Render (Starter or higher) and Supabase (Pro). Free tiers sleep, pause and have no backups.
 - [ ] **Security items still open** in `docs/security.md` section 11 (breached-password check, a penetration test, object storage for uploads, ...). Read that list and decide.

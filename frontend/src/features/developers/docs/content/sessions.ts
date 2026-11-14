@@ -77,7 +77,10 @@ export const SESSION_FIELDS: Param[] = [
 
 export const STATUS_ROWS: Array<[string, string]> = [
   ['open', 'A link waiting for the customer to pay. It is not a payment yet: no card has been charged.'],
-  ['succeeded', 'The card was charged. Funds enter your balance (net of fees). Partial refunds keep this status.'],
+  [
+    'succeeded',
+    'The card was charged. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.',
+  ],
   ['failed', 'The card was declined or authentication failed. A failed session cannot be paid again: create a new one.'],
   ['refunded', 'Refunded in full.'],
   ['expired', 'Nobody paid before `expiresAt`. No payment was created and nothing was charged.'],
@@ -323,7 +326,7 @@ export const sessionSections = (): DocSection[] => [
         items: [
           'Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).',
           'Refunding more than what is left: the second partial refund is limited to the remaining amount.',
-          'Expecting the fee back: processing fees are not returned.',
+          'Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.',
         ],
       },
     ],

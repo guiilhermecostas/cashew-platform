@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
+import { AccountBlockedNotice } from '../components/AccountBlockedNotice';
 import { SkipLink } from '../components/SkipLink';
 import {
   Avatar,
@@ -203,6 +204,7 @@ function GlobalBanners() {
   const kyc = account.kycStatus;
   return (
     <>
+      {account.blocked && <AccountBlockedNotice />}
       {!user.emailVerified && (
         <Banner
           tone="warn"

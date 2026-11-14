@@ -41,8 +41,12 @@ const payout: PayoutDto = {
   currency: 'USD',
   amount: 2000,
   status: 'pending',
-  destination: 'IBAN •••• 1234',
-  arrivalDate: '2026-01-05T00:00:00.000Z',
+  destination: 'Tron (TRC20) · TR7NHq…Lj6t',
+  network: 'tron',
+  fee: 500,
+  usdtAmount: 1500,
+  exchangeRate: null,
+  txHash: null,
   createdAt: '2026-01-03T00:00:00.000Z',
   failureReason: null,
 };
@@ -225,8 +229,8 @@ describe('payments flows', () => {
   });
 });
 
-describe('balances payout flow', () => {
-  it('re-confirms the password on recent_auth_required, then retries the payout automatically', async () => {
+describe('balances withdrawal flow', () => {
+  it('re-confirms the password on recent_auth_required, then retries the withdrawal automatically', async () => {
     localStorage.setItem('cw.mode', 'live');
     const user = userEvent.setup();
     let attempts = 0;
@@ -243,15 +247,38 @@ describe('balances payout flow', () => {
             ],
           },
         };
+      if (url === '/api/payouts/terms')
+        return {
+          body: {
+            feeUsd: 500,
+            minUsd: 10_000,
+            minEur: 10_000,
+            eurUsdRatePpm: null,
+            rateUpdatedAt: null,
+            maxWithdrawalUsd: 5_000_000,
+            maxDailyUsd: 10_000_000,
+            walletCooloffHours: 24,
+            pausedUntil: null,
+          },
+        };
       if (url.startsWith('/api/payouts?')) return { body: { data: [], nextCursor: null } };
       if (url.startsWith('/api/payouts/readiness'))
         return {
           body: {
             mode: 'live',
-            currency: 'USD',
             canPayout: true,
-            requirements: ['identity', 'two_step', 'bank_account'].map((id) => ({ id, required: true, met: true })),
-            bankAccount: { id: 'bank_1', label: 'Account •••• 6789', status: 'approved', rejectionReason: null },
+            requirements: ['identity', 'two_step', 'payout_account'].map((id) => ({ id, required: true, met: true })),
+            payoutAccounts: [
+              {
+                id: 'bank_1',
+                network: 'tron',
+                name: 'Main wallet',
+                label: 'Tron (TRC20) · TXyz12…9aBc',
+                status: 'approved',
+                rejectionReason: null,
+                createdAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
           },
         };
       if (url === '/api/auth/reauth' && init.method === 'POST') return { body: { ok: true } };
@@ -265,16 +292,18 @@ describe('balances payout flow', () => {
     renderApp('/balances');
     const cards = await screen.findAllByRole('article');
     expect(within(cards[0]!).getByText('$100.00')).toBeInTheDocument();
-    expect(within(cards[1]!).getByRole('button', { name: 'Create payout' })).toBeDisabled();
-    await user.click(within(cards[0]!).getByRole('button', { name: 'Create payout' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create USD payout' });
+    expect(within(cards[1]!).getByRole('button', { name: 'Withdraw' })).toBeDisabled();
+    await user.click(within(cards[0]!).getByRole('button', { name: 'Withdraw' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Withdraw USD in USDT' });
     const amount = within(dialog).getByLabelText(/Amount/);
+    await within(dialog).findByText(/Minimum:/);
     await user.type(amount, '150');
-    await user.click(within(dialog).getByRole('button', { name: 'Create payout' }));
-    expect(await within(dialog).findByText(/at most \$100\.00/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Request withdrawal' }));
+    expect(await within(dialog).findByText(/at most US\$100\.00/)).toBeInTheDocument();
     await user.clear(amount);
-    await user.type(amount, '20.00');
-    await user.click(within(dialog).getByRole('button', { name: 'Create payout' }));
+    await user.type(amount, '100.00');
+    await user.type(within(dialog).getByLabelText('Authenticator code'), '123456');
+    await user.click(within(dialog).getByRole('button', { name: 'Request withdrawal' }));
     const reauth = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await user.type(within(reauth).getByLabelText('Password'), 'Demo-Password-2026!');
     await user.click(within(reauth).getByRole('button', { name: 'Confirm password' }));
@@ -282,14 +311,14 @@ describe('balances payout flow', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const posts = api.calls.filter((c) => c.url === '/api/payouts' && c.method === 'POST');
     expect(posts.map((c) => c.body)).toEqual([
-      { mode: 'live', currency: 'USD', amount: 2000 },
-      { mode: 'live', currency: 'USD', amount: 2000 },
+      { mode: 'live', currency: 'USD', amount: 10_000, payoutAccountId: 'bank_1', totpCode: '123456', expectedUsdtAmount: 9_500 },
+      { mode: 'live', currency: 'USD', amount: 10_000, payoutAccountId: 'bank_1', totpCode: '123456', expectedUsdtAmount: 9_500 },
     ]);
     expect(api.calls.find((c) => c.url === '/api/auth/reauth')!.body).toEqual({ password: 'Demo-Password-2026!' });
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Demo-Password');
   });
 
-  it('falls back to a banner that points to Security settings when the server still refuses a live payout for two-factor authentication', async () => {
+  it('falls back to a banner that points to Security settings when the server still refuses a live withdrawal for two-factor authentication', async () => {
     localStorage.setItem('cw.mode', 'live');
     const user = userEvent.setup();
     mockApi((url, init) => {
@@ -305,19 +334,42 @@ describe('balances payout flow', () => {
             ],
           },
         };
+      if (url === '/api/payouts/terms')
+        return {
+          body: {
+            feeUsd: 500,
+            minUsd: 10_000,
+            minEur: 10_000,
+            eurUsdRatePpm: null,
+            rateUpdatedAt: null,
+            maxWithdrawalUsd: 5_000_000,
+            maxDailyUsd: 10_000_000,
+            walletCooloffHours: 24,
+            pausedUntil: null,
+          },
+        };
       if (url.startsWith('/api/payouts?')) return { body: { data: [], nextCursor: null } };
       if (url.startsWith('/api/payouts/readiness'))
         return {
           body: {
             mode: 'live',
-            currency: 'USD',
             canPayout: false,
             requirements: [
               { id: 'identity', required: true, met: true },
               { id: 'two_step', required: true, met: false },
-              { id: 'bank_account', required: true, met: true },
+              { id: 'payout_account', required: true, met: true },
             ],
-            bankAccount: { id: 'bank_1', label: 'Account •••• 6789', status: 'approved', rejectionReason: null },
+            payoutAccounts: [
+              {
+                id: 'bank_1',
+                network: 'tron',
+                name: 'Main wallet',
+                label: 'Tron (TRC20) · TXyz12…9aBc',
+                status: 'approved',
+                rejectionReason: null,
+                createdAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
           },
         };
       if (url === '/api/payouts' && init.method === 'POST')
@@ -325,11 +377,11 @@ describe('balances payout flow', () => {
       return undefined;
     });
     renderApp('/balances');
-    await user.click(within((await screen.findAllByRole('article'))[0]!).getByRole('button', { name: 'Create payout' }));
+    await user.click(within((await screen.findAllByRole('article'))[0]!).getByRole('button', { name: 'Withdraw' }));
     const dialog = await screen.findByRole('dialog');
     // the checklist already says so, before anything is typed; the submit stays disabled
     expect(await within(dialog).findByRole('link', { name: 'Turn on' })).toHaveAttribute('href', '/settings?tab=security');
-    expect(within(dialog).getByRole('button', { name: 'Create payout' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Request withdrawal' })).toBeDisabled();
   });
 });
 

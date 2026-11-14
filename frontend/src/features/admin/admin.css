@@ -154,3 +154,19 @@
     transition: none;
   }
 }
+
+/* Fee calculator: the result keeps its place while a new answer loads, so the page does not jump. */
+.adm-fee-result {
+  min-height: 7.5rem;
+  margin-top: var(--space-3, 12px);
+}
+
+/* Staff: the country checklist above the uploaded documents */
+.adm-checklist {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-sm);
+}

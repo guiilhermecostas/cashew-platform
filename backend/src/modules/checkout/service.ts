@@ -14,13 +14,14 @@ import {
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import type { AuditActor } from '../../lib/audit.js';
+import { assertAccountActive, isAccountBlocked } from '../../lib/account-block.js';
 import { decryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { GatewayError, type GatewayEvent } from '../gateway/types.js';
 import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
 import { decodeCursor, pageOf } from '../payments/cursor.js';
-import { calcFee } from '../payments/payments.js';
+import { feeForPayment } from '../fees/resolve.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
 
 export const SESSION_TTL_MS = 24 * 3_600_000;
@@ -128,6 +129,7 @@ export async function createSession(
     actor: AuditActor;
   },
 ): Promise<PaymentSessionDto> {
+  await assertAccountActive(ctx.db, p.accountId); // a blocked account creates no payment links (ADR-0016), whatever route got here
   const gateway = ctx.gateways.forMode(p.mode); // throws gateway_not_configured (live without keys) before anything is written
   const now = new Date();
   const id = newId('pay');
@@ -244,11 +246,20 @@ function withSession(ctx: Ctx, ev: Evidence, fn: (row: SessionRow) => Promise<Ou
 async function createPayment(
   ctx: Ctx,
   s: SessionRow,
-  o: { status: 'succeeded' | 'failed'; fee: number; net: number; brand: CardBrand | null; failureCode: string | null; at: Date },
+  o: {
+    status: 'succeeded' | 'failed';
+    fee: number;
+    net: number;
+    /** The rate that produced `fee`, frozen on the payment (null for a failed payment: it charges nothing). */
+    rate: { percentBps: number; fixedAmount: number; installments: number } | null;
+    brand: CardBrand | null;
+    failureCode: string | null;
+    at: Date;
+  },
 ): Promise<void> {
   await ctx.db.run(
-    `INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at)
-     VALUES (?,?,?,?,?,?,?,?,'card',?,?,?,?,?)`,
+    `INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at, installments, fee_percent_bps, fee_fixed)
+     VALUES (?,?,?,?,?,?,?,?,'card',?,?,?,?,?,?,?,?)`,
     s.id,
     s.account_id,
     s.mode,
@@ -262,6 +273,9 @@ async function createPayment(
     s.customer_email,
     o.failureCode,
     o.at.toISOString(),
+    o.rate?.installments ?? 1,
+    o.rate?.percentBps ?? null,
+    o.rate?.fixedAmount ?? null,
   );
   await ctx.db.run("UPDATE checkout_sessions SET status = 'completed' WHERE id = ? AND account_id = ?", s.id, s.account_id);
 }
@@ -274,21 +288,28 @@ async function createPayment(
 export function applyPaymentSucceeded(ctx: Ctx, ev: Evidence & { brand?: CardBrand | null }): Promise<Outcome> {
   return withSession(ctx, ev, async (row) => {
     if (row.payment_status === 'succeeded' || row.payment_status === 'refunded') return 'noop';
-    const fee = calcFee(Number(row.amount), row.currency);
-    const net = Number(row.amount) - fee;
+    // Hosted checkout charges a card, in one payment. The fee comes from the merchant's rules, read in THIS transaction, and the rate is frozen on the payment.
+    const { fee, net, ...rate } = await feeForPayment(ctx, row.account_id, {
+      amount: Number(row.amount),
+      currency: row.currency,
+      method: 'card',
+    });
     const at = new Date();
     if (row.payment_status === 'failed') {
       const r = await ctx.db.run(
-        "UPDATE payments SET status = 'succeeded', fee = ?, net = ?, failure_code = NULL, card_brand = COALESCE(?, card_brand) WHERE id = ? AND account_id = ? AND status = 'failed'",
+        "UPDATE payments SET status = 'succeeded', fee = ?, net = ?, fee_percent_bps = ?, fee_fixed = ?, installments = ?, failure_code = NULL, card_brand = COALESCE(?, card_brand) WHERE id = ? AND account_id = ? AND status = 'failed'",
         fee,
         net,
+        rate.percentBps,
+        rate.fixedAmount,
+        rate.installments,
         ev.brand ?? null,
         row.id,
         row.account_id,
       );
       if (r.changes !== 1) return 'noop';
     } else {
-      await createPayment(ctx, row, { status: 'succeeded', fee, net, brand: ev.brand ?? null, failureCode: null, at });
+      await createPayment(ctx, row, { status: 'succeeded', fee, net, rate, brand: ev.brand ?? null, failureCode: null, at });
     }
     const base = {
       accountId: row.account_id,
@@ -316,7 +337,15 @@ export function applyPaymentSucceeded(ctx: Ctx, ev: Evidence & { brand?: CardBra
 export function applyPaymentFailed(ctx: Ctx, ev: Evidence & { failureCode: string }): Promise<Outcome> {
   return withSession(ctx, ev, async (row) => {
     if (row.payment_status) return 'noop';
-    await createPayment(ctx, row, { status: 'failed', fee: 0, net: 0, brand: null, failureCode: ev.failureCode, at: new Date() });
+    await createPayment(ctx, row, {
+      status: 'failed',
+      fee: 0,
+      net: 0,
+      rate: null,
+      brand: null,
+      failureCode: ev.failureCode,
+      at: new Date(),
+    });
     await ctx.audit.record('payment.failed', systemActor(row), { paymentId: row.id, mode: row.mode, failureCode: ev.failureCode });
     await emitPaymentEvent(ctx, 'payment.failed', row.account_id, row.id);
     return 'applied';
@@ -452,11 +481,14 @@ const evidenceOf = (row: SessionRow): Evidence => ({
 });
 
 /** Test mode, sandbox gateway only: the hosted page "pays" with a simulated card. Goes through the same state functions as a webhook. */
-export function confirmSandbox(
+export async function confirmSandbox(
   ctx: Ctx,
   row: SessionRow,
   scenario: 'success' | 'requires_authentication' | 'declined_funds' | 'declined',
 ): Promise<Outcome> {
+  // The sandbox "charge" is the START of a payment: a blocked merchant's link cannot be paid any more (ADR-0016). Provider webhooks of charges that are
+  // already in flight do not come through here (they call the apply* functions directly), so a result that exists is always booked.
+  if (await isAccountBlocked(ctx.db, row.account_id)) throw Errors.notFound('Payment not found.');
   const ev = evidenceOf(row);
   if (scenario === 'success' || scenario === 'requires_authentication') return applyPaymentSucceeded(ctx, { ...ev, brand: 'visa' });
   return applyPaymentFailed(ctx, { ...ev, failureCode: scenario === 'declined_funds' ? 'insufficient_funds' : 'card_declined' });
@@ -626,6 +658,9 @@ export async function merchantName(ctx: Ctx, accountId: string): Promise<string>
 
 /** What the customer's browser may know. No email, no account/key identifiers; secrets only while the payment can still be completed. */
 export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<CheckoutPublicDto> {
+  // A link that can still be paid is withdrawn while its merchant is blocked (ADR-0016): to the customer it is simply not there, and nothing about the
+  // merchant or the reason is revealed. Links that are already settled keep rendering (the receipt page, the status after a payment in flight).
+  if (isPayable(row) && (await isAccountBlocked(ctx.db, row.account_id))) throw Errors.notFound('Payment not found.');
   let publishableKey: string | null = null;
   let clientSecret: string | null = null;
   if (isPayable(row) && row.provider_ref) {

@@ -51,7 +51,7 @@ function ReauthBody({ onClose, onConfirmed }: Omit<ReauthDialogProps, 'open'>) {
       onClose={onClose}
       dismissable={false}
       title="Confirm it's you"
-      description="For your security, confirm your password to continue with this payout."
+      description="For your security, confirm your password to continue."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>

@@ -20,7 +20,7 @@ export function OverviewPage() {
         <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the overview" />
       ) : (
         <div className="stack">
-          <section aria-label="Waiting for a decision" className="grid cols-2">
+          <section aria-label="Waiting for a decision" className="grid cols-3">
             <QueueCard
               label="Verifications waiting"
               value={n(d?.queues.verificationsPending)}
@@ -29,17 +29,25 @@ export function OverviewPage() {
               hint="Identity reviews in the queue"
             />
             <QueueCard
-              label="Payout accounts in review"
+              label="Payout wallets in review"
               value={n(d?.queues.payoutAccountsInReview)}
               loading={q.isPending}
               to={can('payout_accounts:read') ? '/admin/payout-accounts' : undefined}
-              hint="Bank accounts waiting for approval"
+              hint="USDT wallets waiting for approval"
+            />
+            <QueueCard
+              label="Withdrawals to send"
+              value={n(d?.queues.withdrawalsOpen)}
+              loading={q.isPending}
+              to={can('payouts:read') ? '/admin/withdrawals' : undefined}
+              hint="Live USDT withdrawals, pending or in transit"
             />
           </section>
-          <section aria-label="Merchants" className="grid cols-3">
+          <section aria-label="Merchants" className="grid cols-4">
             <Stat label="Merchants" value={n(d?.merchants.total)} loading={q.isPending} />
             <Stat label="Verified merchants" value={n(d?.merchants.verified)} loading={q.isPending} />
             <Stat label="New in the last 7 days" value={n(d?.merchants.newLast7Days)} loading={q.isPending} />
+            <Stat label="Blocked merchants" value={n(d?.merchants.blocked)} loading={q.isPending} />
           </section>
           <Card as="section" aria-label="Live volume">
             <CardHeader

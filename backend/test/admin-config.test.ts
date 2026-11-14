@@ -64,7 +64,7 @@ describe('ADMIN_ALLOWED_IPS in the environment', () => {
 
 describe('migration 0002_admin_console', () => {
   it('is registered after the baseline, and is idempotent (every statement can run twice)', async () => {
-    expect(migrations.map((m) => m.id)).toEqual(['0001_init', '0002_admin_console']);
+    expect(migrations.slice(0, 2).map((m) => m.id)).toEqual(['0001_init', '0002_admin_console']); // later migrations (0003...) come after it
     await t.admin.script(migrations[1]!.sql);
     await t.admin.script(migrations[1]!.sql);
   });

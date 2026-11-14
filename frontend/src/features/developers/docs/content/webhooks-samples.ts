@@ -6,6 +6,8 @@ import type { Sample } from './model';
  * can only show payloads the API could really send. Placeholder ids and addresses only.
  */
 const PAY_ID = 'pay_8Kq2xVn0aB7cT4dRZ1mLpw';
+/** A made-up blockchain transaction hash for the `payout.paid` example (public and not a secret; the tests that look for long opaque tokens know it). */
+export const SAMPLE_TX_HASH = 'b6f1c0d27a94e5338b1f0a6c9d2e47751a3c8e90d4b2f6a1c7e3059d8b4a2f10';
 const base = { object: 'event', apiVersion: WEBHOOK_API_VERSION, mode: 'test' } as const;
 
 export function eventExample(type: WebhookEventType, apiBase: string): WebhookEventPayload {
@@ -28,9 +30,15 @@ export function eventExample(type: WebhookEventType, apiBase: string): WebhookEv
     mode: 'test' as const,
     currency: 'USD' as const,
     amount: 12000,
-    destination: 'Test bank •••• 6789',
-    arrivalDate: '2026-11-12T14:10:00.000Z',
+    status: 'pending' as 'pending' | 'paid' | 'failed',
+    destination: 'Test wallet (simulated)',
+    network: null,
+    fee: 500,
+    usdtAmount: 11500,
+    exchangeRate: null,
+    txHash: null as string | null,
     createdAt: '2026-11-12T14:00:00.000Z',
+    failureReason: null as string | null,
   };
   switch (type) {
     case 'payment.succeeded':
@@ -75,7 +83,7 @@ export function eventExample(type: WebhookEventType, apiBase: string): WebhookEv
         id: 'evt_9Lp6Ks3XwB0tVn2QdF5RjM',
         type,
         createdAt: '2026-11-12T14:10:04.529Z',
-        data: { object: { ...payout, status: 'paid', failureReason: null } },
+        data: { object: { ...payout, status: 'paid', txHash: SAMPLE_TX_HASH } },
       };
     case 'payout.failed':
       return {
@@ -83,7 +91,7 @@ export function eventExample(type: WebhookEventType, apiBase: string): WebhookEv
         id: 'evt_4Zq0Mv8CtH5yRb1JnL3SxP',
         type,
         createdAt: '2026-11-12T14:10:04.529Z',
-        data: { object: { ...payout, status: 'failed', failureReason: 'The destination account could not be credited.' } },
+        data: { object: { ...payout, status: 'failed', failureReason: 'The wallet address is not valid on this network.' } },
       };
     case 'webhook.test':
       return {

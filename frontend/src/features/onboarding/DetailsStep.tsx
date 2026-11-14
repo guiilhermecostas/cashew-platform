@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type FormEvent } from 'react';
-import { COUNTRIES, KycDetailsRequestSchema, type KycStateDto } from '@cashew/shared';
+import { COUNTRIES, KycDetailsRequestSchema, taxIdProblems, taxIdSpec, type KycDetailsRequest, type KycStateDto } from '@cashew/shared';
 import { Banner, Button, Input } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
@@ -10,7 +10,16 @@ import { StepShell } from './StepShell';
 
 type Values = Record<string, string>;
 
-const INDIVIDUAL_KEYS = ['legalFirstName', 'legalLastName', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode'] as const;
+const INDIVIDUAL_KEYS = [
+  'legalFirstName',
+  'legalLastName',
+  'taxId',
+  'addressLine1',
+  'addressLine2',
+  'city',
+  'state',
+  'postalCode',
+] as const;
 const COMPANY_KEYS = [
   'legalName',
   'registrationNumber',
@@ -39,11 +48,15 @@ export function buildDetailsPayload(type: 'individual' | 'company', values: Valu
   return out;
 }
 
-export function validateDetails(type: 'individual' | 'company', values: Values, dob: DateParts) {
+/** `country` (ISO code) switches on the country's tax-ID rules (Brazil: a valid CPF / CNPJ): the same check as the API (`taxIdProblems`, shared). */
+export function validateDetails(type: 'individual' | 'company', values: Values, dob: DateParts, country: string | null = null) {
   const payload = buildDetailsPayload(type, values, dob);
   const dobKey = type === 'individual' ? 'dateOfBirth' : 'representativeDateOfBirth';
   const r = validate(KycDetailsRequestSchema, payload);
   if (r.errors && !payload[dobKey]) r.errors[dobKey] = 'Select your full date of birth';
+  // the tax-ID rule reads only its own field, so it can be reported together with the other problems of the form
+  const tax = taxIdProblems(payload as unknown as KycDetailsRequest, country);
+  if (Object.keys(tax).length) return { errors: { ...(r.errors ?? {}), ...tax } } as typeof r;
   return r;
 }
 
@@ -65,6 +78,7 @@ export function DetailsStep({
   const [errors, setErrors] = useState<Values>({});
   const [formError, setFormError] = useState<string | null>(null);
   const country = kyc.country ? COUNTRIES[kyc.country] : '';
+  const tax = taxIdSpec(kyc.country);
   const dobKey = type === 'individual' ? 'dateOfBirth' : 'representativeDateOfBirth';
 
   const set = (k: string) => (e: { target: { value: string } }) => {
@@ -85,7 +99,7 @@ export function DetailsStep({
 
   const [submit, pending] = useSubmit(async () => {
     setFormError(null);
-    const r = validateDetails(type, values, dob);
+    const r = validateDetails(type, values, dob, kyc.country);
     if (r.errors) {
       setErrors(r.errors);
       setFormError('Please fix the highlighted fields.');
@@ -148,20 +162,34 @@ export function DetailsStep({
                   error={errors[dobKey]}
                 />
               </div>
+              <div className="span-2">
+                {f('taxId', tax.individualTaxId.label, {
+                  autoComplete: 'off',
+                  spellCheck: false,
+                  required: tax.individualTaxId.required,
+                  placeholder: tax.individualTaxId.placeholder,
+                  hint: kyc.steps.details
+                    ? 'For your security we never show this again. Re-enter it to save changes.'
+                    : tax.individualTaxId.hint,
+                })}
+              </div>
               {address}
             </>
           ) : (
             <>
               <p className="form-section">Company</p>
               <div className="span-2">{f('legalName', 'Legal company name', { autoComplete: 'organization' })}</div>
-              {f('registrationNumber', 'Registration number', {
+              {f('registrationNumber', tax.companyRegistration.label, {
                 autoComplete: 'off',
                 spellCheck: false,
+                placeholder: tax.companyRegistration.placeholder,
                 hint: kyc.steps.details
                   ? 'For your security we never show this again. Re-enter it to save changes.'
-                  : 'Your company number, e.g. HRB 12345 or 12-3456789.',
+                  : kyc.country === 'BR'
+                    ? tax.companyRegistration.hint
+                    : 'Your company number, e.g. HRB 12345 or 12-3456789.',
               })}
-              {f('taxId', 'Tax ID / VAT number (optional)', { autoComplete: 'off', spellCheck: false })}
+              {f('taxId', tax.companyTaxId.label, { autoComplete: 'off', spellCheck: false, hint: tax.companyTaxId.hint })}
               <div className="span-2">
                 {f('website', 'Website (optional)', {
                   type: 'url',

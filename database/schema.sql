@@ -619,4 +619,237 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON staff_login_challenges TO cashew_app;
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0002_admin_console', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0003_fee_rules ────────────────────────────────────────────────────────
+-- ── fee rules ─────────────────────────────────────────────────────────────
+-- account_id NULL = a platform default. method '*' = every method, currency '*' = every currency, installments 0 = any number of them.
+-- percent_bps: basis points (5 % = 500). fixed_amount: minor units. One rule per (scope, method, currency, installments): the unique index makes a
+-- concurrent double insert impossible, and "set a rule" is an upsert on it. The method is not an enum here: adding a payment method needs no migration.
+CREATE TABLE IF NOT EXISTS fee_rules (
+  id           TEXT PRIMARY KEY,
+  account_id   TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+  method       TEXT NOT NULL CHECK (method = '*' OR method ~ '^[a-z][a-z0-9_]{1,29}$'),
+  currency     TEXT NOT NULL CHECK (currency IN ('*','USD','EUR')),
+  installments INTEGER NOT NULL DEFAULT 0 CHECK (installments BETWEEN 0 AND 24),
+  percent_bps  INTEGER NOT NULL CHECK (percent_bps BETWEEN 0 AND 5000),
+  fixed_amount BIGINT NOT NULL CHECK (fixed_amount BETWEEN 0 AND 100000),
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  updated_by   TEXT                        -- the staff id, or 'system' for the seeded defaults
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fee_rules_key ON fee_rules (COALESCE(account_id, ''), method, currency, installments);
+CREATE INDEX IF NOT EXISTS idx_fee_rules_account ON fee_rules(account_id);
+
+-- The platform defaults = the rates that used to be constants in the code. DO NOTHING: running this again never overwrites an edited default.
+INSERT INTO fee_rules (id, account_id, method, currency, installments, percent_bps, fixed_amount, created_at, updated_at, updated_by)
+VALUES
+  ('fee_default_usd', NULL, '*', 'USD', 0, 290, 30, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'system'),
+  ('fee_default_eur', NULL, '*', 'EUR', 0, 150, 25, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'system')
+ON CONFLICT DO NOTHING;
+
+-- ── the rate a payment was charged, frozen at payment time ─────────────────
+-- NULL percent / fixed = a payment from before this migration (its fee column is the truth). A rule that changes later never rewrites history.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS installments    INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS fee_percent_bps INTEGER;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS fee_fixed       BIGINT;
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE fee_rules ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON fee_rules;
+CREATE POLICY cashew_app_access ON fee_rules FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON fee_rules FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON fee_rules FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON fee_rules TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0003_fee_rules', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0004_account_block ────────────────────────────────────────────────────
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS blocked_at   TEXT;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS blocked_by   TEXT;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS block_reason TEXT;
+
+-- The three columns always change together: a block has a time and an author, an active account has none of them.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'accounts_block_consistent') THEN
+    ALTER TABLE accounts ADD CONSTRAINT accounts_block_consistent
+      CHECK ((blocked_at IS NULL AND blocked_by IS NULL AND block_reason IS NULL) OR (blocked_at IS NOT NULL AND blocked_by IS NOT NULL));
+  END IF;
+END
+$$;
+
+-- Few accounts are ever blocked: a partial index keeps the overview count and the "blocked only" filter cheap.
+CREATE INDEX IF NOT EXISTS idx_accounts_blocked ON accounts(blocked_at) WHERE blocked_at IS NOT NULL;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0004_account_block', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0005_usdt_payouts ─────────────────────────────────────────────────────
+-- ── payout accounts are wallets ───────────────────────────────────────────
+ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS network      TEXT;
+ALTER TABLE bank_accounts ADD COLUMN IF NOT EXISTS address_hash TEXT;   -- HMAC of network + address: duplicates are found without decrypting
+ALTER TABLE bank_accounts ALTER COLUMN currency DROP NOT NULL;          -- a wallet has no currency (the CHECK still allows only USD / EUR when set)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bank_accounts_network_chk') THEN
+    ALTER TABLE bank_accounts ADD CONSTRAINT bank_accounts_network_chk CHECK (network IS NULL OR network IN ('tron','ethereum','bsc','polygon','solana'));
+  END IF;
+END
+$$;
+
+-- Retire what was a bank account: it can no longer receive a withdrawal. Rows are kept (payouts refer to them).
+UPDATE bank_accounts SET deleted_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE network IS NULL AND deleted_at IS NULL;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bank_accounts_wallet_chk') THEN
+    -- every ACTIVE payout account is a wallet
+    ALTER TABLE bank_accounts ADD CONSTRAINT bank_accounts_wallet_chk CHECK (deleted_at IS NOT NULL OR (network IS NOT NULL AND address_hash IS NOT NULL));
+  END IF;
+END
+$$;
+
+-- No more "one account per currency": the same wallet (network + address) cannot be registered twice while it is active. The limit on how many wallets a
+-- merchant may have is enforced by the service, under the account row's lock.
+DROP INDEX IF EXISTS idx_bank_one_per_currency;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_account_wallet ON bank_accounts(account_id, network, address_hash)
+  WHERE deleted_at IS NULL AND status IN ('in_review','approved');
+CREATE INDEX IF NOT EXISTS idx_bank_status ON bank_accounts(status, created_at) WHERE deleted_at IS NULL;
+
+-- ── "add a payout account" requests hold a wallet now ─────────────────────
+ALTER TABLE payout_account_requests ADD COLUMN IF NOT EXISTS network TEXT;
+ALTER TABLE payout_account_requests ALTER COLUMN currency DROP NOT NULL;
+DELETE FROM payout_account_requests WHERE network IS NULL;               -- a pending bank request cannot be completed any more
+DROP INDEX IF EXISTS idx_payout_request_user_currency;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payout_request_user ON payout_account_requests(user_id);   -- a new request replaces the previous one
+
+-- ── withdrawals ───────────────────────────────────────────────────────────
+-- amount stays what left the balance (gross, in the balance's currency). The rest is frozen when the withdrawal is requested:
+--   fee          the flat fee in US cents, deducted from the amount
+--   usdt_amount  what is sent, in USDT cents (gross in USD − fee)
+--   fx_rate_ppm  USD per 1 unit of the balance currency, in millionths (1000000 for USD)
+--   address_enc  the destination address, encrypted (AAD "payout:<id>"): the merchant may remove the wallet later, the withdrawal still knows where to go
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS network      TEXT;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS address_enc  TEXT;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS fee          BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS usdt_amount  BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS fx_rate_ppm  BIGINT NOT NULL DEFAULT 1000000;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS tx_hash      TEXT;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS processed_at TEXT;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS processed_by TEXT;   -- the staff id
+-- Idempotency of the request: the client sends a key, a retry or a double click with the same key and the same body returns this withdrawal and
+-- never creates a second one (the same key with another body is a conflict). The unique index backs it up when two requests race.
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS request_hash    TEXT;   -- sha256 of the request (mode, currency, amount, wallet)
+-- Payouts from before this migration were paid 1:1 in their own currency, with no fee.
+UPDATE payouts SET usdt_amount = amount WHERE usdt_amount = 0 AND fee = 0 AND network IS NULL AND address_enc IS NULL;
+ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_status_check;
+ALTER TABLE payouts ADD CONSTRAINT payouts_status_check CHECK (status IN ('pending','in_transit','paid','failed','canceled'));
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payouts_network_chk') THEN
+    ALTER TABLE payouts ADD CONSTRAINT payouts_network_chk CHECK (network IS NULL OR network IN ('tron','ethereum','bsc','polygon','solana'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payouts_amounts_chk') THEN
+    ALTER TABLE payouts ADD CONSTRAINT payouts_amounts_chk CHECK (amount > 0 AND fee >= 0 AND usdt_amount >= 0 AND fx_rate_ppm > 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payouts_idempotency_chk') THEN
+    ALTER TABLE payouts ADD CONSTRAINT payouts_idempotency_chk CHECK (idempotency_key IS NULL OR (length(idempotency_key) BETWEEN 16 AND 64 AND request_hash IS NOT NULL));
+  END IF;
+END
+$$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payouts_idempotency ON payouts(account_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+-- one blockchain transaction pays one withdrawal: a hash cannot be attached twice
+CREATE UNIQUE INDEX IF NOT EXISTS uq_payouts_tx_hash ON payouts(tx_hash) WHERE tx_hash IS NOT NULL;
+-- the withdrawal desk: live withdrawals by status, oldest first
+CREATE INDEX IF NOT EXISTS idx_payouts_desk ON payouts(status, created_at, id) WHERE mode = 'live';
+
+-- ── the withdrawal terms ──────────────────────────────────────────────────
+-- A merchant's own fee (US cents) overrides the platform's; NULL = use the platform's.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS payout_fee_usd BIGINT;
+-- A merchant's own limits (US cents of the USD value of a withdrawal); NULL = the platform's. The daily one is a rolling 24 hours.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS payout_max_usd       BIGINT;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS payout_daily_max_usd BIGINT;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'accounts_payout_fee_chk') THEN
+    ALTER TABLE accounts ADD CONSTRAINT accounts_payout_fee_chk CHECK (payout_fee_usd IS NULL OR payout_fee_usd BETWEEN 0 AND 100000);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'accounts_payout_limits_chk') THEN
+    ALTER TABLE accounts ADD CONSTRAINT accounts_payout_limits_chk CHECK (
+      (payout_max_usd IS NULL OR payout_max_usd BETWEEN 100 AND 1000000000) AND (payout_daily_max_usd IS NULL OR payout_daily_max_usd BETWEEN 100 AND 1000000000));
+  END IF;
+END
+$$;
+
+-- ONE row (id = 1). Default: US$5.00 per withdrawal, a minimum of US$100.00 / €100.00 (in the balance's own currency), no EUR→USD rate (EUR balances cannot be withdrawn until staff set one).
+CREATE TABLE IF NOT EXISTS payout_settings (
+  id               SMALLINT PRIMARY KEY CHECK (id = 1),
+  fee_usd          BIGINT NOT NULL DEFAULT 500 CHECK (fee_usd BETWEEN 0 AND 100000),
+  min_usd          BIGINT NOT NULL DEFAULT 10000 CHECK (min_usd BETWEEN 100 AND 1000000),   -- the smallest USD withdrawal (US cents)
+  min_eur          BIGINT NOT NULL DEFAULT 10000 CHECK (min_eur BETWEEN 100 AND 1000000),   -- the smallest EUR withdrawal (euro cents)
+  eur_usd_rate_ppm BIGINT CHECK (eur_usd_rate_ppm IS NULL OR eur_usd_rate_ppm BETWEEN 100000 AND 10000000),
+  -- limits (US cents of the USD value): one withdrawal, and everything requested in a rolling 24 hours (pending ones count)
+  max_withdrawal_usd  BIGINT NOT NULL DEFAULT 5000000  CHECK (max_withdrawal_usd BETWEEN 100 AND 1000000000),
+  max_daily_usd       BIGINT NOT NULL DEFAULT 10000000 CHECK (max_daily_usd BETWEEN 100 AND 1000000000),
+  -- anti-takeover pauses, in hours (0 = off): a wallet cannot receive a LIVE withdrawal for this long after it was approved, and nothing can be
+  -- withdrawn for this long after the password or the two-factor authentication changed
+  wallet_cooloff_hours INTEGER NOT NULL DEFAULT 24 CHECK (wallet_cooloff_hours BETWEEN 0 AND 720),
+  security_pause_hours INTEGER NOT NULL DEFAULT 24 CHECK (security_pause_hours BETWEEN 0 AND 720),
+  rate_updated_at  TEXT,
+  updated_at       TEXT,
+  updated_by       TEXT
+);
+INSERT INTO payout_settings (id, fee_usd, min_usd, min_eur) VALUES (1, 500, 10000, 10000) ON CONFLICT DO NOTHING;
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE payout_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON payout_settings;
+CREATE POLICY cashew_app_access ON payout_settings FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON payout_settings FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON payout_settings FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON payout_settings TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0005_usdt_payouts', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0006_kyc_document_kinds ───────────────────────────────────────────────
+ALTER TABLE kyc_documents ADD COLUMN IF NOT EXISTS kind TEXT;
+ALTER TABLE kyc_documents ADD COLUMN IF NOT EXISTS side TEXT;
+
+-- the slot list gains 'company_tax_registration'
+ALTER TABLE kyc_documents DROP CONSTRAINT IF EXISTS kyc_documents_type_check;
+ALTER TABLE kyc_documents ADD CONSTRAINT kyc_documents_type_check
+  CHECK (type IN ('identity_document','proof_of_address','company_registration','company_tax_registration'));
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'kyc_documents_kind_side_valid') THEN
+    ALTER TABLE kyc_documents ADD CONSTRAINT kyc_documents_kind_side_valid
+      CHECK (
+        (kind IS NULL AND side IS NULL)
+        OR (kind IS NOT NULL AND side IS NOT NULL AND kind ~ '^[a-z0-9_]{1,40}$' AND side IN ('front','back','single'))
+      );
+  END IF;
+END
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_kyc_documents_slot_side ON kyc_documents(account_id, type, kind, side) WHERE kind IS NOT NULL;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0006_kyc_document_kinds', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

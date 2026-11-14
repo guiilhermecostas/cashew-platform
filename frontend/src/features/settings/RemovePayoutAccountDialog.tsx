@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { BankAccountDto } from '@cashew/shared';
+import type { PayoutAccountDto } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, useToast } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
@@ -9,11 +9,11 @@ import { PasswordConfirm } from './PasswordConfirm';
 import { payoutAccountsKey, removePayoutAccount } from './payoutAccountsApi';
 
 /** Removing an in-review or approved account needs an authenticator code (and a recent password); a rejected one is only dismissed. */
-export function RemovePayoutAccountDialog({ account, onClose }: { account: BankAccountDto | null; onClose: () => void }) {
+export function RemovePayoutAccountDialog({ account, onClose }: { account: PayoutAccountDto | null; onClose: () => void }) {
   return account ? <RemoveFlow account={account} onClose={onClose} /> : null;
 }
 
-function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: () => void }) {
+function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const needsCode = account.status !== 'rejected';
@@ -34,7 +34,7 @@ function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: ()
       qc.setQueryData(payoutAccountsKey, list);
       void qc.invalidateQueries({ queryKey: payoutReadinessKey });
       setCode('');
-      toast({ title: needsCode ? 'Payout account removed' : 'Removed from the list', tone: 'good' });
+      toast({ title: needsCode ? 'Payout wallet removed' : 'Removed from the list', tone: 'good' });
       onClose();
     } catch (e) {
       if (isApiError(e) && e.code === 'recent_auth_required') {
@@ -56,8 +56,8 @@ function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: ()
       open
       onClose={onClose}
       dismissable={false}
-      title={needsCode ? 'Remove this payout account?' : 'Remove this rejected account?'}
-      description={`${account.currency} · ${account.label} (${account.accountHolder})`}
+      title={needsCode ? 'Remove this payout wallet?' : 'Remove this rejected wallet?'}
+      description={`${account.name} · ${account.label}`}
       footer={
         askPassword ? undefined : (
           <>
@@ -65,7 +65,7 @@ function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: ()
               Cancel
             </Button>
             <Button variant="danger" type="submit" form="payout-remove-form" loading={pending} loadingLabel="Removing">
-              Remove account
+              Remove wallet
             </Button>
           </>
         )
@@ -75,7 +75,7 @@ function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: ()
         <form
           id="payout-remove-form"
           className="stack"
-          aria-label="Remove payout account"
+          aria-label="Remove payout wallet"
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -86,8 +86,8 @@ function RemoveFlow({ account, onClose }: { account: BankAccountDto; onClose: ()
           {formError && <Banner tone="bad">{formError}</Banner>}
           <p className="muted" style={{ margin: 0 }}>
             {needsCode
-              ? `New live ${account.currency} payouts will not be possible until you add a new account and it is approved. Payouts already requested are not affected. We will email you to confirm the change.`
-              : 'It was not approved, so it cannot receive payouts. Removing it clears it from the list.'}
+              ? 'Live withdrawals to it will not be possible any more until you add a wallet and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.'
+              : 'It was not approved, so it cannot receive withdrawals. Removing it clears it from the list.'}
           </p>
           {needsCode && (
             <Input

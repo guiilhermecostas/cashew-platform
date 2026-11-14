@@ -1,6 +1,6 @@
 # ADR-0012 — Payout accounts: two factors, manual review, one per currency
 
-**Status:** Accepted
+**Status:** Accepted. Superseded in part by [ADR-0017](0017-usdt-payouts.md): a payout account is now a USDT wallet (network + address), several can be active, and a new wallet also waits a cooling-off period. The two factors and the manual review stay as described here.
 
 **Context.** Where payouts go is the most valuable thing an attacker with a stolen session can change. A password re-check (the step-up we already use) is not enough
 for that, and a bank account that can receive live payouts the second it is typed has no human in the loop.

@@ -3,11 +3,11 @@ import {
   BalancesResponseSchema,
   CURRENCIES,
   PayoutPageSchema,
-  PayoutSchema,
-  type BalanceDto,
   PayoutReadinessSchema,
+  PayoutSchema,
+  WithdrawalTermsSchema,
+  type BalanceDto,
   type CreatePayoutRequest,
-  type Currency,
   type Mode,
   type PayoutDto,
 } from '@cashew/shared';
@@ -27,7 +27,8 @@ export function orderBalances(list: BalanceDto[]): BalanceDto[] {
   return CURRENCIES.map((currency) => list.find((b) => b.currency === currency) ?? { currency, available: 0, pending: 0 });
 }
 
-export const isFinalPayout = (p: Pick<PayoutDto, 'status'>) => p.status === 'paid' || p.status === 'failed';
+/** `paid`, `failed` and `canceled` are final: nothing moves them any more, so nothing needs polling. */
+export const isFinalPayout = (p: Pick<PayoutDto, 'status'>) => p.status === 'paid' || p.status === 'failed' || p.status === 'canceled';
 export const POLL_MS = 15_000;
 
 export function usePayouts(mode: Mode) {
@@ -41,25 +42,52 @@ export function usePayouts(mode: Mode) {
   });
 }
 
+/**
+ * Requesting a withdrawal. `idempotencyKey` identifies THIS request: the same key with the same body can never create a second withdrawal (a retry after
+ * a timeout, a double click), so the dialog keeps one key per request and only makes a new one when the user changes what is being asked.
+ */
 export function useCreatePayout() {
   const invalidate = useInvalidateMoney();
   return useMutation({
-    mutationFn: (body: CreatePayoutRequest) => post('/api/payouts', body, { schema: PayoutSchema }),
+    mutationFn: ({ body, idempotencyKey }: { body: CreatePayoutRequest; idempotencyKey: string }) =>
+      post('/api/payouts', body, { schema: PayoutSchema, headers: { 'idempotency-key': idempotencyKey } }),
     onSuccess: () => invalidate(),
+  });
+}
+
+/** Cancels a PENDING withdrawal: everything goes back to the balance. A live one needs a fresh authenticator code. */
+export function useCancelPayout() {
+  const invalidate = useInvalidateMoney();
+  return useMutation({
+    mutationFn: ({ id, totpCode }: { id: string; totpCode?: string }) =>
+      post(`/api/payouts/${encodeURIComponent(id)}/cancel`, totpCode ? { totpCode } : {}, { schema: PayoutSchema }),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export const withdrawalTermsKey = ['withdrawal-terms'] as const;
+/** What a withdrawal costs and needs for THIS merchant (fee, minimums, EUR rate, limits, pauses). The preview is computed from it with `quoteWithdrawal`. */
+export function useWithdrawalTerms() {
+  return useQuery({
+    queryKey: withdrawalTermsKey,
+    queryFn: () => get('/api/payouts/terms', { schema: WithdrawalTermsSchema }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: 'always',
   });
 }
 
 export const payoutReadinessKey = ['payout-readiness'] as const;
 
 /**
- * What a payout in this mode/currency still needs (GET /api/payouts/readiness; advisory, POST /api/payouts stays the authority).
- * Live mode only. Never served from a cache: after the user fixes something in Settings and comes back, the checklist must be current.
+ * What a LIVE withdrawal still needs (GET /api/payouts/readiness; advisory, POST /api/payouts stays the authority). Live mode only. Never served from a
+ * cache: after the user fixes something in Settings and comes back, the checklist must be current.
  */
-export function usePayoutReadiness(mode: Mode, currency: Currency) {
+export function usePayoutReadiness(mode: Mode) {
   return useQuery({
-    enabled: mode === 'live', // test payouts have no requirements: nothing to ask
-    queryKey: [...payoutReadinessKey, mode, currency],
-    queryFn: () => get('/api/payouts/readiness', { schema: PayoutReadinessSchema, query: { mode, currency } }),
+    enabled: mode === 'live', // test withdrawals have no requirements: nothing to ask
+    queryKey: [...payoutReadinessKey, mode],
+    queryFn: () => get('/api/payouts/readiness', { schema: PayoutReadinessSchema, query: { mode } }),
     gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: 'always',

@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { IsoDate, paginated } from './common.js';
 import { CURRENCIES, type Currency } from './currency.js';
-import { CardBrandSchema, ModeSchema, PaymentMethodSchema, PaymentStatusSchema } from './enums.js';
-import { BankAccountStatusSchema } from './kyc.js';
+import { CardBrandSchema, ModeSchema, PaymentMethodSchema, PaymentStatusSchema, PayoutStatusSchema } from './enums.js';
+import { PayoutNetworkSchema } from './payout-networks.js';
+import { PayoutAccountSchema } from './payout-accounts.js';
+import { totpCodeSchema } from './validators.js';
 import { PAYMENT_MAX_RANGE_DAYS, PaymentFilterMethodSchema, PaymentSearchSchema } from './payment-search.js';
 
 export const CurrencySchema = z.enum(CURRENCIES);
@@ -138,14 +140,27 @@ export type BalanceDto = z.infer<typeof BalanceSchema>;
 export const BalancesQuerySchema = z.object({ mode: ModeSchema.default('test') });
 export const BalancesResponseSchema = z.object({ mode: ModeSchema, balances: z.array(BalanceSchema), settlementDays: z.number().int() });
 
+/**
+ * A withdrawal, paid in USDT (ADR-0017). `amount` + `currency` is what left the balance; `fee` (US cents) is deducted from it and `usdtAmount`
+ * (USDT cents) is what is sent: for a USD balance `usdtAmount = amount − fee`; for a EUR balance the amount is converted first at `exchangeRate`.
+ */
 export const PayoutSchema = z.object({
   id: z.string(),
   mode: ModeSchema,
   currency: CurrencySchema,
   amount: z.number().int(),
-  status: z.enum(['pending', 'in_transit', 'paid', 'failed']),
+  status: PayoutStatusSchema,
+  /** Where it goes, masked: "Tron (TRC20) · TXyz12…9aBc". */
   destination: z.string(),
-  arrivalDate: IsoDate,
+  network: PayoutNetworkSchema.nullable(),
+  /** The flat fee in US cents, frozen when the withdrawal was requested. */
+  fee: z.number().int(),
+  /** What is sent, in USDT cents. */
+  usdtAmount: z.number().int(),
+  /** USD per 1 EUR as a decimal string, e.g. "1.0850"; null for USD balances (1:1). Frozen when the withdrawal was requested. */
+  exchangeRate: z.string().nullable(),
+  /** The blockchain transaction hash, once the withdrawal is `paid`. */
+  txHash: z.string().nullable(),
   createdAt: IsoDate,
   failureReason: z.string().nullable(),
 });
@@ -157,16 +172,31 @@ export const ListPayoutsQuerySchema = z.object({
 });
 export const PayoutPageSchema = paginated(PayoutSchema);
 export const CreatePayoutRequestSchema = z
-  .object({ mode: ModeSchema, currency: CurrencySchema, amount: z.number().int().min(100).max(99_999_999_99) })
+  .object({
+    mode: ModeSchema,
+    currency: CurrencySchema,
+    /** What leaves the balance, in the balance's minor units; the fee is deducted from it. */
+    amount: z.number().int().min(100).max(99_999_999_99),
+    /** The payout account (wallet) to send to. Required in live mode (it must be approved); test mode ignores it. */
+    payoutAccountId: z.string().min(1).max(64).optional(),
+    /** What the merchant was shown they would receive (USDT cents). A changed fee or rate refuses the request (409) rather than send something else. */
+    expectedUsdtAmount: z.number().int().min(1).optional(),
+    /** A FRESH authenticator code. Required for a live withdrawal (single use: a code that was already used is refused); test withdrawals ignore it. */
+    totpCode: totpCodeSchema.optional(),
+  })
   .strict();
+/** The merchant's request carries an idempotency key in the `Idempotency-Key` header (16-64 characters of A-Z a-z 0-9 _ -): the same key and body can never create two withdrawals. */
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+/** Canceling a LIVE withdrawal needs a fresh authenticator code too. */
+export const CancelPayoutRequestSchema = z.object({ totpCode: totpCodeSchema.optional() }).strict();
 export type CreatePayoutRequest = z.infer<typeof CreatePayoutRequestSchema>;
 
 // ── payout readiness (advisory; POST /api/payouts stays the authority) ───────
 /** What a LIVE payout needs besides funds. Test payouts need none of them. */
-export const PAYOUT_REQUIREMENT_IDS = ['identity', 'two_step', 'bank_account'] as const;
+export const PAYOUT_REQUIREMENT_IDS = ['identity', 'two_step', 'payout_account'] as const;
 export const PayoutRequirementIdSchema = z.enum(PAYOUT_REQUIREMENT_IDS);
 export type PayoutRequirementId = z.infer<typeof PayoutRequirementIdSchema>;
-export const PayoutReadinessQuerySchema = z.object({ mode: ModeSchema.default('test'), currency: CurrencySchema }).strict();
+export const PayoutReadinessQuerySchema = z.object({ mode: ModeSchema.default('test') }).strict();
 export type PayoutReadinessQuery = z.infer<typeof PayoutReadinessQuerySchema>;
 export const PayoutRequirementSchema = z.object({
   id: PayoutRequirementIdSchema,
@@ -177,17 +207,14 @@ export const PayoutRequirementSchema = z.object({
 export type PayoutRequirementDto = z.infer<typeof PayoutRequirementSchema>;
 export const PayoutReadinessSchema = z.object({
   mode: ModeSchema,
-  currency: CurrencySchema,
-  /** Every required requirement is met. The available balance is checked separately, when the payout is created. */
+  /** Every required requirement is met. The available balance is checked separately, when the withdrawal is created. */
   canPayout: z.boolean(),
   requirements: z.array(PayoutRequirementSchema),
   /**
-   * The payout account in this currency (masked label only); null in test mode or when there is none. The `bank_account` requirement is met only
-   * when its status is `approved`: `in_review` means "wait for the review", `rejected` carries the reason and allows adding a new one.
+   * The merchant's payout accounts (masked labels only); empty in test mode. The `payout_account` requirement is met when at least one is `approved`:
+   * `in_review` means "wait for the review", `rejected` carries the reason and allows adding a new one.
    */
-  bankAccount: z
-    .object({ id: z.string(), label: z.string(), status: BankAccountStatusSchema, rejectionReason: z.string().nullable() })
-    .nullable(),
+  payoutAccounts: z.array(PayoutAccountSchema),
 });
 export type PayoutReadinessDto = z.infer<typeof PayoutReadinessSchema>;
 

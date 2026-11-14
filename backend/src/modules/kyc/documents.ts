@@ -1,6 +1,13 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
-import { KYC_ALLOWED_MIME, KYC_MAX_FILE_BYTES, type DocumentType } from '@cashew/shared';
+import {
+  KYC_ALLOWED_MIME,
+  KYC_MAX_FILE_BYTES,
+  validateUpload,
+  type BusinessType,
+  type DocumentSide,
+  type DocumentType,
+} from '@cashew/shared';
 import type { Env } from '../../config/env.js';
 import type { Ctx } from '../../lib/context.js';
 import { decryptBuffer, encryptBuffer, randomToken, sha256 } from '../../lib/crypto.js';
@@ -8,7 +15,8 @@ import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { assertEditable, loadAccount, touchDraft } from './service.js';
 
-export const MAX_DOCUMENTS = 8;
+/** Files per application: the largest rule set needs 4, the rest is room for files that no longer fit after a change of country. */
+export const MAX_DOCUMENTS = 16;
 
 const reject = (message: string, status = 400) => new AppError('file_rejected', message, status);
 
@@ -46,15 +54,34 @@ export function storagePath(env: Env, accountId: string, storageKey: string): st
 }
 
 export interface UploadInput {
+  /** The slot (identity document, proof of address…), the kind of document and the side: all checked against the account's country rules. */
   type: DocumentType;
+  kind: string;
+  side: DocumentSide;
   fileName: string | undefined;
   declaredMime: string;
   data: Buffer;
 }
 
-/** Validates, encrypts and stores a document. A newer upload of the same type replaces the previous one. */
+/** The country rules judge the upload, using the account's STORED country and business type (never the request's). */
+const checkChoice = (a: { kyc_country: string | null; kyc_business_type: string | null }, input: UploadInput): void => {
+  const problem = validateUpload(a.kyc_country, (a.kyc_business_type as BusinessType | null) ?? null, {
+    slot: input.type,
+    kind: input.kind,
+    side: input.side,
+  });
+  if (problem) throw reject(problem);
+};
+
+/**
+ * Validates, encrypts and stores a document for ONE slot / kind / side. Replacement rules (one choice per slot): a newer file for the same
+ * kind and side replaces the older one; a file of ANOTHER kind for the slot replaces the files of the kinds it is not (the person changed
+ * their mind: RG instead of CNH); the other side of the same kind is kept. All in one transaction under the account row lock.
+ */
 export async function storeDocument(ctx: Ctx, accountId: string, input: UploadInput): Promise<string> {
-  assertEditable(await loadAccount(ctx, accountId));
+  const account = await loadAccount(ctx, accountId);
+  assertEditable(account);
+  checkChoice(account, input);
   const { data } = input;
   if (data.length === 0) throw reject('The file is empty.');
   if (data.length > KYC_MAX_FILE_BYTES) throw reject('The file is larger than 5 MB.', 413);
@@ -71,24 +98,33 @@ export async function storeDocument(ctx: Ctx, accountId: string, input: UploadIn
   let replaced: { storage_key: string }[] = [];
   try {
     await ctx.db.tx(async () => {
-      assertEditable(await loadAccount(ctx, accountId, { lock: true })); // the account row lock also serialises the document count below
-      const others = (await ctx.db.one<{ n: number }>(
-        'SELECT COUNT(*) AS n FROM kyc_documents WHERE account_id = ? AND type != ?',
-        accountId,
-        input.type,
-      ))!.n;
-      if (Number(others) + 1 > MAX_DOCUMENTS) throw Errors.conflict(`You can upload at most ${MAX_DOCUMENTS} documents.`);
+      const locked = await loadAccount(ctx, accountId, { lock: true }); // the account row lock also serialises the document count below
+      assertEditable(locked);
+      checkChoice(locked, input); // judged again under the lock: the country may have changed since the first look
+      // Files this one replaces: the same kind and side, any other kind of the slot (and old files without a kind).
       replaced = await ctx.db.all<{ storage_key: string }>(
-        'SELECT storage_key FROM kyc_documents WHERE account_id = ? AND type = ?',
+        'SELECT storage_key FROM kyc_documents WHERE account_id = ? AND type = ? AND (kind IS NULL OR kind != ? OR side = ?)',
         accountId,
         input.type,
+        input.kind,
+        input.side,
       );
-      await ctx.db.run('DELETE FROM kyc_documents WHERE account_id = ? AND type = ?', accountId, input.type);
+      const total = Number((await ctx.db.one<{ n: number }>('SELECT COUNT(*) AS n FROM kyc_documents WHERE account_id = ?', accountId))!.n);
+      if (total - replaced.length + 1 > MAX_DOCUMENTS) throw Errors.conflict(`You can upload at most ${MAX_DOCUMENTS} documents.`);
       await ctx.db.run(
-        'INSERT INTO kyc_documents (id, account_id, type, original_name, mime, size_bytes, storage_key, sha256, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        'DELETE FROM kyc_documents WHERE account_id = ? AND type = ? AND (kind IS NULL OR kind != ? OR side = ?)',
+        accountId,
+        input.type,
+        input.kind,
+        input.side,
+      );
+      await ctx.db.run(
+        'INSERT INTO kyc_documents (id, account_id, type, kind, side, original_name, mime, size_bytes, storage_key, sha256, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         id,
         accountId,
         input.type,
+        input.kind,
+        input.side,
         sanitizeFileName(input.fileName),
         real,
         data.length,

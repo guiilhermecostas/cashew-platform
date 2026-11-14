@@ -3,6 +3,7 @@ import { EmptyState, LinkButton } from '../../components/ui';
 import { AdminLayout } from './AdminLayout';
 import { AuditPage } from './AuditPage';
 import { AuthShell } from './AuthShell';
+import { FeesPage } from './FeesPage';
 import { LoginPage } from './LoginPage';
 import { MerchantDetailPage } from './MerchantDetailPage';
 import { MerchantsPage } from './MerchantsPage';
@@ -10,9 +11,11 @@ import { OverviewPage } from './OverviewPage';
 import { PasswordPage } from './PasswordPage';
 import { PaymentsPage } from './PaymentsPage';
 import { PayoutAccountsPage } from './PayoutAccountsPage';
+import { PayoutSettingsPage } from './PayoutSettingsPage';
 import { TeamPage } from './TeamPage';
 import { VerificationDetailPage } from './VerificationDetailPage';
 import { VerificationsPage } from './VerificationsPage';
+import { WithdrawalsPage } from './WithdrawalsPage';
 import { AdminIndexRedirect, ADMIN_HOME, RequirePermission, RequireStaff, StaffGuestOnly } from './guards';
 import { useNoIndex } from './hooks';
 import { StaffSessionProvider } from './session';
@@ -71,6 +74,13 @@ export default function AdminApp() {
             </Route>
             <Route element={<RequirePermission permission="payout_accounts:read" />}>
               <Route path="payout-accounts" element={<PayoutAccountsPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="payouts:read" />}>
+              <Route path="withdrawals" element={<WithdrawalsPage />} />
+              <Route path="payout-settings" element={<PayoutSettingsPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="fees:read" />}>
+              <Route path="fees" element={<FeesPage />} />
             </Route>
             <Route element={<RequirePermission permission="audit:read" />}>
               <Route path="audit" element={<AuditPage />} />

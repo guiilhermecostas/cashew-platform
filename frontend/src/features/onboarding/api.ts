@@ -1,7 +1,8 @@
 import {
   KycStateSchema,
   OkSchema,
-  type BankAccountRequest,
+  type PayoutAccountRequestBody,
+  type DocumentSide,
   type DocumentType,
   type KycBusinessStep,
   type KycDetailsRequest,
@@ -15,8 +16,8 @@ export const getKyc = () => get('/api/kyc', { schema: KycStateSchema });
 export const saveBusiness = (body: KycBusinessStep) => api('/api/kyc/business', { method: 'PUT', body, schema: KycStateSchema });
 export const saveDetails = (body: KycDetailsRequest) => api('/api/kyc/details', { method: 'PUT', body, schema: KycStateSchema });
 export const deleteDocument = (id: string) => del(`/api/kyc/documents/${encodeURIComponent(id)}`, { schema: KycStateSchema });
-export const addBankAccount = (body: BankAccountRequest) => post('/api/kyc/bank-accounts', body, { schema: KycStateSchema });
-export const deleteBankAccount = (id: string) => del(`/api/kyc/bank-accounts/${encodeURIComponent(id)}`, { schema: KycStateSchema });
+export const addPayoutAccount = (body: PayoutAccountRequestBody) => post('/api/kyc/payout-accounts', body, { schema: KycStateSchema });
+export const deletePayoutAccount = (id: string) => del(`/api/kyc/payout-accounts/${encodeURIComponent(id)}`, { schema: KycStateSchema });
 export const submitKyc = () => post('/api/kyc/submit', {}, { schema: KycStateSchema });
 export const resendVerificationEmail = () => post('/api/auth/verify-email/resend', {}, { schema: OkSchema });
 export const documentDownloadUrl = (id: string) => `/api/kyc/documents/${encodeURIComponent(id)}/download`;
@@ -25,7 +26,11 @@ export const documentDownloadUrl = (id: string) => `/api/kyc/documents/${encodeU
  * Multipart upload with progress (fetch cannot report upload progress, XHR can).
  * Mirrors lib/api.ts: same-origin cookie, CSRF header from memory, every failure becomes an ApiError.
  */
-export function uploadDocument(type: DocumentType, file: File, onProgress?: (fraction: number) => void): Promise<KycStateDto> {
+export function uploadDocument(
+  choice: { type: DocumentType; kind: string; side: DocumentSide },
+  file: File,
+  onProgress?: (fraction: number) => void,
+): Promise<KycStateDto> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/kyc/documents');
@@ -54,7 +59,9 @@ export function uploadDocument(type: DocumentType, file: File, onProgress?: (fra
       reject(new ApiError(xhr.status, env?.code ?? 'unknown', env?.message ?? 'The upload failed. Please try again.', env?.fields));
     };
     const form = new FormData();
-    form.append('type', type);
+    form.append('type', choice.type);
+    form.append('kind', choice.kind);
+    form.append('side', choice.side);
     form.append('file', file, file.name);
     xhr.send(form);
   });

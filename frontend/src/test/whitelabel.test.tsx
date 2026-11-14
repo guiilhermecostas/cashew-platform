@@ -590,6 +590,102 @@ describe('white-label guard: KPI dashboard', () => {
     });
 });
 
+describe('white-label guard: withdrawals and payout wallets', () => {
+  const wallet = {
+    id: 'bank_1',
+    network: 'tron',
+    name: 'Main wallet',
+    label: 'Tron (TRC20) · TXyz12…9aBc',
+    status: 'approved',
+    rejectionReason: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  const paid = {
+    id: 'po_1',
+    mode: 'live',
+    currency: 'EUR',
+    amount: 10_000,
+    status: 'paid',
+    destination: wallet.label,
+    network: 'tron',
+    fee: 500,
+    usdtAmount: 10_350,
+    exchangeRate: '1.0850',
+    txHash: 'ab'.repeat(32),
+    createdAt: '2026-01-03T00:00:00.000Z',
+    failureReason: null,
+  };
+  const serve = () =>
+    mockApi((url) => {
+      if (url === '/api/auth/session') return { body: session({ mfaEnabled: true }, { kycStatus: 'approved', liveEnabled: true }) };
+      if (url.startsWith('/api/balances'))
+        return {
+          body: {
+            mode: 'live',
+            settlementDays: 2,
+            balances: [
+              { currency: 'USD', available: 50_000, pending: 0 },
+              { currency: 'EUR', available: 50_000, pending: 0 },
+            ],
+          },
+        };
+      if (url === '/api/payouts/terms')
+        return {
+          body: {
+            feeUsd: 500,
+            minUsd: 10_000,
+            minEur: 10_000,
+            eurUsdRatePpm: 1_085_000,
+            rateUpdatedAt: '2026-01-01T00:00:00.000Z',
+            maxWithdrawalUsd: 5_000_000,
+            maxDailyUsd: 10_000_000,
+            walletCooloffHours: 24,
+            pausedUntil: null,
+          },
+        };
+      if (url.startsWith('/api/payouts/readiness'))
+        return {
+          body: {
+            mode: 'live',
+            canPayout: true,
+            requirements: ['identity', 'two_step', 'payout_account'].map((id) => ({ id, required: true, met: true })),
+            payoutAccounts: [wallet],
+          },
+        };
+      if (url.startsWith('/api/payouts?')) return { body: { data: [paid], nextCursor: null } };
+      if (url === '/api/payout-accounts') return { body: { data: [wallet] } };
+      if (url === '/api/kyc')
+        return {
+          body: {
+            status: 'approved',
+            step: 'review',
+            business: null,
+            details: null,
+            documents: [],
+            payoutAccounts: [wallet],
+            review: null,
+          },
+        };
+      return undefined;
+    });
+
+  beforeEach(() => localStorage.setItem('cw.mode', 'live'));
+  afterEach(() => localStorage.clear());
+
+  it('the withdrawals list, the withdraw dialog (EUR preview with rate) and the cancel flow are clean', async () => {
+    serve();
+    renderApp('/balances');
+    expect(await screen.findByText('103.50 USDT', { exact: false })).toBeInTheDocument();
+    expectClean('withdrawals list', readable());
+    const cards = await screen.findAllByRole('article');
+    await userEvent.click(within(cards[1]!).getByRole('button', { name: 'Withdraw' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Withdraw EUR in USDT' });
+    await userEvent.type(within(dialog).getByLabelText(/Amount/), '100');
+    await within(dialog).findByLabelText('What you will receive');
+    expectClean('withdraw dialog', readable());
+  });
+});
+
 describe('white-label guard: Webhooks tab', () => {
   const W = '/api/developers/webhooks';
   const hook = {

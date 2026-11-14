@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkIban, checkRouting, formatIban, compactIban } from '../bank-accounts/bank';
+import { checkAddress, suggestedWalletName } from '../payout-wallets/wallet';
 import { buildDetailsPayload, validateDetails } from './DetailsStep';
 import { EMPTY_DATE, parseIsoDate, toIsoDate } from './DateOfBirthField';
 import { formatBytes, validateDocumentFile } from './files';
@@ -34,23 +34,31 @@ describe('step resolution', () => {
   });
 });
 
-describe('IBAN / routing validation wiring', () => {
-  it('formats an IBAN in groups of four, uppercase', () => {
-    expect(formatIban('de89370400440532013000')).toBe('DE89 3704 0044 0532 0130 00');
-    expect(compactIban('DE89 3704 0044 0532 0130 00')).toBe('DE89370400440532013000');
+describe('wallet address validation wiring', () => {
+  const TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+  const EVM = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
+  it('is quiet while typing, then validates the address of the chosen network', () => {
+    expect(checkAddress('tron', '').state).toBe('empty');
+    expect(checkAddress('tron', 'TR7NHqje').state).toBe('incomplete');
+    expect(checkAddress('tron', TRON).state).toBe('valid');
+    expect(checkAddress('tron', `${TRON.slice(0, -1)}u`).state).toBe('invalid'); // checksum
+    expect(checkAddress('tron', EVM).state).toBe('invalid'); // a complete address of another network
+    expect(checkAddress('ethereum', EVM).state).toBe('valid');
+    expect(checkAddress('ethereum', '0xdAC17F95').state).toBe('incomplete');
+    expect(checkAddress('bsc', '0x0000000000000000000000000000000000000000').state).toBe('invalid'); // burn address
+    expect(checkAddress('solana', 'So11111111111111111111111111111111111111112').state).toBe('valid');
+    expect(checkAddress('solana', '11111111111111111111111111111111').state).toBe('invalid');
+    expect(checkAddress('tron', '  ').state).toBe('empty');
   });
-  it('is quiet while typing, then validates the mod-97 checksum', () => {
-    expect(checkIban('').state).toBe('empty');
-    expect(checkIban('DE89 3704').state).toBe('incomplete');
-    expect(checkIban('DE89 3704 0044 0532 0130 00').state).toBe('valid');
-    expect(checkIban('DE89 3704 0044 0532 0130 01').state).toBe('invalid');
-    expect(checkIban('1234 5678 9012 3456').state).toBe('invalid');
+  it('the message names the network and what its address looks like', () => {
+    const c = checkAddress('ethereum', `${EVM}0`);
+    expect(c.state).toBe('invalid');
+    expect(c.message).toMatch(/valid Ethereum address.*0x.*42 characters/);
   });
-  it('validates ABA routing numbers (3-7-1 checksum)', () => {
-    expect(checkRouting('0210').state).toBe('incomplete');
-    expect(checkRouting('021000021').state).toBe('valid');
-    expect(checkRouting('021000022').state).toBe('invalid');
-    expect(checkRouting('02100002A').state).toBe('invalid');
+  it('suggests a wallet name from the legal name', () => {
+    expect(suggestedWalletName({ legalFirstName: 'Ada' })).toBe('Ada’s wallet');
+    expect(suggestedWalletName({ representativeFirstName: 'Grace' })).toBe('Grace’s wallet');
+    expect(suggestedWalletName(null)).toBe('Main wallet');
   });
 });
 

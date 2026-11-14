@@ -123,3 +123,40 @@
   color: var(--bad);
   font-size: var(--font-sm);
 }
+
+/* Withdrawal preview (the dialog) */
+.withdraw-summary {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  display: grid;
+  gap: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+}
+.withdraw-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-variant-numeric: tabular-nums;
+}
+.withdraw-summary dt {
+  color: var(--text-2);
+}
+.withdraw-summary dd {
+  margin: 0;
+  text-align: right;
+}
+.withdraw-summary .withdraw-total {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+.withdraw-note {
+  margin: 0;
+}
+.hash-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}

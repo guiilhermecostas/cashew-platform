@@ -137,7 +137,7 @@ describe('KPI report (service)', () => {
       expect(r.topDays).toEqual([]);
       expect(r.insights).toEqual([]);
       expect(r.customers).toEqual({ unique: 0, repeat: 0, payments: 0 });
-      expect(r.payouts.byStatus.map((s) => s.status)).toEqual(['pending', 'in_transit', 'paid', 'failed']);
+      expect(r.payouts.byStatus.map((s) => s.status)).toEqual(['pending', 'in_transit', 'paid', 'failed', 'canceled']);
       expect(r.payouts).toMatchObject({ available: 0, notSettled: 0, averageHoursToPaid: null, averageDaysBetween: null, upcoming: [] });
     }
     expect((await report(session.account.id)).period).toEqual({ from: '2026-02-14', to: '2026-03-15' });

@@ -3,12 +3,12 @@ import type {
   AdminVerificationDetailDto,
   AdminVerificationItemDto,
   BusinessType,
-  DocumentType,
   KycStatus,
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { decryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
+import { checklistOf, DOC_COLUMNS, kindLabelOf, rulesOf, toDocumentDto, type DocRow } from '../kyc/requirements.js';
 import { approveKyc, rejectKyc } from '../kyc/service.js';
 import { listPayoutAccountsOf } from './payout-accounts.js';
 import { ACCOUNT_ID, fullName, keyset, likeContains, OWNER_COLUMNS, OWNER_JOIN, pageBy, toOwnerDto, type OwnerRow } from './query.js';
@@ -80,24 +80,23 @@ export async function verificationDetail(ctx: Ctx, accountId: string): Promise<A
     details = {};
     for (const [k, v] of Object.entries(full)) if (typeof v === 'string' || typeof v === 'number') details[k] = String(v);
   }
-  const documents = await ctx.db.all<{
-    id: string;
-    type: DocumentType;
-    original_name: string;
-    mime: string;
-    size_bytes: number;
-    uploaded_at: string;
-  }>(
-    'SELECT id, type, original_name, mime, size_bytes, uploaded_at FROM kyc_documents WHERE account_id = ? ORDER BY uploaded_at, id',
+  const documents = await ctx.db.all<DocRow & { mime: string }>(
+    `SELECT ${DOC_COLUMNS}, mime FROM kyc_documents WHERE account_id = ? ORDER BY uploaded_at, id`,
     accountId,
   );
+  const rules = rulesOf(r);
   return {
     ...toItem(r),
     rejectionReason: r.kyc_status === 'rejected' ? r.kyc_rejection_reason : null,
     details,
+    documentChecklist: checklistOf(r, documents),
     documents: documents.map((d) => ({
       id: d.id,
       type: d.type,
+      kind: d.kind,
+      kindLabel: kindLabelOf(r, d.type, d.kind),
+      side: d.side,
+      counts: toDocumentDto(rules, d).counts, // false: uploaded under other rules (the country or business type changed since)
       originalName: d.original_name,
       mime: d.mime,
       sizeBytes: Number(d.size_bytes),

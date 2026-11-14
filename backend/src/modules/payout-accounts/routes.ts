@@ -8,13 +8,13 @@ import {
 } from '@cashew/shared';
 import { Errors, parse } from '../../lib/errors.js';
 import { actorOf, requireAuth, requireRecentAuth } from '../../plugins/guards.js';
-import { listBankAccounts } from './accounts.js';
+import { listPayoutAccounts } from './accounts.js';
 import { PayoutAccountService, type Principal } from './service.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
- * Payout accounts added AFTER identity approval (Settings > Payouts). Every query is scoped by the session's account; another account's ids are 404.
+ * Payout accounts (USDT wallets) added AFTER identity approval (Settings > Payouts). Every query is scoped by the session's account; another account's ids are 404.
  * Approving or rejecting an account is NOT here: it is done by Cash.ew staff through an internal tool (see review.ts).
  */
 export async function payoutAccountRoutes(app: FastifyInstance) {
@@ -30,7 +30,7 @@ export async function payoutAccountRoutes(app: FastifyInstance) {
     return id;
   };
 
-  app.get('/', async (req): Promise<PayoutAccountList> => ({ data: await listBankAccounts(ctx.db, req.auth!.account.id) }));
+  app.get('/', async (req): Promise<PayoutAccountList> => ({ data: await listPayoutAccounts(ctx.db, req.auth!.account.id) }));
 
   app.post('/requests', { config: lim(10, '1 hour') }, async (req, reply): Promise<PayoutAccountRequestResponse> => {
     const p = who(req);
@@ -59,6 +59,6 @@ export async function payoutAccountRoutes(app: FastifyInstance) {
     const raw = req.body as Record<string, unknown> | null | undefined;
     const body = raw && Object.keys(raw).length > 0 ? parse(PayoutAccountRemoveSchema, raw) : null; // a rejected account is only dismissed: no code
     await svc.remove(p, idParam(req), body, actorOf(req));
-    return { data: await listBankAccounts(ctx.db, p.account.id) } satisfies PayoutAccountList;
+    return { data: await listPayoutAccounts(ctx.db, p.account.id) } satisfies PayoutAccountList;
   });
 }

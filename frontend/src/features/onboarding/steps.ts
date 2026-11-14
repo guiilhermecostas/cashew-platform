@@ -34,6 +34,7 @@ export const DOCUMENT_LABELS: Record<DocumentType, { title: string; help: string
   identity_document: { title: 'Government-issued ID', help: 'Passport, national ID card or driving licence. Both sides if it has two.' },
   proof_of_address: { title: 'Proof of address', help: 'A utility bill or bank statement from the last 3 months.' },
   company_registration: { title: 'Company registration', help: 'Certificate of incorporation or an extract from the business register.' },
+  company_tax_registration: { title: 'Tax registration', help: 'The document that shows the company’s tax registration number.' },
 };
 
 export const businessTypeLabel = (t: BusinessType | null) =>

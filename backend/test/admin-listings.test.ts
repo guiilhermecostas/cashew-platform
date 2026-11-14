@@ -291,21 +291,21 @@ describe('verifications and payout accounts: queues and history', () => {
     expect((await admin.c.get('/api/admin/verifications?status=nope')).status).toBe(400);
   });
 
-  it('payout accounts: queue by status and currency, search, pagination', async () => {
-    const { insertBankAccount } = await import('../src/modules/payout-accounts/accounts.js');
-    const { EUR_BANK, USD_BANK } = await import('./helpers.js');
+  it('payout accounts: queue by status and network, search, pagination', async () => {
+    const { insertPayoutAccount } = await import('../src/modules/payout-accounts/accounts.js');
+    const { ETH_WALLET, TRON_WALLET } = await import('./helpers.js');
     const ids: string[] = [];
-    for (const [i, body] of [USD_BANK, EUR_BANK, USD_BANK].entries()) {
+    for (const [i, body] of [TRON_WALLET, ETH_WALLET, TRON_WALLET].entries()) {
       const u = await signedUp(t, { firstName: `Queue${i}` });
-      const b = await insertBankAccount(t.app.ctx, { accountId: u.session.account.id, body, status: 'in_review' });
+      const b = await insertPayoutAccount(t.app.ctx, { accountId: u.session.account.id, body, status: 'in_review' });
       ids.push(b.id);
     }
     const queue = (await walk(admin.c, '/api/admin/payout-accounts', 1)).map((r) => r.id as string);
     expect(ids.every((id) => queue.includes(id))).toBe(true);
     expect(queue.indexOf(ids[0]!)).toBeLessThan(queue.indexOf(ids[2]!)); // oldest first
-    const eur = (await admin.c.get('/api/admin/payout-accounts?currency=EUR')).body.data;
-    expect(eur.every((r: { currency: string }) => r.currency === 'EUR')).toBe(true);
-    expect(eur.map((r: { id: string }) => r.id)).toContain(ids[1]);
+    const eth = (await admin.c.get('/api/admin/payout-accounts?network=ethereum')).body.data;
+    expect(eth.every((r: { network: string }) => r.network === 'ethereum')).toBe(true);
+    expect(eth.map((r: { id: string }) => r.id)).toContain(ids[1]);
     const byName = await admin.c.get('/api/admin/payout-accounts?q=queue1');
     expect(byName.body.data.map((r: { id: string }) => r.id)).toEqual([ids[1]]);
     expect((await admin.c.get('/api/admin/payout-accounts?q=%25')).body.data).toEqual([]);

@@ -2,12 +2,14 @@ import { randomInt } from 'node:crypto';
 import {
   PAYOUT_CODE_LENGTH,
   PAYOUT_REQUEST_TTL_MINUTES,
-  type Currency,
+  maskedWalletLabel,
   type PayoutAccountConfirm,
+  type PayoutNetwork,
   type PayoutAccountRemove,
   type PayoutAccountRequestBody,
   type PayoutAccountRequestResponse,
 } from '@cashew/shared';
+import { assertNotBlocked } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
 import { decryptField, encryptField, hmacSha256, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
@@ -21,7 +23,7 @@ import { checkTotp } from '../../lib/totp.js';
 import type { AccountRow, UserRow } from '../../lib/session.js';
 import { LoginGuard } from '../auth/service.js';
 import { maskEmail } from '../auth/signup-service.js';
-import { activeAccount, bankDetails, bankFromDetails, insertBankAccount, softDeleteBankAccount } from './accounts.js';
+import { assertCanAdd, insertPayoutAccount, softDeletePayoutAccount } from './accounts.js';
 
 const CODE_TTL_MS = PAYOUT_REQUEST_TTL_MINUTES * 60_000;
 const ABSOLUTE_TTL_MS = 30 * 60_000; // a request never lives longer than 30 minutes, however often it is resent
@@ -32,7 +34,7 @@ const STARTS_PER_USER = { max: 10, windowMs: 3_600_000 };
 
 export interface Principal {
   user: UserRow;
-  account: Pick<AccountRow, 'id' | 'kyc_status'>;
+  account: Pick<AccountRow, 'id' | 'kyc_status' | 'blocked_at'>;
 }
 export interface Actor {
   accountId: string | null;
@@ -45,7 +47,8 @@ interface RequestRow {
   id: string;
   account_id: string;
   user_id: string;
-  currency: Currency;
+  network: PayoutNetwork;
+  /** The wallet's name. */
   account_holder: string;
   details_enc: string;
   label: string;
@@ -60,9 +63,9 @@ interface RequestRow {
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
 
 /**
- * Adding or removing a payout account after identity approval. Changing where money goes is the classic account-takeover payoff, so it needs
+ * Adding or removing a payout account (a USDT wallet) after identity approval. Changing where money goes is the classic account-takeover payoff, so it needs
  * (1) KYC approved, (2) two-factor authentication enabled, (3) a recent password confirmation (checked by the route), and, to add,
- * (4) BOTH a code e-mailed to the user and a code from their authenticator app, in one call. The account then waits in `in_review`.
+ * (4) BOTH a code e-mailed to the user and a code from their authenticator app, in one call. The wallet then waits in `in_review`.
  * Reuses the sign-up code design (HMAC at rest, 30 s resend cool-down, 5 sends, 5 attempts) and the sign-in MFA throttle (`LoginGuard`).
  */
 export class PayoutAccountService {
@@ -91,6 +94,7 @@ export class PayoutAccountService {
 
   /** Throws unless this principal may change payout accounts at all. */
   assertAllowed(p: Principal): void {
+    assertNotBlocked(p.account); // a blocked account cannot change where its money goes (ADR-0016)
     if (p.account.kyc_status !== 'approved')
       throw new AppError('kyc_required', 'Complete identity verification before changing payout accounts here.', 403);
     if (!p.user.mfa_enabled_at)
@@ -125,12 +129,12 @@ export class PayoutAccountService {
 
   private response(
     requestId: string,
-    row: Pick<RequestRow, 'currency' | 'label' | 'expires_at' | 'last_sent_at'>,
+    row: Pick<RequestRow, 'network' | 'label' | 'expires_at' | 'last_sent_at'>,
     email: string,
   ): PayoutAccountRequestResponse {
     return {
       requestId,
-      currency: row.currency,
+      network: row.network,
       label: row.label,
       emailMasked: maskEmail(email),
       codeLength: PAYOUT_CODE_LENGTH,
@@ -150,20 +154,14 @@ export class PayoutAccountService {
     return row;
   }
 
-  /** Step A: validate, store the details encrypted, e-mail the code. */
+  /** Step A: validate, store the wallet encrypted, e-mail the code. */
   async start(p: Principal, body: PayoutAccountRequestBody, actor: Actor): Promise<PayoutAccountRequestResponse> {
     this.assertAllowed(p);
     await this.throttle('start', p.user.id, STARTS_PER_USER.max, STARTS_PER_USER.windowMs);
     const { db, env } = this.ctx;
-    const have = await activeAccount(db, p.account.id, body.currency);
-    if (have)
-      throw new AppError(
-        'payout_account_exists',
-        `You already have a ${body.currency} payout account (${have.status === 'approved' ? 'approved' : 'in review'}). Remove it first to add another.`,
-        409,
-      );
+    await assertCanAdd(this.ctx, p.account.id, body.network, body.address); // a duplicate or the limit is told now, not after the codes were typed
 
-    const { secret, label } = bankDetails(body);
+    const label = maskedWalletLabel(body.network, body.address);
     const requestId = randomToken(32);
     const id = sha256(requestId);
     const code = this.newCode();
@@ -172,15 +170,15 @@ export class PayoutAccountService {
     const expiresAt = new Date(now + CODE_TTL_MS).toISOString();
     await db.tx(async () => {
       await db.run('DELETE FROM payout_account_requests WHERE expires_at < ?', sent);
-      await db.run('DELETE FROM payout_account_requests WHERE user_id = ? AND currency = ?', p.user.id, body.currency); // a new request replaces the previous one
+      await db.run('DELETE FROM payout_account_requests WHERE user_id = ?', p.user.id); // a new request replaces the previous one
       await db.run(
-        'INSERT INTO payout_account_requests (id, account_id, user_id, currency, account_holder, details_enc, label, code_hash, attempts, sends, last_sent_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?)',
+        'INSERT INTO payout_account_requests (id, account_id, user_id, network, account_holder, details_enc, label, code_hash, attempts, sends, last_sent_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?)',
         id,
         p.account.id,
         p.user.id,
-        body.currency,
-        body.accountHolder,
-        encryptField(env.encryptionKey, JSON.stringify(secret), `payout-request:${id}`),
+        body.network,
+        body.name,
+        encryptField(env.encryptionKey, JSON.stringify({ address: body.address }), `payout-request:${id}`),
         label,
         this.codeHash(id, code),
         sent,
@@ -188,13 +186,9 @@ export class PayoutAccountService {
         sent,
       );
     });
-    this.send(
-      this.ctx.mailer.send(
-        payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { currency: body.currency, label }, new Date(now)),
-      ),
-    );
-    await this.ctx.audit.record('payout_account.code_sent', actor, { currency: body.currency });
-    return this.response(requestId, { currency: body.currency, label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+    this.send(this.ctx.mailer.send(payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { label }, new Date(now))));
+    await this.ctx.audit.record('payout_account.code_sent', actor, { network: body.network });
+    return this.response(requestId, { network: body.network, label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
   }
 
   /** A new e-mail code for the same request (30 s cool-down, 5 sends). */
@@ -233,19 +227,10 @@ export class PayoutAccountService {
     if (upd.changes !== 1)
       throw new AppError('rate_limited', 'Please wait a moment before asking for another code.', 429, undefined, { 'retry-after': '30' });
     this.send(
-      this.ctx.mailer.send(
-        payoutAccountCodeMail(
-          p.user.email,
-          p.user.first_name,
-          code,
-          this.origin,
-          { currency: row.currency, label: row.label },
-          new Date(now),
-        ),
-      ),
+      this.ctx.mailer.send(payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { label: row.label }, new Date(now))),
     );
-    await this.ctx.audit.record('payout_account.code_resent', actor, { currency: row.currency });
-    return this.response(requestId, { currency: row.currency, label: row.label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+    await this.ctx.audit.record('payout_account.code_resent', actor, { network: row.network });
+    return this.response(requestId, { network: row.network, label: row.label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
   }
 
   /** Step B: BOTH factors must be right, in one call. The failure never says which one was wrong. */
@@ -254,7 +239,7 @@ export class PayoutAccountService {
     requestId: string,
     body: PayoutAccountConfirm,
     actor: Actor,
-  ): Promise<{ accountId: string; currency: Currency; label: string }> {
+  ): Promise<{ accountId: string; network: PayoutNetwork; label: string }> {
     this.assertAllowed(p);
     const { db, env } = this.ctx;
     const row = await this.load(p, requestId);
@@ -276,20 +261,20 @@ export class PayoutAccountService {
       const attempts = claimed?.attempts ?? MAX_ATTEMPTS;
       if (attempts >= MAX_ATTEMPTS) {
         await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
-        await this.ctx.audit.record('payout_account.request_locked', actor, { currency: row.currency });
+        await this.ctx.audit.record('payout_account.request_locked', actor, { network: row.network });
         throw new AppError('request_expired', 'Too many incorrect codes. Please start again.', 410);
       }
-      await this.ctx.audit.record('payout_account.confirm_failed', actor, { currency: row.currency });
+      await this.ctx.audit.record('payout_account.confirm_failed', actor, { network: row.network });
       throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
     }
 
-    const secret = JSON.parse(decryptField(env.encryptionKey, row.details_enc, `payout-request:${row.id}`)) as Record<string, string>;
+    const { address } = JSON.parse(decryptField(env.encryptionKey, row.details_enc, `payout-request:${row.id}`)) as { address: string };
     const created = await db.tx(async () => {
       if (!(await this.claimStep(p.user.id, step)))
         throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400); // replay
-      const bank = await insertBankAccount(this.ctx, {
+      const bank = await insertPayoutAccount(this.ctx, {
         accountId: p.account.id,
-        body: bankFromDetails(row.currency, row.account_holder, secret),
+        body: { network: row.network, address, name: row.account_holder },
         status: 'in_review',
       });
       // Consume the request: of two parallel confirmations only one deletes it, the other rolls back (nothing is created twice).
@@ -297,21 +282,17 @@ export class PayoutAccountService {
       if (consumed.changes !== 1) throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
       return bank;
     });
-    await this.ctx.audit.record('payout_account.submitted', actor, { bankAccountId: created.id, currency: created.currency });
-    this.send(
-      this.ctx.mailer.send(
-        payoutAccountReceivedMail(p.user.email, p.user.first_name, this.origin, { currency: created.currency, label: created.label }),
-      ),
-    );
-    return { accountId: created.id, currency: created.currency, label: created.label };
+    await this.ctx.audit.record('payout_account.submitted', actor, { bankAccountId: created.id, network: created.network });
+    this.send(this.ctx.mailer.send(payoutAccountReceivedMail(p.user.email, p.user.first_name, this.origin, { label: created.label })));
+    return { accountId: created.id, network: created.network, label: created.label };
   }
 
   /** Removes an account. In review / approved: needs the authenticator code too. A rejected one is only a dismissal. */
   async remove(p: Principal, bankId: string, body: PayoutAccountRemove | null, actor: Actor): Promise<PayoutAccountInfo> {
     this.assertAllowed(p);
     const { db } = this.ctx;
-    const row = await db.one<{ status: string; currency: Currency; label: string }>(
-      'SELECT status, currency, label FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
+    const row = await db.one<{ status: string; label: string }>(
+      'SELECT status, label FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
       bankId,
       p.account.id,
     );
@@ -331,19 +312,11 @@ export class PayoutAccountService {
     const removed = await db.tx(async () => {
       if (step !== null && !(await this.claimStep(p.user.id, step)))
         throw new AppError('code_invalid', 'That code is not correct.', 400, { totpCode: 'That code is not correct' });
-      return softDeleteBankAccount(db, p.account.id, bankId);
+      return softDeletePayoutAccount(db, p.account.id, bankId);
     });
-    await this.ctx.audit.record('payout_account.removed', actor, {
-      bankAccountId: bankId,
-      currency: removed.currency,
-      was: removed.status,
-    });
+    await this.ctx.audit.record('payout_account.removed', actor, { bankAccountId: bankId, network: removed.network, was: removed.status });
     if (needsCode)
-      this.send(
-        this.ctx.mailer.send(
-          payoutAccountRemovedMail(p.user.email, p.user.first_name, this.origin, { currency: removed.currency, label: removed.label }),
-        ),
-      );
-    return { currency: removed.currency, label: removed.label };
+      this.send(this.ctx.mailer.send(payoutAccountRemovedMail(p.user.email, p.user.first_name, this.origin, { label: removed.label })));
+    return { label: removed.label };
   }
 }

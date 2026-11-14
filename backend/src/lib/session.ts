@@ -31,6 +31,9 @@ export interface AccountRow {
   kyc_submitted_at: string | null;
   kyc_reviewed_at: string | null;
   kyc_rejection_reason: string | null;
+  /** Set while staff have blocked the account (ADR-0016). The reason (`block_reason`) is internal and stays out of every merchant-facing DTO. */
+  blocked_at: string | null;
+  blocked_by: string | null;
   created_at: string;
 }
 export interface SessionRow {
@@ -65,6 +68,7 @@ export const toAccountDto = (a: AccountRow): AccountDto => ({
   id: a.id,
   kycStatus: a.kyc_status,
   liveEnabled: a.kyc_status === 'approved',
+  blocked: !!a.blocked_at,
 });
 export const toSessionDto = (c: AuthContext): SessionDto => ({
   user: toUserDto(c.user),

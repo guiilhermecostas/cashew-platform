@@ -3,6 +3,7 @@ import type { Mode } from '@cashew/shared';
 import type { Ctx } from '../lib/context.js';
 import { AppError } from '../lib/errors.js';
 import { sha256 } from '../lib/crypto.js';
+import { accountBlocked } from '../lib/account-block.js';
 
 export interface ApiKeyAuth {
   accountId: string;
@@ -57,13 +58,15 @@ export function registerApiKeyAuth(app: FastifyInstance, ctx: Ctx): void {
     const m = BEARER.exec(typeof req.headers.authorization === 'string' ? req.headers.authorization : '');
     if (!m) throw invalidKey();
     const [, secret, mode] = m as unknown as [string, string, Mode];
-    const row = await db.one<{ id: string; account_id: string; mode: Mode; kyc_status: string }>(
-      `SELECT k.id, k.account_id, k.mode, a.kyc_status
+    const row = await db.one<{ id: string; account_id: string; mode: Mode; kyc_status: string; blocked_at: string | null }>(
+      `SELECT k.id, k.account_id, k.mode, a.kyc_status, a.blocked_at
          FROM api_keys k JOIN accounts a ON a.id = k.account_id
         WHERE k.key_hash = ? AND k.revoked_at IS NULL`,
       sha256(secret),
     );
     if (!row || row.mode !== mode) throw invalidKey();
+    // A blocked account's keys are still valid keys (the holder is told why), but no call is served, in either mode (ADR-0016). Only a CORRECT key gets here.
+    if (row.blocked_at) throw accountBlocked();
     if (row.mode === 'live' && row.kyc_status !== 'approved')
       throw new AppError('kyc_required', 'Complete identity verification to use live mode.', 403);
     const now = Date.now();

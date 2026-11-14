@@ -68,6 +68,8 @@ export const AccountSchema = z.object({
   kycStatus: KycStatusSchema,
   /** True once KYC is approved: live mode, live API keys and live payouts are unlocked. */
   liveEnabled: z.boolean(),
+  /** True while staff have blocked the account (no payouts, no payments API). The reason is internal and is never sent. */
+  blocked: z.boolean(),
 });
 export type AccountDto = z.infer<typeof AccountSchema>;
 

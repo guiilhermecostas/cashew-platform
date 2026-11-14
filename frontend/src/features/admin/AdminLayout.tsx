@@ -27,12 +27,15 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
     label: 'Reviews',
     items: [
       { to: '/admin/verifications', label: 'Verifications', icon: 'shield', permission: 'kyc:review' },
-      { to: '/admin/payout-accounts', label: 'Payout accounts', icon: 'bank', permission: 'payout_accounts:read' },
+      { to: '/admin/withdrawals', label: 'Withdrawals', icon: 'balances', permission: 'payouts:read' },
+      { to: '/admin/payout-accounts', label: 'Payout wallets', icon: 'bank', permission: 'payout_accounts:read' },
     ],
   },
   {
     label: 'Administration',
     items: [
+      { to: '/admin/fees', label: 'Fees', icon: 'payments', permission: 'fees:read' },
+      { to: '/admin/payout-settings', label: 'Payout settings', icon: 'bank', permission: 'payouts:read' },
       { to: '/admin/audit', label: 'Audit log', icon: 'inbox', permission: 'audit:read' },
       { to: '/admin/team', label: 'Team', icon: 'user', permission: 'staff:manage' },
     ],
@@ -43,7 +46,10 @@ const TITLES: Array<[string, string]> = [
   ['/admin/merchants', 'Merchants'],
   ['/admin/payments', 'Payments'],
   ['/admin/verifications', 'Verifications'],
-  ['/admin/payout-accounts', 'Payout accounts'],
+  ['/admin/withdrawals', 'Withdrawals'],
+  ['/admin/payout-accounts', 'Payout wallets'],
+  ['/admin/fees', 'Fees'],
+  ['/admin/payout-settings', 'Payout settings'],
   ['/admin/audit', 'Audit log'],
   ['/admin/team', 'Team'],
 ];

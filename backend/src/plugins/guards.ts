@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'f
 import type { Ctx } from '../lib/context.js';
 import { AppError, Errors } from '../lib/errors.js';
 import { safeEqual } from '../lib/crypto.js';
+import { assertNotBlocked } from '../lib/account-block.js';
 import { REAUTH_WINDOW_MS, type AuthContext, type SessionService } from '../lib/session.js';
 import type { WebhookDispatcher } from '../modules/webhooks/dispatcher.js';
 
@@ -89,6 +90,12 @@ export const requireRecentAuth: preHandlerAsyncHookHandler = async (req) => {
   if (!req.auth) throw Errors.unauthorized();
   const at = req.auth.session.reauth_at ? Date.parse(req.auth.session.reauth_at) : 0;
   if (Date.now() - at > REAUTH_WINDOW_MS) throw new AppError('recent_auth_required', 'Confirm your password to continue.', 403);
+};
+
+/** The account is not blocked by staff (ADR-0016). The signed-in account row is read on every request, so a block applies at once. */
+export const requireNotBlocked: preHandlerAsyncHookHandler = async (req) => {
+  if (!req.auth) throw Errors.unauthorized();
+  assertNotBlocked(req.auth.account);
 };
 
 /** Live mode, live API keys and live payouts need an approved KYC. */

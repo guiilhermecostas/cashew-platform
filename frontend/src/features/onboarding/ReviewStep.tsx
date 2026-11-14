@@ -7,7 +7,7 @@ import { useSession } from '../../lib/session';
 import { resendVerificationEmail, submitKyc } from './api';
 import { formatBytes, formatDateOnly } from './files';
 import { StepShell } from './StepShell';
-import { allStepsDone, businessTypeLabel, DOCUMENT_LABELS, type WizardStepId } from './steps';
+import { allStepsDone, businessTypeLabel, type WizardStepId } from './steps';
 
 const Row = ({ k, v }: { k: string; v: React.ReactNode }) => (
   <div className="summary-row">
@@ -140,20 +140,29 @@ export function ReviewStep({
           </Section>
           <Section title="Documents" step="documents" onEdit={onEdit}>
             <dl className="summary">
-              {kyc.requiredDocuments.map((t) => {
-                const doc = kyc.documents.find((x) => x.type === t);
+              {kyc.documentRequirements.map((r) => {
+                const files = kyc.documents.filter((x) => x.type === r.slot && x.counts);
+                const kind = r.accepted.find((k) => k.kind === r.chosenKind)?.label;
                 return (
-                  <Row key={t} k={DOCUMENT_LABELS[t].title} v={doc ? `${doc.originalName} (${formatBytes(doc.sizeBytes)})` : 'Missing'} />
+                  <Row
+                    key={r.slot}
+                    k={r.label}
+                    v={
+                      r.satisfied
+                        ? [kind, files.map((x) => `${x.originalName} (${formatBytes(x.sizeBytes)})`).join(', ')].filter(Boolean).join(': ')
+                        : 'Missing'
+                    }
+                  />
                 );
               })}
             </dl>
           </Section>
-          <Section title="Payout account" step="payout" onEdit={onEdit}>
+          <Section title="Payout wallets" step="payout" onEdit={onEdit}>
             <dl className="summary">
-              {kyc.bankAccounts.length === 0 ? (
-                <Row k="Bank account" v="Missing" />
+              {kyc.payoutAccounts.length === 0 ? (
+                <Row k="Wallet" v="Missing" />
               ) : (
-                kyc.bankAccounts.map((b) => <Row key={b.id} k={b.currency} v={`${b.label} · ${b.accountHolder}`} />)
+                kyc.payoutAccounts.map((w) => <Row key={w.id} k={w.name} v={w.label} />)
               )}
             </dl>
           </Section>

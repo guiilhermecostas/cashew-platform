@@ -10,7 +10,8 @@ export const kycState = (over: Partial<KycStateDto> = {}): KycStateDto => ({
   steps: { business: false, details: false, documents: false, payout: false },
   details: null,
   documents: [],
-  bankAccounts: [],
+  payoutAccounts: [],
   requiredDocuments: [],
+  documentRequirements: [],
   ...over,
 });

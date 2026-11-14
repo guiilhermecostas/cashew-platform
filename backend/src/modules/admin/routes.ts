@@ -1,5 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  AdminBlockSchema,
+  AdminFeePreviewQuerySchema,
+  AdminFeeRuleUpsertSchema,
   AdminListAuditQuerySchema,
   AdminListMerchantsQuerySchema,
   AdminListPayoutAccountsQuerySchema,
@@ -8,18 +11,21 @@ import {
   AdminRejectSchema,
 } from '@cashew/shared';
 import { parse } from '../../lib/errors.js';
+import { deleteRule, listDefaults, merchantFees, previewFee, upsertRule } from '../fees/rules.js';
 import { readDocument } from '../kyc/documents.js';
 import { staffAuthRoutes } from './auth/routes.js';
+import { setAccountBlocked } from './blocking.js';
 import { listAudit } from './audit.js';
 import { guard, registerStaffRealm, staffActor, staffId } from './guards.js';
 import { listMerchants, merchantDetail } from './merchants.js';
 import { overview } from './overview.js';
 import { listAdminPayments } from './payments.js';
 import { approveAccount, listPayoutAccounts, rejectAccount } from './payout-accounts.js';
-import { ACCOUNT_ID, BANK_ID, DOC_ID, idParam, STAFF_ID } from './query.js';
+import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID } from './query.js';
 import { type StaffSessionService } from './session.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
+import { withdrawalRoutes } from './withdrawals-routes.js';
 
 /**
  * The staff console API (`/api/admin`, ADR-0014). A separate realm: its own cookie, session table and CSRF secret; merchant sessions never work here.
@@ -43,6 +49,51 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
   app.get('/merchants/:accountId', { preHandler: guard('merchants:read') }, async (req) =>
     merchantDetail(ctx, idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.')),
   );
+
+  // ── blocking (ADR-0016): no payouts, no payments API, a notice in the merchant's dashboard. `merchants:block` + a fresh authenticator code. ─
+  app.post(
+    '/merchants/:accountId/block',
+    { preHandler: guard('merchants:block', { stepUp: true }), config: lim(30, '1 minute') },
+    async (req) =>
+      setAccountBlocked(
+        ctx,
+        { id: staffId(req), ...staffActor(req) },
+        idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.'),
+        { reason: parse(AdminBlockSchema, req.body).reason },
+      ),
+  );
+  app.post(
+    '/merchants/:accountId/unblock',
+    { preHandler: guard('merchants:block', { stepUp: true }), config: lim(30, '1 minute') },
+    async (req) =>
+      setAccountBlocked(
+        ctx,
+        { id: staffId(req), ...staffActor(req) },
+        idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.'),
+        null,
+      ),
+  );
+
+  // ── fees (ADR-0015): platform defaults, each merchant's own rules, a calculator ─
+  app.get('/merchants/:accountId/fees', { preHandler: guard('fees:read') }, async (req) =>
+    merchantFees(ctx, idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.')),
+  );
+  app.get('/fees/defaults', { preHandler: guard('fees:read') }, async () => listDefaults(ctx));
+  app.get('/fees/preview', { preHandler: guard('fees:read'), config: lim(120, '1 minute') }, async (req) =>
+    previewFee(ctx, parse(AdminFeePreviewQuerySchema, req.query)),
+  );
+  // Writes: `fees:manage` (admins) AND a fresh authenticator code. A rule changes what merchants are charged from the next payment on.
+  app.put('/fees/rules', { preHandler: guard('fees:manage', { stepUp: true }), config: lim(30, '1 minute') }, async (req) =>
+    upsertRule(ctx, { id: staffId(req), ...staffActor(req) }, parse(AdminFeeRuleUpsertSchema, req.body)),
+  );
+  app.delete('/fees/rules/:id', { preHandler: guard('fees:manage', { stepUp: true }), config: lim(30, '1 minute') }, async (req, reply) => {
+    await deleteRule(
+      ctx,
+      { id: staffId(req), ...staffActor(req) },
+      idParam((req.params as { id?: string }).id, FEE_ID, 'Fee rule not found.'),
+    );
+    return reply.send({ ok: true });
+  });
 
   // ── payments (sales) ────────────────────────────────────────────────────
   app.get('/payments', { preHandler: guard('payments:read') }, async (req) =>
@@ -118,6 +169,9 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
       return rejectAccount(ctx, idParam((req.params as { id?: string }).id, BANK_ID, 'Payout account not found.'), reason, staffId(req));
     },
   );
+
+  // ── withdrawals (USDT payouts) and their terms: ADR-0017 ─────────────────
+  await app.register(withdrawalRoutes);
 
   // ── audit trail & team (admins) ─────────────────────────────────────────
   app.get('/audit', { preHandler: guard('audit:read') }, async (req) => listAudit(ctx, parse(AdminListAuditQuerySchema, req.query)));

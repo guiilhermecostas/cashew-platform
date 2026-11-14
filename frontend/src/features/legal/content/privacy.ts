@@ -35,7 +35,7 @@ export const PRIVACY: LegalDoc = {
           kind: 'list',
           items: [
             'Account and contact data: your name, e-mail address, phone number and password (stored only as a salted hash), and your account settings.',
-            'Business and identity-verification data: business name, type, country and address, details of owners and representatives (such as date of birth), bank account details for payouts, and the identity and business documents you upload.',
+            'Business and identity-verification data: business name, type, country and address, details of owners and representatives (such as date of birth), payout wallet details (network and address), and the identity and business documents you upload.',
             'Payment and transaction data: amounts, currencies, references, status, timestamps, and limited details about your customers’ payments (such as the last four digits and brand of a card, and a customer’s e-mail address if you provide it). Full card numbers are handled by our payment-processing partners and are not stored by us.',
             'Technical data: IP address, device and browser type, language, the pages and actions in the dashboard, security and audit logs, and error reports.',
             'Communications: messages you send to support and our replies.',

@@ -33,7 +33,12 @@ export const CARD_BRANDS = ['visa', 'mastercard'] as const;
 export const CardBrandSchema = z.enum(CARD_BRANDS);
 export type CardBrand = z.infer<typeof CardBrandSchema>;
 
-export const PAYOUT_STATUSES = ['pending', 'in_transit', 'paid', 'failed'] as const;
+/**
+ * Withdrawal lifecycle. LIVE: `pending` (requested) → `in_transit` (staff are sending the USDT) → `paid` (with the transaction hash) | `failed`
+ * (the whole amount, fee included, goes back to the balance); a merchant may `canceled` it while it is still `pending`. TEST mode simulates
+ * pending → in_transit → paid on a timer and moves no money.
+ */
+export const PAYOUT_STATUSES = ['pending', 'in_transit', 'paid', 'failed', 'canceled'] as const;
 export const PayoutStatusSchema = z.enum(PAYOUT_STATUSES);
 export type PayoutStatus = z.infer<typeof PayoutStatusSchema>;
 
@@ -46,7 +51,11 @@ export const BUSINESS_TYPES = ['individual', 'company'] as const;
 export const BusinessTypeSchema = z.enum(BUSINESS_TYPES);
 export type BusinessType = z.infer<typeof BusinessTypeSchema>;
 
-export const DOCUMENT_TYPES = ['identity_document', 'proof_of_address', 'company_registration'] as const;
+/**
+ * The SLOTS of a verification (what a file is for). Which kinds of document fill a slot depends on the country: see kyc-countries.ts.
+ * `identity_document` is the person's, or the company's legal representative's.
+ */
+export const DOCUMENT_TYPES = ['identity_document', 'proof_of_address', 'company_registration', 'company_tax_registration'] as const;
 export const DocumentTypeSchema = z.enum(DOCUMENT_TYPES);
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
 

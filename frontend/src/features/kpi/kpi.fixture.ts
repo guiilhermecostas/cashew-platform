@@ -94,6 +94,7 @@ export function makeReport(over: Partial<KpiReport> = {}): KpiReport {
         { status: 'in_transit', count: 0, amount: 0 },
         { status: 'paid', count: 1, amount: 50_000 },
         { status: 'failed', count: 0, amount: 0 },
+        { status: 'canceled', count: 0, amount: 0 },
       ],
       averageHoursToPaid: 48,
       averageDaysBetween: null,

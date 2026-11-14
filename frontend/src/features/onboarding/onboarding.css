@@ -324,3 +324,59 @@
     animation: none;
   }
 }
+
+/* Documents by country: the kind picker and one row per side */
+.doc-kinds {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.doc-kinds legend {
+  padding: 0;
+  margin-bottom: 2px;
+}
+.doc-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.doc-kind:has(input:checked) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.doc-kind input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+.doc-kind:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.doc-kind-label {
+  font-weight: 500;
+}
+.doc-kind-note {
+  display: block;
+}
+.doc-kind-single {
+  font-size: var(--font-sm);
+}
+.doc-sides {
+  display: grid;
+  gap: 8px;
+}
+.doc-side {
+  display: grid;
+  gap: 6px;
+}
+.doc-side-name {
+  font-size: var(--font-sm);
+  font-weight: 600;
+}

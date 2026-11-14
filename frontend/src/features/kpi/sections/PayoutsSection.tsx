@@ -5,7 +5,7 @@ import { PayoutStatusBadge } from '../../balances/PayoutStatus';
 import { dayLong, dayShort, formatDays, formatDuration, percentDelta, trimZeros } from '../format';
 import { ChartBlock, SectionCard, Tile } from '../parts';
 
-/** Payouts ("saques"): what reached the bank, by status, over time, how long it takes, and what is still on its way to your balance. */
+/** Payouts ("saques"): what was paid to your wallet, by status, over time, how long it takes, and what is still on its way to your balance. */
 export function PayoutsSection({ r }: { r: KpiReport }) {
   const cur = r.currency;
   const t = r.totals.current;
@@ -21,13 +21,13 @@ export function PayoutsSection({ r }: { r: KpiReport }) {
     <SectionCard
       id="kpi-payouts"
       title="Payouts"
-      help="Money sent from your balance to your bank account, and what is still waiting to settle."
+      help="Money withdrawn from your balance in USDT, and what is still waiting to settle."
       empty={nothing ? 'No payouts in this period and no balance yet.' : null}
     >
       <div className="kpi-tiles kpi-tiles-sm">
         <Tile
           label="Paid out"
-          info="Payouts that reached your bank, counted by the day you requested them."
+          info="Withdrawals paid to your wallet, counted by the day you requested them."
           value={money(t.payoutAmount, cur)}
           delta={percentDelta(t.payoutAmount, p.payoutAmount, 'none')}
           caption={`${formatNumber(t.payoutCount)} ${t.payoutCount === 1 ? 'payout' : 'payouts'}`}
@@ -35,7 +35,7 @@ export function PayoutsSection({ r }: { r: KpiReport }) {
         <Tile label="Average payout" value={average === null ? '—' : money(average, cur)} caption="Per paid payout" />
         <Tile
           label="Time to arrive"
-          info="Average time from the request to the money arriving in the bank."
+          info="Average time from the request to the USDT being sent to your wallet."
           value={formatDuration(py.averageHoursToPaid)}
           caption="Request to paid"
         />

@@ -1,4 +1,4 @@
-import type { AdminListPayoutAccountsQuery, AdminPayoutAccountDto, BankAccountStatus, Currency, KycStatus } from '@cashew/shared';
+import type { AdminListPayoutAccountsQuery, AdminPayoutAccountDto, KycStatus, PayoutAccountStatus, PayoutNetwork } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { approvePayoutAccount, rejectPayoutAccount } from '../payout-accounts/review.js';
@@ -7,10 +7,10 @@ import { BANK_ID, fullName, keyset, likeContains, pageBy } from './query.js';
 interface Row {
   id: string;
   account_id: string;
-  currency: Currency;
+  network: PayoutNetwork;
   account_holder: string;
   label: string;
-  status: BankAccountStatus;
+  status: PayoutAccountStatus;
   created_at: string;
   reviewed_at: string | null;
   reviewed_by: string | null;
@@ -23,8 +23,8 @@ interface Row {
   sort_at: string;
 }
 
-/** Only the columns staff may see: the holder and the MASKED label. `details_enc` (the bank details) is never selected. */
-const SELECT = `SELECT b.id, b.account_id, b.currency, b.account_holder, b.label, b.status, b.created_at, b.reviewed_at, b.reviewed_by,
+/** Only the columns staff may see: the wallet's name and the MASKED label. `details_enc` (the address) is never selected. */
+const SELECT = `SELECT b.id, b.account_id, b.network, b.account_holder, b.label, b.status, b.created_at, b.reviewed_at, b.reviewed_by,
        b.rejection_reason, s.name AS staff_name, o.first_name, o.last_name, o.email, a.kyc_status,
        CASE WHEN b.status = 'in_review' THEN b.created_at ELSE COALESCE(b.reviewed_at, b.created_at) END AS sort_at
   FROM bank_accounts b
@@ -39,8 +39,8 @@ const reviewedBy = (r: Row): string | null =>
 const toDto = (r: Row): AdminPayoutAccountDto => ({
   id: r.id,
   accountId: r.account_id,
-  currency: r.currency,
-  holder: r.account_holder,
+  network: r.network,
+  name: r.account_holder,
   label: r.label,
   status: r.status,
   createdAt: r.created_at,
@@ -55,9 +55,9 @@ const toDto = (r: Row): AdminPayoutAccountDto => ({
 export async function listPayoutAccounts(ctx: Ctx, q: AdminListPayoutAccountsQuery) {
   const params: (string | number)[] = [q.status];
   let where = 'b.deleted_at IS NULL AND b.status = ?';
-  if (q.currency) {
-    where += ' AND b.currency = ?';
-    params.push(q.currency);
+  if (q.network) {
+    where += ' AND b.network = ?';
+    params.push(q.network);
   }
   if (q.q) {
     const like = likeContains(q.q);

@@ -54,7 +54,7 @@ business logic in route handlers beyond orchestration; shared types come from `@
 
 ```
 accounts 1───* users            (MVP: one user per account; the account owns KYC + money)
-accounts 1───* kyc_documents    (encrypted files)      accounts 1───* bank_accounts (encrypted details)
+accounts 1───* kyc_documents    (encrypted files)      accounts 1───* bank_accounts (USDT wallets, encrypted address)
 accounts 1───* payments  ──*  ledger_entries  (append-only; balance = SUM)
           a payment exists only with an outcome: succeeded | failed | refunded (never "pending")
 accounts 1───* checkout_sessions  (a payment LINK: open | completed | expired; provider/provider_ref → Stripe PaymentIntent or sandbox)
@@ -63,13 +63,14 @@ accounts 1───* payouts   ──1  ledger_entry (debit)
 accounts 1───* idempotency_keys (24 h)      provider_events (processed webhook event ids)
 accounts 1───* api_keys · webhooks 1───* webhook_deliveries *───1 webhook_events (outbox, ADR-0011)
 users    1───* sessions · login_challenges · email_tokens · mfa_backup_codes
+accounts 1───* fee_rules (NULL account = platform defaults)
 audit_log (hash-chained)      login_attempts (lockout counters)      dev_outbox (dev only)
 ```
 
 ### Money
 
 Two currencies, **USD** and **EUR**, each with its own balance; there is no FX conversion in the MVP. Amounts are integers in minor
-units (cents). A succeeded payment writes `+amount` and `−fee` ledger entries available after the settlement delay (T+2); balances
+units (cents). A succeeded payment writes `+amount` and `−fee` ledger entries available after the settlement delay (T+2); the fee is the merchant's configured rate ([fees.md](fees.md), ADR-0015); balances
 are `available` (`available_on <= now`) and `pending` (funds captured but not yet settled; unrelated to payment status). See ADR-0004.
 
 ### Card payments
@@ -94,7 +95,7 @@ not_started ──(business step saved)──▶ in_progress ──(submit)─�
 ```
 
 Registration only collects contact details, email and password. Identity verification happens **after** sign-in as a 4-step wizard
-(business type & country → legal details → documents → payout bank account). Each step is a draft; `submit` needs a verified email and
+(business type & country → legal details → documents → payout wallet). Each step is a draft; `submit` needs a verified email and
 all steps complete. Review/approval is out of scope for this repo (a dev endpoint/script and `KYC_AUTO_APPROVE` simulate it).
 
 ## Request lifecycle

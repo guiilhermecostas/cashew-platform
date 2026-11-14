@@ -15,6 +15,7 @@ import { securityNoticeMail } from '../../lib/mail-templates.js';
 import { toSessionDto, toUserDto, type UserRow } from '../../lib/session.js';
 import { actorOf, requireAuth, requireRecentAuth, setSessionCookie } from '../../plugins/guards.js';
 import { LoginGuard } from '../auth/service.js';
+import { merchantPricing } from '../fees/rules.js';
 
 /** Profile, password, two-factor authentication, sessions and security activity of the signed-in user. */
 export async function accountRoutes(app: FastifyInstance) {
@@ -26,6 +27,9 @@ export async function accountRoutes(app: FastifyInstance) {
   const aad = (u: UserRow) => `user:${u.id}:mfa`;
 
   app.addHook('preHandler', requireAuth);
+
+  /** The rates this account is charged (read-only): never anyone else's, never rule ids. Staff change them in the staff console (ADR-0015). */
+  app.get('/pricing', async (req) => merchantPricing(ctx, req.auth!.account.id));
 
   app.patch('/profile', async (req) => {
     const b = parse(UpdateProfileRequestSchema, req.body);

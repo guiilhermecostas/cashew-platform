@@ -1,6 +1,8 @@
 import {
-  type BankAccountDto,
-  type BankAccountRequest,
+  taxIdProblems,
+  withCanonicalTaxIds,
+  type PayoutAccountDto,
+  type PayoutAccountRequestBody,
   type BusinessType,
   type DocumentType,
   type KycBusinessStep,
@@ -14,21 +16,21 @@ import { decryptField, encryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { kycDecisionMail } from '../../lib/mail-templates.js';
 import type { AccountRow, UserRow } from '../../lib/session.js';
-import { BANK_COLUMNS, insertBankAccount, softDeleteBankAccount, toBankDto, type BankRow } from '../payout-accounts/accounts.js';
+import {
+  ACCOUNT_COLUMNS,
+  insertPayoutAccount,
+  softDeletePayoutAccount,
+  toPayoutAccountDto,
+  type PayoutAccountRow,
+} from '../payout-accounts/accounts.js';
 import { approveWizardPayoutAccounts } from '../payout-accounts/review.js';
+import { checklistOf, DOC_COLUMNS, documentsComplete, rulesOf, slotsOf, toDocumentDto, type DocRow } from './requirements.js';
 
 export const EDITABLE_STATUSES: readonly KycStatus[] = ['not_started', 'in_progress', 'rejected'];
 
-interface DocRow {
-  id: string;
-  type: DocumentType;
-  original_name: string;
-  size_bytes: number;
-  uploaded_at: string;
-}
-
-export const requiredDocuments = (bt: BusinessType | null): DocumentType[] =>
-  bt === 'individual' ? ['identity_document', 'proof_of_address'] : bt === 'company' ? ['company_registration', 'identity_document'] : [];
+/** The slots a country asks for (country rules: shared/src/kyc-countries.ts, applied in ./requirements.ts). */
+export const requiredDocuments = (country: string | null, bt: BusinessType | null): DocumentType[] =>
+  slotsOf({ kyc_country: country, kyc_business_type: bt });
 
 /** `lock: true` (inside a transaction) takes the row lock: concurrent state changes of one account queue up instead of interleaving. */
 export async function loadAccount(ctx: Ctx, accountId: string, opts: { lock?: boolean } = {}): Promise<AccountRow> {
@@ -60,7 +62,10 @@ export async function saveBusiness(ctx: Ctx, accountId: string, body: KycBusines
   await ctx.db.tx(async () => {
     const a = await loadAccount(ctx, accountId, { lock: true });
     assertEditable(a);
-    const changed = a.kyc_business_type !== null && a.kyc_business_type !== body.businessType;
+    // The details depend on the business type AND the country (tax IDs are checked per country): either change sends the user back to step 2.
+    const changed =
+      (a.kyc_business_type !== null && a.kyc_business_type !== body.businessType) ||
+      (a.kyc_country !== null && a.kyc_country !== body.country);
     await ctx.db.run(
       'UPDATE accounts SET kyc_business_type = ?, kyc_country = ?, kyc_details_enc = CASE WHEN ?::boolean THEN NULL ELSE kyc_details_enc END WHERE id = ?',
       body.businessType,
@@ -79,9 +84,11 @@ export async function saveDetails(ctx: Ctx, accountId: string, body: KycDetailsR
     if (!a.kyc_business_type || !a.kyc_country) throw new AppError('kyc_invalid_state', 'Complete the business step first.', 409);
     if (a.kyc_business_type !== body.businessType)
       throw Errors.validation('Business type does not match step 1.', { businessType: 'Does not match the business type you selected' });
+    const problems = taxIdProblems(body, a.kyc_country); // Brazil: a valid CPF / CNPJ (check digits); elsewhere nothing is required
+    if (Object.keys(problems).length > 0) throw Errors.validation('Please check the highlighted fields.', problems);
     await ctx.db.run(
       'UPDATE accounts SET kyc_details_enc = ? WHERE id = ?',
-      encryptField(ctx.env.encryptionKey, JSON.stringify(body), `account:${accountId}:kyc`),
+      encryptField(ctx.env.encryptionKey, JSON.stringify(withCanonicalTaxIds(body, a.kyc_country)), `account:${accountId}:kyc`),
       accountId,
     );
     await touchDraft(ctx, accountId);
@@ -115,15 +122,15 @@ function echoDetails(ctx: Ctx, a: AccountRow & { kyc_details_enc?: string | null
   return out;
 }
 
-// ── step 4: bank accounts ──────────────────────────────────────────────────
+// ── step 4: payout wallets ─────────────────────────────────────────────────
 // Verification-wizard path (BEFORE approval). Rows are created `in_review` and are approved together with the business (see approveKyc).
-// After approval, accounts are managed in Settings > Payouts (modules/payout-accounts) with an authenticator code and an e-mail code.
-export function addBankAccount(ctx: Ctx, accountId: string, body: BankAccountRequest): Promise<BankAccountDto> {
-  return insertBankAccount(ctx, { accountId, body, status: 'in_review' });
+// After approval, wallets are managed in Settings > Payouts (modules/payout-accounts) with an authenticator code and an e-mail code.
+export function addPayoutAccount(ctx: Ctx, accountId: string, body: PayoutAccountRequestBody): Promise<PayoutAccountDto> {
+  return insertPayoutAccount(ctx, { accountId, body, status: 'in_review' });
 }
 
-export async function removeBankAccount(ctx: Ctx, accountId: string, id: string): Promise<void> {
-  await softDeleteBankAccount(ctx.db, accountId, id);
+export async function removePayoutAccount(ctx: Ctx, accountId: string, id: string): Promise<void> {
+  await softDeletePayoutAccount(ctx.db, accountId, id);
 }
 
 // ── state ──────────────────────────────────────────────────────────────────
@@ -131,23 +138,17 @@ export async function buildKycState(ctx: Ctx, accountId: string): Promise<KycSta
   const a = await ctx.db.one<AccountRow & { kyc_details_enc: string | null }>('SELECT * FROM accounts WHERE id = ?', accountId);
   if (!a) throw Errors.notFound();
   const docs = await ctx.db.all<DocRow>(
-    'SELECT id, type, original_name, size_bytes, uploaded_at FROM kyc_documents WHERE account_id = ? ORDER BY uploaded_at ASC, id ASC',
+    `SELECT ${DOC_COLUMNS} FROM kyc_documents WHERE account_id = ? ORDER BY uploaded_at ASC, id ASC`,
     accountId,
   );
-  const banks = await ctx.db.all<BankRow>(
-    `SELECT ${BANK_COLUMNS} FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC`,
+  const banks = await ctx.db.all<PayoutAccountRow>(
+    `SELECT ${ACCOUNT_COLUMNS} FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC`,
     accountId,
   );
   const bt = (a.kyc_business_type as BusinessType | null) ?? null;
-  const required = requiredDocuments(bt);
-  const have = new Set(docs.map((d) => d.type));
-  const documents: KycDocumentDto[] = docs.map((d) => ({
-    id: d.id,
-    type: d.type,
-    originalName: d.original_name,
-    sizeBytes: Number(d.size_bytes),
-    uploadedAt: d.uploaded_at,
-  }));
+  const required = slotsOf(a);
+  const rules = rulesOf(a);
+  const documents: KycDocumentDto[] = docs.map((d) => toDocumentDto(rules, d));
   return {
     status: a.kyc_status,
     businessType: bt,
@@ -158,13 +159,14 @@ export async function buildKycState(ctx: Ctx, accountId: string): Promise<KycSta
     steps: {
       business: !!bt && !!a.kyc_country,
       details: !!a.kyc_details_enc,
-      documents: required.length > 0 && required.every((t) => have.has(t)),
+      documents: documentsComplete(a, docs), // the country's rules, the same function the submit relies on
       payout: banks.some((b) => b.status !== 'rejected'),
     },
     details: echoDetails(ctx, a),
     documents,
-    bankAccounts: banks.map(toBankDto),
+    payoutAccounts: banks.map(toPayoutAccountDto),
     requiredDocuments: required,
+    documentRequirements: checklistOf(a, docs),
   };
 }
 

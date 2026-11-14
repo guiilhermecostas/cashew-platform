@@ -51,7 +51,7 @@ Code layout (`backend/src`):
 | API key          | `sk_test_…`                                                                                | `sk_live_…` (needs approved KYC at creation **and on every request**)                                             |
 | Gateway          | Stripe with `STRIPE_TEST_*` if configured, otherwise the built-in **sandbox** (no network) | Stripe with `STRIPE_LIVE_*`. If not configured: `503 gateway_not_configured`. **Never** falls back to the sandbox |
 | Cards            | Stripe test cards (below) or the sandbox's simulated card form                             | Real cards                                                                                                        |
-| Money            | Simulated ledger and balances, settle after 2 minutes                                      | Ledger settles after 2 days (T+2); **payouts are still ledger-only**, see "Before production"                     |
+| Money            | Simulated ledger and balances, settle after 2 minutes                                      | Ledger settles after 2 days (T+2); **withdrawals are USDT, sent by staff**, see "Withdrawals"                     |
 | Webhook endpoint | `POST /webhooks/stripe/test` (secret `STRIPE_TEST_WEBHOOK_SECRET`)                         | `POST /webhooks/stripe/live` (secret `STRIPE_LIVE_WEBHOOK_SECRET`)                                                |
 | Data             | `mode = 'test'` on every row                                                               | `mode = 'live'` on every row                                                                                      |
 
@@ -177,7 +177,7 @@ All state changes (webhook, sandbox confirmation, expiry, refunds) go through `a
 - is **idempotent**: the payment is created once and `failed → succeeded` happens once, a success is never downgraded, duplicates change nothing;
 - verifies **amount, currency, mode** (and the `cashew_*` metadata) against our record. A mismatch is ignored and audited as
   `payment.mismatch`; no money moves;
-- writes ledger `+amount` and `−fee` (fee: USD 2.9% + 30¢, EUR 1.5% + 25¢) available after the mode's settlement delay, and audit
+- writes ledger `+amount` and `−fee` available after the mode's settlement delay (the fee comes from the merchant's configured rates, looked up in this same transaction and frozen on the payment: [`fees.md`](fees.md); default USD 2.9% + 30¢, EUR 1.5% + 25¢), and audit
   events `payment_session.created`, `payment_session.expired`, `payment.succeeded`, `payment.failed`, `payment.refunded` without secrets or personal data.
 
 | Situation                                                                    | Behaviour                                                                                                                                                                                                                                                                                                                                                                  |
@@ -211,46 +211,75 @@ Test and live data stay apart exactly as everywhere else (the header's mode deci
 The query plan uses the existing `idx_payments_acct (account_id, mode, created_at)` index (the date range and the keyset cursor are index ranges); the text conditions are evaluated on that range, so no extra index was needed
 (a test fails if a main-path query starts scanning the table). The search text is masked in request logs.
 
-## Payouts: what they need
+## Withdrawals (payouts in USDT)
 
-A payout moves money from the available balance to a bank account. Payout statuses are `pending` -> `in_transit` -> `paid` (or `failed`);
-they are payout statuses only: a **payment** is never "pending" (see "Sessions vs payments").
+A **withdrawal** moves money from the available balance to a **wallet** the merchant registered, and it is always paid in **USDT** ([ADR-0017](adr/0017-usdt-payouts.md)).
+Statuses (the API still calls the object a _payout_): `pending` -> `in_transit` -> `paid` (with the transaction hash) or `failed`, plus `canceled`. They are payout statuses only: a **payment**
+is never "pending" (see "Sessions vs payments"). `failed` and `canceled` give the whole amount, fee included, back to the balance.
 
-| Requirement       | Test payout                                              | Live payout                                                                                                                                                |
-| ----------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Available balance | yes (re-checked atomically with the insert)              | yes                                                                                                                                                        |
-| Identity (KYC)    | no                                                       | approved (`live_mode_unavailable` 403 otherwise)                                                                                                           |
-| Two-factor (MFA)  | no                                                       | enabled on the user (`forbidden` 403 otherwise)                                                                                                            |
-| Password step-up  | no                                                       | confirmed in the last 10 minutes (`recent_auth_required` 403; the dashboard asks for the password and retries)                                             |
-| Destination       | the simulated `Test bank •••• 6789`; no real money moves | the **approved** payout account in the payout currency (`conflict` 409 if there is none, `payout_account_not_approved` 409 if it is in review or rejected) |
-| Timing            | pending < 20 s, in transit < 90 s, then paid             | pending 24 h, in transit, paid on the arrival date (T+2)                                                                                                   |
+**Amounts.** Everything is an integer in minor units (cents). A USD balance converts 1:1 (1 USD = 1 USDT); a EUR balance converts at the EUR→USD rate staff set in the admin panel
+(never guessed: with no rate set, a EUR withdrawal is refused with `fx_rate_unavailable`). A flat fee in US dollars is **deducted** from the amount: withdrawing US$100.00 with the default
+US$5.00 fee takes US$100.00 from the balance and sends **95.00 USDT**. The arithmetic lives in one pure function, `quoteWithdrawal` (`shared/src/payouts.ts`), used by the API, the dashboard preview and the
+staff console, so they cannot disagree. The fee and the rate are **frozen on the withdrawal** when it is requested; changing them later affects only new withdrawals.
 
-**Readiness.** `GET /api/payouts/readiness?mode=&currency=` reports the three non-balance requirements (`identity`, `two_step`, `bank_account`) so the
-dashboard never has to learn by failing: in Live mode the Create payout dialog shows a checklist before the user types, every unmet line links to the page
-that fixes it (identity -> `/onboarding`, two-factor -> `/settings?tab=security`, bank account -> `/settings?tab=payouts`), and the submit button stays
-disabled, with the reason, until everything is met. In test mode nothing applies (`required: false`) and the dialog only says that test payouts go to a
-simulated test bank. The endpoint is **advisory**: `POST /api/payouts` evaluates the very same predicates (`modules/payments/payout-requirements.ts`) and
-remains the authority, so a stale answer can never let a payout through. The password step-up is deliberately not a requirement: it is asked inline.
+| Term               | Default                             | Where it is set                                                               |
+| ------------------ | ----------------------------------- | ----------------------------------------------------------------------------- |
+| Fee                | US$5.00 per withdrawal              | Admin > Payout settings (platform) and Merchant > Payout terms (per merchant) |
+| Minimum            | US$100.00 / €100.00                 | Admin > Payout settings, one setting per currency (`min_usd`, `min_eur`)      |
+| EUR→USD rate       | not set                             | Admin > Payout settings                                                       |
+| Per withdrawal     | US$50,000.00                        | platform; a merchant can have its own                                         |
+| Rolling 24 hours   | US$100,000.00 (pending ones count)  | platform; a merchant can have its own                                         |
+| Wallet cooling-off | 24 h after the wallet is approved   | platform (`wallet_cooloff_hours`, 0 = off)                                    |
+| Security pause     | 24 h after a password or 2FA change | platform (`security_pause_hours`, 0 = off)                                    |
 
-**Payout accounts** (bank accounts) have a status and a currency slot:
+The **minimum** is checked in the balance's own currency, on the amount asked for, before any conversion or fee: `below_minimum` says "The minimum withdrawal is US$100.00." (or "€100.00.").
 
-| Status      | Meaning                                                                                                                                                                                           | Live payouts |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `in_review` | Added, waiting for the manual review. Accounts added in the verification wizard are approved with the business.                                                                                   | no           |
-| `approved`  | Reviewed. `reviewed_at` / `reviewed_by` say when and by whom (`kyc` = covered by the identity review).                                                                                            | **yes**      |
-| `rejected`  | Not accepted; the reason is shown to the owner. Frees the currency for a new account.                                                                                                             | no           |
-| (removed)   | Soft delete (`deleted_at`). Frees the currency. A payout that was already requested is not affected: its funds left the ledger when it was created. New payouts check the status at request time. | no           |
+| Requirement       | Test withdrawal                              | Live withdrawal                                                                                                                 |
+| ----------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Available balance | yes (re-checked atomically with the insert)  | yes                                                                                                                             |
+| Identity (KYC)    | no                                           | approved (`live_mode_unavailable` 403 otherwise)                                                                                |
+| Verified e-mail   | no                                           | yes (`email_not_verified`)                                                                                                      |
+| Two-factor (MFA)  | no                                           | enabled on the user (`mfa_required` 403, pointing to Settings), plus a **fresh single-use authenticator code** with the request |
+| Password step-up  | no                                           | confirmed in the last 10 minutes (`recent_auth_required` 403; the dashboard asks for the password and retries)                  |
+| Not blocked       | yes                                          | yes (`account_blocked`)                                                                                                         |
+| Destination       | a simulated test wallet; nothing is sent     | an **approved** wallet of the account, past its cooling-off (`payout_account_not_approved`, `wallet_cooling_off`)               |
+| Limits and pauses | no                                           | per-withdrawal and rolling-24h limits (`withdrawal_limit_exceeded`), security pause (`withdrawals_paused`)                      |
+| Timing            | pending < 20 s, in transit < 90 s, then paid | staff-driven: pending -> in transit -> paid with the transaction hash                                                           |
 
-- **One payout account per currency**: a currency can have at most one account that is `in_review` or `approved` (and not removed). The service says `payout_account_exists` (409);
-  a partial UNIQUE index (`account_id, currency` where active) makes a race impossible.
-- **Before identity approval** accounts are added in the verification wizard (`/api/kyc/bank-accounts`): they are created `in_review` and approved in the same transaction as the business (`approveKyc`).
+**Requesting one** (`POST /api/payouts`) is the most hardened route of the API: browser session only (the `/v1` API keys can never move money), Origin **and** CSRF token with no exemption,
+a required `Idempotency-Key` header (the same key and body can never create two withdrawals; the same key with another body is `idempotency_conflict`), IDOR-safe lookups, conditional
+UPDATEs and a locked account row so two concurrent requests cannot both spend the same balance. The request carries `expectedUsdtAmount`, what the merchant was shown: if the fee or the rate
+changed in between, it is refused (409) instead of sending something else. The full threat model is in [`security.md`](security.md) §7. The merchant is e-mailed when a withdrawal is requested,
+canceled, paid or failed.
+
+**Terms and readiness.** `GET /api/payouts/terms` returns what a withdrawal costs and needs for _this_ merchant (fee, minimums, rate, limits, cooling-off, `pausedUntil`); the dialog previews the fee and what
+will be received from it before anything is sent. `GET /api/payouts/readiness?mode=` reports the three non-balance requirements (`identity`, `two_step`, `payout_account`) with the merchant's wallets, so the
+dashboard never has to learn by failing: every unmet line links to the page that fixes it (identity -> `/onboarding`, two-factor -> `/settings?tab=security`, wallet -> `/settings?tab=payouts`).
+Both are **advisory**: `POST /api/payouts` evaluates the very same predicates (`modules/payments/payout-requirements.ts`) and remains the authority.
+
+**Cancel.** `POST /api/payouts/:id/cancel` works only while the withdrawal is `pending` (a conditional UPDATE, so it cannot race with staff starting it). A live one needs a fresh authenticator code too.
+
+**Staff side.** Cash.ew staff process live withdrawals in the admin panel (`/api/admin/withdrawals`, permissions `payouts:read` / `payouts:process`): start it (`in_transit`), mark it `paid` with the
+transaction hash (validated for the network), or `failed` with a reason (credit-back). The full wallet address is shown only through an audited reveal (`POST /api/admin/withdrawals/:id/address`, step-up TOTP).
+The fee, minimums, rate, limits and pauses are edited with `payout_settings:manage` (step-up TOTP), see [`admin.md`](admin.md).
+
+**Wallets** (payout accounts: network + address + a name; Tron, Ethereum, BSC, Polygon and Solana; up to 5 active per account; the address is validated for its network, format and checksum, never against a
+blockchain). The address is encrypted at rest (AES-256-GCM) and shown masked (first 6 and last 4 characters); an HMAC of it makes `(account, network, address)` unique.
+
+| Status      | Meaning                                                                                                                                                                               | Live withdrawals |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `in_review` | Added, waiting for the manual review. A wallet added in the verification wizard is approved with the business.                                                                        | no               |
+| `approved`  | Reviewed. `reviewed_at` / `reviewed_by` say when and by whom (`kyc` = covered by the identity review).                                                                                | **yes**          |
+| `rejected`  | Not accepted; the reason is shown to the owner.                                                                                                                                       | no               |
+| (removed)   | Soft delete (`deleted_at`). A withdrawal that was already requested is not affected: its funds left the ledger when it was created. New withdrawals check the status at request time. | no               |
+
+- **Before identity approval** a wallet is added in the verification wizard (`POST /api/kyc/payout-accounts`): created `in_review` and approved in the same transaction as the business (`approveKyc`).
   After approval that route refuses (`kyc_invalid_state`).
-- **After approval** (Settings > Payouts) adding an account is a two-step confirmation: the bank form, then a 6-digit code e-mailed to the user **and** a code from their authenticator app, entered
-  together; the account then waits `in_review`. Removing one needs the authenticator code and a recent password confirmation. See `security.md` §6.
-- **Approval is performed by Cash.ew staff** through an internal tool that is not part of this repository yet. It is expected to call `approvePayoutAccount` / `rejectPayoutAccount`
-  (`modules/payout-accounts/review.ts`: state-checked, transactional, audited, e-mails the owner). QA uses `POST /api/dev/payout-accounts/:id/approve|reject` (development only, the caller's own accounts).
-- **Readiness** exposes the state: `bankAccount: { id, label, status, rejectionReason }`; the `bank_account` requirement is met only when `approved`. The dialog says "Your USD payout account is in
-  review" (link: "View status") or shows the rejection reason (link: "Add payout account") instead of "Add a bank account".
+- **After approval** (Settings > Payouts) adding a wallet is a two-step confirmation: the form, then a 6-digit code e-mailed to the user **and** a code from their authenticator app, entered together;
+  the wallet then waits `in_review`. Removing one needs the authenticator code and a recent password confirmation. See `security.md` §6.
+- **Approval is performed by Cash.ew staff** in the admin panel (Payout accounts, `payout_accounts:review`; `modules/payout-accounts/review.ts` is state-checked, transactional, audited and e-mails the owner).
+  QA uses `POST /api/dev/payout-accounts/:id/approve|reject` (development only, the caller's own accounts).
+- A wallet is not tied to a currency: the withdrawal is always in USDT, whatever the balance currency.
 
 ## Before production
 
@@ -260,8 +289,8 @@ These are explicit gaps. Do not take live payments until each is addressed.
    on behalf of many merchants normally requires **Stripe Connect** (connected accounts, onboarding/KYC by Stripe, platform fees) or
    Stripe's explicit approval of this model. Terms of service, restricted-business lists and dispute liability sit with the platform
    account. Resolve this with Stripe before enabling live mode.
-2. **No real payout rail.** Live payouts are **ledger-only**: `POST /api/payouts` debits the ledger but no money moves to a bank.
-   With Connect this becomes Stripe payouts to connected accounts; without it you need a bank/PSP integration and reconciliation.
+2. **Payouts are sent by hand.** A live withdrawal is a ledger debit plus a staff action: someone on the team sends the USDT from the company wallet and records the transaction hash
+   (see "Withdrawals"). There is no automated sender and no on-chain reconciliation yet; add both (and a proof that the hash pays the quoted amount to the registered address) before volumes grow.
 3. **Reconciliation job** against Stripe (balance transactions, missed webhooks) and alerting on `payment.mismatch`, webhook 4xx/5xx.
 4. **Disputes / chargebacks** (`charge.dispute.*`) are not handled.
 5. Merchant-facing **webhook delivery** (`payment.succeeded`, …) is implemented, see [`webhooks.md`](webhooks.md); it runs from the API host, so consider a dedicated egress proxy and fixed egress IPs.

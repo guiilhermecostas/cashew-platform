@@ -6,6 +6,7 @@ import { SecretDialog } from '../../components/ui/SecretDialog';
 import { isApiError } from '../../lib/api';
 import { formatDate, formatRelative } from '../../lib/format';
 import { useMode } from '../../lib/mode';
+import { useAuthedSession } from '../../lib/session';
 import { keysKey, listKeys, revokeKey } from './api';
 import { CreateKeyDialog, type CreatedKey } from './CreateKeyDialog';
 import './developers.css';
@@ -17,6 +18,7 @@ export function KeysPanel() {
   const { toast } = useToast();
   const { mode } = useMode();
   const q = useQuery({ queryKey: keysKey, queryFn: listKeys });
+  const blocked = useAuthedSession().account.blocked; // ADR-0016: no new keys while blocked (revoking stays possible)
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedKey | null>(null);
   const [toRevoke, setToRevoke] = useState<ApiKeyDto | null>(null);
@@ -42,7 +44,7 @@ export function KeysPanel() {
         <p className="muted" style={{ margin: 0, maxWidth: 560 }}>
           Secret keys authenticate requests from your server. Keep them private and never put them in client-side code.
         </p>
-        <Button variant="primary" onClick={() => setCreating(true)}>
+        <Button variant="primary" onClick={() => setCreating(true)} disabled={blocked}>
           Create key
         </Button>
       </div>
@@ -71,7 +73,7 @@ export function KeysPanel() {
               title="No API keys yet"
               description="Create a test key to start building. It takes a second."
               action={
-                <Button variant="primary" onClick={() => setCreating(true)}>
+                <Button variant="primary" onClick={() => setCreating(true)} disabled={blocked}>
                   Create key
                 </Button>
               }

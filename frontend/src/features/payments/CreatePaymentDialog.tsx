@@ -7,10 +7,12 @@ import {
   type PaymentDto,
   type PaymentSessionDto,
 } from '@cashew/shared';
+import { AccountBlockedNotice } from '../../components/AccountBlockedNotice';
 import { Banner, Button, Dialog, Input, Segmented, Select, useToast, CopyButton } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
+import { useAuthedSession } from '../../lib/session';
 import { TestCardsPanel } from '../checkout/TestCardsPanel';
 import { useCreatePaymentSession, useCreateTestPayment } from './api';
 import { validatePaymentAmount } from './validation';
@@ -48,6 +50,7 @@ export function CreatePaymentDialog({ open, ...rest }: CreatePaymentDialogProps)
 function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymentDialogProps, 'open'>) {
   const { mode } = useMode();
   const test = mode === 'test';
+  const blocked = useAuthedSession().account.blocked; // the server refuses a blocked account anyway (ADR-0016); this only says so up front
   const { toast } = useToast();
   const createSession = useCreatePaymentSession();
   const simulate = useCreateTestPayment();
@@ -147,6 +150,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
             form="create-payment-form"
             loading={createSession.isPending}
             loadingLabel="Creating payment"
+            disabled={blocked}
           >
             Create payment link
           </Button>
@@ -154,6 +158,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
       }
     >
       <form id="create-payment-form" className="stack" onSubmit={submit} noValidate>
+        {blocked && <AccountBlockedNotice />}
         {formError && <Banner tone="bad">{formError}</Banner>}
         <div className="form-row form-row-seg">
           <Input
@@ -208,7 +213,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
                   onChange={(e) => setOutcome(e.target.value as Outcome)}
                   options={OUTCOMES}
                 />
-                <Button onClick={addSimulated} loading={simulate.isPending} loadingLabel="Adding simulated payment">
+                <Button onClick={addSimulated} loading={simulate.isPending} loadingLabel="Adding simulated payment" disabled={blocked}>
                   Add simulated payment
                 </Button>
               </div>

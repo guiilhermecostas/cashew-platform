@@ -1,31 +1,32 @@
 import { useId } from 'react';
-import type { Currency, PayoutReadinessDto } from '@cashew/shared';
+import type { PayoutReadinessDto } from '@cashew/shared';
 import { Button, Icon, LinkButton, Skeleton } from '../../components/ui';
-import { requirementFix, requirementLabel } from './payoutRequirements';
+import { leadWallet, requirementFix, requirementLabel } from './payoutRequirements';
 
 export interface PayoutChecklistProps {
   readiness: PayoutReadinessDto | undefined;
-  currency: Currency;
   loading?: boolean;
   /** The readiness request failed: the dialog stays usable (the server re-checks everything on submit). */
   failed?: boolean;
   onRetry?: () => void;
 }
 
-/** "Identity verified / Two-step verification is on / USD bank account" for a LIVE payout; every unmet line says exactly where to fix it. */
-export function PayoutChecklist({ readiness, currency, loading, failed, onRetry }: PayoutChecklistProps) {
+/** "Identity verified / Two-step verification is on / Approved wallet" for a LIVE withdrawal; every unmet line says exactly where to fix it. */
+export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutChecklistProps) {
   const base = useId();
   const titleId = `${base}-title`;
   const items = readiness?.requirements.filter((r) => r.required) ?? [];
   const allMet = items.length > 0 && items.every((r) => r.met);
+  const accounts = readiness?.payoutAccounts;
+  const lead = leadWallet(accounts);
 
   return (
     <section className="payout-req" aria-labelledby={titleId} aria-busy={loading || undefined}>
       <h3 id={titleId} className="payout-req-title">
-        {allMet ? 'Ready for a live payout' : 'Before you can send a live payout'}
+        {allMet ? 'Ready for a live withdrawal' : 'Before you can withdraw in live mode'}
       </h3>
       {loading && (
-        <div className="stack stack-2" aria-label="Checking your payout requirements">
+        <div className="stack stack-2" aria-label="Checking your withdrawal requirements">
           <Skeleton height={14} width="70%" />
           <Skeleton height={14} width="55%" />
           <Skeleton height={14} width="65%" />
@@ -33,7 +34,7 @@ export function PayoutChecklist({ readiness, currency, loading, failed, onRetry 
       )}
       {failed && (
         <div className="payout-req-failed" role="status">
-          <span>We could not check your payout requirements. You can still try the payout.</span>
+          <span>We could not check your withdrawal requirements. You can still try the withdrawal.</span>
           {onRetry && (
             <Button size="sm" onClick={onRetry}>
               Check again
@@ -42,19 +43,18 @@ export function PayoutChecklist({ readiness, currency, loading, failed, onRetry 
         </div>
       )}
       {!loading && !failed && (
-        <ul className="payout-req-list" aria-label="Live payout requirements">
+        <ul className="payout-req-list" aria-label="Live withdrawal requirements">
           {items.map((r) => {
             const textId = `${base}-${r.id}`;
-            const bank = r.id === 'bank_account' ? readiness?.bankAccount : undefined;
-            const fix = requirementFix(r.id, bank);
+            const fix = requirementFix(r.id, accounts);
             return (
               <li key={r.id} className="payout-req-item" data-met={r.met}>
                 <Icon name={r.met ? 'success' : 'alert'} size={16} className={r.met ? 'req-ok' : 'req-open'} />
                 <span id={textId} className="payout-req-text">
                   <span className="sr-only">{r.met ? 'Done: ' : 'Needed: '}</span>
-                  {requirementLabel(r.id, r.met, currency, bank)}
-                  {!r.met && bank?.status === 'rejected' && bank.rejectionReason && (
-                    <span className="payout-req-reason">{bank.rejectionReason}</span>
+                  {requirementLabel(r.id, r.met, accounts)}
+                  {!r.met && r.id === 'payout_account' && lead?.status === 'rejected' && lead.rejectionReason && (
+                    <span className="payout-req-reason">{lead.rejectionReason}</span>
                   )}
                 </span>
                 {!r.met && (

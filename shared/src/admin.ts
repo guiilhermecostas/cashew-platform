@@ -1,7 +1,20 @@
 import { z } from 'zod';
+import { MAX_CHARGE } from './checkout.js';
 import { IsoDate, paginated } from './common.js';
-import { BusinessTypeSchema, KycStatusSchema, ModeSchema, PaymentStatusSchema, DocumentTypeSchema } from './enums.js';
-import { BankAccountStatusSchema } from './kyc.js';
+import {
+  BusinessTypeSchema,
+  KycStatusSchema,
+  ModeSchema,
+  PaymentStatusSchema,
+  DocumentTypeSchema,
+  PayoutStatusSchema,
+  PAYMENT_METHODS,
+} from './enums.js';
+import { FEE_LIMITS, FeeCurrencySchema, FeeInstallmentsSchema, FeeMethodSchema, FixedAmountSchema, PercentBpsSchema } from './fees.js';
+import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
+import { PayoutAccountStatusSchema } from './payout-accounts.js';
+import { FX_RATE_MAX_PPM, FX_RATE_MIN_PPM, PAUSE_MAX_HOURS, PAYOUT_FEE_MAX_USD, PAYOUT_LIMIT_BOUNDS, PAYOUT_MIN_MAX } from './payouts.js';
+import { PayoutNetworkSchema } from './payout-networks.js';
 import { CurrencySchema, PaymentSchema } from './payments.js';
 import { emailSchema, passwordSchema, totpCodeSchema } from './validators.js';
 
@@ -26,14 +39,30 @@ export const STAFF_PERMISSIONS = [
   'payout_accounts:review', // approve / reject payout accounts
   'audit:read',
   'staff:manage',
+  'fees:read', // see the platform's default fees and each merchant's pricing
+  'fees:manage', // change them (ADR-0015)
+  'merchants:block', // block / unblock a merchant account (ADR-0016)
+  'payouts:read', // see the withdrawal queue (ADR-0017)
+  'payouts:process', // start, complete or fail a withdrawal; reveal the wallet address to send to
+  'payout_settings:manage', // the platform's withdrawal fee, minimum and EUR→USD rate, and a merchant's own fee
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
 export type StaffPermission = z.infer<typeof StaffPermissionSchema>;
 
 /** Single source of truth for "who may do what". The server enforces it; the web app only uses it to hide what would be refused. */
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
-  support: ['merchants:read', 'payments:read', 'payout_accounts:read'],
-  reviewer: ['merchants:read', 'payments:read', 'payout_accounts:read', 'kyc:review', 'payout_accounts:review'],
+  support: ['merchants:read', 'payments:read', 'payout_accounts:read', 'fees:read', 'payouts:read'],
+  reviewer: [
+    'merchants:read',
+    'payments:read',
+    'payout_accounts:read',
+    'kyc:review',
+    'payout_accounts:review',
+    'fees:read',
+    'merchants:block',
+    'payouts:read',
+    'payouts:process',
+  ],
   admin: [...STAFF_PERMISSIONS],
 };
 export const hasPermission = (role: StaffRole, p: StaffPermission): boolean => ROLE_PERMISSIONS[role].includes(p);
@@ -111,14 +140,15 @@ export const AdminOwnerSchema = z.object({
 });
 export type AdminOwnerDto = z.infer<typeof AdminOwnerSchema>;
 
-/** A payout account as staff see it: holder and the MASKED label only. The full bank details are never sent to the browser. */
+/** A payout account (USDT wallet) as staff see it: its name and the MASKED label only. The full address is never in a list: only the withdrawal desk can reveal it. */
 export const AdminPayoutAccountSchema = z.object({
   id: z.string(),
   accountId: z.string(),
-  currency: CurrencySchema,
-  holder: z.string(),
+  network: PayoutNetworkSchema,
+  /** The name the merchant gave the wallet. */
+  name: z.string(),
   label: z.string(),
-  status: BankAccountStatusSchema,
+  status: PayoutAccountStatusSchema,
   createdAt: IsoDate,
   reviewedAt: IsoDate.nullable(),
   /** Staff name, or 'Identity review' (covered by the business verification), or 'System'. */
@@ -132,8 +162,13 @@ export type AdminPayoutAccountDto = z.infer<typeof AdminPayoutAccountSchema>;
 
 // ── overview ────────────────────────────────────────────────────────────────
 export const AdminOverviewSchema = z.object({
-  merchants: z.object({ total: z.number().int(), verified: z.number().int(), newLast7Days: z.number().int() }),
-  queues: z.object({ verificationsPending: z.number().int(), payoutAccountsInReview: z.number().int() }),
+  merchants: z.object({ total: z.number().int(), verified: z.number().int(), newLast7Days: z.number().int(), blocked: z.number().int() }),
+  queues: z.object({
+    verificationsPending: z.number().int(),
+    payoutAccountsInReview: z.number().int(),
+    /** Live withdrawals waiting for staff: pending + in transit (ADR-0017). */
+    withdrawalsOpen: z.number().int(),
+  }),
   /** LIVE succeeded payments of the last 30 days, per currency (minor units). */
   volume30d: z.array(z.object({ currency: CurrencySchema, payments: z.number().int(), amount: z.number().int(), fees: z.number().int() })),
 });
@@ -141,7 +176,17 @@ export type AdminOverviewDto = z.infer<typeof AdminOverviewSchema>;
 
 // ── merchants ───────────────────────────────────────────────────────────────
 export const AdminListMerchantsQuerySchema = z
-  .object({ q: searchText.optional(), kycStatus: KycStatusSchema.optional(), limit: limit(), cursor })
+  .object({
+    q: searchText.optional(),
+    kycStatus: KycStatusSchema.optional(),
+    /** `true` = only blocked accounts, `false` = only active ones. */
+    blocked: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v === 'true')),
+    limit: limit(),
+    cursor,
+  })
   .strict();
 export type AdminListMerchantsQuery = z.infer<typeof AdminListMerchantsQuerySchema>;
 
@@ -151,6 +196,8 @@ export const AdminMerchantSchema = z.object({
   kycStatus: KycStatusSchema,
   businessType: BusinessTypeSchema.nullable(),
   country: z.string().nullable(),
+  /** Set while the account is blocked (ADR-0016). */
+  blockedAt: IsoDate.nullable(),
   owner: AdminOwnerSchema,
 });
 export type AdminMerchantDto = z.infer<typeof AdminMerchantSchema>;
@@ -160,6 +207,10 @@ export const AdminMerchantDetailSchema = AdminMerchantSchema.extend({
   kycSubmittedAt: IsoDate.nullable(),
   kycReviewedAt: IsoDate.nullable(),
   kycRejectionReason: z.string().nullable(),
+  /** Staff name of whoever blocked the account (staff only; the merchant is never told who). */
+  blockedBy: z.string().nullable(),
+  /** The internal note written when the account was blocked. Staff only: it is NEVER sent to the merchant. */
+  blockReason: z.string().nullable(),
   users: z.array(AdminOwnerSchema),
   payoutAccounts: z.array(AdminPayoutAccountSchema),
   /** LIVE figures (minor units), per currency. `balance` = what the ledger holds for the merchant (available + pending). */
@@ -177,6 +228,32 @@ export const AdminMerchantDetailSchema = AdminMerchantSchema.extend({
   recentActivity: z.array(z.object({ id: z.number().int(), type: z.string(), ts: IsoDate, ip: z.string().nullable() })),
 });
 export type AdminMerchantDetailDto = z.infer<typeof AdminMerchantDetailSchema>;
+
+/**
+ * Blocking a merchant (ADR-0016): no payouts, no payments API, a notice in their dashboard. The reason is an INTERNAL note for the team (it is kept
+ * in the audit trail too) and is never shown to the merchant, who is only pointed at support.
+ */
+export const AdminBlockSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(1, 'Write the reason for the block')
+      .max(300)
+      // eslint-disable-next-line no-control-regex
+      .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'Invalid characters'),
+  })
+  .strict();
+export type AdminBlockRequest = z.infer<typeof AdminBlockSchema>;
+/** What block / unblock answer with: the account's state right after the call (the same answer when it was already in that state). */
+export const AdminBlockStateSchema = z.object({
+  accountId: z.string(),
+  blocked: z.boolean(),
+  blockedAt: IsoDate.nullable(),
+  blockedBy: z.string().nullable(),
+  blockReason: z.string().nullable(),
+});
+export type AdminBlockStateDto = z.infer<typeof AdminBlockStateSchema>;
 
 // ── payments (sales across all merchants) ───────────────────────────────────
 export const AdminListPaymentsQuerySchema = z
@@ -231,6 +308,12 @@ export const AdminVerificationPageSchema = paginated(AdminVerificationItemSchema
 export const AdminVerificationDocumentSchema = z.object({
   id: z.string(),
   type: DocumentTypeSchema,
+  /** The kind of document the merchant said it is ("rg", "passport"…), its readable name for the merchant's country, and which side. NULL for files from before the country rules. */
+  kind: z.string().nullable(),
+  kindLabel: z.string().nullable(),
+  side: DocumentSideSchema.nullable(),
+  /** False when the file no longer fits the rules of the merchant's country / business type (it was uploaded under other rules). */
+  counts: z.boolean(),
   originalName: z.string(),
   mime: z.string(),
   sizeBytes: z.number().int(),
@@ -243,6 +326,8 @@ export const AdminVerificationDetailSchema = AdminVerificationItemSchema.extend(
   /** The decrypted application, shown to reviewers only; every view is audited. Keys follow KycDetailsRequest. */
   details: z.record(z.string()).nullable(),
   documents: z.array(AdminVerificationDocumentSchema),
+  /** The checklist for the merchant's country and business type: what was required, what is complete, what is missing. */
+  documentChecklist: z.array(DocumentRequirementStateSchema),
   payoutAccounts: z.array(AdminPayoutAccountSchema),
   ownerDetail: AdminOwnerSchema,
 });
@@ -255,8 +340,8 @@ export type AdminRejectRequest = z.infer<typeof AdminRejectSchema>;
 // ── payout accounts ─────────────────────────────────────────────────────────
 export const AdminListPayoutAccountsQuerySchema = z
   .object({
-    status: BankAccountStatusSchema.default('in_review'),
-    currency: CurrencySchema.optional(),
+    status: PayoutAccountStatusSchema.default('in_review'),
+    network: PayoutNetworkSchema.optional(),
     q: searchText.optional(),
     limit: limit(),
     cursor,
@@ -300,3 +385,189 @@ export const AdminStaffMemberSchema = StaffSchema.extend({
 });
 export type AdminStaffMemberDto = z.infer<typeof AdminStaffMemberSchema>;
 export const AdminStaffListSchema = z.object({ data: z.array(AdminStaffMemberSchema) });
+
+// ── fees (ADR-0015) ─────────────────────────────────────────────────────────
+const AccountIdSchema = z.string().regex(/^acct_[A-Za-z0-9_-]{16,40}$/, 'Invalid merchant id');
+
+/** One configured rule. `accountId` null = a platform default. */
+export const AdminFeeRuleSchema = z.object({
+  id: z.string(),
+  accountId: z.string().nullable(),
+  method: FeeMethodSchema,
+  currency: FeeCurrencySchema,
+  /** 0 = any number of installments. */
+  installments: FeeInstallmentsSchema,
+  /** Basis points: 5 % = 500. */
+  percentBps: PercentBpsSchema,
+  /** Minor units (cents). */
+  fixedAmount: FixedAmountSchema,
+  updatedAt: IsoDate,
+  /** Staff name, or 'System' for the seeded defaults. */
+  updatedBy: z.string().nullable(),
+});
+export type AdminFeeRuleDto = z.infer<typeof AdminFeeRuleSchema>;
+
+/** One row of an effective schedule: what applies to a payment of this kind, and where that rate comes from. */
+export const AdminFeeRateSchema = z.object({
+  method: z.enum(PAYMENT_METHODS),
+  currency: CurrencySchema,
+  installments: z.number().int().min(1).max(FEE_LIMITS.maxInstallments),
+  percentBps: PercentBpsSchema,
+  fixedAmount: FixedAmountSchema,
+  source: z.enum(['merchant', 'default', 'fallback']),
+  ruleId: z.string().nullable(),
+});
+export type AdminFeeRateDto = z.infer<typeof AdminFeeRateSchema>;
+
+/** `GET /fees/defaults`: the platform rules and the schedule they produce. */
+export const AdminFeeDefaultsSchema = z.object({ rules: z.array(AdminFeeRuleSchema), schedule: z.array(AdminFeeRateSchema) });
+export type AdminFeeDefaultsDto = z.infer<typeof AdminFeeDefaultsSchema>;
+/** `GET /merchants/:accountId/fees`: the merchant's OWN rules, and the schedule that applies to it (its rules over the defaults). */
+export const AdminMerchantFeesSchema = AdminFeeDefaultsSchema.extend({ accountId: z.string() });
+export type AdminMerchantFeesDto = z.infer<typeof AdminMerchantFeesSchema>;
+
+/** `PUT /fees/rules`: creates the rule or replaces the one with the same key. Takes effect for payments created afterwards. */
+export const AdminFeeRuleUpsertSchema = z
+  .object({
+    /** null = the platform default. */
+    accountId: AccountIdSchema.nullable(),
+    method: FeeMethodSchema,
+    currency: FeeCurrencySchema,
+    installments: FeeInstallmentsSchema,
+    percentBps: PercentBpsSchema,
+    fixedAmount: FixedAmountSchema,
+  })
+  .strict();
+export type AdminFeeRuleUpsert = z.infer<typeof AdminFeeRuleUpsertSchema>;
+
+/** `GET /fees/preview`: what a payment would be charged right now. Nothing is stored. */
+export const AdminFeePreviewQuerySchema = z
+  .object({
+    accountId: AccountIdSchema.optional(),
+    method: z.enum(PAYMENT_METHODS),
+    currency: CurrencySchema,
+    installments: z.coerce.number().int().min(1).max(FEE_LIMITS.maxInstallments).default(1),
+    amount: z.coerce.number().int().min(1).max(MAX_CHARGE),
+  })
+  .strict();
+export type AdminFeePreviewQuery = z.infer<typeof AdminFeePreviewQuerySchema>;
+export const AdminFeePreviewSchema = z.object({
+  amount: z.number().int(),
+  fee: z.number().int(),
+  net: z.number().int(),
+  percentBps: PercentBpsSchema,
+  fixedAmount: FixedAmountSchema,
+  source: z.enum(['merchant', 'default', 'fallback']),
+  ruleId: z.string().nullable(),
+});
+export type AdminFeePreviewDto = z.infer<typeof AdminFeePreviewSchema>;
+
+// ── withdrawals (USDT payouts, ADR-0017) ────────────────────────────────────
+/** The withdrawal desk: LIVE withdrawals only (test ones are simulated and never reach staff). Default `pending`, oldest first; other statuses newest first. */
+export const AdminListWithdrawalsQuerySchema = z
+  .object({
+    status: PayoutStatusSchema.default('pending'),
+    network: PayoutNetworkSchema.optional(),
+    q: searchText.optional(),
+    limit: limit(),
+    cursor,
+  })
+  .strict();
+export type AdminListWithdrawalsQuery = z.infer<typeof AdminListWithdrawalsQuerySchema>;
+
+/** A withdrawal as staff see it. The destination is the MASKED label: the full address comes from `POST /withdrawals/:id/address` (audited). */
+export const AdminWithdrawalSchema = z.object({
+  id: z.string(),
+  accountId: z.string(),
+  merchant: z.object({ name: z.string(), email: z.string() }),
+  status: PayoutStatusSchema,
+  network: PayoutNetworkSchema.nullable(),
+  /** Masked wallet label. */
+  destination: z.string(),
+  /** What left the balance, in the balance's own minor units. */
+  amount: z.number().int(),
+  currency: CurrencySchema,
+  /** The same value in US cents (converted at `exchangeRate` for EUR). */
+  grossUsd: z.number().int(),
+  fee: z.number().int(),
+  /** What staff must send, in USDT cents. */
+  usdtAmount: z.number().int(),
+  exchangeRate: z.string().nullable(),
+  txHash: z.string().nullable(),
+  failureReason: z.string().nullable(),
+  createdAt: IsoDate,
+  /** When staff last moved it (started, completed or failed it), and who. */
+  processedAt: IsoDate.nullable(),
+  processedBy: z.string().nullable(),
+});
+export type AdminWithdrawalDto = z.infer<typeof AdminWithdrawalSchema>;
+export const AdminWithdrawalPageSchema = paginated(AdminWithdrawalSchema);
+
+/** `POST /withdrawals/:id/address` (needs a fresh authenticator code and is audited): the address to send the USDT to. */
+export const AdminWithdrawalAddressSchema = z.object({ network: PayoutNetworkSchema, address: z.string() });
+export type AdminWithdrawalAddressDto = z.infer<typeof AdminWithdrawalAddressSchema>;
+
+/** Completing a withdrawal needs the transaction hash; it is checked for the withdrawal's network (shape only, never against the chain). */
+export const AdminWithdrawalPaidSchema = z.object({ txHash: z.string().trim().min(1, 'Enter the transaction hash').max(120) }).strict();
+export type AdminWithdrawalPaidRequest = z.infer<typeof AdminWithdrawalPaidSchema>;
+/** Failing a withdrawal returns the whole amount, fee included, to the merchant's balance; the reason is shown to the merchant. */
+export const AdminWithdrawalFailedSchema = AdminRejectSchema;
+
+/** `GET/PUT /payout-settings`: the platform's withdrawal terms. `eurUsdRatePpm` null = not set (EUR balances cannot be withdrawn). */
+export const AdminPayoutSettingsSchema = z.object({
+  feeUsd: z.number().int().min(0).max(PAYOUT_FEE_MAX_USD),
+  /** The smallest withdrawal per balance currency, in that currency's minor units (the amount asked for, before conversion and fee). */
+  minUsd: z.number().int().min(0),
+  minEur: z.number().int().min(0),
+  eurUsdRatePpm: z.number().int().min(FX_RATE_MIN_PPM).max(FX_RATE_MAX_PPM).nullable(),
+  rateUpdatedAt: IsoDate.nullable(),
+  /** Limits, in US cents of the USD value of a withdrawal: one withdrawal, and everything requested in a rolling 24 hours (pending ones count). */
+  maxWithdrawalUsd: z.number().int(),
+  maxDailyUsd: z.number().int(),
+  /** Anti-takeover pauses in hours (0 = off): after a wallet was approved, and after the password or the two-factor authentication changed. */
+  walletCooloffHours: z.number().int(),
+  securityPauseHours: z.number().int(),
+  updatedAt: IsoDate.nullable(),
+});
+export type AdminPayoutSettingsDto = z.infer<typeof AdminPayoutSettingsSchema>;
+const limitUsd = z.number().int().min(PAYOUT_LIMIT_BOUNDS.min).max(PAYOUT_LIMIT_BOUNDS.max);
+const pauseHours = z.number().int().min(0).max(PAUSE_MAX_HOURS);
+export const AdminPayoutSettingsUpdateSchema = z
+  .object({
+    feeUsd: z.number().int().min(0).max(PAYOUT_FEE_MAX_USD),
+    minUsd: z.number().int().min(100).max(PAYOUT_MIN_MAX),
+    minEur: z.number().int().min(100).max(PAYOUT_MIN_MAX),
+    /** Omit to leave the rate as it is; a number sets it. (A rate cannot be cleared: EUR withdrawals would silently stop.) */
+    eurUsdRatePpm: z.number().int().min(FX_RATE_MIN_PPM).max(FX_RATE_MAX_PPM).optional(),
+    maxWithdrawalUsd: limitUsd,
+    maxDailyUsd: limitUsd,
+    walletCooloffHours: pauseHours,
+    securityPauseHours: pauseHours,
+  })
+  .strict()
+  .refine((v) => v.maxDailyUsd >= v.maxWithdrawalUsd, {
+    path: ['maxDailyUsd'],
+    message: 'The daily limit cannot be below the limit of one withdrawal',
+  });
+export type AdminPayoutSettingsUpdate = z.infer<typeof AdminPayoutSettingsUpdateSchema>;
+
+/**
+ * `GET/PUT /merchants/:accountId/payout-terms`: a merchant's OWN fee and limits override the platform's (null = use the platform's). The PUT replaces all
+ * three. Amounts are US cents.
+ */
+const override = (schema: z.ZodNumber) =>
+  z.object({ overrideUsd: schema.nullable(), defaultUsd: z.number().int(), effectiveUsd: z.number().int() });
+export const AdminMerchantPayoutTermsSchema = z.object({
+  fee: override(z.number().int().min(0).max(PAYOUT_FEE_MAX_USD)),
+  maxWithdrawal: override(limitUsd),
+  maxDaily: override(limitUsd),
+});
+export type AdminMerchantPayoutTermsDto = z.infer<typeof AdminMerchantPayoutTermsSchema>;
+export const AdminMerchantPayoutTermsUpdateSchema = z
+  .object({
+    feeUsd: z.number().int().min(0).max(PAYOUT_FEE_MAX_USD).nullable(),
+    maxWithdrawalUsd: limitUsd.nullable(),
+    maxDailyUsd: limitUsd.nullable(),
+  })
+  .strict();
+export type AdminMerchantPayoutTermsUpdate = z.infer<typeof AdminMerchantPayoutTermsUpdateSchema>;

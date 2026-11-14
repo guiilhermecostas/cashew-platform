@@ -79,7 +79,7 @@ export const refundRows = (db: Db, s: Scope, r: Range): Promise<RefundRow[]> =>
 /** Payouts of the previous and the current window together (created_at range). */
 export const payoutRows = (db: Db, s: Scope, r: Range): Promise<PayoutRow[]> =>
   db.all<PayoutRow>(
-    `SELECT amount, status, mode, created_at, arrival_date FROM payouts
+    `SELECT amount, status, mode, created_at, arrival_date, processed_at FROM payouts
       WHERE account_id = ? AND mode = ? AND currency = ? AND created_at >= ? AND created_at < ?`,
     s.accountId,
     s.mode,

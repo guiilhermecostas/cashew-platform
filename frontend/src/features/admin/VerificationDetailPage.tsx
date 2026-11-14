@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { COUNTRIES } from '@cashew/shared';
+import { COUNTRIES, SIDE_LABEL } from '@cashew/shared';
 import {
+  Badge,
   Banner,
   Button,
   Card,
@@ -109,7 +110,7 @@ export function VerificationDetailPage() {
               </>
             }
           >
-            Approving unlocks live payments and approves the bank accounts added during verification. Each decision asks for a fresh
+            Approving unlocks live payments and approves the payout wallets added during verification. Each decision asks for a fresh
             authenticator code.
           </Banner>
         )}
@@ -168,10 +169,46 @@ export function VerificationDetailPage() {
 
         <section aria-label="Documents" className="stack stack-2">
           <h2 className="adm-h2">Documents</h2>
+          {v.documentChecklist.length > 0 && (
+            <ul className="adm-checklist" aria-label={`Documents required in ${country ?? 'this country'}`}>
+              {v.documentChecklist.map((r) => (
+                <li key={r.slot}>
+                  <Badge tone={r.satisfied ? 'good' : 'bad'} dot>
+                    {r.satisfied ? 'Complete' : 'Missing'}
+                  </Badge>{' '}
+                  <b>{r.label}</b>
+                  <span className="muted small">
+                    {' · '}
+                    {r.satisfied
+                      ? (r.accepted.find((k) => k.kind === r.chosenKind)?.label ?? 'uploaded before country rules')
+                      : r.chosenKind && r.missingSides.length
+                        ? `${r.accepted.find((k) => k.kind === r.chosenKind)?.label}: missing ${r.missingSides.map((s) => SIDE_LABEL[s].toLowerCase()).join(', ')}`
+                        : `one of: ${r.accepted.map((k) => k.label).join('; ')}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <DataTable
             caption="Uploaded documents"
             columns={[
               { key: 'type', header: 'Type', cell: (d) => DOCUMENT_LABEL[d.type] ?? humanize(d.type) },
+              {
+                key: 'kind',
+                header: 'Document',
+                cell: (d) => (
+                  <>
+                    {d.kindLabel ?? <span className="muted">Not specified</span>}
+                    {d.side && <span className="muted small"> · {SIDE_LABEL[d.side].toLowerCase()}</span>}
+                    {!d.counts && (
+                      <>
+                        {' '}
+                        <Badge tone="warn">Other rules</Badge>
+                      </>
+                    )}
+                  </>
+                ),
+              },
               { key: 'name', header: 'File', cell: (d) => <span className="trunc adm-file">{d.originalName}</span> },
               { key: 'size', header: 'Size', cell: (d) => formatBytes(d.sizeBytes) },
               { key: 'at', header: 'Uploaded', cell: (d) => <span className="nowrap">{formatDateTime(d.uploadedAt)}</span> },
@@ -199,23 +236,22 @@ export function VerificationDetailPage() {
           <p className="muted small">Each download is recorded in the audit log. Files are decrypted only while they are sent.</p>
         </section>
 
-        <section aria-label="Payout accounts" className="stack stack-2">
-          <h2 className="adm-h2">Payout accounts</h2>
+        <section aria-label="Payout wallets" className="stack stack-2">
+          <h2 className="adm-h2">Payout wallets</h2>
           <DataTable
-            caption="Payout accounts added during verification"
+            caption="Payout wallets added during verification"
             columns={[
-              { key: 'currency', header: 'Currency', cell: (a) => a.currency },
-              { key: 'holder', header: 'Account holder', cell: (a) => a.holder },
-              { key: 'label', header: 'Account', cell: (a) => <span className="mono">{a.label}</span> },
+              { key: 'name', header: 'Wallet', cell: (a) => a.name },
+              { key: 'label', header: 'Address', cell: (a) => <span className="mono">{a.label}</span> },
               { key: 'status', header: 'Status', cell: (a) => <PayoutBadge status={a.status} /> },
             ]}
             rows={v.payoutAccounts}
             rowKey={(a) => a.id}
-            empty={<EmptyState icon={null} title="No payout accounts" />}
+            empty={<EmptyState icon={null} title="No payout wallets" />}
           />
           <p className="muted small">
-            Bank details are never shown here, only the masked account. Payout accounts are managed in{' '}
-            <Link to="/admin/payout-accounts">Payout accounts</Link>.
+            Full wallet addresses are never shown here, only the masked address. Payout wallets are managed in{' '}
+            <Link to="/admin/payout-accounts">Payout wallets</Link>.
           </p>
         </section>
       </div>
@@ -224,7 +260,7 @@ export function VerificationDetailPage() {
         open={dialog === 'approve'}
         onClose={() => setDialog(null)}
         title="Approve this verification?"
-        description={`${v.owner.name} will be able to accept live payments, and the bank accounts added during verification are approved with it.`}
+        description={`${v.owner.name} will be able to accept live payments, and the payout wallets added during verification are approved with it.`}
         confirmLabel="Approve verification"
         successTitle="Verification approved"
         run={async () => {

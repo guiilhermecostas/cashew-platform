@@ -102,7 +102,7 @@ describe('SmtpMailer: the message on the wire', () => {
   it('sends the payout-account code mail with its own HTML and the code in the body', async () => {
     const smtp = await serve();
     const m = mailer(cfg(smtp.port));
-    await m.send(payoutAccountCodeMail('a@example.com', 'Ana', '135790', ORIGIN, { currency: 'EUR', label: 'IBAN •••• 3000' }));
+    await m.send(payoutAccountCodeMail('a@example.com', 'Ana', '135790', ORIGIN, { label: 'Tron (TRC20) · TR7NHq…Lj6t' }));
     await m.idle();
     const p = smtp.messages[0]!.parsed;
     expect(p.text).toContain('135790');

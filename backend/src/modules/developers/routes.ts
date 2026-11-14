@@ -4,7 +4,7 @@ import { CreateApiKeyRequestSchema, type ApiKeyDto, type CreateApiKeyResponseSch
 import { Errors, parse } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
-import { actorOf, requireAuth, requireKycApproved, requireRecentAuth } from '../../plugins/guards.js';
+import { actorOf, requireAuth, requireKycApproved, requireNotBlocked, requireRecentAuth } from '../../plugins/guards.js';
 
 const MAX_ACTIVE_KEYS = 10;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -53,43 +53,50 @@ export async function developerRoutes(app: FastifyInstance) {
     return { data: rows.map(keyDto) };
   });
 
-  app.post('/keys', { config: lim(10, '1 hour') }, async (req, reply): Promise<z.infer<typeof CreateApiKeyResponseSchema>> => {
-    const body = parse(CreateApiKeyRequestSchema, req.body);
-    const accountId = req.auth!.account.id;
-    if (body.mode === 'live') {
-      await requireKycApproved.call(app, req, reply);
-      await requireRecentAuth.call(app, req, reply);
-    }
+  app.post(
+    '/keys',
+    { preHandler: requireNotBlocked, config: lim(10, '1 hour') },
+    async (req, reply): Promise<z.infer<typeof CreateApiKeyResponseSchema>> => {
+      const body = parse(CreateApiKeyRequestSchema, req.body);
+      const accountId = req.auth!.account.id;
+      if (body.mode === 'live') {
+        await requireKycApproved.call(app, req, reply);
+        await requireRecentAuth.call(app, req, reply);
+      }
 
-    const id = newId('key');
-    const prefix = `sk_${body.mode}_`;
-    const secret = prefix + randomToken(32);
-    const now = new Date().toISOString();
-    await db.tx(async () => {
-      await db.run('SELECT id FROM accounts WHERE id = ? FOR UPDATE', accountId); // serialises the active-key count check of one account
-      const n = (await db.one<{ n: number }>('SELECT COUNT(*) AS n FROM api_keys WHERE account_id = ? AND revoked_at IS NULL', accountId))!
-        .n;
-      if (Number(n) >= MAX_ACTIVE_KEYS) throw Errors.conflict(`You can have at most ${MAX_ACTIVE_KEYS} active API keys. Revoke one first.`);
-      // Only the hash is stored. The secret leaves this function exactly once, in the response below.
-      await db.run(
-        'INSERT INTO api_keys (id, account_id, name, mode, prefix, last4, key_hash, created_at) VALUES (?,?,?,?,?,?,?,?)',
-        id,
-        accountId,
-        body.name,
-        body.mode,
-        prefix,
-        secret.slice(-4),
-        sha256(secret),
-        now,
-      );
-    });
-    await audit.record('apikey.created', actorOf(req), { keyId: id, mode: body.mode });
-    reply.status(201);
-    return {
-      key: { id, name: body.name, mode: body.mode, prefix, last4: secret.slice(-4), createdAt: now, lastUsedAt: null, revokedAt: null },
-      secret,
-    };
-  });
+      const id = newId('key');
+      const prefix = `sk_${body.mode}_`;
+      const secret = prefix + randomToken(32);
+      const now = new Date().toISOString();
+      await db.tx(async () => {
+        await db.run('SELECT id FROM accounts WHERE id = ? FOR UPDATE', accountId); // serialises the active-key count check of one account
+        const n = (await db.one<{ n: number }>(
+          'SELECT COUNT(*) AS n FROM api_keys WHERE account_id = ? AND revoked_at IS NULL',
+          accountId,
+        ))!.n;
+        if (Number(n) >= MAX_ACTIVE_KEYS)
+          throw Errors.conflict(`You can have at most ${MAX_ACTIVE_KEYS} active API keys. Revoke one first.`);
+        // Only the hash is stored. The secret leaves this function exactly once, in the response below.
+        await db.run(
+          'INSERT INTO api_keys (id, account_id, name, mode, prefix, last4, key_hash, created_at) VALUES (?,?,?,?,?,?,?,?)',
+          id,
+          accountId,
+          body.name,
+          body.mode,
+          prefix,
+          secret.slice(-4),
+          sha256(secret),
+          now,
+        );
+      });
+      await audit.record('apikey.created', actorOf(req), { keyId: id, mode: body.mode });
+      reply.status(201);
+      return {
+        key: { id, name: body.name, mode: body.mode, prefix, last4: secret.slice(-4), createdAt: now, lastUsedAt: null, revokedAt: null },
+        secret,
+      };
+    },
+  );
 
   app.delete('/keys/:id', async (req) => {
     const id = idParam(req);

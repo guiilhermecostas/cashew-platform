@@ -1,7 +1,7 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { KycStateDto } from '@cashew/shared';
+import { requirementStates, requirementsFor, type KycStateDto } from '@cashew/shared';
 import { kycState } from '../../test/featureHelpers';
 import { mockApi, renderApp, session } from '../../test/helpers';
 
@@ -17,6 +17,8 @@ const individualDone: Partial<KycStateDto> = {
   country: 'DE',
   details: { businessType: 'individual', legalFirstName: 'Ada', legalLastName: 'Lovelace' },
   requiredDocuments: ['identity_document', 'proof_of_address'],
+  // Germany, individual: the rules the server would send (national ID / passport / residence permit, and a proof of address)
+  documentRequirements: requirementStates(requirementsFor('DE', 'individual'), []),
 };
 
 function api(
@@ -45,17 +47,17 @@ describe('onboarding wizard', () => {
     expect(await screen.findByRole('heading', { name: 'Tell us about your business' })).toBeInTheDocument();
   });
 
-  it('validates the IBAN live and sends the compact IBAN', async () => {
+  it('validates the wallet address live (per network), warns about the network, and sends the canonical address', async () => {
     const user = userEvent.setup();
     const after = kycState({
       ...individualDone,
       steps: { business: true, details: true, documents: true, payout: true },
-      bankAccounts: [
+      payoutAccounts: [
         {
           id: 'bank_1',
-          currency: 'EUR',
-          accountHolder: 'Ada Lovelace',
-          label: 'IBAN •••• 3000',
+          network: 'ethereum',
+          name: 'Treasury',
+          label: 'Ethereum (ERC20) · 0xdac1…1ec7',
           status: 'in_review',
           rejectionReason: null,
           createdAt: '2026-01-01T00:00:00.000Z',
@@ -63,24 +65,48 @@ describe('onboarding wizard', () => {
       ],
     });
     const m = api(kycState({ ...individualDone, steps: { business: true, details: true, documents: true, payout: false } }), (url, init) =>
-      url === '/api/kyc/bank-accounts' && init.method === 'POST' ? { status: 201, body: after } : undefined,
+      url === '/api/kyc/payout-accounts' && init.method === 'POST' ? { status: 201, body: after } : undefined,
     );
     renderApp('/onboarding');
-    const iban = await screen.findByLabelText('IBAN');
-    await user.type(iban, 'de89370400440532013001');
-    expect(await screen.findByText(/checksum does not match/i)).toBeInTheDocument();
-    await user.clear(iban);
-    await user.type(iban, 'de89370400440532013000');
-    expect(iban).toHaveValue('DE89 3704 0044 0532 0130 00');
-    expect(await screen.findByText('Looks like a valid IBAN.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Add bank account' }));
-    await waitFor(() => expect(m.calls.some((c) => c.url === '/api/kyc/bank-accounts')).toBe(true));
-    expect(m.calls.find((c) => c.url === '/api/kyc/bank-accounts')!.body).toEqual({
-      currency: 'EUR',
-      accountHolder: 'Ada Lovelace',
-      iban: 'DE89370400440532013000',
+    expect(await screen.findByRole('heading', { name: 'Where should we send your money?' })).toBeInTheDocument();
+    expect(screen.getAllByText(/paid in USDT/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/wrong network cannot be recovered|cannot be recovered/i)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Network'), 'ethereum');
+    const address = screen.getByLabelText('Wallet address');
+    await user.type(address, '0xdAC17F958D2ee523a2206206994597C13D831ec');
+    await user.type(address, 'g'); // 42 characters, but not a hex digit → invalid
+    expect(await screen.findByText(/not a valid Ethereum address/i)).toBeInTheDocument();
+    await user.clear(address);
+    await user.type(address, '0xdAC17F958D2ee523a2206206994597C13D831ec7');
+    expect(await screen.findByText('Looks like a valid Ethereum address.')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Wallet name'));
+    await user.type(screen.getByLabelText('Wallet name'), 'Treasury');
+    await user.click(screen.getByRole('button', { name: 'Add wallet' }));
+    await waitFor(() => expect(m.calls.some((c) => c.url === '/api/kyc/payout-accounts')).toBe(true));
+    expect(m.calls.find((c) => c.url === '/api/kyc/payout-accounts')!.body).toEqual({
+      network: 'ethereum',
+      name: 'Treasury',
+      address: '0xdac17f958d2ee523a2206206994597c13d831ec7', // canonical: lower case
     });
-    expect(await screen.findByText('IBAN •••• 3000')).toBeInTheDocument(); // masked label only
+    expect(await screen.findByText('Ethereum (ERC20) · 0xdac1…1ec7')).toBeInTheDocument(); // masked label only
+    expect(screen.queryByText(/0xdac17f958d2ee523a2206206994597c13d831ec7/i)).not.toBeInTheDocument();
+  });
+
+  it('asks for the CPF in Brazil and checks its digits before saving', async () => {
+    const user = userEvent.setup();
+    const m = api(
+      kycState({ ...individualDone, country: 'BR', steps: { business: true, details: false, documents: false, payout: false } }),
+    );
+    renderApp('/onboarding');
+    expect(await screen.findByRole('heading', { name: 'Your legal details' })).toBeInTheDocument();
+    const cpf = screen.getByLabelText(/^CPF/);
+    expect(cpf).toBeRequired();
+    await user.type(screen.getByLabelText('Legal first name'), 'Ana');
+    await user.type(screen.getByLabelText('Legal last name'), 'Silva');
+    await user.type(cpf, '529.982.247-26');
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }));
+    expect(await screen.findByText('Enter a valid CPF')).toBeInTheDocument();
+    expect(m.calls.some((c) => c.url === '/api/kyc/details')).toBe(false); // nothing was sent
   });
 
   it('refuses a bad file before any upload starts, then uploads a good one with progress', async () => {
@@ -90,8 +116,20 @@ describe('onboarding wizard', () => {
       ...individualDone,
       steps: { business: true, details: true, documents: false, payout: false },
       documents: [
-        { id: 'doc_1', type: 'identity_document', originalName: 'passport.png', sizeBytes: 68, uploadedAt: '2026-01-01T00:00:00.000Z' },
+        {
+          id: 'doc_1',
+          type: 'identity_document',
+          kind: 'passport',
+          side: 'single',
+          counts: true,
+          originalName: 'passport.png',
+          sizeBytes: 68,
+          uploadedAt: '2026-01-01T00:00:00.000Z',
+        },
       ],
+      documentRequirements: requirementStates(requirementsFor('DE', 'individual'), [
+        { type: 'identity_document', kind: 'passport', side: 'single' },
+      ]),
     });
     class FakeXHR {
       upload: { onprogress?: (e: unknown) => void } = {};
@@ -123,7 +161,10 @@ describe('onboarding wizard', () => {
     api(kycState({ ...individualDone, steps: { business: true, details: true, documents: false, payout: false } }));
     vi.stubGlobal('XMLHttpRequest', FakeXHR);
     renderApp('/onboarding');
-    const idInput = await screen.findByLabelText('Government-issued ID: choose file');
+    // Germany accepts several documents: the person picks one before an upload control appears
+    expect(screen.queryByLabelText(/choose file/i)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('radio', { name: /Passport/ }));
+    const idInput = await screen.findByLabelText('Passport, whole document: choose file');
 
     await user.upload(idInput, new File(['hello'], 'notes.txt', { type: 'text/plain' }));
     expect(await screen.findByText('Only PDF, JPEG or PNG files are accepted.')).toBeInTheDocument();
@@ -135,7 +176,7 @@ describe('onboarding wizard', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: 'POST', url: '/api/kyc/documents', csrf: 'csrf-token-123' });
     const slot = (await screen.findByText('passport.png')).closest('li')!;
-    expect(within(slot).getByText('Uploaded')).toBeInTheDocument();
+    expect(within(slot).getByText('Complete')).toBeInTheDocument();
     expect(within(slot).getByRole('link', { name: 'Download passport.png' })).toHaveAttribute('href', '/api/kyc/documents/doc_1/download');
   });
 

@@ -19,6 +19,7 @@ interface MerchantRow extends OwnerRow {
   kyc_status: KycStatus;
   kyc_business_type: BusinessType | null;
   kyc_country: string | null;
+  blocked_at: string | null;
 }
 const toMerchant = (r: MerchantRow): AdminMerchantDto => ({
   accountId: r.id,
@@ -26,6 +27,7 @@ const toMerchant = (r: MerchantRow): AdminMerchantDto => ({
   kycStatus: r.kyc_status,
   businessType: r.kyc_business_type,
   country: r.kyc_country,
+  blockedAt: r.blocked_at,
   owner: toOwnerDto(r),
 });
 
@@ -36,6 +38,7 @@ export async function listMerchants(ctx: Ctx, q: AdminListMerchantsQuery) {
     where += ' AND a.kyc_status = ?';
     params.push(q.kycStatus);
   }
+  if (q.blocked !== undefined) where += q.blocked ? ' AND a.blocked_at IS NOT NULL' : ' AND a.blocked_at IS NULL';
   if (q.q) {
     const like = likeContains(q.q);
     where += ` AND (a.id = ? OR EXISTS (SELECT 1 FROM users x WHERE x.account_id = a.id
@@ -46,7 +49,7 @@ export async function listMerchants(ctx: Ctx, q: AdminListMerchantsQuery) {
   where += k.clause;
   params.push(...k.params, q.limit + 1);
   const rows = await ctx.db.all<MerchantRow>(
-    `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, ${OWNER_COLUMNS}
+    `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.blocked_at, ${OWNER_COLUMNS}
        FROM accounts a ${OWNER_JOIN}
       WHERE TRUE${where}
       ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
@@ -60,9 +63,16 @@ export async function merchantDetail(ctx: Ctx, accountId: string): Promise<Admin
   if (!ACCOUNT_ID.test(accountId)) throw Errors.notFound('Merchant not found.');
   const { db } = ctx;
   const a = await db.one<
-    MerchantRow & { kyc_submitted_at: string | null; kyc_reviewed_at: string | null; kyc_rejection_reason: string | null }
+    MerchantRow & {
+      kyc_submitted_at: string | null;
+      kyc_reviewed_at: string | null;
+      kyc_rejection_reason: string | null;
+      blocked_by_name: string | null;
+      block_reason: string | null;
+    }
   >(
     `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.kyc_submitted_at, a.kyc_reviewed_at, a.kyc_rejection_reason,
+            a.blocked_at, a.block_reason, (SELECT s.name FROM staff_users s WHERE s.id = a.blocked_by) AS blocked_by_name,
             ${OWNER_COLUMNS}
        FROM accounts a ${OWNER_JOIN} WHERE a.id = ?`,
     accountId,
@@ -97,6 +107,8 @@ export async function merchantDetail(ctx: Ctx, accountId: string): Promise<Admin
     kycSubmittedAt: a.kyc_submitted_at,
     kycReviewedAt: a.kyc_reviewed_at,
     kycRejectionReason: a.kyc_rejection_reason,
+    blockedBy: a.blocked_at ? (a.blocked_by_name ?? 'Staff') : null,
+    blockReason: a.block_reason,
     users: users.map(toOwnerDto),
     payoutAccounts: await listPayoutAccountsOf(ctx, accountId),
     live: CURRENCIES.map((currency) => {

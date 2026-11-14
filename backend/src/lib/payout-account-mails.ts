@@ -3,8 +3,8 @@ import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
 /**
- * E-mails about payout (bank) accounts. Same branded shell as the sign-up code (Caju logo, Cash.ew wordmark, inline-styled table layout), HTML + text.
- * They name the currency and the LAST FOUR digits only (the masked label): an account number never appears in a message.
+ * E-mails about payout accounts (USDT wallets). Same branded shell as the sign-up code (Caju logo, Cash.ew wordmark, inline-styled table layout), HTML + text.
+ * They show the network and the masked address only (first 6 and last 4 characters): a full wallet address never appears in a message.
  */
 const sign = '\n\n— The Cash.ew team\nIf you did not expect this email, you can ignore it.';
 const utc = (d: Date) => `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -19,8 +19,7 @@ const box = (rows: Array<[string, string]>) =>
     .join('')}</table>`;
 
 export interface PayoutAccountInfo {
-  currency: 'USD' | 'EUR';
-  /** Masked label, e.g. "Account •••• 6789" or "IBAN •••• 3000". */
+  /** Masked label with the network, e.g. "Tron (TRC20) · TXyz12…9aBc". */
   label: string;
 }
 
@@ -35,20 +34,20 @@ export const payoutAccountCodeMail = (
 ): MailMessage => ({
   kind: 'payout_account_code',
   to,
-  subject: `${code} is your Cash.ew payout account code`,
-  text: `Hi ${name},\n\nYou asked to add a ${info.currency} payout account (${info.label}) on ${utc(at)}.\n\nYour confirmation code is:\n\n${code}\n\nEnter it, together with the code from your authenticator app, to submit the account for review. It expires in ${PAYOUT_REQUEST_TTL_MINUTES} minutes and can only be used once.\n\nIf this was not you, do not share this code and change your password right away: someone may be trying to redirect your payouts.${sign}`,
+  subject: `${code} is your Cash.ew payout wallet code`,
+  text: `Hi ${name},\n\nYou asked to add a payout wallet (${info.label}) on ${utc(at)}.\n\nYour confirmation code is:\n\n${code}\n\nEnter it, together with the code from your authenticator app, to submit the wallet for review. It expires in ${PAYOUT_REQUEST_TTL_MINUTES} minutes and can only be used once.\n\nIf this was not you, do not share this code and change your password right away: someone may be trying to redirect your withdrawals.${sign}`,
   html: shell(
     origin,
-    'Your Cash.ew payout account code',
-    `${h('Confirm your new payout account')}
-      ${p(`Hi ${esc(name)}, you asked to add a payout account. Enter this code, together with the code from your authenticator app, to submit it for review.`, '16px')}
+    'Your Cash.ew payout wallet code',
+    `${h('Confirm your new payout wallet')}
+      ${p(`Hi ${esc(name)}, you asked to add a payout wallet. Enter this code, together with the code from your authenticator app, to submit it for review.`, '16px')}
       ${box([
-        ['Account', `${info.currency} · ${info.label}`],
+        ['Wallet', info.label],
         ['Requested', utc(at)],
       ])}
       <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
       ${p(`The code expires in ${PAYOUT_REQUEST_TTL_MINUTES} minutes and works once.`)}
-      ${p('<b>If this was not you</b>, do not share the code and change your password right away: someone may be trying to redirect your payouts.', '0')}`,
+      ${p('<b>If this was not you</b>, do not share the code and change your password right away: someone may be trying to redirect your withdrawals.', '0')}`,
   ),
 });
 
@@ -56,15 +55,15 @@ export const payoutAccountCodeMail = (
 export const payoutAccountReceivedMail = (to: string, name: string, origin: string, info: PayoutAccountInfo): MailMessage => ({
   kind: 'payout_account_received',
   to,
-  subject: `We received your ${info.currency} payout account`,
-  text: `Hi ${name},\n\nYour ${info.currency} payout account (${info.label}) was submitted and is now in review. Payouts can only go to an account once it is approved; we will email you as soon as there is a decision. Until then your existing payouts are not affected.\n\nIf you did not do this, change your password immediately and contact support.${sign}`,
+  subject: 'We received your payout wallet',
+  text: `Hi ${name},\n\nYour payout wallet (${info.label}) was submitted and is now in review. Live withdrawals can only go to a wallet once it is approved; we will email you as soon as there is a decision. Until then your other wallets and withdrawals are not affected.\n\nIf you did not do this, change your password immediately and contact support.${sign}`,
   html: shell(
     origin,
-    'Payout account received',
-    `${h('Your payout account is in review')}
-      ${p(`Hi ${esc(name)}, we received your new payout account. Live payouts can only be sent to an account once it is approved, and approval is a manual check.`, '16px')}
+    'Payout wallet received',
+    `${h('Your payout wallet is in review')}
+      ${p(`Hi ${esc(name)}, we received your new payout wallet. Live withdrawals can only be sent to a wallet once it is approved, and approval is a manual check.`, '16px')}
       ${box([
-        ['Account', `${info.currency} · ${info.label}`],
+        ['Wallet', info.label],
         ['Status', 'In review'],
       ])}
       ${p('We will email you as soon as there is a decision.')}
@@ -82,28 +81,28 @@ export const payoutAccountDecisionMail = (
 ): MailMessage => ({
   kind: 'payout_account_decision',
   to,
-  subject: decision.approved ? `Your ${info.currency} payout account is approved` : `Your ${info.currency} payout account was not approved`,
+  subject: decision.approved ? 'Your payout wallet is approved' : 'Your payout wallet was not approved',
   text: decision.approved
-    ? `Hi ${name},\n\nYour ${info.currency} payout account (${info.label}) is approved. Live ${info.currency} payouts will now go to it.${sign}`
-    : `Hi ${name},\n\nWe could not approve your ${info.currency} payout account (${info.label}): ${decision.reason}\n\nYou can add a different account from Settings > Payouts.${sign}`,
+    ? `Hi ${name},\n\nYour payout wallet (${info.label}) is approved. Live withdrawals can now go to it.${sign}`
+    : `Hi ${name},\n\nWe could not approve your payout wallet (${info.label}): ${decision.reason}\n\nYou can add a different wallet from Settings > Payouts.${sign}`,
   html: shell(
     origin,
-    decision.approved ? 'Payout account approved' : 'Payout account not approved',
+    decision.approved ? 'Payout wallet approved' : 'Payout wallet not approved',
     decision.approved
-      ? `${h('Your payout account is approved')}
-        ${p(`Hi ${esc(name)}, live ${info.currency} payouts will now go to this account.`, '16px')}
+      ? `${h('Your payout wallet is approved')}
+        ${p(`Hi ${esc(name)}, live withdrawals can now go to this wallet.`, '16px')}
         ${box([
-          ['Account', `${info.currency} · ${info.label}`],
+          ['Wallet', info.label],
           ['Status', 'Approved'],
         ])}`
-      : `${h('Your payout account was not approved')}
-        ${p(`Hi ${esc(name)}, we could not approve this payout account.`, '16px')}
+      : `${h('Your payout wallet was not approved')}
+        ${p(`Hi ${esc(name)}, we could not approve this payout wallet.`, '16px')}
         ${box([
-          ['Account', `${info.currency} · ${info.label}`],
+          ['Wallet', info.label],
           ['Status', 'Not approved'],
         ])}
         ${p(`<b>Reason:</b> ${esc(decision.reason)}`)}
-        ${p('You can add a different account from Settings &gt; Payouts.', '0')}`,
+        ${p('You can add a different wallet from Settings &gt; Payouts.', '0')}`,
   ),
 });
 
@@ -117,18 +116,18 @@ export const payoutAccountRemovedMail = (
 ): MailMessage => ({
   kind: 'payout_account_removed',
   to,
-  subject: `Your ${info.currency} payout account was removed`,
-  text: `Hi ${name},\n\nThe ${info.currency} payout account (${info.label}) was removed on ${utc(at)}. New live ${info.currency} payouts are not possible until you add and get a new account approved.\n\nIf this was not you, change your password immediately and contact support.${sign}`,
+  subject: 'Your payout wallet was removed',
+  text: `Hi ${name},\n\nThe payout wallet (${info.label}) was removed on ${utc(at)}. Live withdrawals to it are not possible any more; add a wallet and get it approved to withdraw again.\n\nIf this was not you, change your password immediately and contact support.${sign}`,
   html: shell(
     origin,
-    'Payout account removed',
-    `${h('A payout account was removed')}
-      ${p(`Hi ${esc(name)}, this payout account was removed from your Cash.ew account.`, '16px')}
+    'Payout wallet removed',
+    `${h('A payout wallet was removed')}
+      ${p(`Hi ${esc(name)}, this payout wallet was removed from your Cash.ew account.`, '16px')}
       ${box([
-        ['Account', `${info.currency} · ${info.label}`],
+        ['Wallet', info.label],
         ['Removed', utc(at)],
       ])}
-      ${p('New live payouts in this currency are not possible until you add a new account and it is approved.')}
+      ${p('Live withdrawals are not possible until you add a wallet and it is approved.')}
       ${p('<b>If this was not you</b>, change your password immediately and contact support.', '0')}`,
   ),
 });

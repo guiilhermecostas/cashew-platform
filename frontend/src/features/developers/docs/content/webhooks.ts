@@ -81,16 +81,41 @@ const PAYOUT_FIELDS: Param[] = [
   { name: 'object', type: 'string', description: '`"payout"`.' },
   { name: 'mode', type: 'string', description: '`"test"` or `"live"`.' },
   { name: 'currency', type: 'string', description: '`"USD"` or `"EUR"`.' },
-  { name: 'amount', type: 'integer', description: 'Amount in minor units.' },
+  { name: 'amount', type: 'integer', description: 'What left the balance, in minor units of `currency`. The fee is deducted from it.' },
   {
     name: 'status',
     type: 'string',
-    description: '`paid` for `payout.paid`, `failed` for `payout.failed`. (Payouts also pass through `pending` and `in_transit` before.)',
+    description:
+      '`paid` for `payout.paid`, `failed` for `payout.failed`. (A withdrawal also passes through `pending` and `in_transit`, and the merchant can `canceled` it while it is pending: that sends no event.)',
   },
-  { name: 'destination', type: 'string', description: 'The destination account, masked (never the full number).' },
-  { name: 'arrivalDate', type: 'string', description: 'When the funds arrive (ISO 8601).' },
-  { name: 'createdAt', type: 'string', description: 'When the payout was requested (ISO 8601).' },
-  { name: 'failureReason', type: 'string | null', description: 'Why a payout failed. `null` otherwise.' },
+  {
+    name: 'destination',
+    type: 'string',
+    description: 'The destination wallet, masked: the network and the start and end of the address (never the full address).',
+  },
+  {
+    name: 'network',
+    type: 'string | null',
+    description: 'The USDT network: `tron`, `ethereum`, `bsc`, `polygon` or `solana`. `null` for a simulated test withdrawal.',
+  },
+  {
+    name: 'fee',
+    type: 'integer',
+    description: 'The flat fee in US cents, deducted from the amount. Frozen when the withdrawal was requested.',
+  },
+  { name: 'usdtAmount', type: 'integer', description: 'What is sent, in USDT cents (0.01 USDT): the amount in US dollars minus the fee.' },
+  {
+    name: 'exchangeRate',
+    type: 'string | null',
+    description: 'US dollars per 1 euro, e.g. `"1.0850"`, for a EUR balance (converted before the fee). `null` for USD.',
+  },
+  { name: 'txHash', type: 'string | null', description: 'The blockchain transaction hash, once the withdrawal is `paid`.' },
+  { name: 'createdAt', type: 'string', description: 'When the withdrawal was requested (ISO 8601).' },
+  {
+    name: 'failureReason',
+    type: 'string | null',
+    description: 'Why a withdrawal failed (the whole amount, fee included, went back to the balance). `null` otherwise.',
+  },
 ];
 
 const retrieve = (base: string) => renderAll(REQ.retrieve, base);
@@ -110,7 +135,7 @@ export function webhookSections(): DocSection[] {
       blocks: [
         {
           t: 'p',
-          text: 'A **webhook** is an HTTPS request that Cash.ew sends to a URL on your server: a payment succeeded, a payment failed, a refund was booked, a payout was paid. You do not have to poll the API to find out. Every request is **signed with HMAC-SHA256**, so your server can check that it really came from Cash.ew and that nobody changed it on the way.',
+          text: 'A **webhook** is an HTTPS request that Cash.ew sends to a URL on your server: a payment succeeded, a payment failed, a refund was booked, a withdrawal was paid. You do not have to poll the API to find out. Every request is **signed with HMAC-SHA256**, so your server can check that it really came from Cash.ew and that nobody changed it on the way.',
         },
         { t: 'sub', id: 'how-it-works', title: 'How it works' },
         {
@@ -268,8 +293,12 @@ export function webhookSections(): DocSection[] {
               'Payment session (`status: "failed"`, with `failureCode`)',
             ],
             ['`payment.refunded`', 'A refund was booked, full or partial. One event per refund.', 'Refund'],
-            ['`payout.paid`', 'A payout reached `paid`: the money arrived.', 'Payout (`status: "paid"`)'],
-            ['`payout.failed`', 'A payout reached `failed`.', 'Payout (`status: "failed"`, with `failureReason`)'],
+            ['`payout.paid`', 'A USDT withdrawal reached `paid`: it was sent, with its `txHash`.', 'Payout (`status: "paid"`)'],
+            [
+              '`payout.failed`',
+              'A withdrawal reached `failed`: the amount went back to the balance.',
+              'Payout (`status: "failed"`, with `failureReason`)',
+            ],
             ['`webhook.test`', 'Only when you press **Send test event**. You do not subscribe to it.', 'A short test message'],
           ],
         },
@@ -293,7 +322,7 @@ export function webhookSections(): DocSection[] {
             'payment.succeeded': 'fulfil the order (after re-fetching the payment, see [Handle events safely](#webhooks-safely)).',
             'payment.failed': 'tell the customer, offer another attempt.',
             'payment.refunded': 'update the order and your accounting.',
-            'payout.paid': 'reconcile with your bank statement.',
+            'payout.paid': 'reconcile with the transfer on the blockchain (the `txHash`).',
           }).map(([k, v]) => [`\`${k}\``, v] as [string, string]),
         },
       ],
@@ -628,7 +657,7 @@ ON CONFLICT (id) DO NOTHING;
           items: [
             'Create a payment session with a **test key**, open `checkoutUrl` and pay with a [test card](#test-mode) (or the simulated checkout): you receive `payment.succeeded` or `payment.failed` on your test endpoint.',
             'Refund it (`POST /v1/payment-sessions/:id/refunds`) to receive `payment.refunded`.',
-            'Create a test payout in **Balances** to receive `payout.paid` after it settles.',
+            'Make a test withdrawal in **Balances** to receive `payout.paid` after it settles (a simulated hash, no funds move).',
           ],
         },
         { t: 'sub', id: 'replay', title: 'Replay an event' },

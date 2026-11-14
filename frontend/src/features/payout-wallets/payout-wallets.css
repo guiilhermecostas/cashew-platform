@@ -1,12 +1,12 @@
-/* Payout bank accounts (shared by the verification wizard and Settings > Payouts). Tokens only. */
-.bank-list {
+/* Payout wallets (shared by the verification wizard and Settings > Payouts). Tokens only. */
+.wallet-list {
   list-style: none;
   margin: 0 0 12px;
   padding: 0;
   display: grid;
   gap: 6px;
 }
-.bank-item {
+.wallet-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -17,41 +17,32 @@
   background: var(--surface);
   flex-wrap: wrap;
 }
-.bank-item > div:first-child {
+.wallet-item > div:first-child {
   min-width: 0;
 }
-.bank-item b {
+.wallet-item b {
   display: block;
   font-size: var(--font-base);
 }
-.bank-item > div:first-child span {
+.wallet-item > div:first-child span {
   display: block;
   font-size: var(--font-sm);
   color: var(--muted);
 }
-.bank-item-end {
+.wallet-item > div:first-child .mono {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.wallet-item-end {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
-.bank-form-grid {
-  align-items: start;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-4);
-}
-@media (max-width: 560px) {
-  .bank-form-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.bank-form .seg {
-  justify-self: start;
-  max-width: 100%;
-}
-.bank-item > div:first-child .bank-reason {
-  display: block;
+.wallet-item > div:first-child .wallet-reason {
   margin-top: 2px;
   color: var(--bad);
+}
+.wallet-form .check-ok {
+  color: var(--good);
 }

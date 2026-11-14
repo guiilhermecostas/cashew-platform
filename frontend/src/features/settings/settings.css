@@ -169,33 +169,7 @@
   }
 }
 
-/* Settings > Payouts: one slot per currency */
-.payout-slots {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-4);
-}
-.payout-slot {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.payout-slot-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-.payout-slot-head h3 {
-  margin: 0;
-  font-size: var(--font-base);
-}
+/* Settings > Payouts */
 .payout-slot-add {
   display: flex;
   align-items: center;
@@ -204,7 +178,4 @@
 }
 .payout-slot-note {
   margin: 0;
-}
-.payout-slot .bank-item {
-  background: var(--surface-2);
 }

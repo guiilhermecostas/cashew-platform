@@ -6,6 +6,7 @@ import { decodeCursor, encodeCursor } from '../payments/cursor.js';
 export const ACCOUNT_ID = /^acct_[A-Za-z0-9_-]{16,40}$/;
 export const BANK_ID = /^bank_[A-Za-z0-9_-]{16,40}$/;
 export const DOC_ID = /^doc_[A-Za-z0-9_-]{16,40}$/;
+export const FEE_ID = /^fee_[A-Za-z0-9_-]{3,40}$/;
 export const STAFF_ID = /^stf_[A-Za-z0-9_-]{16,40}$/;
 
 /** A path parameter of the expected shape, or the same 404 as an unknown record (no hint about what exists). */

@@ -79,13 +79,41 @@ describe('navigation per role', () => {
   };
 
   it('support sees read-only sections only', async () => {
-    expect(await links('support')).toEqual(['Overview', 'Merchants', 'Payments', 'Payout accounts']);
+    expect(await links('support')).toEqual([
+      'Overview',
+      'Merchants',
+      'Payments',
+      'Withdrawals',
+      'Payout wallets',
+      'Fees',
+      'Payout settings',
+    ]);
   });
   it('a reviewer also sees verifications', async () => {
-    expect(await links('reviewer')).toEqual(['Overview', 'Merchants', 'Payments', 'Verifications', 'Payout accounts']);
+    expect(await links('reviewer')).toEqual([
+      'Overview',
+      'Merchants',
+      'Payments',
+      'Verifications',
+      'Withdrawals',
+      'Payout wallets',
+      'Fees',
+      'Payout settings',
+    ]);
   });
   it('an administrator sees everything', async () => {
-    expect(await links('admin')).toEqual(['Overview', 'Merchants', 'Payments', 'Verifications', 'Payout accounts', 'Audit log', 'Team']);
+    expect(await links('admin')).toEqual([
+      'Overview',
+      'Merchants',
+      'Payments',
+      'Verifications',
+      'Withdrawals',
+      'Payout wallets',
+      'Fees',
+      'Payout settings',
+      'Audit log',
+      'Team',
+    ]);
   });
 
   it('labels the console and the role in the header, and never names the card processor', async () => {
@@ -111,7 +139,7 @@ describe('navigation per role', () => {
     mockStaffApi({ ...base(), 'GET /api/admin/merchants': page([]) });
     renderApp('/admin/merchants');
     await screen.findByRole('heading', { name: 'Merchants' });
-    expect(document.title).toBe('Merchants · Staff console');
+    await waitFor(() => expect(document.title).toBe('Merchants · Staff console')); // set in an effect, a moment after the heading
   });
 });
 
@@ -121,7 +149,9 @@ describe('overview', () => {
     renderApp('/admin/overview');
     expect(await screen.findByText('Verifications waiting')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
-    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(3);
+    expect(screen.getByText('Withdrawals to send')).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument(); // withdrawals waiting
     const table = screen.getByRole('table', { name: /Live volume/ });
     expect(within(table).getByText('$12,345.00')).toBeInTheDocument();
     expect(within(table).getByText('120')).toBeInTheDocument();
@@ -131,7 +161,8 @@ describe('overview', () => {
     mockStaffApi(base('support'));
     renderApp('/admin/overview');
     await screen.findByText('Verifications waiting');
-    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(1);
+    // support reads wallets and withdrawals but cannot open the verification queue
+    expect(screen.getAllByRole('link', { name: /Open queue/ })).toHaveLength(2);
   });
 
   it('shows an error with a retry when the overview cannot be loaded', async () => {

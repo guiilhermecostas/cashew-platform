@@ -79,7 +79,7 @@ export const TERMS: LegalDoc = {
       blocks: [
         {
           kind: 'p',
-          text: 'Live mode, live API keys and live payouts are only available after we have approved your business. To decide, we collect information and documents about your business, its owners and representatives, and your bank account.',
+          text: 'Live mode, live API keys and live payouts are only available after we have approved your business. To decide, we collect information and documents about your business, its owners and representatives, and your payout wallet.',
         },
         {
           kind: 'p',
@@ -145,7 +145,7 @@ export const TERMS: LegalDoc = {
         },
         {
           kind: 'p',
-          text: 'Payouts are sent to the verified bank account you register, in the currency of the balance. We may delay, hold or refuse a payout where we reasonably suspect fraud, a breach of these Terms or illegal activity, where a review is open, or where the law requires it.',
+          text: 'Payouts (withdrawals) are paid in USDT, on the blockchain network you choose, to a wallet you register and that we have approved. A flat fee, shown before you confirm, is deducted from the amount, and balances in other currencies are converted at the rate shown at that moment. A transfer cannot be reversed: check the network and the address. We may delay, hold or refuse a payout where we reasonably suspect fraud, a breach of these Terms or illegal activity, where a review is open, or where the law requires it.',
         },
         {
           kind: 'p',

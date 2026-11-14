@@ -4,6 +4,65 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Withdrawals in USDT ([ADR-0017](docs/adr/0017-usdt-payouts.md), [`docs/payments.md`](docs/payments.md))
+
+- **Withdrawals are paid 100 % in USDT.** Merchants register wallets (Tron, Ethereum, BSC, Polygon, Solana; up to 5 active; unique per network and address) in the verification wizard or in Settings > Payouts
+  (authenticator code + e-mailed code, then staff review). The bank-account forms are gone. Addresses are validated for their network (format and checksum, in the browser and on the server), encrypted at rest and shown masked.
+- **A flat fee of US$5.00 is deducted from the amount** (US$100.00 -> 95.00 USDT), editable for the platform and per merchant, and frozen on each withdrawal. EUR balances convert at an EUR→USD rate that staff set
+  (never guessed: refused while unset); USD converts 1:1. The minimum is US$100.00 / €100.00 (a setting per currency), checked in the balance's own currency before conversion and fee. The dialog previews the fee and the
+  amount received with the same `quoteWithdrawal` the server uses.
+- **`POST /api/payouts` is the most hardened route**: session + Origin + CSRF, required `Idempotency-Key`, verified e-mail, KYC, MFA, recent password step-up **and a fresh single-use authenticator code**, an approved wallet past
+  a 24 h cooling-off, a 24 h pause after a password or two-factor change, per-withdrawal and rolling-24 h limits (per-merchant overrides), conditional updates and database constraints, audits with the request id, and e-mails on
+  request, cancel, paid and failed. Threat model: `docs/security.md` §7.1.
+- **Lifecycle:** `pending` -> `in_transit` -> `paid` (with the transaction hash) | `failed` (full credit-back); the merchant can cancel while pending (live: with a fresh code). Test mode is simulated.
+- **Staff console:** Withdrawals desk (start, mark paid with a validated hash, mark failed; the full address only through an audited reveal), Payout settings (fee, minimums, rate, limits, pauses) and per-merchant Payout terms.
+  New permissions `payouts:read`, `payouts:process`, `payout_settings:manage`.
+- **Identity:** every country is accepted except CU, IR, KP and SY; Brazil asks for a CPF / CNPJ (check digits validated, alphanumeric CNPJ included).
+- **Migration `0005_usdt_payouts`** (wallet columns, payout fee/USDT/rate/idempotency columns and constraints, `payout_settings`). Apply it (and `0003`, `0004`) before deploying this build (`npm run migrate`), then set the EUR→USD
+  rate in the admin panel before anyone withdraws from a euro balance. The table is still called `bank_accounts` (historical name).
+- **Changed copy:** the merchant security log, the legal terms and the KPI "Payouts" section talk about wallets and USDT.
+
+### Identity documents by country ([ADR-0018](docs/adr/0018-kyc-documents-by-country.md), [`docs/kyc-documents.md`](docs/kyc-documents.md))
+
+- **The "Upload your documents" step follows the merchant's country.** A catalogue (`shared/src/kyc-countries.ts`) lists, per country and business type, the documents that fill each slot, with
+  local names and sides: Brazil asks for an **RG** (front + back) or a **CNH** (one file) and a _comprovante de residência_; a Brazilian company adds the **Cartão CNPJ** and the
+  Contrato Social / CCMEI / Requerimento de Empresário; explicit rules for 23 countries (US, UK, Portugal, Germany, France, Spain, Italy, Netherlands, Ireland, Mexico, Argentina, Colombia,
+  Chile, Peru, Uruguay, India, UAE, Nigeria, South Africa, Japan, Canada, Australia, Brazil) and generic rules for the rest. **The catalogue must be validated by compliance per country.**
+- **The server judges every upload** (`type`, `kind`, `side`) against the rules of the account's stored country, under the account lock; the same function decides the step and the submit. One kind
+  per slot; a newer file for the same kind and side replaces the old one. A change of country **keeps** the files but they stop counting, are listed to the merchant, and cannot pass the submit.
+- **Staff review** shows each file's kind and side, files uploaded under other rules, and the country's checklist.
+- **Migration `0006_kyc_document_kinds`** (`kyc_documents.kind` / `.side`, a unique index per slot/kind/side, the new slot `company_tax_registration`). Apply it before deploying this build (`npm run migrate`).
+  Existing files keep working (they satisfy their slot). Companies in the US now also upload the IRS EIN letter.
+
+### Blocking a merchant account ([ADR-0016](docs/adr/0016-account-blocking.md))
+
+- **Staff can block and unblock a merchant** from the console (Merchants → a merchant → **Account status**; permission `merchants:block` for reviewers and admins, a fresh authenticator code and, for a block,
+  a required **internal note** that is never shown to the merchant). Idempotent, audited (`admin.merchant.blocked|unblocked`, staff id + note), and the owner is e-mailed. The list shows a **Blocked** badge
+  and filters by it (`?blocked=true|false`); the overview counts blocked merchants.
+- **What it stops:** the whole payments API `/v1` (every call, test and live keys, `403 account_blocked` with the support address), payouts (test and live), every change of payout accounts, payment links and
+  simulated payments from the dashboard, new API keys, and new charges on links that are still open (the hosted page answers "not found" and reveals nothing). **What it keeps:** sign-in and every read,
+  refunds from the dashboard, revoking keys and managing webhook endpoints, outbound webhooks, and the booking of charges already in flight.
+- **Enforced twice:** a route guard (and the API-key plugin) plus a check inside the services that decide about money, under the account row's lock, so no payout or payout-account change can slip in after a
+  block commits (race tests; one fails if the lock is removed).
+- **Merchant notice:** `account.blocked` on the session (never the reason) shows a non-dismissible notice on every dashboard page, and in the create-payment and payout dialogs, with
+  `support@cajusub.com.br` (one constant in `@cashew/shared`, used by the banner, the API message, the e-mails and the docs). New error code `account_blocked`.
+- **Migration `0004_account_block`** (accounts: `blocked_at`, `blocked_by`, `block_reason`, a consistency `CHECK`, a partial index). Apply it to a database before deploying this build (`npm run migrate`).
+
+### Configurable fees ([ADR-0015](docs/adr/0015-configurable-fees.md), [`docs/fees.md`](docs/fees.md))
+
+- **Fees are data, not constants.** Rates (a percentage plus a fixed amount) are configured **per merchant, payment method, currency and number of installments**, with platform defaults for everybody else.
+  The fee is the percentage first (half up, integers), then the fixed amount, never more than the payment: **5 % + $1.00 on $100.00 → fee $6.00, net $94.00**. One rule is chosen per payment: a merchant rule beats a
+  platform rule, then installments > method > currency (the arithmetic and the choice are shared, pure code in `@cashew/shared`).
+- **Applied everywhere, frozen on the payment.** The fee is looked up in the same transaction that books the payment (dashboard sandbox payments and hosted checkout), and the rate is stored on it
+  (`payments.installments`, `fee_percent_bps`, `fee_fixed`); a later change never rewrites a past payment, the ledger, balances, the overview or the KPI report. Refunds keep today's policy (the fee is not returned).
+- **Migration `0003_fee_rules`** adds the `fee_rules` table (RLS, grants, `CHECK`s, unique key) and seeds the two platform defaults with the old constants (USD 2.9 % + 30¢, EUR 1.5 % + 25¢): behaviour is identical until staff change something.
+  Apply it to a database before deploying this build (`npm run migrate`).
+- **Staff console.** Administration → **Fees** (platform defaults) and Merchants → a merchant → **Pricing** (custom rates, the rates that apply with a Custom/Default badge, a server-side **fee calculator**).
+  New permissions `fees:read` (every role) and `fees:manage` (admin only, plus a fresh authenticator code for each change); changes are audited (`admin.fees.rule_set` / `admin.fees.rule_deleted`, before/after).
+  API: `GET /api/admin/fees/defaults`, `GET /api/admin/merchants/:accountId/fees`, `GET /api/admin/fees/preview`, `PUT /api/admin/fees/rules`, `DELETE /api/admin/fees/rules/:id`.
+- **Merchants** read their own rates, read-only, in Settings → **Pricing** (`GET /api/account/pricing`).
+- Installments are supported end to end (rules, resolution, the count stored on each payment, the console), but every payment is a single payment (`1`) until an installment checkout exists.
+
 ### Staff console (`/admin`)
 
 - **API `/api/admin`** (backend; the web app is built separately): overview, merchants (search, detail with live totals and ledger balance), sales across all merchants (filters, search, keyset pagination),

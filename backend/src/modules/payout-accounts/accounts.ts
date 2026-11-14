@@ -1,99 +1,125 @@
-import type { BankAccountDto, BankAccountRequest, BankAccountStatus, Currency } from '@cashew/shared';
+import {
+  MAX_ACTIVE_PAYOUT_ACCOUNTS,
+  maskedWalletLabel,
+  type PayoutAccountDto,
+  type PayoutAccountRequestBody,
+  type PayoutAccountStatus,
+  type PayoutNetwork,
+} from '@cashew/shared';
+import type { Env } from '../../config/env.js';
 import { isUniqueViolation, type Db } from '../../db/client.js';
+import { assertAccountActive } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
-import { encryptField } from '../../lib/crypto.js';
+import { decryptField, encryptField, hmacSha256 } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 
 /**
- * Payout (bank) account storage rules shared by the verification wizard and Settings > Payouts, so nothing can create a bank account any other way.
- *  - Bank details are AES-256-GCM ciphertext (AAD `bank:<id>`, ADR-0006); only the masked label ever leaves the database.
- *  - One ACTIVE (in_review or approved, not removed) account per account and currency: checked here for a helpful message AND enforced by a
- *    partial UNIQUE index, so two concurrent requests can never both succeed.
+ * Payout account (USDT wallet) storage rules shared by the verification wizard and Settings > Payouts, so nothing can create one any other way.
+ * The table is still called `bank_accounts` and ids still start with `bank_` (historical names, ADR-0017): a row is a wallet.
+ *  - The address is AES-256-GCM ciphertext (AAD `bank:<id>`, ADR-0006). Only the masked label (network + first 6 / last 4 characters) ever leaves
+ *    the database, except to the staff member who must send the funds (the audited reveal of the withdrawal desk).
+ *  - The same network + address cannot be registered twice while active: checked here for a helpful message AND enforced by a partial UNIQUE index on
+ *    an HMAC of the pair, so two concurrent requests can never both succeed, and the check never needs to decrypt anything.
+ *  - At most MAX_ACTIVE_PAYOUT_ACCOUNTS wallets are active (in review or approved) per account, counted under the account row's lock.
  */
-export interface BankRow {
+export interface PayoutAccountRow {
   id: string;
-  currency: Currency;
+  network: PayoutNetwork;
+  /** The wallet's name, chosen by the merchant (the column keeps its old name). */
   account_holder: string;
   label: string;
-  status: BankAccountStatus;
+  status: PayoutAccountStatus;
   rejection_reason: string | null;
   created_at: string;
 }
 
-export const BANK_COLUMNS = 'id, currency, account_holder, label, status, rejection_reason, created_at';
-const last4 = (s: string) => s.slice(-4);
+export const ACCOUNT_COLUMNS = 'id, network, account_holder, label, status, rejection_reason, created_at';
 
-export const toBankDto = (b: BankRow): BankAccountDto => ({
+export const toPayoutAccountDto = (b: PayoutAccountRow): PayoutAccountDto => ({
   id: b.id,
-  currency: b.currency,
-  accountHolder: b.account_holder,
+  network: b.network,
+  name: b.account_holder,
   label: b.label,
   status: b.status,
   rejectionReason: b.status === 'rejected' ? b.rejection_reason : null,
   createdAt: b.created_at,
 });
 
-/** What is stored (secret) and shown (masked) for a validated bank form. */
-export function bankDetails(body: BankAccountRequest): { secret: Record<string, string>; label: string } {
-  return body.currency === 'EUR'
-    ? { secret: { iban: body.iban }, label: `IBAN •••• ${last4(body.iban)}` }
-    : {
-        secret: { routingNumber: body.routingNumber, accountNumber: body.accountNumber },
-        label: `Account •••• ${last4(body.accountNumber)}`,
-      };
-}
-export const bankFromDetails = (currency: Currency, holder: string, secret: Record<string, string>): BankAccountRequest =>
-  currency === 'EUR'
-    ? { currency, accountHolder: holder, iban: secret.iban ?? '' }
-    : { currency, accountHolder: holder, routingNumber: secret.routingNumber ?? '', accountNumber: secret.accountNumber ?? '' };
+/** HMAC of network + address: stable, so duplicates are found by a unique index; keyed, so a database leak does not confirm a known address. */
+export const addressHash = (env: Pick<Env, 'PASSWORD_PEPPER'>, network: PayoutNetwork, address: string): string =>
+  hmacSha256(env.PASSWORD_PEPPER, `wallet:${network}:${address}`).toString('hex');
 
-export const activeAccount = async (
-  db: Db,
-  accountId: string,
-  currency: Currency,
-): Promise<Pick<BankRow, 'id' | 'status' | 'label'> | null> =>
-  (await db.one<Pick<BankRow, 'id' | 'status' | 'label'>>(
-    "SELECT id, status, label FROM bank_accounts WHERE account_id = ? AND currency = ? AND deleted_at IS NULL AND status IN ('in_review','approved')",
-    accountId,
-    currency,
-  )) ?? null;
+export const encryptAddress = (env: Pick<Env, 'encryptionKey'>, rowId: string, address: string): string =>
+  encryptField(env.encryptionKey, JSON.stringify({ address }), `bank:${rowId}`);
+export const decryptAddress = (env: Pick<Env, 'encryptionKey'>, rowId: string, enc: string): string =>
+  (JSON.parse(decryptField(env.encryptionKey, enc, `bank:${rowId}`)) as { address: string }).address;
 
-export const existsError = (currency: Currency, status: BankAccountStatus) =>
+export const duplicateError = () =>
+  new AppError('payout_account_exists', 'This wallet is already registered on your account (in review or approved).', 409);
+export const limitError = () =>
   new AppError(
-    'payout_account_exists',
-    `You already have a ${currency} payout account (${status === 'approved' ? 'approved' : 'in review'}). Remove it first to add another.`,
+    'payout_account_limit',
+    `You can have up to ${MAX_ACTIVE_PAYOUT_ACCOUNTS} payout wallets at a time. Remove one to add another.`,
     409,
   );
 
-export async function listBankAccounts(db: Db, accountId: string): Promise<BankAccountDto[]> {
+const ACTIVE = "deleted_at IS NULL AND status IN ('in_review','approved')";
+
+export const activeCount = async (db: Db, accountId: string): Promise<number> =>
+  Number((await db.one<{ n: number }>(`SELECT COUNT(*) AS n FROM bank_accounts WHERE account_id = ? AND ${ACTIVE}`, accountId))!.n);
+
+export const findActiveDuplicate = async (
+  db: Db,
+  env: Pick<Env, 'PASSWORD_PEPPER'>,
+  accountId: string,
+  network: PayoutNetwork,
+  address: string,
+) =>
+  (await db.one<{ id: string }>(
+    `SELECT id FROM bank_accounts WHERE account_id = ? AND network = ? AND address_hash = ? AND ${ACTIVE}`,
+    accountId,
+    network,
+    addressHash(env, network, address),
+  )) ?? null;
+
+/** Whether this wallet may be added now (advisory for the first step; `insertPayoutAccount` re-checks under the lock). */
+export async function assertCanAdd(ctx: Ctx, accountId: string, network: PayoutNetwork, address: string): Promise<void> {
+  if (await findActiveDuplicate(ctx.db, ctx.env, accountId, network, address)) throw duplicateError();
+  if ((await activeCount(ctx.db, accountId)) >= MAX_ACTIVE_PAYOUT_ACCOUNTS) throw limitError();
+}
+
+export async function listPayoutAccounts(db: Db, accountId: string): Promise<PayoutAccountDto[]> {
   return (
-    await db.all<BankRow>(
-      `SELECT ${BANK_COLUMNS} FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC`,
+    await db.all<PayoutAccountRow>(
+      `SELECT ${ACCOUNT_COLUMNS} FROM bank_accounts WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC`,
       accountId,
     )
-  ).map(toBankDto);
+  ).map(toPayoutAccountDto);
 }
 
 /** The only place that inserts into bank_accounts. */
-export async function insertBankAccount(
+export async function insertPayoutAccount(
   ctx: Ctx,
-  p: { accountId: string; body: BankAccountRequest; status: BankAccountStatus; reviewedBy?: string; now?: Date },
-): Promise<BankAccountDto> {
+  p: { accountId: string; body: PayoutAccountRequestBody; status: PayoutAccountStatus; reviewedBy?: string; now?: Date },
+): Promise<PayoutAccountDto> {
   const id = newId('bank');
   const now = (p.now ?? new Date()).toISOString();
-  const { secret, label } = bankDetails(p.body);
+  const { network, address, name } = p.body;
+  const label = maskedWalletLabel(network, address);
   try {
     await ctx.db.tx(async () => {
-      const have = await activeAccount(ctx.db, p.accountId, p.body.currency);
-      if (have) throw existsError(p.body.currency, have.status);
+      await assertAccountActive(ctx.db, p.accountId, { lock: true }); // ADR-0016: the same lock as a payout takes, so a block and an insert cannot interleave
+      if (await findActiveDuplicate(ctx.db, ctx.env, p.accountId, network, address)) throw duplicateError();
+      if ((await activeCount(ctx.db, p.accountId)) >= MAX_ACTIVE_PAYOUT_ACCOUNTS) throw limitError();
       await ctx.db.run(
-        'INSERT INTO bank_accounts (id, account_id, currency, account_holder, details_enc, label, created_at, status, reviewed_at, reviewed_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO bank_accounts (id, account_id, network, address_hash, account_holder, details_enc, label, created_at, status, reviewed_at, reviewed_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         id,
         p.accountId,
-        p.body.currency,
-        p.body.accountHolder,
-        encryptField(ctx.env.encryptionKey, JSON.stringify(secret), `bank:${id}`),
+        network,
+        addressHash(ctx.env, network, address),
+        name,
+        encryptAddress(ctx.env, id, address),
         label,
         now,
         p.status,
@@ -103,31 +129,24 @@ export async function insertBankAccount(
     });
   } catch (e) {
     if (e instanceof AppError) throw e;
-    // lost a race against a concurrent request for the same currency: the unique index refused the second row
-    if (isUniqueViolation(e)) throw existsError(p.body.currency, 'in_review');
+    // lost a race against a concurrent request for the same wallet: the unique index refused the second row
+    if (isUniqueViolation(e)) throw duplicateError();
     throw e;
   }
-  return {
-    id,
-    currency: p.body.currency,
-    accountHolder: p.body.accountHolder,
-    label,
-    status: p.status,
-    rejectionReason: null,
-    createdAt: now,
-  };
+  return { id, network, name, label, status: p.status, rejectionReason: null, createdAt: now };
 }
 
 /** Soft delete, scoped to the account (another account's id is a 404). Returns what was removed (masked) for the audit/notice. */
-export function softDeleteBankAccount(
+export function softDeletePayoutAccount(
   db: Db,
   accountId: string,
   id: string,
-  allowed: readonly BankAccountStatus[] = ['in_review', 'approved', 'rejected'],
-): Promise<Pick<BankRow, 'currency' | 'label' | 'status'>> {
+  allowed: readonly PayoutAccountStatus[] = ['in_review', 'approved', 'rejected'],
+): Promise<Pick<PayoutAccountRow, 'network' | 'label' | 'status'>> {
   return db.tx(async () => {
-    const row = await db.one<Pick<BankRow, 'currency' | 'label' | 'status'>>(
-      'SELECT currency, label, status FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
+    await assertAccountActive(db, accountId, { lock: true }); // ADR-0016
+    const row = await db.one<Pick<PayoutAccountRow, 'network' | 'label' | 'status'>>(
+      'SELECT network, label, status FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
       id,
       accountId,
     );

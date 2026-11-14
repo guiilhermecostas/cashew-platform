@@ -3,7 +3,7 @@ import { Card, Icon, LinkButton } from '../../components/ui';
 import { formatDateTime } from '../../lib/format';
 import { useMode } from '../../lib/mode';
 import { useSession } from '../../lib/session';
-import { BankAccountList } from '../bank-accounts/BankAccountList';
+import { WalletList } from '../payout-wallets/WalletList';
 import './onboarding.css';
 
 export function PendingView({ kyc }: { kyc: KycStateDto }) {
@@ -67,18 +67,18 @@ export function ApprovedView({ kyc }: { kyc: KycStateDto }) {
       </Card>
       <Card padded>
         <div className="row between wrap">
-          <h2 style={{ fontSize: 16, margin: 0 }}>Payout accounts</h2>
-          <LinkButton to="/settings?tab=payouts" size="sm" variant={kyc.bankAccounts.length === 0 ? 'primary' : 'secondary'}>
-            {kyc.bankAccounts.length === 0 ? 'Add a bank account' : 'Manage payout accounts'}
+          <h2 style={{ fontSize: 16, margin: 0 }}>Payout wallets</h2>
+          <LinkButton to="/settings?tab=payouts" size="sm" variant={kyc.payoutAccounts.length === 0 ? 'primary' : 'secondary'}>
+            {kyc.payoutAccounts.length === 0 ? 'Add a wallet' : 'Manage payout wallets'}
           </LinkButton>
         </div>
-        {kyc.bankAccounts.length > 0 ? (
+        {kyc.payoutAccounts.length > 0 ? (
           <div style={{ marginTop: 12 }}>
-            <BankAccountList accounts={kyc.bankAccounts} detailed />
+            <WalletList accounts={kyc.payoutAccounts} detailed />
           </div>
         ) : (
           <p className="muted small" style={{ margin: '8px 0 0' }}>
-            Live payouts need a bank account in the currency you pay out. Add one in Settings.
+            Live withdrawals are paid in USDT and need an approved wallet. Add one in Settings.
           </p>
         )}
       </Card>

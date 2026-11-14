@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { authenticator } from 'otplib';
 import { expect } from 'vitest';
-import type { BankAccountRequest } from '@cashew/shared';
+import type { PayoutAccountRequestBody } from '@cashew/shared';
 import { sha256 } from '../src/lib/crypto.js';
 import { loadEnv, type Env } from '../src/config/env.js';
 import type { Db } from '../src/db/client.js';
@@ -14,7 +14,7 @@ import { GatewayRegistry } from '../src/modules/gateway/registry.js';
 import type { StripeApi } from '../src/modules/gateway/stripe.js';
 import { ConsoleMailer, type MailMessage, type Mailer } from '../src/lib/mailer.js';
 import { approveKyc as approveKycService } from '../src/modules/kyc/service.js';
-import { insertBankAccount } from '../src/modules/payout-accounts/accounts.js';
+import { insertPayoutAccount } from '../src/modules/payout-accounts/accounts.js';
 import { appUrl, createTestDatabase, type TestDatabase } from './support/pg.js';
 
 export const ORIGIN = 'http://localhost:5173';
@@ -127,6 +127,9 @@ export async function makeApp(
     ...((opts.mailer ?? tracked) ? { mailer: (opts.mailer ?? tracked)! } : {}),
   });
   if (tracked) trackers.set(app, tracked);
+  // The anti-takeover waits (a wallet's cooling-off, the pause after a password / two-factor change) are OFF in the test database: nearly every test
+  // signs up, turns two-factor on and withdraws within seconds. The tests of those rules (withdrawal-security.test.ts) switch them on explicitly.
+  await db.run('UPDATE payout_settings SET wallet_cooloff_hours = 0, security_pause_hours = 0 WHERE id = 1');
   return { app, db, admin: database.admin, env, database };
 }
 
@@ -144,6 +147,8 @@ export class Client {
     if (this.opts.origin !== null && method !== 'GET') h.origin = this.opts.origin ?? ORIGIN;
     if (this.cookie) h.cookie = this.cookie;
     if (this.csrf && !('x-csrf-token' in h)) h['x-csrf-token'] = this.csrf;
+    // A withdrawal request needs an Idempotency-Key: every call gets a fresh one unless the test sets its own.
+    if (method === 'POST' && url === '/api/payouts' && !('idempotency-key' in h)) h['idempotency-key'] = randomBytes(16).toString('hex');
     const res = await this.app.inject({
       method,
       url,
@@ -270,16 +275,38 @@ export const KYC_DETAILS = {
   city: 'London',
   postalCode: 'N1 9GU',
 } as const;
-export const USD_BANK = {
-  currency: 'USD',
-  accountHolder: 'Ada Lovelace',
-  routingNumber: '021000021',
-  accountNumber: '000123456789',
-} as const;
-export const EUR_BANK = { currency: 'EUR', accountHolder: 'Ada Lovelace', iban: 'DE89 3704 0044 0532 0130 00' } as const;
+/** Valid wallets (public token contracts: well-formed addresses that belong to nobody in particular). */
+export const TRON_WALLET = { network: 'tron', name: 'Main wallet', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' } as const;
+export const ETH_WALLET = { network: 'ethereum', name: 'Treasury', address: '0xdAC17F958D2ee523a2206206994597C13D831ec7' } as const;
+export const SOL_WALLET = { network: 'solana', name: 'Solana wallet', address: 'So11111111111111111111111111111111111111112' } as const;
 
-export async function uploadDoc(c: Client, type: string, data: Buffer, opts: { name?: string; mime?: string; field?: string } = {}) {
-  const m = multipart({ type }, { name: opts.name ?? 'scan.pdf', type: opts.mime ?? 'application/pdf', data, field: opts.field });
+/** A valid choice per slot for the default test country (US): one file each. Tests of other countries pass `kind` / `side` explicitly. */
+const US_CHOICE: Record<string, { kind: string; side: string }> = {
+  identity_document: { kind: 'passport', side: 'single' },
+  proof_of_address: { kind: 'utility_bill', side: 'single' },
+  company_registration: { kind: 'formation_document', side: 'single' },
+  company_tax_registration: { kind: 'ein_letter', side: 'single' },
+};
+export async function uploadDoc(
+  c: Client,
+  type: string,
+  data: Buffer,
+  opts: {
+    name?: string;
+    mime?: string;
+    field?: string;
+    /** Defaults to the US choice for the slot; `null` leaves the field out of the form. */
+    kind?: string | null;
+    side?: string | null;
+    /** Extra form fields (to test that unknown fields are refused). */
+    extra?: Record<string, string>;
+  } = {},
+) {
+  const d = US_CHOICE[type] ?? { kind: 'passport', side: 'single' };
+  const fields: Record<string, string> = { type, ...(opts.extra ?? {}) };
+  if (opts.kind !== null) fields.kind = opts.kind ?? d.kind;
+  if (opts.side !== null) fields.side = opts.side ?? d.side;
+  const m = multipart(fields, { name: opts.name ?? 'scan.pdf', type: opts.mime ?? 'application/pdf', data, field: opts.field });
   return c.req('POST', '/api/kyc/documents', m.payload, m.headers);
 }
 
@@ -291,8 +318,8 @@ export async function completeKyc(c: Client) {
     const r = await uploadDoc(c, type, PDF(type));
     if (r.status !== 201) throw new Error(`upload failed ${JSON.stringify(r.body)}`);
   }
-  const r = await c.post('/api/kyc/bank-accounts', USD_BANK);
-  if (r.status !== 201) throw new Error(`bank failed ${JSON.stringify(r.body)}`);
+  const r = await c.post('/api/kyc/payout-accounts', TRON_WALLET);
+  if (r.status !== 201) throw new Error(`wallet failed ${JSON.stringify(r.body)}`);
 }
 function expect200(r: { status: number; body: unknown }) {
   expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -308,10 +335,17 @@ export async function approvedUser(t: TestCtx) {
 export async function approveKyc(t: TestCtx, accountId: string) {
   await approveKycService(t.app.ctx, accountId, 'script'); // same transaction as production: also approves the accounts added in the verification wizard
 }
-/** An APPROVED payout account, created through the same service as production (the Settings flow needs two factors + a review; tests skip that). */
-export function addApprovedBank(t: TestCtx, accountId: string, body: BankAccountRequest = USD_BANK) {
-  return insertBankAccount(t.app.ctx, { accountId, body, status: 'approved', reviewedBy: 'test' });
+/** An APPROVED payout account (wallet), created through the same service as production (the Settings flow needs two factors + a review; tests skip that). */
+export function addApprovedWallet(t: TestCtx, accountId: string, body: PayoutAccountRequestBody = TRON_WALLET) {
+  return insertPayoutAccount(t.app.ctx, { accountId, body, status: 'approved', reviewedBy: 'test' });
 }
+/** The platform's EUR→USD rate (1 EUR = 1.085 USD by default): EUR balances cannot be withdrawn without one. */
+export const setEurRate = (t: TestCtx, ppm: number | null = 1_085_000) =>
+  t.db.run(
+    'UPDATE payout_settings SET eur_usd_rate_ppm = ?, rate_updated_at = ? WHERE id = 1',
+    ppm,
+    ppm === null ? null : new Date().toISOString(),
+  );
 export const addLedger = (
   t: TestCtx,
   accountId: string,
@@ -381,7 +415,7 @@ export async function freshTotp(t: TestCtx, email: string, secret: string): Prom
 /** The 6-digit code of the newest payout-account e-mail sent to `to` (what the user reads in their inbox). */
 export async function payoutCode(t: TestCtx, to: string): Promise<string> {
   const r = await t.db.one<{ subject: string }>(
-    "SELECT subject FROM dev_outbox WHERE to_addr = ? AND subject LIKE '% is your Cash.ew payout account code' ORDER BY seq DESC LIMIT 1",
+    "SELECT subject FROM dev_outbox WHERE to_addr = ? AND subject LIKE '% is your Cash.ew payout wallet code' ORDER BY seq DESC LIMIT 1",
     to,
   );
   const code = r?.subject.match(/^(\d{6}) /)?.[1];
@@ -407,11 +441,11 @@ export async function payoutReadyUser(t: TestCtx, opts: { mfa?: boolean } = {}) 
   const secret = opts.mfa === false ? null : await enableMfa(u.c, u.password);
   return { ...u, accountId: u.session.account.id as string, secret: secret as string };
 }
-/** Step A + B through the API with fresh codes: returns the created (in_review) bank account id. */
+/** Step A + B through the API with fresh codes: returns the created (in_review) payout account id. */
 export async function addPayoutAccount(
   t: TestCtx,
   u: Awaited<ReturnType<typeof payoutReadyUser>>,
-  body: BankAccountRequest = USD_BANK,
+  body: PayoutAccountRequestBody = TRON_WALLET,
 ): Promise<string> {
   await reauth(u.c, u.password);
   const start = await u.c.post('/api/payout-accounts/requests', body);
@@ -422,4 +456,19 @@ export async function addPayoutAccount(
   });
   if (done.status !== 200) throw new Error(`confirm failed ${JSON.stringify(done.body)}`);
   return done.body.accountId as string;
+}
+
+/**
+ * A LIVE (or test) withdrawal request the way the dashboard sends it: a recent password confirmation, a fresh authenticator code and an Idempotency-Key.
+ * `u` is a `payoutReadyUser`; the wallet and the amounts come from `body`.
+ */
+export async function withdraw(
+  t: TestCtx,
+  u: { c: Client; email: string; password: string; secret: string },
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) {
+  await reauth(u.c, u.password);
+  const code = body.mode === 'live' ? { totpCode: await freshTotp(t, u.email, u.secret) } : {};
+  return u.c.post('/api/payouts', { ...code, ...body }, headers);
 }

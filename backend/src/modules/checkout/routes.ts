@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { DashboardCreateSessionRequestSchema, SandboxConfirmRequestSchema, type CheckoutStatusSchema } from '@cashew/shared';
 import type { z } from 'zod';
 import { AppError, Errors, parse } from '../../lib/errors.js';
-import { actorOf, requireAuth, requireVerifiedEmail } from '../../plugins/guards.js';
+import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
 import { assertModeAllowed } from '../payments/payments.js';
 import {
   PAYMENT_ID_RE,
@@ -38,7 +38,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
   };
 
   // ── dashboard ───────────────────────────────────────────────────────────
-  app.post('/payment-sessions', { preHandler: requireAuth, config: lim(30, '1 minute') }, async (req, reply) => {
+  app.post('/payment-sessions', { preHandler: [requireAuth, requireNotBlocked], config: lim(30, '1 minute') }, async (req, reply) => {
     const { mode, ...body } = parse(DashboardCreateSessionRequestSchema, req.body);
     const a = req.auth!;
     if (mode === 'live') {

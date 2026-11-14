@@ -2,21 +2,36 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import type { z } from 'zod';
 import {
   AdminAuditPageSchema,
+  AdminBlockStateSchema,
+  AdminFeeDefaultsSchema,
+  AdminFeePreviewSchema,
+  AdminFeeRuleSchema,
+  AdminMerchantFeesSchema,
   AdminMerchantDetailSchema,
   AdminMerchantPageSchema,
+  AdminMerchantPayoutTermsSchema,
   AdminOverviewSchema,
+  AdminPayoutSettingsSchema,
+  AdminWithdrawalAddressSchema,
+  AdminWithdrawalPageSchema,
+  AdminWithdrawalSchema,
   AdminPaymentPageSchema,
   AdminPayoutAccountPageSchema,
   AdminStaffListSchema,
   AdminVerificationDetailSchema,
   AdminVerificationPageSchema,
+  type AdminFeePreviewQuery,
+  type AdminFeeRuleUpsert,
   type AdminListAuditQuery,
   type AdminListMerchantsQuery,
   type AdminListPaymentsQuery,
   type AdminListPayoutAccountsQuery,
   type AdminListVerificationsQuery,
+  type AdminListWithdrawalsQuery,
+  type AdminMerchantPayoutTermsUpdate,
+  type AdminPayoutSettingsUpdate,
 } from '@cashew/shared';
-import { get, post, type ApiOptions } from '../../lib/api';
+import { api, get, post, type ApiOptions } from '../../lib/api';
 
 /**
  * Every call of the staff console goes through here: the `admin` realm gives it its own CSRF token and its own 401 handling.
@@ -31,6 +46,11 @@ type GetOptions<T> = Omit<ApiOptions<T>, 'method' | 'body' | 'realm'>;
 export const adminGet = <T>(path: string, o: GetOptions<T> = {}) => get<T>(`${ADMIN_BASE}${path}`, { ...o, realm: 'admin' });
 export const adminPost = <T>(path: string, body?: unknown, o: GetOptions<T> = {}) =>
   post<T>(`${ADMIN_BASE}${path}`, body, { ...o, realm: 'admin' });
+
+export const adminPut = <T>(path: string, body: unknown, o: GetOptions<T> = {}) =>
+  api<T>(`${ADMIN_BASE}${path}`, { ...o, method: 'PUT', body, realm: 'admin' });
+export const adminDelete = <T>(path: string, o: GetOptions<T> = {}) =>
+  api<T>(`${ADMIN_BASE}${path}`, { ...o, method: 'DELETE', realm: 'admin' });
 
 const enc = encodeURIComponent;
 
@@ -117,4 +137,70 @@ export const approveVerification = (accountId: string) => adminPost(`/verificati
 export const rejectVerification = (accountId: string, reason: string) => adminPost(`/verifications/${enc(accountId)}/reject`, { reason });
 export const approvePayoutAccount = (id: string) => adminPost(`/payout-accounts/${enc(id)}/approve`, {});
 export const rejectPayoutAccount = (id: string, reason: string) => adminPost(`/payout-accounts/${enc(id)}/reject`, { reason });
+// Blocking (ADR-0016): the reason is an internal note, never shown to the merchant.
+export const blockMerchant = (accountId: string, reason: string) =>
+  adminPost(`/merchants/${enc(accountId)}/block`, { reason }, { schema: AdminBlockStateSchema });
+export const unblockMerchant = (accountId: string) =>
+  adminPost(`/merchants/${enc(accountId)}/unblock`, {}, { schema: AdminBlockStateSchema });
 export const setStaffDisabled = (id: string, disabled: boolean) => adminPost(`/staff/${enc(id)}/${disabled ? 'disable' : 'enable'}`, {});
+
+// ── fees (ADR-0015) ─────────────────────────────────────────────────────────
+export const FEES_KEY = [ADMIN_KEY, 'fees'] as const;
+
+/** The rules of a merchant (its own, plus the schedule they produce over the defaults), or the platform's defaults when `accountId` is null. */
+export const useFees = (accountId: string | null) =>
+  useQuery({
+    queryKey: [...FEES_KEY, accountId ?? 'defaults'],
+    queryFn: ({ signal }) =>
+      accountId === null
+        ? adminGet('/fees/defaults', { schema: AdminFeeDefaultsSchema, signal })
+        : adminGet(`/merchants/${enc(accountId)}/fees`, { schema: AdminMerchantFeesSchema, signal }),
+  });
+
+/** What a payment would be charged right now (the server's own calculation). `null` = the form is not complete yet, nothing is asked. */
+export const useFeePreview = (params: AdminFeePreviewQuery | null) =>
+  useQuery({
+    queryKey: [...FEES_KEY, 'preview', params],
+    enabled: params !== null,
+    queryFn: ({ signal }) =>
+      adminGet('/fees/preview', {
+        schema: AdminFeePreviewSchema,
+        signal,
+        query: clean({ ...params }),
+      }),
+    placeholderData: keepPreviousData,
+  });
+
+export const saveFeeRule = (body: AdminFeeRuleUpsert) => adminPut('/fees/rules', body, { schema: AdminFeeRuleSchema });
+export const deleteFeeRule = (id: string) => adminDelete(`/fees/rules/${enc(id)}`);
+
+// ── withdrawals (USDT payouts, ADR-0017) ────────────────────────────────────
+export const useWithdrawals = (q: Omit<AdminListWithdrawalsQuery, 'cursor'>) =>
+  usePagedList(['withdrawals'], '/withdrawals', AdminWithdrawalPageSchema, { ...q }, { sensitive: true });
+
+// Each one needs a fresh authenticator code (see StaffActionDialog).
+export const startWithdrawal = (id: string) => adminPost(`/withdrawals/${enc(id)}/start`, {}, { schema: AdminWithdrawalSchema });
+export const payWithdrawal = (id: string, txHash: string) =>
+  adminPost(`/withdrawals/${enc(id)}/paid`, { txHash }, { schema: AdminWithdrawalSchema });
+export const failWithdrawal = (id: string, reason: string) =>
+  adminPost(`/withdrawals/${enc(id)}/failed`, { reason }, { schema: AdminWithdrawalSchema });
+/** The address to send the USDT to: audited on the server, one withdrawal at a time, and never kept in the query cache. */
+export const revealWithdrawalAddress = (id: string) =>
+  adminPost(`/withdrawals/${enc(id)}/address`, {}, { schema: AdminWithdrawalAddressSchema });
+
+export const PAYOUT_SETTINGS_KEY = [ADMIN_KEY, 'payout-settings'] as const;
+export const usePayoutSettings = () =>
+  useQuery({
+    queryKey: PAYOUT_SETTINGS_KEY,
+    queryFn: ({ signal }) => adminGet('/payout-settings', { schema: AdminPayoutSettingsSchema, signal }),
+  });
+export const savePayoutSettings = (body: AdminPayoutSettingsUpdate) =>
+  adminPut('/payout-settings', body, { schema: AdminPayoutSettingsSchema });
+
+export const useMerchantPayoutTerms = (accountId: string) =>
+  useQuery({
+    queryKey: [ADMIN_KEY, 'merchant-payout-terms', accountId],
+    queryFn: ({ signal }) => adminGet(`/merchants/${enc(accountId)}/payout-terms`, { schema: AdminMerchantPayoutTermsSchema, signal }),
+  });
+export const saveMerchantPayoutTerms = (accountId: string, body: AdminMerchantPayoutTermsUpdate) =>
+  adminPut(`/merchants/${enc(accountId)}/payout-terms`, body, { schema: AdminMerchantPayoutTermsSchema });

@@ -1,23 +1,36 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { BalanceDto, Currency, PayoutDto } from '@cashew/shared';
-import { Banner, Button, Card, CardBody, CardHeader, DataTable, EmptyState, PageHeader, Skeleton, type Column } from '../../components/ui';
+import type { BalanceDto, Currency, PayoutDto, WithdrawalTerms } from '@cashew/shared';
+import {
+  Banner,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  CopyButton,
+  DataTable,
+  EmptyState,
+  PageHeader,
+  Skeleton,
+  type Column,
+} from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { formatDate, formatDateTime, money } from '../../lib/format';
+import { formatDateTime, money } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMode } from '../../lib/mode';
-import { isFinalPayout, useBalances, usePayouts } from './api';
+import { isFinalPayout, useBalances, usePayouts, useWithdrawalTerms } from './api';
+import { CancelWithdrawalDialog } from './CancelWithdrawalDialog';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
 import { PayoutStatusBadge } from './PayoutStatus';
-import { PAYOUT_MIN } from './payoutValidation';
+import { networkText, shortHash, usdt } from './payoutFormat';
 import '../payments/payments.css';
 import './balances.css';
 
 const CURRENCY_NAME: Record<Currency, string> = { USD: 'US dollars', EUR: 'Euros' };
 
-function BalanceCard({ balance, onPayout }: { balance: BalanceDto; onPayout: () => void }) {
+function BalanceCard({ balance, onPayout, minimum }: { balance: BalanceDto; onPayout: () => void; minimum: number }) {
   const { currency, available, pending } = balance;
-  const canPayout = available >= PAYOUT_MIN;
+  const canPayout = available >= minimum;
   return (
     <Card as="article" aria-label={`${currency} balance`} className="balance-card">
       <CardHeader title={currency} subtitle={CURRENCY_NAME[currency]} level={2} />
@@ -34,11 +47,11 @@ function BalanceCard({ balance, onPayout }: { balance: BalanceDto; onPayout: () 
         </dl>
         <div className="row wrap balance-actions">
           <Button variant="primary" onClick={onPayout} disabled={!canPayout}>
-            Create payout
+            Withdraw
           </Button>
           {!canPayout && (
             <span className="muted small">
-              {available < 0 ? 'Your balance is negative until pending funds settle.' : 'Nothing available to pay out yet.'}
+              {available < 0 ? 'Your balance is negative until pending funds settle.' : `Withdrawals start at ${money(minimum, currency)}.`}
             </span>
           )}
         </div>
@@ -59,13 +72,30 @@ function BalanceSkeleton() {
   );
 }
 
-const columns: Array<Column<PayoutDto>> = [
+const makeColumns = (onCancel: (p: PayoutDto) => void): Array<Column<PayoutDto>> => [
   {
     key: 'amount',
     header: 'Amount',
     align: 'right',
     className: 'num',
-    cell: (p) => <b className="nowrap">{money(p.amount, p.currency)}</b>,
+    cell: (p) => (
+      <div className="cell-stack">
+        <b className="nowrap">{money(p.amount, p.currency)}</b>
+        {p.exchangeRate && <span className="muted small nowrap">at {p.exchangeRate}</span>}
+      </div>
+    ),
+  },
+  {
+    key: 'receive',
+    header: 'You receive',
+    align: 'right',
+    className: 'num',
+    cell: (p) => (
+      <div className="cell-stack">
+        <b className="nowrap">{usdt(p.usdtAmount)}</b>
+        <span className="muted small nowrap">fee {money(p.fee, 'USD')}</span>
+      </div>
+    ),
   },
   {
     key: 'status',
@@ -77,17 +107,51 @@ const columns: Array<Column<PayoutDto>> = [
       </div>
     ),
   },
-  { key: 'dest', header: 'Destination', cell: (p) => <span className="trunc">{p.destination}</span> },
-  { key: 'arrival', header: 'Arrival', cell: (p) => <span className="nowrap">{formatDate(p.arrivalDate)}</span> },
-  { key: 'created', header: 'Created', cell: (p) => <span className="nowrap muted">{formatDateTime(p.createdAt)}</span> },
+  {
+    key: 'dest',
+    header: 'Destination',
+    cell: (p) => (
+      <div className="cell-stack">
+        <span className="trunc">{p.destination}</span>
+        {p.network && <span className="muted small">{networkText(p.network)}</span>}
+        {p.txHash && (
+          <span className="hash-cell muted small">
+            <span className="mono" title={p.txHash}>
+              {shortHash(p.txHash)}
+            </span>
+            <CopyButton value={p.txHash} label="Copy transaction hash" size="sm" />
+          </span>
+        )}
+      </div>
+    ),
+  },
+  { key: 'created', header: 'Requested', cell: (p) => <span className="nowrap muted">{formatDateTime(p.createdAt)}</span> },
+  {
+    key: 'actions',
+    header: <span className="sr-only">Actions</span>,
+    align: 'right',
+    cell: (p) =>
+      p.status === 'pending' ? (
+        <Button size="sm" variant="ghost" onClick={() => onCancel(p)} aria-label={`Cancel withdrawal of ${money(p.amount, p.currency)}`}>
+          Cancel
+        </Button>
+      ) : null,
+  },
 ];
+
+const DEFAULT_MIN = 10_000; // shown until the terms are loaded; the server decides
+const minimumOf = (terms: WithdrawalTerms | undefined, currency: Currency) =>
+  terms ? (currency === 'USD' ? terms.minUsd : terms.minEur) : DEFAULT_MIN;
 
 export function BalancesPage() {
   useDocumentTitle('Balances');
   const { mode } = useMode();
   const balances = useBalances(mode);
   const payouts = usePayouts(mode);
+  const termsQ = useWithdrawalTerms();
   const [payoutFor, setPayoutFor] = useState<Currency | null>(null);
+  const [toCancel, setToCancel] = useState<PayoutDto | null>(null);
+  const columns = makeColumns(setToCancel);
   const rows = payouts.data?.pages.flatMap((p) => p.data) ?? [];
   const inFlight = rows.some((p) => !isFinalPayout(p));
   const settlement = balances.data?.settlementDays ?? 2;
@@ -116,7 +180,14 @@ export function BalancesPage() {
                 <BalanceSkeleton />
               </>
             ) : (
-              balances.data.balances.map((b) => <BalanceCard key={b.currency} balance={b} onPayout={() => setPayoutFor(b.currency)} />)
+              balances.data.balances.map((b) => (
+                <BalanceCard
+                  key={b.currency}
+                  balance={b}
+                  minimum={minimumOf(termsQ.data, b.currency)}
+                  onPayout={() => setPayoutFor(b.currency)}
+                />
+              ))
             )}
           </div>
         )}
@@ -125,14 +196,13 @@ export function BalancesPage() {
           <Banner tone="info" title="How settlement works (sandbox: about 2 minutes)">
             The money from a successful payment first shows as <b>Pending</b> in your balance (not yet settled). In the sandbox it moves to{' '}
             <b>Available</b> after about 2 minutes, and then you can pay it out. In live mode settlement takes {settlement} days (T+
-            {settlement}). Refunds reduce your available balance immediately. Test payouts go to a simulated test bank, so no real money
-            moves.
+            {settlement}). Refunds reduce your available balance immediately. Test withdrawals are simulated, so no real money moves.
           </Banner>
         ) : (
           <Banner tone="info" title={`How settlement works (T+${settlement})`}>
             The money from a successful payment first shows as <b>Pending</b> in your balance (not yet settled). After {settlement} days it
-            moves to <b>Available</b>, and then you can pay it out to your bank account. Refunds reduce your available balance immediately.
-            Live payouts need two-factor authentication and an approved payout account in that currency: manage them in{' '}
+            moves to <b>Available</b>, and then you can withdraw it in USDT. A flat fee is deducted from each withdrawal. Refunds reduce
+            your available balance immediately. Live withdrawals need two-factor authentication and an approved wallet: manage them in{' '}
             <Link to="/settings?tab=payouts">Settings &gt; Payouts</Link>.
           </Banner>
         )}
@@ -140,7 +210,7 @@ export function BalancesPage() {
         <section aria-labelledby="payouts-title" className="stack">
           <div className="row between wrap">
             <h2 id="payouts-title" className="section-head">
-              Payouts
+              Withdrawals
             </h2>
             {inFlight && (
               <span className="muted small row" role="status">
@@ -154,12 +224,12 @@ export function BalancesPage() {
               error={payouts.error}
               onRetry={() => void payouts.refetch()}
               retrying={payouts.isFetching}
-              title="We could not load your payouts"
+              title="We could not load your withdrawals"
             />
           ) : (
             <>
               <DataTable
-                caption="Payouts"
+                caption="Withdrawals"
                 columns={columns}
                 rows={payouts.isPending ? undefined : rows}
                 loading={payouts.isPending}
@@ -167,24 +237,24 @@ export function BalancesPage() {
                 empty={
                   <EmptyState
                     icon="balances"
-                    title="No payouts yet"
+                    title="No withdrawals yet"
                     description={
                       mode === 'live'
-                        ? 'Payouts to your bank account will be listed here.'
-                        : 'Create a test payout from your available balance to see how payouts progress.'
+                        ? 'Your USDT withdrawals will be listed here.'
+                        : 'Make a test withdrawal from your available balance to see how withdrawals progress.'
                     }
                   />
                 }
               />
               {payouts.isError && (
-                <ErrorState error={payouts.error} onRetry={() => void payouts.fetchNextPage()} title="We could not load more payouts" />
+                <ErrorState error={payouts.error} onRetry={() => void payouts.fetchNextPage()} title="We could not load more withdrawals" />
               )}
               {payouts.hasNextPage && (
                 <div className="row end">
                   <Button
                     onClick={() => void payouts.fetchNextPage()}
                     loading={payouts.isFetchingNextPage}
-                    loadingLabel="Loading more payouts"
+                    loadingLabel="Loading more withdrawals"
                   >
                     Load more
                   </Button>
@@ -195,6 +265,7 @@ export function BalancesPage() {
         </section>
       </div>
 
+      <CancelWithdrawalDialog payout={toCancel} onClose={() => setToCancel(null)} />
       <CreatePayoutDialog
         open={!!target}
         onClose={() => setPayoutFor(null)}

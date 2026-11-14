@@ -1,5 +1,6 @@
 import { CURRENCIES, type AdminOverviewDto, type Currency } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
+import { openWithdrawalCount } from './withdrawals.js';
 
 const DAY = 86_400_000;
 
@@ -7,11 +8,12 @@ export async function overview(ctx: Ctx, now = new Date()): Promise<AdminOvervie
   const { db } = ctx;
   const week = new Date(now.getTime() - 7 * DAY).toISOString();
   const month = new Date(now.getTime() - 30 * DAY).toISOString();
-  const m = (await db.one<{ total: number; verified: number; fresh: number; pending: number }>(
+  const m = (await db.one<{ total: number; verified: number; fresh: number; pending: number; blocked: number }>(
     `SELECT COUNT(*) AS total,
             COUNT(*) FILTER (WHERE kyc_status = 'approved') AS verified,
             COUNT(*) FILTER (WHERE created_at >= ?) AS fresh,
-            COUNT(*) FILTER (WHERE kyc_status = 'pending_review') AS pending
+            COUNT(*) FILTER (WHERE kyc_status = 'pending_review') AS pending,
+            COUNT(*) FILTER (WHERE blocked_at IS NOT NULL) AS blocked
        FROM accounts`,
     week,
   ))!;
@@ -23,8 +25,12 @@ export async function overview(ctx: Ctx, now = new Date()): Promise<AdminOvervie
     month,
   );
   return {
-    merchants: { total: Number(m.total), verified: Number(m.verified), newLast7Days: Number(m.fresh) },
-    queues: { verificationsPending: Number(m.pending), payoutAccountsInReview: Number(banks) },
+    merchants: { total: Number(m.total), verified: Number(m.verified), newLast7Days: Number(m.fresh), blocked: Number(m.blocked) },
+    queues: {
+      verificationsPending: Number(m.pending),
+      payoutAccountsInReview: Number(banks),
+      withdrawalsOpen: await openWithdrawalCount(ctx),
+    },
     volume30d: CURRENCIES.map((currency) => {
       const v = vol.find((x) => x.currency === currency);
       return { currency, payments: Number(v?.payments ?? 0), amount: Number(v?.amount ?? 0), fees: Number(v?.fees ?? 0) };

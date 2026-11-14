@@ -19,6 +19,8 @@ export const ERROR_CODES = [
   'weak_password',
   'token_invalid',
   'recent_auth_required',
+  /** The account was blocked by Cash.ew staff: no payouts, no payments API. Contact support. */
+  'account_blocked',
   /** Staff console: a temporary password must be replaced before anything else. */
   'password_change_required',
   'kyc_required',
@@ -36,10 +38,20 @@ export const ERROR_CODES = [
   'processor_unavailable',
   'idempotency_conflict',
   'payment_not_refundable',
-  /** Payout accounts: one active (in review or approved) account per currency. */
+  /** Payout accounts (USDT wallets): the same network + address is already registered. */
   'payout_account_exists',
-  /** A live payout needs an APPROVED payout account in that currency (in review, rejected or missing). */
+  /** Payout accounts: the merchant already has the maximum number of active wallets. */
+  'payout_account_limit',
+  /** A live withdrawal needs an APPROVED payout account (in review, rejected or missing). */
   'payout_account_not_approved',
+  /** EUR balances cannot be withdrawn until staff have set the EUR→USD rate. */
+  'fx_rate_unavailable',
+  /** A live withdrawal is paused after the password or the two-factor authentication changed (anti-takeover). */
+  'withdrawals_paused',
+  /** A wallet cannot receive a live withdrawal for a while after it was approved (anti-takeover). */
+  'wallet_cooling_off',
+  /** The withdrawal is above the limit of one withdrawal or of the rolling 24 hours. */
+  'withdrawal_limit_exceeded',
   /** A short-lived request (e.g. "add a payout account") expired or was used up. */
   'request_expired',
 ] as const;

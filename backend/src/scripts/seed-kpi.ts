@@ -1,7 +1,8 @@
 import type { Currency, Mode } from '@cashew/shared';
 import { DAY_MS, addLedgerEntry, availableBalance } from '../modules/payments/ledger.js';
 import { recordPayment, refundPayment } from '../modules/payments/payments.js';
-import { TEST_DESTINATION, createPayout, syncPayoutStatuses } from '../modules/payments/payouts.js';
+import { AppError } from '../lib/errors.js';
+import { createPayout, syncPayoutStatuses } from '../modules/payments/payouts.js';
 import { openCtx } from './bootstrap.js';
 
 /**
@@ -148,7 +149,19 @@ try {
     }
   }
 
-  // A few payouts back in time (only what was available at that moment, so the ledger never goes negative).
+  // A few withdrawals back in time (only what was available at that moment, so the ledger never goes negative). Live ones need an approved wallet;
+  // EUR ones need the platform's EUR->USD rate (this dev script sets one if staff have not).
+  const wallet =
+    mode === 'live'
+      ? await ctx.db.one<{ id: string }>(
+          "SELECT id FROM bank_accounts WHERE account_id = ? AND status = 'approved' AND deleted_at IS NULL LIMIT 1",
+          accountId,
+        )
+      : undefined;
+  await ctx.db.run(
+    'UPDATE payout_settings SET eur_usd_rate_ppm = COALESCE(eur_usd_rate_ppm, 1085000), rate_updated_at = COALESCE(rate_updated_at, ?) WHERE id = 1',
+    new Date().toISOString(),
+  );
   let payouts = 0;
   for (const [daysAgo, currency, share] of [
     [62, 'USD', 0.6],
@@ -162,9 +175,14 @@ try {
     const at = new Date(now - daysAgo * DAY_MS + 10 * 3_600_000);
     const available = await availableBalance(ctx.db, accountId, mode, currency, at);
     const amount = Math.floor((available * share) / 10_000) * 10_000;
-    if (amount < 100) continue;
-    await createPayout(ctx, { accountId, mode, currency, amount, destination: TEST_DESTINATION, bankAccountId: null, at });
-    payouts++;
+    if (amount < 100 || (mode === 'live' && !wallet)) continue;
+    try {
+      await createPayout(ctx, { accountId, mode, currency, amount, walletId: wallet?.id ?? null, at });
+      payouts++;
+    } catch (e) {
+      // a LIVE withdrawal of a real account may be refused by the anti-takeover pauses or the limits: the seed just goes without it
+      if (!(e instanceof AppError)) throw e;
+    }
   }
   await syncPayoutStatuses(ctx, accountId);
   console.log(`Seeded ${made} ${mode} payments (${failed} rejected, ${refunded} refunds) and ${payouts} payouts for ${email}.`);

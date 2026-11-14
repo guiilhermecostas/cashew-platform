@@ -14,9 +14,26 @@ afterAll(async () => {
 
 describe('roles and permissions (the table everybody shares)', () => {
   it('support reads, reviewer also decides, admin does everything; nothing is granted by accident', () => {
-    expect([...ROLE_PERMISSIONS.support].sort()).toEqual(['merchants:read', 'payments:read', 'payout_accounts:read']);
+    expect([...ROLE_PERMISSIONS.support].sort()).toEqual([
+      'fees:read',
+      'merchants:read',
+      'payments:read',
+      'payout_accounts:read',
+      'payouts:read',
+    ]);
+    // the withdrawal desk (ADR-0017): everyone reads, reviewers and admins move money out, only admins change the terms
+    expect(hasPermission('support', 'payouts:process')).toBe(false);
+    expect(hasPermission('reviewer', 'payouts:read')).toBe(true);
+    expect(hasPermission('reviewer', 'payouts:process')).toBe(true);
+    expect(hasPermission('reviewer', 'payout_settings:manage')).toBe(false);
+    expect(hasPermission('support', 'payout_settings:manage')).toBe(false);
+    expect(hasPermission('reviewer', 'fees:read')).toBe(true);
+    expect(hasPermission('reviewer', 'fees:manage')).toBe(false); // only admins change what merchants are charged
+    expect(hasPermission('support', 'fees:manage')).toBe(false);
     expect(hasPermission('reviewer', 'kyc:review')).toBe(true);
     expect(hasPermission('reviewer', 'payout_accounts:review')).toBe(true);
+    expect(hasPermission('reviewer', 'merchants:block')).toBe(true); // blocking is a review decision (ADR-0016)
+    expect(hasPermission('support', 'merchants:block')).toBe(false);
     expect(hasPermission('reviewer', 'audit:read')).toBe(false);
     expect(hasPermission('reviewer', 'staff:manage')).toBe(false);
     expect(hasPermission('support', 'kyc:review')).toBe(false);
@@ -31,6 +48,8 @@ describe('every route × every role', () => {
     ['GET', '/api/admin/overview', 'merchants:read'],
     ['GET', '/api/admin/merchants', 'merchants:read'],
     ['GET', '/api/admin/merchants/:acct', 'merchants:read'],
+    ['POST', '/api/admin/merchants/:acct/block', 'merchants:block'],
+    ['POST', '/api/admin/merchants/:acct/unblock', 'merchants:block'],
     ['GET', '/api/admin/payments', 'payments:read'],
     ['GET', '/api/admin/verifications', 'kyc:review'],
     ['GET', '/api/admin/verifications/:acct', 'kyc:review'],
@@ -44,19 +63,53 @@ describe('every route × every role', () => {
     ['GET', '/api/admin/staff', 'staff:manage'],
     ['POST', '/api/admin/staff/:stf/disable', 'staff:manage'],
     ['POST', '/api/admin/staff/:stf/enable', 'staff:manage'],
+    ['GET', '/api/admin/fees/defaults', 'fees:read'],
+    ['GET', '/api/admin/merchants/:acct/fees', 'fees:read'],
+    ['GET', '/api/admin/fees/preview?method=card&currency=USD&amount=10000', 'fees:read'],
+    ['PUT', '/api/admin/fees/rules', 'fees:manage'],
+    ['DELETE', '/api/admin/fees/rules/fee_AAAAAAAAAAAAAAAAAAAAAA', 'fees:manage'],
+    ['GET', '/api/admin/withdrawals', 'payouts:read'],
+    ['GET', '/api/admin/withdrawals/:po', 'payouts:read'],
+    ['POST', '/api/admin/withdrawals/:po/start', 'payouts:process'],
+    ['POST', '/api/admin/withdrawals/:po/paid', 'payouts:process'],
+    ['POST', '/api/admin/withdrawals/:po/failed', 'payouts:process'],
+    ['POST', '/api/admin/withdrawals/:po/address', 'payouts:process'],
+    ['GET', '/api/admin/payout-settings', 'payouts:read'],
+    ['PUT', '/api/admin/payout-settings', 'payout_settings:manage'],
+    ['GET', '/api/admin/merchants/:acct/payout-terms', 'payouts:read'],
+    ['PUT', '/api/admin/merchants/:acct/payout-terms', 'payout_settings:manage'],
   ];
   const fill = (u: string) =>
     u
       .replace(':acct', 'acct_AAAAAAAAAAAAAAAAAAAAAA')
       .replace(':doc', 'doc_AAAAAAAAAAAAAAAAAAAAAA')
       .replace(':bank', 'bank_AAAAAAAAAAAAAAAAAAAAAA')
-      .replace(':stf', 'stf_AAAAAAAAAAAAAAAAAAAAAA');
-  const body = (url: string) => (url.endsWith('/reject') ? { reason: 'Not enough information.' } : {});
+      .replace(':stf', 'stf_AAAAAAAAAAAAAAAAAAAAAA')
+      .replace(':po', 'po_AAAAAAAAAAAAAAAAAAAAAA');
+  type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+  const body = (url: string) =>
+    url.endsWith('/reject') || url.endsWith('/block') || url.endsWith('/failed')
+      ? { reason: 'Not enough information.' }
+      : url.endsWith('/paid')
+        ? { txHash: 'ab'.repeat(32) }
+        : url.endsWith('/payout-settings')
+          ? {
+              feeUsd: 500,
+              minUsd: 10_000,
+              minEur: 10_000,
+              maxWithdrawalUsd: 5_000_000,
+              maxDailyUsd: 10_000_000,
+              walletCooloffHours: 0,
+              securityPauseHours: 0,
+            }
+          : url.endsWith('/payout-terms')
+            ? { feeUsd: null, maxWithdrawalUsd: null, maxDailyUsd: null }
+            : {};
 
   it('signed out: 401 everywhere', async () => {
     const c = new Client(t.app);
     for (const [m, url] of ROUTES) {
-      const r = await c.req(m as 'GET' | 'POST', fill(url), m === 'POST' ? body(url) : undefined);
+      const r = await c.req(m as Method, fill(url), m === 'POST' || m === 'PUT' ? body(url) : undefined);
       expect(r.status, `${m} ${url}`).toBe(401);
     }
   });
@@ -65,7 +118,7 @@ describe('every route × every role', () => {
     it(`${role}: allowed exactly where the permission table says`, async () => {
       const { c } = await staffClient(t, role);
       for (const [m, url, perm] of ROUTES) {
-        const r = await c.req(m as 'GET' | 'POST', fill(url), m === 'POST' ? body(url) : undefined);
+        const r = await c.req(m as Method, fill(url), m === 'POST' || m === 'PUT' ? body(url) : undefined);
         const allowed = hasPermission(role as StaffRole, perm);
         if (allowed) expect([401, 403], `${role} ${m} ${url}`).not.toContain(r.status);
         else {
@@ -85,6 +138,12 @@ describe('every route × every role', () => {
       '/api/admin/verifications/acct_AAAAAAAAAAAAAAAAAAAAAA/reject',
       '/api/admin/payout-accounts/bank_AAAAAAAAAAAAAAAAAAAAAA/approve',
       '/api/admin/payout-accounts/bank_AAAAAAAAAAAAAAAAAAAAAA/reject',
+      '/api/admin/merchants/acct_AAAAAAAAAAAAAAAAAAAAAA/block',
+      '/api/admin/merchants/acct_AAAAAAAAAAAAAAAAAAAAAA/unblock',
+      '/api/admin/withdrawals/po_AAAAAAAAAAAAAAAAAAAAAA/start',
+      '/api/admin/withdrawals/po_AAAAAAAAAAAAAAAAAAAAAA/paid',
+      '/api/admin/withdrawals/po_AAAAAAAAAAAAAAAAAAAAAA/failed',
+      '/api/admin/withdrawals/po_AAAAAAAAAAAAAAAAAAAAAA/address',
     ]) {
       const r = await c.post(url, { reason: 'No.' });
       expect(r.status, url).toBe(403);
@@ -310,8 +369,7 @@ describe('nothing secret ever leaves the API', () => {
       other.secret,
       admin.password,
       c.cookie!.split('=')[1]!,
-      '000123456789', // the merchant's account number
-      '021000021', // routing number
+      'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', // the merchant's wallet address
       'argon2',
     ];
     const urls = [
@@ -321,6 +379,8 @@ describe('nothing secret ever leaves the API', () => {
       '/api/admin/payments',
       '/api/admin/verifications',
       '/api/admin/payout-accounts',
+      '/api/admin/withdrawals',
+      '/api/admin/payout-settings',
       '/api/admin/audit?limit=100',
       '/api/admin/staff',
     ];
@@ -328,7 +388,7 @@ describe('nothing secret ever leaves the API', () => {
     await stepUp(t, c, admin);
     const detail = await c.get(`/api/admin/verifications/${m.accountId}`);
     expect(detail.status).toBe(200);
-    expect(detail.body.payoutAccounts[0].label).toBe('Account •••• 6789');
+    expect(detail.body.payoutAccounts[0].label).toBe('Tron (TRC20) · TR7NHq…Lj6t');
     const bodies = [JSON.stringify(detail.body)];
     for (const url of urls) {
       const r = await c.get(url);
