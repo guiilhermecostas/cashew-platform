@@ -1,5 +1,6 @@
 import type { ErrorCode } from '@cashew/shared';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
+import { noteServerBuild } from './build';
 
 /**
  * Typed fetch wrapper for the Cash.ew API.
@@ -59,7 +60,7 @@ export interface ApiOptions<T> {
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
   /** Validate (and type) the JSON response. */
-  schema?: ZodType<T>;
+  schema?: ZodType<T, ZodTypeDef, unknown>;
   /** For endpoints where 401 is an expected answer (login, reauth, initial session probe): do not trigger the sign-out flow. */
   expect401?: boolean;
   /** `'admin'` = the staff console realm (its own CSRF token and 401 handler). Default: the merchant realm. */
@@ -94,6 +95,7 @@ export async function api<T = unknown>(path: string, opts: ApiOptions<T> = {}): 
     throw new ApiError(0, 'network_error', 'We could not reach Cash.ew. Check your connection and try again.');
   }
 
+  noteServerBuild(res.headers.get('x-build-id'));
   const text = await res.text();
   let data: unknown = null;
   if (text) {

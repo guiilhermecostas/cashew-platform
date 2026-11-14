@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     '/webhooks': { target: API_TARGET, changeOrigin: false },
   };
   return {
+    // The commit this bundle was built from (Render sets RENDER_GIT_COMMIT); the server reports its own in `x-build-id` (lib/build.ts).
+    define: { __BUILD_ID__: JSON.stringify((process.env.RENDER_GIT_COMMIT ?? 'dev').slice(0, 12)) },
     plugins: [react()],
     server: {
       port: 5173,

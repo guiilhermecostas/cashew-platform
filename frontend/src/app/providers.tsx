@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StaleBuildNotice } from '../components/StaleBuildNotice';
 import { ToastProvider } from '../components/ui';
 import { isApiError } from '../lib/api';
 import { SessionProvider } from '../lib/session';
@@ -25,6 +26,7 @@ export function Providers({ children, client }: { children: ReactNode; client?: 
     <QueryClientProvider client={qc}>
       <ToastProvider>
         <SessionProvider>{children}</SessionProvider>
+        <StaleBuildNotice />
       </ToastProvider>
     </QueryClientProvider>
   );

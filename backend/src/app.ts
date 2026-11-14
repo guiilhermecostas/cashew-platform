@@ -16,6 +16,7 @@ import { SessionService } from './lib/session.js';
 import type { Ctx } from './lib/context.js';
 import { authenticateRequest } from './plugins/guards.js';
 import { healthRoutes } from './plugins/health.js';
+import { registerBuildId } from './plugins/build-id.js';
 import { registerSecurityHeaders } from './plugins/security-headers.js';
 import { isMachinePath, registerWeb } from './plugins/web.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -105,6 +106,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
 
   // ── security headers (CSP, HSTS, framing, caching of API responses): plugins/security-headers.ts ──
   await registerSecurityHeaders(app, env);
+  registerBuildId(app);
 
   await app.register(cookie);
   await app.register(rateLimit, {

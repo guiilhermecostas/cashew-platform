@@ -1335,3 +1335,22 @@ select.control {
   color: var(--muted);
   text-align: center;
 }
+
+/* "A new version is available" (components/StaleBuildNotice.tsx) */
+.stale-build {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 14%);
+  font-size: var(--font-sm);
+}

@@ -104,7 +104,13 @@ export type StaffDto = z.infer<typeof StaffSchema>;
 
 export const StaffSessionSchema = z.object({
   staff: StaffSchema,
-  permissions: z.array(StaffPermissionSchema),
+  /**
+   * Read leniently: a permission this build does not know (the server is newer than the page that is open) is dropped instead of making the
+   * whole session unreadable, which used to look like "signed out" to a tab that was opened before an update.
+   */
+  permissions: z
+    .array(z.string())
+    .transform((all) => all.filter((p): p is StaffPermission => (STAFF_PERMISSIONS as readonly string[]).includes(p))),
   /** While true every call except session / logout / password change answers 403 `password_change_required`. */
   mustChangePassword: z.boolean(),
   /** Decisions are allowed until this instant (step-up); null = a fresh code is needed first. */
