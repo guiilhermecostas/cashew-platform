@@ -1,6 +1,6 @@
 # Cash.ew
 > Cash.ew is a payments platform for USD and EUR card payments. Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
-Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Outbound webhooks to merchants are not available yet: poll `GET /v1/payment-sessions/:id`.
+Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Results are delivered by signed webhooks (HMAC-SHA256, `Cash.ew-Signature`); `GET /v1/payment-sessions/:id` is the source of truth and the fallback.
 ## Docs
 - [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.
 ## Sections in the full guide

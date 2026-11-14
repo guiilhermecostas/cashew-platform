@@ -11,7 +11,7 @@ import {
 } from '@cashew/shared';
 import { buildDocTree, buildSections } from './tree';
 import { sectionText } from './text';
-import { buildLlmMarkdown } from './llm';
+import { buildLlmMarkdown, buildLlmsIndex } from './llm';
 import { OPENSSL_SNIPPET, VERIFY_SAMPLES, eventExample, eventJson } from './webhooks-samples';
 
 const BASE = 'https://api.example.com';
@@ -41,6 +41,9 @@ describe('Webhooks documentation group', () => {
     const all = buildSections(BASE);
     expect(all.find((s) => s.id === 'webhooks')!.title).toBe('Getting the result: webhooks or polling');
     expect(all.map((s) => sectionText(s, BASE)).join(' ')).not.toMatch(/not available yet|not delivered/);
+    // ... and so is it in the short index for AI assistants (the generated llms.txt)
+    expect(buildLlmsIndex()).not.toMatch(/not available yet|not delivered/);
+    expect(buildLlmsIndex()).toMatch(/signed webhooks/);
   });
 
   it('the verification topic has every sub-section the brief asks for', () => {
