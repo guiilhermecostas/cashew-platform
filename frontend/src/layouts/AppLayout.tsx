@@ -179,7 +179,6 @@ function Notifications() {
     <Popover label="Notifications" panelLabel="Notifications" triggerClassName="icon-btn ghost" trigger={<Icon name="bell" />}>
       <div className="popover-head">Notifications</div>
       <div className="popover-empty">
-        <Icon name="bell" size={22} />
         <b>You&apos;re all caught up</b>
         <span>New activity on your account will show up here.</span>
       </div>

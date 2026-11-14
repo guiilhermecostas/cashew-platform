@@ -51,3 +51,16 @@ describe('shell animation coordination', () => {
     window.removeEventListener(SHELL_SETTLED_EVENT, settled);
   });
 });
+
+describe('notifications panel', () => {
+  it('opens from the bell and its empty state is text only: no icon above the message', async () => {
+    const user = userEvent.setup();
+    mockApi((url) => (url.startsWith('/api/auth/session') ? { body: session() } : url.startsWith('/api/') ? { body: {} } : undefined));
+    renderApp('/home');
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+    const empty = document.querySelector('.popover-empty')!;
+    expect(empty).toHaveTextContent("You're all caught up");
+    expect(empty).toHaveTextContent('New activity on your account will show up here.');
+    expect(empty.querySelector('svg')).toBeNull(); // clean: only the text
+  });
+});
