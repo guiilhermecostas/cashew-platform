@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { CodeBlock, Icon, Table, Tabs, useToast } from '../../../components/ui';
+import { CodeBlock, CopyButton, Icon, Table, Tabs, useToast, type IconName } from '../../../components/ui';
 import { useDocs } from './context';
+import { Highlighted, highlightLang } from './highlight';
 import { Inline } from './Inline';
-import { LANGS, LANG_LABEL, type Lang, type Param, type Sample } from './content';
+import { MethodBadge } from './MethodBadge';
+import { LANGS, LANG_LABEL, type HttpMethod, type Lang, type Param, type Sample, type Tone } from './content';
 import { plain } from './content/text';
 
 /** cURL · Node.js · Python · PHP · Go switcher for one example. The choice is shared by every sample on the page. */
@@ -19,7 +21,11 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
         items={available.map((l) => ({
           id: l,
           label: LANG_LABEL[l],
-          content: <CodeBlock code={sample[l]!} label={`Copy ${LANG_LABEL[l]} example`} />,
+          content: (
+            <CodeBlock code={sample[l]!} label={`Copy ${LANG_LABEL[l]} example`}>
+              <Highlighted code={sample[l]!} lang={highlightLang(l)} />
+            </CodeBlock>
+          ),
         }))}
       />
       {note}
@@ -28,54 +34,111 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
 }
 
 /** A captioned block (JSON responses, shell scripts). */
-export function Snippet({ caption, code, tone }: { caption: string; code: string; tone?: 'response' }) {
+export function Snippet({ caption, code, tone, language }: { caption: string; code: string; tone?: 'response'; language?: string }) {
   return (
     <figure className={`docs-fig${tone ? ' docs-fig-response' : ''}`}>
       <figcaption>{caption}</figcaption>
-      <CodeBlock code={code} label={`Copy ${plain(caption).toLowerCase()}`} />
+      <CodeBlock code={code} label={`Copy ${plain(caption).toLowerCase()}`}>
+        <Highlighted code={code} lang={tone ? 'json' : highlightLang(language ?? '')} />
+      </CodeBlock>
     </figure>
   );
 }
 
-export function EndpointCard({
+/**
+ * "POST  /v1/payment-sessions  [copy]" and, under it, the headers the call needs as chips, then the one-line summary and the rate limit.
+ * (The copy button copies the path exactly as shown.)
+ */
+export function EndpointLine({
   method,
   path,
   summary,
   limit,
+  headers,
+  optionalHeaders,
 }: {
-  method: 'GET' | 'POST';
+  method: HttpMethod;
   path: string;
   summary: string;
   limit?: string | undefined;
+  headers?: string[] | undefined;
+  optionalHeaders?: string[] | undefined;
 }) {
   return (
     <div className="docs-endpoint-card">
       <div className="docs-endpoint">
-        <span className={`docs-method docs-method-${method.toLowerCase()}`}>{method}</span>
+        <MethodBadge method={method} />
         <code className="mono">{path}</code>
+        <CopyButton value={path} label={`Copy path ${path}`} />
       </div>
-      <p>
+      <p className="docs-endpoint-summary">
         <Inline text={summary} />
       </p>
       <ul className="docs-chips" aria-label="Endpoint details">
-        <li>Bearer key</li>
-        {limit && <li>{limit}</li>}
+        {(headers?.length || optionalHeaders?.length) && <li className="docs-chips-label">Headers</li>}
+        {headers?.map((h) => (
+          <li key={h}>
+            <code className="mono">{h}</code>
+          </li>
+        ))}
+        {optionalHeaders?.map((h) => (
+          <li key={h} className="docs-chip-optional" title="Optional">
+            <code className="mono">{h}</code> <span>optional</span>
+          </li>
+        ))}
+        {limit && <li className="docs-chip-limit">{limit}</li>}
       </ul>
+    </div>
+  );
+}
+
+const CALLOUT_ICON: Record<Tone, IconName> = { info: 'info', warn: 'warning', bad: 'alert', good: 'success' };
+
+/**
+ * A note in the text: neutral for information, light orange for what is required or easy to get wrong, red for errors, green for good news.
+ * (A static note, not a live region: nothing here changes while you read.)
+ */
+export function Callout({ tone, title, children }: { tone: Tone; title?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className={`docs-callout docs-callout-${tone}`} role="note">
+      <Icon name={CALLOUT_ICON[tone]} size={16} />
+      <div>
+        {title && <b>{title}</b>}
+        {title && children ? ' ' : null}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Points from the text to an example that lives in the code panel (wide screens), and shows the panel's choice. */
+export function PanelPointer({ caption, selected, onShow }: { caption: string; selected: boolean; onShow: () => void }) {
+  return (
+    <div className="docs-pointer">
+      <button type="button" className="docs-pointer-btn" aria-pressed={selected} onClick={onShow}>
+        <Icon name="chevron" size={14} />
+        <span>
+          Show in the code panel: <b>{plain(caption)}</b>
+        </span>
+      </button>
     </div>
   );
 }
 
 export function Mistakes({ items }: { items: string[] }) {
   return (
-    <aside className="docs-mistakes" aria-label="Common mistakes">
-      <p className="docs-mistakes-title">Common mistakes</p>
-      <ul>
-        {items.map((x) => (
-          <li key={x}>
-            <Inline text={x} />
-          </li>
-        ))}
-      </ul>
+    <aside className="docs-callout docs-callout-warn docs-mistakes" aria-label="Common mistakes">
+      <Icon name="warning" size={16} />
+      <div>
+        <p className="docs-mistakes-title">Common mistakes</p>
+        <ul>
+          {items.map((x) => (
+            <li key={x}>
+              <Inline text={x} />
+            </li>
+          ))}
+        </ul>
+      </div>
     </aside>
   );
 }
@@ -101,6 +164,7 @@ export function ParamTable({
   collapsible?: boolean | undefined;
   open?: boolean | undefined;
 }) {
+  const required = rows.filter((r) => r.required === true).map((r) => r.name);
   const table = (
     <Table caption={caption} className="docs-table">
       <thead>
@@ -132,12 +196,31 @@ export function ParamTable({
       </tbody>
     </Table>
   );
+  // "Required: amount, currency", like the reference: said once, above the request tables, so nobody has to scan for the badges.
+  const note =
+    required.length > 0 && /request|body|parameters/i.test(caption) ? (
+      <Callout tone="warn" title="Required:">
+        {required.map((n, i) => (
+          <span key={n}>
+            {i > 0 && ', '}
+            <code className="mono">{n}</code>
+          </span>
+        ))}
+        .
+      </Callout>
+    ) : null;
+  const content = (
+    <>
+      {note}
+      {table}
+    </>
+  );
   return collapsible ? (
     <Collapsible caption={caption} defaultOpen={open ?? true}>
-      {table}
+      {content}
     </Collapsible>
   ) : (
-    table
+    content
   );
 }
 

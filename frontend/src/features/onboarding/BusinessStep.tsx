@@ -95,7 +95,7 @@ export function BusinessStep({ kyc, onSaved, onNext }: { kyc: KycStateDto; onSav
           error={errors.country || undefined}
           required
           options={COUNTRY_CODES.map((c) => ({ value: c, label: COUNTRIES[c] }))}
-          hint="Payouts are available in USD (United States) and EUR (euro area)."
+          hint="Available in most countries. A few are restricted by international sanctions."
         />
         <div className="step-actions">
           <span />

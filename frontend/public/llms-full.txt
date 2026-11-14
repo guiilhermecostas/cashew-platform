@@ -257,7 +257,9 @@ A payment session is a checkout link waiting for your customer. Creating one ret
 
 **Endpoint:** `POST /v1/payment-sessions` : Create a payment session and get its checkout link. (limit: 30 requests/min per key)
 
-Headers: `Authorization: Bearer YOUR_SECRET_KEY`, `Content-Type: application/json` and optionally `Idempotency-Key`. Unknown properties are rejected.
+Headers: `Authorization`, `Content-Type`, `Idempotency-Key` (optional).
+
+Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`Content-Type: application/json`). Unknown properties are rejected.
 
 ### Parameters
 
@@ -580,6 +582,30 @@ Read a session’s current status, or page through all of them.
 
 **Endpoint:** `GET /v1/payment-sessions/:id` : Returns the payment session object. The session must belong to the mode of your key. (limit: 100 requests/min per key)
 
+Headers: `Authorization`.
+
+Retrieve a payment session:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
 What you’ll see: a session that was paid:
 
 ```json
@@ -596,6 +622,8 @@ What you’ll see: a session that was paid:
 ### List, filter & paginate
 
 **Endpoint:** `GET /v1/payment-sessions` : Newest first. Pages through every session of the mode of your key. (limit: 100 requests/min per key)
+
+Headers: `Authorization`.
 
 **Query parameters**
 
@@ -877,6 +905,8 @@ Return money for a succeeded payment.
 
 **Endpoint:** `POST /v1/payment-sessions/:id/refunds` : Refund all or part of a succeeded payment. (limit: 100 requests/min per key)
 
+Headers: `Authorization`, `Content-Type`.
+
 **Refund request body**
 
 | Field | Type | Required | Description |
@@ -973,6 +1003,30 @@ What you’ll see: refunding something that is not refundable (409):
 Your available and pending funds per currency, for the mode of your key.
 
 **Endpoint:** `GET /v1/balance` : Available and pending funds in USD and EUR. (limit: 100 requests/min per key)
+
+Headers: `Authorization`.
+
+Retrieve your balance:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/balance" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/balance', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
 
 What you’ll see (200):
 

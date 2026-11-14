@@ -1,4 +1,4 @@
-import type { Block, DocSection } from './model';
+import type { Block, DocSection, HttpMethod } from './model';
 import { operateSections } from './operate';
 import { sessionSections } from './sessions';
 import { startSections } from './start';
@@ -16,6 +16,8 @@ export interface DocSub {
 export interface DocTopic extends DocSection {
   group: string;
   subs: DocSub[];
+  /** Method of the first endpoint the topic documents (the badge in the navigation), or null for a topic that is not an API call. */
+  method: HttpMethod | null;
 }
 export interface DocGroup {
   id: string;
@@ -72,6 +74,9 @@ export const LEGACY_TOPIC_IDS: Readonly<Record<string, string>> = {
   'go-live': 'going-live',
 };
 
+export const methodOf = (blocks: readonly Block[]): HttpMethod | null =>
+  blocks.find((b): b is Extract<Block, { t: 'endpoint' }> => b.t === 'endpoint')?.method ?? null;
+
 export const subsOf = (blocks: readonly Block[]): DocSub[] => blocks.flatMap((b) => (b.t === 'sub' ? [{ id: b.id, title: b.title }] : []));
 
 /** The pieces of a topic: the blocks before the first sub-section, then each sub-section with its own blocks. */
@@ -94,7 +99,7 @@ export function buildDocTree(base: string): DocGroup[] {
     topics: g.topics.map((id) => {
       const s = all.find((x) => x.id === id);
       if (!s) throw new Error(`Documentation group "${g.id}" names an unknown topic "${id}"`);
-      return { ...s, group: g.id, subs: subsOf(s.blocks) };
+      return { ...s, group: g.id, subs: subsOf(s.blocks), method: methodOf(s.blocks) };
     }),
   }));
 }

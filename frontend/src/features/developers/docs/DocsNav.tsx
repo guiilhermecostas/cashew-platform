@@ -1,27 +1,19 @@
 import type { MouseEvent } from 'react';
 import type { DocGroup } from './content';
 import { useDocs } from './context';
+import { MethodBadge } from './MethodBadge';
 
 /**
- * The left navigation tree: groups > topics > (for the open topic) its sub-sections. Items are real links (so they can be opened in a new
- * tab); a plain click goes through the router, which keeps back/forward working. `aria-current="page"` marks the open topic.
+ * The left navigation: groups > topics. API topics carry their method as a small badge on the right (POST / GET …). Items are real links (so
+ * they can be opened in a new tab); a plain click goes through the router, which keeps back/forward working. `aria-current="page"` marks the
+ * open topic. The sub-sections of a topic are listed under its subtitle ("On this page"), not here: this list stays short and easy to scan.
  */
-export function DocsNav({
-  tree,
-  topicId,
-  subId,
-  onNavigate,
-}: {
-  tree: DocGroup[];
-  topicId: string;
-  subId: string | null;
-  onNavigate?: () => void;
-}) {
+export function DocsNav({ tree, topicId, onNavigate }: { tree: DocGroup[]; topicId: string; onNavigate?: () => void }) {
   const { goto, hrefFor } = useDocs();
-  const go = (topic: string, sub?: string) => (e: MouseEvent) => {
+  const go = (topic: string) => (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    goto(topic, sub);
+    goto(topic);
     onNavigate?.();
   };
   return (
@@ -33,27 +25,20 @@ export function DocsNav({
               {g.title}
             </p>
             <ul className="docs-nav-topics" aria-labelledby={`docs-nav-${g.id}`}>
-              {g.topics.map((t) => {
-                const open = t.id === topicId;
-                return (
-                  <li key={t.id}>
-                    <a href={hrefFor(t.id)} aria-current={open && !subId ? 'page' : open ? 'true' : undefined} onClick={go(t.id)}>
-                      {t.title}
-                    </a>
-                    {open && t.subs.length > 0 && (
-                      <ul className="docs-nav-subs">
-                        {t.subs.map((s) => (
-                          <li key={s.id}>
-                            <a href={hrefFor(t.id, s.id)} aria-current={subId === s.id ? 'location' : undefined} onClick={go(t.id, s.id)}>
-                              {s.title}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
+              {g.topics.map((t) => (
+                <li key={t.id}>
+                  {/* The method is the link's DESCRIPTION, not part of its name: "Create a payment", described as "POST". */}
+                  <a
+                    href={hrefFor(t.id)}
+                    aria-current={t.id === topicId ? 'page' : undefined}
+                    aria-describedby={t.method ? `docs-nav-m-${t.id}` : undefined}
+                    onClick={go(t.id)}
+                  >
+                    <span className="docs-nav-title">{t.title}</span>
+                    {t.method && <MethodBadge method={t.method} id={`docs-nav-m-${t.id}`} aria-hidden="true" />}
+                  </a>
+                </li>
+              ))}
             </ul>
           </li>
         ))}

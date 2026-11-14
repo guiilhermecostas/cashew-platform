@@ -3,13 +3,21 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../../../components/ui';
 import { useMediaQuery, usePersistentState } from '../../../lib/hooks';
 import { useMode } from '../../../lib/mode';
-import { LANGS, buildDocTree, resolveTopicId, type Lang } from './content';
-import { DocsContext, docHref } from './context';
+import { LANGS, buildDocTree, buildPanel, resolveTopicId, type Lang } from './content';
+import { CodePanel } from './CodePanel';
+import { DocsContext, docHref, type PanelSelection } from './context';
 import { DocsNav } from './DocsNav';
 import { TopicView } from './Render';
 import { SearchResults } from './SearchResults';
 import { Toc } from './Toc';
+import { useScrollSpy } from './useScrollSpy';
 import './docs.css';
+
+/**
+ * From this width the examples move into the code panel beside the text (three columns). The page also has the app's own 232 px sidebar, so
+ * the text column would be too narrow below it: narrower windows keep the code inline, in the text, like before.
+ */
+export const PANEL_MIN_WIDTH = 1400;
 
 /** Anchor that goes through the router on a plain click (so back/forward work) and stays a real link for "open in a new tab". */
 function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string }; dir: 'prev' | 'next'; onGo: (id: string) => void }) {
@@ -30,9 +38,10 @@ function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string };
 }
 
 /**
- * Documentation tab: a grouped navigation tree on the left, ONE topic at a time in the middle (with breadcrumb and previous/next) and an
- * "On this page" rail with scroll-spy on the right. The open topic lives in the URL (`?tab=docs&doc=create-payment#parameters`), so deep
- * links and the browser's back/forward buttons work. The content is typed data in ./content.
+ * Documentation tab (an API reference): search on top; a grouped navigation on the left (API topics carry a POST / GET badge); ONE topic at a
+ * time in the middle (eyebrow, title, subtitle, "On this page", text, tables, notes, previous/next); and, on wide screens, a sticky dark code
+ * panel on the right with the request (language tabs, copy) and the response. The open topic lives in the URL
+ * (`?tab=docs&doc=create-payment#parameters`), so deep links and the browser's back/forward buttons work. The content is typed data in ./content.
  */
 export function DocsPanel() {
   const { mode } = useMode();
@@ -57,7 +66,37 @@ export function DocsPanel() {
   const next = topics[index + 1];
 
   const wide = useMediaQuery('(min-width: 1000px)');
-  const xwide = useMediaQuery('(min-width: 1320px)');
+  const panelWidth = useMediaQuery(`(min-width: ${PANEL_MIN_WIDTH}px)`);
+
+  // The code panel: what the topic's examples are, which one is shown, and the section being read (the panel follows it).
+  const model = useMemo(() => buildPanel(topic.blocks, base), [topic, base]);
+  const hasCode = model.requests.length + model.responses.length > 0;
+  const showPanel = panelWidth && hasCode;
+  const [picked, setPicked] = useState<PanelSelection & { topic: string }>({ topic: topicId, request: null, response: null });
+  const selection: PanelSelection =
+    picked.topic === topicId
+      ? { request: picked.request ?? model.requests[0]?.id ?? null, response: picked.response ?? model.responses[0]?.id ?? null }
+      : { request: model.requests[0]?.id ?? null, response: model.responses[0]?.id ?? null };
+  const select = useCallback(
+    (kind: 'request' | 'response', id: string) =>
+      setPicked((p) => ({ ...(p.topic === topicId ? p : { topic: topicId, request: null, response: null }), [kind]: id })),
+    [topicId],
+  );
+  const [reading, setReading] = useState<string>('');
+  const [spy, setSpy] = useScrollSpy(topicId, topic.subs);
+  // A deep link (#sub) or a click in "On this page" marks that section as the one being read right away.
+  useEffect(() => {
+    if (subId) setSpy(subId);
+  }, [subId, setSpy]);
+  useEffect(() => {
+    // Reading a new section: show ITS example and ITS response (when it has them).
+    if (!showPanel || spy === reading) return;
+    setReading(spy);
+    const req = model.requests.find((e) => e.sub === spy);
+    const res = model.responses.find((e) => e.sub === spy);
+    if (req) select('request', req.id);
+    if (res) select('response', res.id);
+  }, [spy, reading, showPanel, model, select]);
   const [browse, setBrowse] = useState(false);
   const [raw, setRaw] = useState('');
   const query = raw.trim();
@@ -85,10 +124,15 @@ export function DocsPanel() {
     }
   }, [topicId, subId]);
 
-  // "/" jumps to the search box (like most docs sites), unless you are typing somewhere.
+  // "/" and Ctrl/⌘ + K jump to the search box (like most docs sites); "/" is ignored while you are typing somewhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        search.current?.focus();
+        return;
+      }
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
       e.preventDefault();
@@ -103,12 +147,52 @@ export function DocsPanel() {
     search.current?.focus();
   }, []);
 
-  const ctx = useMemo(() => ({ lang, setLang, mode, base, goto, hrefFor }), [lang, setLang, mode, base, goto, hrefFor]);
-  const nav = <DocsNav tree={tree} topicId={topicId} subId={subId} onNavigate={() => setBrowse(false)} />;
+  const panel = useMemo(
+    () => (showPanel ? { idOf: model.idOf, selection, select } : null),
+    // `selection` is rebuilt every render from its parts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showPanel, model, selection.request, selection.response, select],
+  );
+  const ctx = useMemo(() => ({ lang, setLang, mode, base, goto, hrefFor, panel }), [lang, setLang, mode, base, goto, hrefFor, panel]);
+  const nav = <DocsNav tree={tree} topicId={topicId} onNavigate={() => setBrowse(false)} />;
 
   return (
     <DocsContext.Provider value={ctx}>
-      <div className={`docs${xwide ? ' docs-3' : ''}`} ref={root}>
+      <div className={`docs${showPanel ? ' docs-3' : ''}`} ref={root}>
+        <div className="docs-tools" role="search">
+          <div className="docs-search">
+            <Icon name="search" size={16} />
+            <input
+              ref={search}
+              type="search"
+              className="control"
+              aria-label="Search the documentation"
+              placeholder="Search topics, endpoints, error codes…  (press / )"
+              autoComplete="off"
+              spellCheck={false}
+              value={raw}
+              onChange={(e) => setRaw(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && raw) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRaw('');
+                } else if (e.key === 'ArrowDown' && query) {
+                  e.preventDefault();
+                  document.querySelector<HTMLElement>('a.docs-result')?.focus();
+                }
+              }}
+            />
+            <kbd className="docs-kbd" aria-hidden="true">
+              /
+            </kbd>
+          </div>
+          <p className="docs-mode muted small">
+            Snippets are for <b>{mode === 'test' ? 'Test' : 'Live'} mode</b>: use an{' '}
+            <code className="mono">{mode === 'test' ? 'sk_test_' : 'sk_live_'}</code> key.
+          </p>
+        </div>
+
         {wide ? (
           <aside className="docs-side">{nav}</aside>
         ) : (
@@ -133,50 +217,20 @@ export function DocsPanel() {
         )}
 
         <div className="docs-body">
-          <div className="docs-tools" role="search">
-            <div className="docs-search">
-              <Icon name="search" size={16} />
-              <input
-                ref={search}
-                type="search"
-                className="control"
-                aria-label="Search the documentation"
-                placeholder="Search topics, endpoints, error codes…  (press / )"
-                autoComplete="off"
-                spellCheck={false}
-                value={raw}
-                onChange={(e) => setRaw(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && raw) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setRaw('');
-                  } else if (e.key === 'ArrowDown' && query) {
-                    e.preventDefault();
-                    document.querySelector<HTMLElement>('a.docs-result')?.focus();
-                  }
-                }}
-              />
-            </div>
-            <p className="docs-mode muted small">
-              Snippets are for <b>{mode === 'test' ? 'Test' : 'Live'} mode</b>: use an{' '}
-              <code className="mono">{mode === 'test' ? 'sk_test_' : 'sk_live_'}</code> key.
-            </p>
-          </div>
-
           {query ? (
             <SearchResults tree={tree} query={query} onClear={clear} onOpen={() => setRaw('')} />
           ) : (
             <>
-              {!xwide && <Toc topicId={topicId} subs={topic.subs} rail={false} />}
-              <nav className="docs-crumbs" aria-label="Breadcrumb">
-                <ol>
-                  <li>{group.title}</li>
-                  <li aria-current="page">{topic.title}</li>
-                </ol>
-              </nav>
-              <article className="docs-main" aria-label="API documentation">
-                <TopicView key={topic.id} topic={topic} />
+              <article className={`docs-article${showPanel ? ' has-panel' : ''}`} aria-label="API documentation">
+                <div className="docs-main">
+                  <TopicView
+                    key={topic.id}
+                    topic={topic}
+                    eyebrow={group.title}
+                    toc={<Toc topicId={topicId} subs={topic.subs} active={spy} onPick={setSpy} />}
+                  />
+                </div>
+                {showPanel && <CodePanel requests={model.requests} responses={model.responses} selection={selection} onSelect={select} />}
               </article>
               <nav className="docs-pager" aria-label="Previous and next topics">
                 {prev ? <PagerLink topic={prev} dir="prev" onGo={goto} /> : <span />}
@@ -188,12 +242,6 @@ export function DocsPanel() {
             {query ? 'Search results shown' : ''}
           </p>
         </div>
-
-        {xwide && !query && (
-          <aside className="docs-rail">
-            <Toc topicId={topicId} subs={topic.subs} rail />
-          </aside>
-        )}
       </div>
     </DocsContext.Provider>
   );

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { TEST_CARDS, TEST_CARD_HELP } from '@cashew/shared';
-import { Banner, Checkbox, CopyButton, LinkButton, Table } from '../../../components/ui';
+import { Checkbox, CopyButton, LinkButton, Table } from '../../../components/ui';
 import { digitsOnly } from '../../checkout/TestCardsPanel';
 import { Builder } from './Builder';
-import { CodeTabs, CopyLink, DataTable, EndpointCard, Mistakes, ParamTable, Snippet } from './blocks';
-import { splitTopic, type Block, type DocTopic } from './content';
+import { Callout, CodeTabs, CopyLink, DataTable, EndpointLine, Mistakes, PanelPointer, ParamTable, Snippet } from './blocks';
+import { isPanelBlock, splitTopic, type Block, type DocTopic } from './content';
 import { useDocs } from './context';
 import { FlowDiagram } from './FlowDiagram';
 import { Inline } from './Inline';
@@ -82,8 +82,26 @@ function TestCards() {
   );
 }
 
+/** Caption of a block that lives in the code panel (for the pointer that replaces it in the text). */
+const captionOf = (b: Block): string => ('caption' in b ? b.caption : '');
+
 export function BlockView({ b }: { b: Block }) {
-  const { base } = useDocs();
+  const { base, panel } = useDocs();
+  // Wide screens: examples (requests, scripts, responses) are in the code panel; the text only points at them.
+  if (panel && isPanelBlock(b)) {
+    const id = panel.idOf(b);
+    if (id) {
+      const selected = id === panel.selection.request || id === panel.selection.response;
+      return (
+        <PanelPointer
+          caption={captionOf(b)}
+          selected={selected}
+          onShow={() => panel.select(id.startsWith('res-') ? 'response' : 'request', id)}
+        />
+      );
+    }
+  }
+  if (!panel && b.t === 'request' && b.panelOnly) return null; // inline, the request builder already shows this call
   switch (b.t) {
     case 'p':
       return (
@@ -125,16 +143,25 @@ export function BlockView({ b }: { b: Block }) {
         </dl>
       );
     case 'endpoint':
-      return <EndpointCard method={b.method} path={b.path} summary={b.summary} limit={b.limit} />;
+      return (
+        <EndpointLine
+          method={b.method}
+          path={b.path}
+          summary={b.summary}
+          limit={b.limit}
+          headers={b.headers}
+          optionalHeaders={b.optionalHeaders}
+        />
+      );
     case 'params':
       return <ParamTable caption={b.caption} rows={b.rows} collapsible={b.collapsible} open={b.open} />;
     case 'table':
       return <DataTable caption={b.caption} head={b.head} rows={b.rows} collapsible={b.collapsible} open={b.open} />;
     case 'callout':
       return (
-        <Banner tone={b.tone} title={b.title} role="none">
+        <Callout tone={b.tone} title={<Inline text={b.title} />}>
           {b.text && <Inline text={b.text} />}
-        </Banner>
+        </Callout>
       );
     case 'mistakes':
       return <Mistakes items={b.items} />;
@@ -155,7 +182,7 @@ export function BlockView({ b }: { b: Block }) {
         </div>
       );
     case 'code':
-      return <Snippet caption={b.caption} code={b.code} />;
+      return <Snippet caption={b.caption} code={b.code} language={b.language ?? ''} />;
     case 'builder':
       return <Builder id={b.id} />;
     case 'sigcalc':
@@ -184,11 +211,15 @@ export function BlockView({ b }: { b: Block }) {
   }
 }
 
-/** One topic: heading, lead, introduction, then each sub-section under its own heading. */
-export function TopicView({ topic }: { topic: DocTopic }) {
+/**
+ * One topic: the group as a small orange eyebrow, the heading, a one-sentence subtitle, the compact "On this page" list (`toc`), the
+ * introduction, then each sub-section under its own heading.
+ */
+export function TopicView({ topic, eyebrow, toc }: { topic: DocTopic; eyebrow: string; toc?: ReactNode }) {
   const { intro, subs } = splitTopic(topic.blocks);
   return (
     <section className="docs-section" aria-labelledby="docs-topic-h">
+      <p className="docs-eyebrow">{eyebrow}</p>
       <div className="docs-h2">
         <h2 id="docs-topic-h" tabIndex={-1}>
           {topic.title}
@@ -198,6 +229,7 @@ export function TopicView({ topic }: { topic: DocTopic }) {
       <p className="docs-lead">
         <Inline text={topic.lead} />
       </p>
+      {toc}
       {intro.map((b, i) => (
         <BlockView key={i} b={b} />
       ))}

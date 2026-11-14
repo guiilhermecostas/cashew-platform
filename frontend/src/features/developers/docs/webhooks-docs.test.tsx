@@ -63,12 +63,20 @@ describe('Webhooks documentation (rendered)', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Webhooks overview' })).toBeInTheDocument();
   });
 
-  it('every event type has its own example payload, and the page offers copy buttons', async () => {
+  it('every event type has its own example payload in the code panel, and the page offers copy buttons', async () => {
+    const user = userEvent.setup();
     const { article } = await open('webhooks-payloads');
     for (const type of WEBHOOK_EVENT_TYPES)
       expect(within(article).getByRole('heading', { level: 3, name: type }), type).toBeInTheDocument();
     expect(within(article).getAllByRole('button', { name: /^Copy/ }).length).toBeGreaterThanOrEqual(6);
-    expect(article.textContent).toContain('"type": "payment.succeeded"');
+    // the panel shows one payload at a time: pick each one, and it is exactly that event
+    const panel = within(screen.getByRole('complementary', { name: 'Code examples' }));
+    const choose = panel.getByRole('combobox', { name: 'Response example' });
+    for (const type of WEBHOOK_EVENT_TYPES) {
+      await user.selectOptions(choose, type);
+      expect(article.querySelector('.dcp-code')!.textContent, type).toContain(`"type": "${type}"`);
+    }
+    await user.selectOptions(choose, 'payment.refunded');
     expect(article.textContent).toContain('"fullyRefunded": false');
     expect(article.textContent).not.toMatch(/whsec_|stripe/i);
   });
@@ -76,7 +84,10 @@ describe('Webhooks documentation (rendered)', () => {
   it('verification code comes in Node.js, Python, PHP and Go (no cURL tab) and shows the vectors', async () => {
     const user = userEvent.setup();
     const { article } = await open('webhooks-verify');
-    const tabs = within(article).getByRole('tablist', { name: 'Verify a Cash.ew webhook: language' });
+    // the panel lists the pseudo-code first; the working code is one choice away and has its own language tabs
+    const panel = within(screen.getByRole('complementary', { name: 'Code examples' }));
+    await user.selectOptions(panel.getByRole('combobox', { name: 'Request example' }), 'Verify a Cash.ew webhook');
+    const tabs = panel.getByRole('tablist', { name: 'Verify a Cash.ew webhook: language' });
     expect(
       within(tabs)
         .getAllByRole('tab')

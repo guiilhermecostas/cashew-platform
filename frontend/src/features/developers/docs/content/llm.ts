@@ -51,7 +51,11 @@ function renderBlock(b: Block, base: string): string {
     case 'defs':
       return b.items.map(([k, v]) => `- **${md(k).replace(/`/g, '')}**: ${md(v)}`).join('\n');
     case 'endpoint':
-      return `**Endpoint:** \`${b.method} ${b.path}\` : ${md(b.summary)}${b.limit ? ` (limit: ${b.limit})` : ''}`;
+      return `**Endpoint:** \`${b.method} ${b.path}\` : ${md(b.summary)}${b.limit ? ` (limit: ${b.limit})` : ''}${
+        b.headers?.length || b.optionalHeaders?.length
+          ? `\n\nHeaders: ${[...(b.headers ?? []).map((h) => `\`${h}\``), ...(b.optionalHeaders ?? []).map((h) => `\`${h}\` (optional)`)].join(', ')}.`
+          : ''
+      }`;
     case 'params':
       return `**${b.caption}**\n\n| Field | Type | Required | Description |\n| --- | --- | --- | --- |\n${b.rows
         .map(

@@ -95,10 +95,12 @@ export const sessionSections = (): DocSection[] => [
         path: '/v1/payment-sessions',
         summary: 'Create a payment session and get its checkout link.',
         limit: '30 requests/min per key',
+        headers: ['Authorization', 'Content-Type'],
+        optionalHeaders: ['Idempotency-Key'],
       },
       {
         t: 'p',
-        text: 'Headers: `Authorization: Bearer YOUR_SECRET_KEY`, `Content-Type: application/json` and optionally `Idempotency-Key`. Unknown properties are rejected.',
+        text: 'Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`Content-Type: application/json`). Unknown properties are rejected.',
       },
       { t: 'sub', id: 'parameters', title: 'Parameters' },
       { t: 'params', caption: 'Request body', rows: CREATE_PARAMS },
@@ -238,8 +240,10 @@ export const sessionSections = (): DocSection[] => [
         path: '/v1/payment-sessions/:id',
         summary: 'Returns the payment session object. The session must belong to the mode of your key.',
         limit: '100 requests/min per key',
+        headers: ['Authorization'],
       },
       { t: 'builder', id: 'retrieve' },
+      { t: 'request', caption: 'Retrieve a payment session', sample: sampleOf(REQ.retrieve), panelOnly: true },
       { t: 'response', caption: 'What you’ll see: a session that was paid', code: RES.succeeded },
       { t: 'sub', id: 'list', title: 'List, filter & paginate' },
       {
@@ -248,6 +252,7 @@ export const sessionSections = (): DocSection[] => [
         path: '/v1/payment-sessions',
         summary: 'Newest first. Pages through every session of the mode of your key.',
         limit: '100 requests/min per key',
+        headers: ['Authorization'],
       },
       {
         t: 'params',
@@ -289,6 +294,7 @@ export const sessionSections = (): DocSection[] => [
         path: '/v1/payment-sessions/:id/refunds',
         summary: 'Refund all or part of a succeeded payment.',
         limit: '100 requests/min per key',
+        headers: ['Authorization', 'Content-Type'],
       },
       {
         t: 'params',
@@ -333,8 +339,10 @@ export const sessionSections = (): DocSection[] => [
         path: '/v1/balance',
         summary: 'Available and pending funds in USD and EUR.',
         limit: '100 requests/min per key',
+        headers: ['Authorization'],
       },
       { t: 'builder', id: 'balance' },
+      { t: 'request', caption: 'Retrieve your balance', sample: sampleOf(REQ.balance), panelOnly: true },
       { t: 'response', caption: 'What you’ll see (200)', code: RES.balance },
       {
         t: 'p',

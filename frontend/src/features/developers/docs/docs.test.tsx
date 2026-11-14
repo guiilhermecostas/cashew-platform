@@ -115,20 +115,31 @@ describe('navigation', () => {
     }
     expect(n.getByRole('link', { name: 'Create a payment' })).toHaveAttribute('aria-current', 'page');
     expect(n.getByRole('link', { name: 'Refunds' })).not.toHaveAttribute('aria-current');
-    // sub-items appear under the open topic only
-    for (const s of topic('create-payment').subs)
-      expect(n.getByRole('link', { name: s.title })).toHaveAttribute('href', `/developers?tab=docs&doc=create-payment#${s.id}`);
-    expect(n.queryByRole('link', { name: 'Get one payment' })).not.toBeInTheDocument();
+    // the list stays short: sub-sections are under the subtitle ("On this page"), never in the tree
+    for (const s of topic('create-payment').subs) expect(n.queryByRole('link', { name: s.title })).not.toBeInTheDocument();
   });
 
-  it('shows ONE topic at a time, with a breadcrumb', async () => {
+  it('shows the method of API topics as a badge that describes the link (and is not part of its name)', async () => {
+    await open('create-payment');
+    const n = within(nav());
+    expect(n.getByRole('link', { name: 'Create a payment' })).toHaveAccessibleDescription('POST');
+    expect(n.getByRole('link', { name: 'Retrieve a payment' })).toHaveAccessibleDescription('GET');
+    expect(n.getByRole('link', { name: 'Refunds' })).toHaveAccessibleDescription('POST');
+    expect(n.getByRole('link', { name: 'Balance' })).toHaveAccessibleDescription('GET');
+    expect(n.getByRole('link', { name: 'Overview' })).not.toHaveAccessibleDescription();
+    // exactly the topics that document an endpoint carry a badge
+    const badged = TOPICS.filter((t) => t.method).map((t) => t.id);
+    expect(badged).toEqual(['create-payment', 'retrieve-payment', 'refunds', 'balance']);
+    expect(document.querySelectorAll('.docs-nav .docs-method')).toHaveLength(badged.length);
+  });
+
+  it('shows ONE topic at a time, with its group as an eyebrow above the title', async () => {
     const { article } = await open('refunds');
     expect(within(article).getByRole('heading', { level: 2, name: 'Refunds' })).toBeInTheDocument();
     expect(within(article).queryByRole('heading', { level: 2, name: 'Overview' })).not.toBeInTheDocument();
     expect(within(article).getAllByRole('heading', { level: 2 })).toHaveLength(1);
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(crumbs).toHaveTextContent('Payments');
-    expect(within(crumbs).getByText('Refunds')).toHaveAttribute('aria-current', 'page');
+    expect(article.querySelector('.docs-eyebrow')).toHaveTextContent('Payments');
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).not.toBeInTheDocument();
   });
 
@@ -172,7 +183,9 @@ describe('navigation', () => {
     expect(target).toBeInTheDocument();
     expect(within(target).getByRole('heading', { level: 3, name: '429 rate_limited' })).toBeInTheDocument();
     await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
-    expect(within(nav()).getByRole('link', { name: '429 rate_limited' })).toHaveAttribute('aria-current', 'location');
+    expect(
+      within(screen.getByRole('navigation', { name: 'On this page' })).getByRole('link', { name: '429 rate_limited' }),
+    ).toHaveAttribute('aria-current', 'location');
   });
 
   it('falls back to Overview for unknown ids, and understands old topic ids and #docs- links', async () => {
@@ -235,7 +248,7 @@ describe('navigation', () => {
 });
 
 describe('"On this page" and scroll-spy', () => {
-  it('lists the sub-sections of the open topic in a rail on wide screens', async () => {
+  it('lists the sub-sections of the open topic in one compact line under the subtitle', async () => {
     const user = userEvent.setup();
     const { router } = await open('create-payment');
     const toc = within(screen.getByRole('navigation', { name: 'On this page' }));
@@ -246,7 +259,7 @@ describe('"On this page" and scroll-spy', () => {
     expect(toc.getByRole('link', { name: 'Response' })).toHaveAttribute('aria-current', 'location');
   });
 
-  it('has no rail for topics without sub-sections', async () => {
+  it('has no list for topics without sub-sections', async () => {
     await open('balance');
     expect(screen.queryByRole('navigation', { name: 'On this page' })).not.toBeInTheDocument();
   });
@@ -275,11 +288,12 @@ describe('"On this page" and scroll-spy', () => {
     expect(toc.getByRole('link', { name: 'Parameters' })).not.toHaveAttribute('aria-current');
   });
 
-  it('collapses into a disclosure above the topic on medium screens', async () => {
+  it('is the same compact line on medium screens, where the code stays in the text (no code panel)', async () => {
     viewport(1100);
-    await open('create-payment');
-    const toc = screen.getByRole('navigation', { name: 'On this page' });
-    expect(toc.querySelector('details')).not.toBeNull();
+    const { article } = await open('create-payment');
+    expect(screen.getByRole('navigation', { name: 'On this page' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Code examples' })).not.toBeInTheDocument();
+    expect(article).not.toHaveClass('has-panel');
     expect(within(nav()).getByRole('link', { name: 'Refunds' })).toBeInTheDocument(); // the tree is still beside the topic
   });
 });
@@ -406,19 +420,23 @@ describe('collapsible reference tables', () => {
   });
 });
 
-describe('code samples and the language switcher', () => {
+describe('code samples and the language switcher (code panel on wide screens)', () => {
   it('shows the Bearer header, usd and eur and remembers the language (UI preference only)', async () => {
     const user = userEvent.setup();
     const { article } = await open('create-payment');
+    const panel = within(screen.getByRole('complementary', { name: 'Code examples' }));
     expect(article.textContent).toContain('Authorization: Bearer YOUR_SECRET_KEY');
     expect(article.textContent).toContain('"currency": "usd"');
+    // one example at a time: the EUR one is a choice away
+    expect(article.textContent).not.toContain('"currency": "eur"');
+    await user.selectOptions(panel.getByRole('combobox', { name: 'Request example' }), 'EUR payment');
     expect(article.textContent).toContain('"currency": "eur"');
-    const tabs = within(article).getAllByRole('tab', { name: 'PHP' });
-    expect(within(article).getAllByRole('tab', { name: 'Go' }).length).toBeGreaterThan(0);
-    await user.click(tabs[0]!);
+    const tabs = panel.getByRole('tablist', { name: 'EUR payment: language' });
+    expect(within(tabs).getByRole('tab', { name: 'Go' })).toBeInTheDocument();
+    await user.click(within(tabs).getByRole('tab', { name: 'PHP' }));
     expect(article.textContent).toContain('CURLOPT_HTTPHEADER');
     expect(localStorage.getItem('cw.docs.lang')).toBe('php');
-    await user.click(within(article).getAllByRole('tab', { name: 'Python' })[0]!);
+    await user.click(within(tabs).getByRole('tab', { name: 'Python' }));
     expect(article.textContent).toContain('"Authorization": "Bearer YOUR_SECRET_KEY"');
     expect(localStorage.getItem('cw.docs.lang')).toBe('python');
   });
@@ -426,16 +444,21 @@ describe('code samples and the language switcher', () => {
   it('starts in the remembered language', async () => {
     localStorage.setItem('cw.docs.lang', 'go');
     const { article } = await open('create-payment');
-    expect(within(article).getAllByRole('tab', { name: 'Go' })[0]).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('complementary', { name: 'Code examples' })).getByRole('tab', { name: 'Go' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(article.textContent).toContain('http.NewRequest');
   });
 
   it('every code block has a copy button that copies exactly the code', async () => {
     const user = userEvent.setup();
-    const { article } = await open('create-payment');
-    const block = article.querySelector('.docs-code .code')!;
-    await user.click(within(block as HTMLElement).getByRole('button', { name: /Copy .* example/ }));
-    expect(await navigator.clipboard.readText()).toBe(block.querySelector('code')!.textContent);
+    await open('create-payment');
+    const panel = within(screen.getByRole('complementary', { name: 'Code examples' }));
+    await user.click(panel.getByRole('button', { name: 'Copy cURL example' }));
+    expect(await navigator.clipboard.readText()).toBe(panel.getByRole('tabpanel').textContent);
+    await user.click(panel.getByRole('button', { name: /^Copy what you’ll see/i }));
+    expect(await navigator.clipboard.readText()).toBe(document.querySelector('.dcp-response .dcp-code')!.textContent);
   });
 
   it('uses the origin as base url and never shows a real-looking secret key', async () => {
@@ -569,7 +592,7 @@ describe('Use with AI', () => {
   it('is a topic of the Tools group', async () => {
     const { article } = await open('use-with-ai');
     expect(within(article).getByRole('heading', { level: 2, name: 'Use with AI' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Tools');
+    expect(document.querySelector('.docs-eyebrow')).toHaveTextContent('Tools');
   });
 
   it('copies the whole prompt and reference document', async () => {

@@ -15,3 +15,5 @@ export {
   subsOf,
 } from './tree';
 export type { DocGroup, DocSub, DocTopic } from './tree';
+export { buildPanel, isPanelBlock } from './panel';
+export type { PanelEntry, PanelModel, RequestEntry, ResponseEntry } from './panel';

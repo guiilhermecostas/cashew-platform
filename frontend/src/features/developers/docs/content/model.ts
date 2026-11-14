@@ -21,6 +21,9 @@ export interface Param {
 
 export type Tone = 'info' | 'warn' | 'bad' | 'good';
 
+/** HTTP methods an endpoint block may show (the navigation badge and the endpoint line use the same colours for all four). */
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
 export interface ChecklistStep {
   title: string;
   text: string;
@@ -33,13 +36,30 @@ export type Block =
   | { t: 'h3'; text: string }
   | { t: 'ul'; items: string[]; ordered?: boolean }
   | { t: 'defs'; items: Array<[string, string]> }
-  | { t: 'endpoint'; method: 'GET' | 'POST'; path: string; summary: string; limit?: string }
+  | {
+      t: 'endpoint';
+      method: HttpMethod;
+      path: string;
+      summary: string;
+      limit?: string;
+      /** Names of the headers the call needs (shown as chips under the endpoint). The values are in the examples. */
+      headers?: string[];
+      /** Headers that may be sent but are not required. */
+      optionalHeaders?: string[];
+    }
   | { t: 'params'; caption: string; rows: Param[]; collapsible?: boolean; open?: boolean }
   | { t: 'table'; caption: string; head: string[]; rows: string[][]; collapsible?: boolean; open?: boolean }
   | { t: 'callout'; tone: Tone; title: string; text?: string }
   | { t: 'mistakes'; items: string[] }
   | { t: 'response'; caption: string; code: string | ((base: string) => string) }
-  | { t: 'request'; caption: string; sample: (base: string) => Sample; allLangs?: boolean }
+  | {
+      t: 'request';
+      caption: string;
+      sample: (base: string) => Sample;
+      allLangs?: boolean;
+      /** The request builder already shows this call inline; the code panel (wide screens) needs an example of its own, so it lists this one. */
+      panelOnly?: boolean;
+    }
   | { t: 'code'; caption: string; code: string; language?: string }
   | { t: 'builder'; id: string }
   /** Language tabs for code that is NOT a call to the API (for example a webhook receiver): no secret key, no request. */
