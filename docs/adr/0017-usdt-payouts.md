@@ -39,3 +39,14 @@ Threat model and answers (the tests in `backend/test/withdrawal-security.test.ts
 - Staff do the transfers by hand (or through a partner) and record the hash: the console has a queue, an audited address reveal and the three actions. Automating the transfer later means a service that holds keys; it is a separate, security-reviewed decision.
 - `installments` is a dimension of fee rules (ADR-0015) but no payment carries installments yet; the withdrawal fee is flat and unrelated to it.
 - The legacy name `bank_accounts` stays until a rename can be made across every module at once.
+
+## Addendum 1 — independent security audit of the withdrawal request
+
+An adversarial review (tests in `backend/test/withdrawal-audit.test.ts`, summary in `docs/security.md` §7.2) changed four decisions:
+
+- **One second-factor budget per user.** Wrong authenticator codes typed anywhere (sign-in, withdrawal, payout wallet, turning two-factor off, recovery codes) count against `LoginGuard.secondFactorKey(userId)` in addition to the sign-in lockout. Only a correct code clears it; a correct password does not (the sign-in no longer clears the failure counter after the password alone, as the staff console never did). Reason: knowing the password must not renew the right to guess the six digits.
+- **The `/api` decision follows the matched route**, not the raw request line, so no spelling of the path (percent escapes, absolute-form target) can skip the Origin and CSRF checks.
+- **A blocked merchant is not paid by staff** (ADR-0016): `start`, the address reveal and `paid` of a never-started withdrawal answer `account_blocked` (409). `failed` (the money goes back) and completing a withdrawal that is already `in_transit` stay possible, because the USDT may already be on its way.
+- **The address is revealed only for an open withdrawal** (`pending`, `in_transit`), and `payoutAccountId` must have the shape of an id.
+
+Not decided here (see §7.2 of the security document): on-chain verification of the transaction hash, a four-eyes rule for staff, a maximum age for the EUR→USD rate, and database triggers for the frozen columns.

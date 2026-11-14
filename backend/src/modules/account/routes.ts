@@ -114,11 +114,25 @@ export async function accountRoutes(app: FastifyInstance) {
     return { backupCodes, session: toSessionDto((await sessions.resolve(s.token))!) };
   });
 
+  /**
+   * The second factor of a security setting (turn two-factor off, new recovery codes): a one-time code or a recovery code. Wrong answers are counted
+   * (sign-in lockout + the second-factor budget that a password cannot renew) and a locked user is refused before the code is even looked at, so the
+   * six digits cannot be guessed here either, from however many addresses.
+   */
   async function assertSecondFactor(u: UserRow, code: string) {
     if (!u.mfa_enabled_at || !u.mfa_secret_enc) throw Errors.conflict('Two-factor authentication is not enabled.');
+    const key = LoginGuard.key(u.email);
+    const codeKey = LoginGuard.secondFactorKey(u.id);
+    await guard.assertNotLocked(key);
+    await guard.assertNotLocked(codeKey);
+    const invalid = async (): Promise<never> => {
+      await guard.fail(key);
+      await guard.fail(codeKey);
+      throw new AppError('mfa_invalid', 'That code is not valid.', 400, { code: 'Invalid code' });
+    };
     if (/^\d{6}$/.test(code)) {
       const step = checkTotp(decryptField(env.encryptionKey, u.mfa_secret_enc, aad(u)), code, u.mfa_last_step);
-      if (step === null) throw new AppError('mfa_invalid', 'That code is not valid.', 400, { code: 'Invalid code' });
+      if (step === null) return invalid();
       // Claim the time step atomically: of two parallel requests with the same code only one changes the row; the other is a replay.
       const claim = await db.run(
         'UPDATE users SET mfa_last_step = ? WHERE id = ? AND (mfa_last_step IS NULL OR mfa_last_step < ?)',
@@ -126,7 +140,8 @@ export async function accountRoutes(app: FastifyInstance) {
         u.id,
         step,
       );
-      if (claim.changes !== 1) throw new AppError('mfa_invalid', 'That code is not valid.', 400, { code: 'Invalid code' });
+      if (claim.changes !== 1) return invalid();
+      await guard.reset(codeKey);
       return;
     }
     const h = sha256(code.toLowerCase());
@@ -136,9 +151,10 @@ export async function accountRoutes(app: FastifyInstance) {
         u.id,
       )
     ).find((r) => safeEqual(r.code_hash, h));
-    if (!hit) throw new AppError('mfa_invalid', 'That code is not valid.', 400, { code: 'Invalid code' });
+    if (!hit) return invalid();
     const used = await db.run('UPDATE mfa_backup_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', new Date().toISOString(), hit.id);
-    if (used.changes !== 1) throw new AppError('mfa_invalid', 'That code is not valid.', 400, { code: 'Invalid code' });
+    if (used.changes !== 1) return invalid();
+    await guard.reset(codeKey);
   }
 
   app.post('/mfa/disable', { preHandler: requireRecentAuth, config: lim(10, '15 minutes') }, async (req) => {

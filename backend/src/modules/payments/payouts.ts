@@ -10,7 +10,7 @@ import {
   type PayoutNetwork,
   type WithdrawalQuote,
 } from '@cashew/shared';
-import { assertAccountActive } from '../../lib/account-block.js';
+import { assertAccountActive, isAccountBlocked } from '../../lib/account-block.js';
 import type { AuditActor } from '../../lib/audit.js';
 import type { Ctx } from '../../lib/context.js';
 import { decryptField, encryptField } from '../../lib/crypto.js';
@@ -239,7 +239,9 @@ export async function createPayout(ctx: Ctx, p: NewPayout): Promise<Created> {
           `Withdrawals are paused until ${utcText(terms.pausedUntil)} because your password or two-factor authentication changed recently. This protects your money.`,
           403,
         );
-      const coolUntil = Date.parse(wallet.approved_at) + terms.walletCooloffHours * 3_600_000;
+      // An approval date that cannot be read counts as "approved just now": the wallet waits the whole period (never an open door).
+      const approvedMs = Date.parse(wallet.approved_at);
+      const coolUntil = (Number.isFinite(approvedMs) ? approvedMs : nowMs) + terms.walletCooloffHours * 3_600_000;
       if (terms.walletCooloffHours > 0 && coolUntil > nowMs)
         throw new AppError(
           'wallet_cooling_off',
@@ -469,6 +471,20 @@ async function creditBack(ctx: Ctx, p: PayoutRow, at: Date): Promise<void> {
 const stateConflict = (message: string) => new AppError('conflict', message, 409);
 
 /**
+ * A blocked merchant (ADR-0016) is paid nothing: staff cannot START a withdrawal, send its address out or record it as paid while the account is
+ * blocked. They can still FAIL it (the whole amount goes back to the balance), and one that was already started may be completed, because the USDT
+ * may be on its way and the record has to be able to say so.
+ */
+async function assertMerchantNotBlocked(ctx: Ctx, accountId: string): Promise<void> {
+  if (await isAccountBlocked(ctx.db, accountId))
+    throw new AppError(
+      'account_blocked',
+      'This merchant is blocked. Unblock it first, or fail the withdrawal to return the amount to its balance.',
+      409,
+    );
+}
+
+/**
  * `UPDATE … WHERE id = ? AND status = <the status that was read>`: a transition only happens if the row is still in the state it was decided from.
  * (The row is locked, so this never fires in practice; it is the second line of defence, and it keeps the machine correct if the lock is ever removed.)
  */
@@ -489,6 +505,7 @@ export function startPayout(ctx: Ctx, id: string, by: Mover): Promise<Moved> {
     const r = await lockPayout(ctx, id, { live: true });
     if (r.status === 'in_transit') return { payout: toPayoutDto(r), changed: false };
     if (r.status !== 'pending') throw stateConflict('Only a pending withdrawal can be started.');
+    await assertMerchantNotBlocked(ctx, r.account_id);
     const now = new Date().toISOString();
     await transition(ctx, id, 'pending', "status = 'in_transit', processed_at = ?, processed_by = ?", now, by.staffId);
     await ctx.audit.record('admin.withdrawal.started', { ...by.actor, accountId: r.account_id }, { staffId: by.staffId, payoutId: id });
@@ -511,6 +528,7 @@ export async function completePayout(ctx: Ctx, id: string, txHashRaw: string, by
     }
     if (r.status !== 'pending' && r.status !== 'in_transit')
       throw stateConflict('Only a pending or in-transit withdrawal can be completed.');
+    if (r.status === 'pending') await assertMerchantNotBlocked(ctx, r.account_id); // never started: nothing may have been sent
     if (await ctx.db.one('SELECT 1 FROM payouts WHERE tx_hash = ? AND id <> ?', hash, id))
       throw stateConflict('This transaction hash is already attached to another withdrawal.');
     const now = new Date().toISOString();
@@ -622,6 +640,10 @@ export async function revealWithdrawalAddress(ctx: Ctx, id: string, by: Mover): 
   return ctx.db.tx(async () => {
     const r = await ctx.db.one<PayoutRow>("SELECT * FROM payouts WHERE id = ? AND mode = 'live'", id);
     if (!r || !r.address_enc || !r.network) throw Errors.notFound('Withdrawal not found.');
+    // Only a withdrawal that still has to be sent needs its address: a finished one (paid, failed, canceled) has nothing left to show.
+    if (r.status !== 'pending' && r.status !== 'in_transit')
+      throw stateConflict('Only a pending or in-transit withdrawal has an address to send to.');
+    if (r.status === 'pending') await assertMerchantNotBlocked(ctx, r.account_id);
     const address = (JSON.parse(decryptField(ctx.env.encryptionKey, r.address_enc, `payout:${id}`)) as { address: string }).address;
     await ctx.audit.record(
       'admin.withdrawal.address_revealed',

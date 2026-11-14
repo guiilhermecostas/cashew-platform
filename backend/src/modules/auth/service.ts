@@ -16,6 +16,15 @@ export class LoginGuard {
   static key(email: string) {
     return sha256(`login:${email.trim().toLowerCase()}`);
   }
+  /**
+   * The failure budget of the SECOND factor of one user, shared by every place that asks for an authenticator code (sign-in, withdrawals, payout
+   * wallets, two-factor settings). It is deliberately NOT the sign-in key above: that one is cleared whenever the password is typed correctly
+   * (re-confirmation, password change), and an attacker who owns the password and a session could use that to renew his guesses for ever. This
+   * counter is cleared only by a CORRECT code (`reset`), exactly like the staff console's.
+   */
+  static secondFactorKey(userId: string) {
+    return sha256(`second-factor:${userId}`);
+  }
 
   async assertNotLocked(key: string) {
     const r = await this.db.one<{ locked_until: string | null }>('SELECT locked_until FROM login_attempts WHERE key = ?', key);

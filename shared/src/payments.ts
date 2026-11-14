@@ -178,7 +178,10 @@ export const CreatePayoutRequestSchema = z
     /** What leaves the balance, in the balance's minor units; the fee is deducted from it. */
     amount: z.number().int().min(100).max(99_999_999_99),
     /** The payout account (wallet) to send to. Required in live mode (it must be approved); test mode ignores it. */
-    payoutAccountId: z.string().min(1).max(64).optional(),
+    payoutAccountId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid payout account')
+      .optional(),
     /** What the merchant was shown they would receive (USDT cents). A changed fee or rate refuses the request (409) rather than send something else. */
     expectedUsdtAmount: z.number().int().min(1).optional(),
     /** A FRESH authenticator code. Required for a live withdrawal (single use: a code that was already used is refused); test withdrawals ignore it. */

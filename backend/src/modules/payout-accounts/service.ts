@@ -91,6 +91,10 @@ export class PayoutAccountService {
   private lockKey(u: Pick<UserRow, 'email'>) {
     return LoginGuard.key(u.email);
   }
+  /** The second-factor budget of the user: only a correct code clears it, never the password (see `LoginGuard.secondFactorKey`). */
+  private codeKey(u: Pick<UserRow, 'id'>) {
+    return LoginGuard.secondFactorKey(u.id);
+  }
 
   /** Throws unless this principal may change payout accounts at all. */
   assertAllowed(p: Principal): void {
@@ -245,6 +249,7 @@ export class PayoutAccountService {
     const row = await this.load(p, requestId);
     const key = this.lockKey(p.user);
     await this.guard.assertNotLocked(key);
+    await this.guard.assertNotLocked(this.codeKey(p.user));
     await this.throttle('confirm', p.user.id, 30, 3_600_000);
     // Claim one attempt atomically BEFORE comparing the codes: any number of parallel guesses together can never exceed MAX_ATTEMPTS.
     const claimed = await db.one<{ attempts: number }>(
@@ -257,7 +262,10 @@ export class PayoutAccountService {
     const emailOk = safeEqual(this.codeHash(row.id, body.emailCode), row.code_hash);
     const step = await this.totpStep(p.user.id, body.totpCode);
     if (!claimed || !emailOk || step === null) {
-      if (step === null) await this.guard.fail(key); // a wrong authenticator code counts against the same throttle as signing in
+      if (step === null) {
+        await this.guard.fail(key); // a wrong authenticator code counts against the same throttle as signing in
+        await this.guard.fail(this.codeKey(p.user));
+      }
       const attempts = claimed?.attempts ?? MAX_ATTEMPTS;
       if (attempts >= MAX_ATTEMPTS) {
         await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
@@ -268,6 +276,7 @@ export class PayoutAccountService {
       throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
     }
 
+    await this.guard.reset(this.codeKey(p.user)); // a correct code
     const { address } = JSON.parse(decryptField(env.encryptionKey, row.details_enc, `payout-request:${row.id}`)) as { address: string };
     const created = await db.tx(async () => {
       if (!(await this.claimStep(p.user.id, step)))
@@ -302,12 +311,15 @@ export class PayoutAccountService {
     if (needsCode) {
       const key = this.lockKey(p.user);
       await this.guard.assertNotLocked(key);
+      await this.guard.assertNotLocked(this.codeKey(p.user));
       await this.throttle('remove', p.user.id, 20, 3_600_000);
       step = body ? await this.totpStep(p.user.id, body.totpCode) : null;
       if (step === null) {
         await this.guard.fail(key);
+        await this.guard.fail(this.codeKey(p.user));
         throw new AppError('code_invalid', 'That code is not correct.', 400, { totpCode: 'That code is not correct' });
       }
+      await this.guard.reset(this.codeKey(p.user));
     }
     const removed = await db.tx(async () => {
       if (step !== null && !(await this.claimStep(p.user.id, step)))

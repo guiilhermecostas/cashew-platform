@@ -43,6 +43,15 @@ export const clearSessionCookie = (reply: FastifyReply, ctx: Ctx) =>
 export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const SAFE = SAFE_METHODS;
 const STAFF_PATH = /^\/api\/admin(\/|\?|$)/;
+const API_ROUTE = /^\/api(\/|$)/;
+
+/**
+ * Whether the request is served by an `/api` route. Decided by the route that MATCHED, not only by the text of the request line: the router decodes
+ * percent escapes (`/%61pi/auth/login` is `/api/auth/login`) and accepts an absolute-form target (`POST http://host/api/...`), neither of which
+ * starts with "/api/" as written. Judging by the raw text alone would let those spellings skip the Origin and CSRF checks below.
+ */
+export const isApiRequest = (req: Pick<FastifyRequest, 'url' | 'routeOptions'>): boolean =>
+  API_ROUTE.test(req.routeOptions?.url ?? '') || req.url.startsWith('/api/');
 
 /** Origin allow-list for state-changing requests (defends login CSRF and anything cookie-authenticated). Browsers always send Origin on POST. */
 export function assertAllowedOrigin(req: FastifyRequest, ctx: Ctx): void {
@@ -57,7 +66,7 @@ export function assertAllowedOrigin(req: FastifyRequest, ctx: Ctx): void {
 /** Global onRequest hook: resolves the session cookie, then enforces Origin + CSRF on state-changing requests. */
 export async function authenticateRequest(req: FastifyRequest, _reply: FastifyReply, ctx: Ctx, sessions: SessionService) {
   req.auth = null;
-  if (!req.url.startsWith('/api/')) return;
+  if (!isApiRequest(req)) return;
   // The staff console is a separate realm with its own cookie, session and CSRF secret (modules/admin): a merchant cookie must neither
   // authenticate there nor make a staff request demand a merchant CSRF token. Decided by the URL AND by the matched route.
   if (STAFF_PATH.test(req.url) || req.routeOptions?.config?.realm === 'staff') return;

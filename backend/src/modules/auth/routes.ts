@@ -81,9 +81,9 @@ export async function authRoutes(app: FastifyInstance) {
       );
       throw new AppError('invalid_credentials', 'Incorrect email or password.', 401);
     }
-    await guard.reset(key);
-
     if (user.mfa_enabled_at) {
+      // The failure counter is NOT cleared here (the staff console does the same): a correct password only opens the second step, and only a full
+      // sign-in clears the counter. Otherwise whoever knows the password could renew his budget of authenticator-code guesses at will.
       const challenge = randomToken(32);
       const expires = new Date(Date.now() + 5 * 60_000).toISOString();
       await db.run(
@@ -97,6 +97,7 @@ export async function authRoutes(app: FastifyInstance) {
       await audit.record('login.mfa_challenge', { ...actorOf(req), userId: user.id, accountId: user.account_id });
       return { status: 'mfa_required', challengeId: challenge, expiresAt: expires } satisfies LoginResponse;
     }
+    await guard.reset(key);
     await audit.record('login.success', { ...actorOf(req), userId: user.id, accountId: user.account_id });
     return startSession(req, reply, user.id);
   });
@@ -111,10 +112,13 @@ export async function authRoutes(app: FastifyInstance) {
       throw new AppError('token_invalid', 'This sign-in attempt expired. Please start again.', 401);
     const user = (await db.one<UserRow>('SELECT * FROM users WHERE id = ?', ch.user_id))!;
     const key = LoginGuard.key(user.email);
+    const codeKey = LoginGuard.secondFactorKey(user.id);
     await guard.assertNotLocked(key);
+    await guard.assertNotLocked(codeKey); // the code budget of this user, which a correct password (re-confirmation, change, sign-in) never renews
 
     const fail = async (attemptsUsed: number): Promise<never> => {
       await guard.fail(key);
+      await guard.fail(codeKey);
       if (attemptsUsed >= 5) await db.run('DELETE FROM login_challenges WHERE id = ?', sha256(challengeId));
       await audit.record('login.mfa_failed', { ...actorOf(req), userId: user.id, accountId: user.account_id });
       throw new AppError('mfa_invalid', 'That code is not valid. Try again.', 401);
@@ -129,6 +133,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (!(await verifySecondFactor(user, code))) return fail(claimed.attempts);
     await db.run('DELETE FROM login_challenges WHERE id = ?', sha256(challengeId));
     await guard.reset(key);
+    await guard.reset(codeKey);
     await audit.record('login.success', { ...actorOf(req), userId: user.id, accountId: user.account_id }, { mfa: true });
     return startSession(req, reply, user.id);
   });
