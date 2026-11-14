@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -318,5 +320,71 @@ describe('search and keyboard', () => {
     const box = screen.getByRole('searchbox', { name: 'Search the documentation' });
     const nav = screen.getByRole('navigation', { name: 'Documentation' });
     expect(box.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('terminal look', () => {
+  it('draws the window dots as decoration only: hidden from assistive technology and carrying no text', async () => {
+    await open('create-payment');
+    const cards = document.querySelectorAll('.dcp-card.term');
+    expect(cards.length).toBe(2); // the request and the response
+    for (const card of cards) {
+      const dots = card.querySelector('.term-dots')!;
+      expect(dots).toHaveAttribute('aria-hidden', 'true');
+      expect(dots.textContent).toBe('');
+    }
+  });
+
+  it('puts the shell prompt on cURL samples only, drawn by CSS: the code in <pre> is exactly the sample', async () => {
+    const user = userEvent.setup();
+    await open('create-payment');
+    const req = () => panel().getByRole('tabpanel');
+    expect(req()).toHaveAttribute('data-prompt', 'sh'); // cURL is the default tab
+    expect(req().textContent).toContain('curl -X POST'); // the text is the sample ...
+    expect(req().textContent).not.toContain('$ '); // ... with no "$ " typed into it
+    // the prompt belongs to the command word (after any leading comment), and only one command gets it
+    const cmd = req().querySelectorAll('.tk-cmd');
+    expect(cmd.length).toBe(1);
+    expect(cmd[0]!.textContent).toBe('curl');
+    await user.click(panel().getByRole('tab', { name: 'Node.js' }));
+    expect(req()).not.toHaveAttribute('data-prompt'); // other languages are code, not a shell
+    expect(req().querySelector('.tk-cmd')).toBeNull();
+    // the answer is output, never a prompt
+    const answer = document.querySelector('.dcp-response pre')!;
+    expect(answer).not.toHaveAttribute('data-prompt');
+    expect(answer.querySelector('.tk-cmd')).toBeNull();
+  });
+
+  it('copies the command without the prompt, the cursor or anything decorative', async () => {
+    const user = userEvent.setup();
+    await open('create-payment');
+    await user.click(panel().getByRole('button', { name: 'Copy cURL example' }));
+    const copied = await navigator.clipboard.readText();
+    expect(copied).toBe(panel().getByRole('tabpanel').textContent);
+    expect(copied).toContain('curl -X POST');
+    expect(copied).not.toContain('$ ');
+    expect(copied).not.toContain('▌');
+  });
+
+  it('inline samples (narrow screens) get the same window, and only shell samples get the prompt', async () => {
+    viewport(1000);
+    const { article } = await open('create-payment');
+    const terms = article.querySelectorAll('.docs-code .term');
+    expect(terms.length).toBeGreaterThan(0);
+    for (const t of terms) expect(t.querySelector('.term-dots')).toHaveAttribute('aria-hidden', 'true');
+    const shell = [...terms].filter((t) => t.getAttribute('data-prompt') === 'sh');
+    expect(shell.length).toBeGreaterThan(0);
+    for (const t of shell) {
+      expect(t.querySelector('code')!.textContent).toContain('curl ');
+      expect(t.querySelectorAll('.tk-cmd').length).toBe(1);
+    }
+    for (const t of terms) if (t.getAttribute('data-prompt') !== 'sh') expect(t.querySelector('.tk-cmd')).toBeNull();
+  });
+
+  it('the stylesheet keeps the cursor still for people who asked for less motion, and hides the prompt text from assistive technology', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/features/developers/docs/docs.css'), 'utf8');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?animation: none/);
+    expect(css).toMatch(/content: '\$ ' \/ '';/); // empty alternative text: the prompt is decoration
+    expect(css).toMatch(/user-select: none/);
   });
 });

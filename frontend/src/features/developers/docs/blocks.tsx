@@ -4,6 +4,7 @@ import { useDocs } from './context';
 import { Highlighted, highlightLang } from './highlight';
 import { Inline } from './Inline';
 import { MethodBadge } from './MethodBadge';
+import { TerminalDots, isShell } from './Terminal';
 import { LANGS, LANG_LABEL, type HttpMethod, type Lang, type Param, type Sample, type Tone } from './content';
 import { plain } from './content/text';
 
@@ -22,9 +23,12 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
           id: l,
           label: LANG_LABEL[l],
           content: (
-            <CodeBlock code={sample[l]!} label={`Copy ${LANG_LABEL[l]} example`}>
-              <Highlighted code={sample[l]!} lang={highlightLang(l)} />
-            </CodeBlock>
+            <div className="term" data-prompt={isShell(l) ? 'sh' : undefined}>
+              <TerminalDots />
+              <CodeBlock code={sample[l]!} label={`Copy ${LANG_LABEL[l]} example`}>
+                <Highlighted code={sample[l]!} lang={highlightLang(l)} />
+              </CodeBlock>
+            </div>
           ),
         }))}
       />
@@ -38,9 +42,12 @@ export function Snippet({ caption, code, tone, language }: { caption: string; co
   return (
     <figure className={`docs-fig${tone ? ' docs-fig-response' : ''}`}>
       <figcaption>{caption}</figcaption>
-      <CodeBlock code={code} label={`Copy ${plain(caption).toLowerCase()}`}>
-        <Highlighted code={code} lang={tone ? 'json' : highlightLang(language ?? '')} />
-      </CodeBlock>
+      <div className="term" data-prompt={!tone && isShell(language ?? '') ? 'sh' : undefined}>
+        <TerminalDots />
+        <CodeBlock code={code} label={`Copy ${plain(caption).toLowerCase()}`}>
+          <Highlighted code={code} lang={tone ? 'json' : highlightLang(language ?? '')} />
+        </CodeBlock>
+      </div>
     </figure>
   );
 }

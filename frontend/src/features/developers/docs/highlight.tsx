@@ -75,15 +75,19 @@ export function tokenize(code: string, lang: HighlightLang): Token[] {
 
 /** The text of `code` as coloured spans. `lang` follows the examples' language ids. */
 export function Highlighted({ code, lang }: { code: string; lang: HighlightLang }): ReactNode {
-  return tokenize(code, lang).map((t, i) =>
-    t.kind ? (
-      <span key={i} className={`tk-${t.kind}`}>
+  const shell = lang === 'curl' || lang === 'sh';
+  const tokens = tokenize(code, lang);
+  return tokens.map((t, i) => {
+    if (!t.kind) return <Fragment key={i}>{t.text}</Fragment>;
+    // The command word at the start of a line (`curl`) carries the terminal prompt, which the stylesheet draws before it: decoration only.
+    const prev = tokens[i - 1]?.text;
+    const command = shell && t.kind === 'kw' && t.text === 'curl' && (prev === undefined || prev.endsWith('\n'));
+    return (
+      <span key={i} className={command ? 'tk-kw tk-cmd' : `tk-${t.kind}`}>
         {t.text}
       </span>
-    ) : (
-      <Fragment key={i}>{t.text}</Fragment>
-    ),
-  );
+    );
+  });
 }
 
 /** Maps the documentation's language ids (and a code block's `language` hint) to the highlighter's. */

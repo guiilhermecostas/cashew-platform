@@ -5,6 +5,7 @@ import { plain } from './content/text';
 import { useDocs, type PanelSelection } from './context';
 import { Highlighted, highlightLang } from './highlight';
 import { MethodBadge } from './MethodBadge';
+import { TerminalDots, isShell } from './Terminal';
 
 /** The languages a sample has, in the documented order. */
 const available = (s: Sample): Lang[] => LANGS.filter((l) => s[l]);
@@ -121,8 +122,9 @@ export function CodePanel({
   return (
     <aside className="docs-codepanel" aria-label="Code examples">
       {req && (
-        <section className="dcp-card" aria-label="Request example">
+        <section className="dcp-card term" aria-label="Request example">
           <div className="dcp-head">
+            <TerminalDots />
             {req.kind === 'request' && req.method && <MethodBadge method={req.method} />}
             {requests.length > 1 ? (
               <Choose label="Request example" entries={requests} value={req.id} onChange={(v) => onSelect('request', v)} />
@@ -144,6 +146,7 @@ export function CodePanel({
           <pre
             id={`${id}-req-body`}
             className="dcp-code"
+            data-prompt={isShell(reqLang) ? 'sh' : undefined}
             role={req.kind === 'request' ? 'tabpanel' : undefined}
             aria-labelledby={req.kind === 'request' ? `${id}-req-tab-${active}` : undefined}
             aria-label={req.kind === 'request' ? undefined : plain(req.caption)}
@@ -156,8 +159,9 @@ export function CodePanel({
         </section>
       )}
       {res && (
-        <section className="dcp-card dcp-response" aria-label="Response example">
+        <section className="dcp-card dcp-response term" aria-label="Response example">
           <div className="dcp-bar">
+            <TerminalDots />
             <span className="dcp-label">{requests.length > 0 ? 'Response' : 'Example'}</span>
             {responses.length > 1 ? (
               <Choose label="Response example" entries={responses} value={res.id} onChange={(v) => onSelect('response', v)} />
