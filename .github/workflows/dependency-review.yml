@@ -19,7 +19,7 @@ jobs:
       contents: read
       pull-requests: write # only to post the summary comment on failure
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/dependency-review-action@v4
