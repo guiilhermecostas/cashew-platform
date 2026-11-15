@@ -104,7 +104,8 @@ export class SessionService {
     const s = await this.db.one<SessionRow>('SELECT * FROM sessions WHERE id = ?', sha256(token));
     if (!s || s.revoked_at) return null;
     const now = Date.now();
-    if (Date.parse(s.expires_at) <= now || now - Date.parse(s.last_seen_at) > IDLE_MS) {
+    // Fail closed: an expiry or a last-seen instant that cannot be read counts as expired (a malformed value must never make a session immortal).
+    if (!(Date.parse(s.expires_at) > now) || !(now - Date.parse(s.last_seen_at) <= IDLE_MS)) {
       await this.revoke(s.id);
       return null;
     }

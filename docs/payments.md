@@ -191,6 +191,13 @@ All state changes (webhook, sandbox confirmation, expiry, refunds) go through `a
 | Session not paid within 24 h                                                 | Expiry sweep (every minute, and lazily on every read) cancels the PaymentIntent and marks the session `expired`; **no payment is created** (nothing was charged). If Stripe says it was already paid, the session stays `open` until its webhook books it. A payment that still succeeds later is booked by its webhook (the card was charged)                             |
 | Refund                                                                       | Through the gateway (Stripe refund, or sandbox). Full or partial (`amount` ≤ remaining). The ledger gets `−amount` immediately, the fee is not returned. Refunds are booked by "total refunded so far", so the API response and the `charge.refunded` webhook can arrive in any order without double counting. Status becomes `refunded` when the total reaches the amount |
 
+## MB WAY (Portugal, EUR)
+
+A link can also be paid with MB WAY ([`mbway.md`](mbway.md), [ADR-0022](adr/0022-mbway.md)): `paymentMethod: "mbway"` or `paymentMethods: ["card","mbway"]`, EUR only. The customer approves in the MB WAY app; the
+session stays `open` meanwhile (never a pending payment). VAT of 23% is added on top: the customer pays `amount + VAT`, the merchant is credited `amount`, the fee is calculated on `amount`, and the payment shows
+`vatAmount` and `customerTotal`. Test mode is a built-in simulator (phone numbers `910000001`…`910000005` give each outcome); live needs credentials in the console and never falls back to the simulator.
+MB WAY payments cannot be refunded through the API.
+
 ## Finding payments (dashboard search and filters)
 
 The Payments page has a filter bar above the table. Everything is done by `GET /api/payments` (contract in [`docs/api.md`](api.md#searching-and-filtering-payments-get-apipayments)); the dashboard keeps the state in the URL:

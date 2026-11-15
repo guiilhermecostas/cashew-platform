@@ -284,7 +284,7 @@ describe('payments search: filters in the URL', () => {
 });
 
 describe('payments search: method filter', () => {
-  it('offers Visa, Mastercard, Apple Pay and Google Pay only; legacy methods still show in the table', async () => {
+  it('offers Visa, Mastercard, Apple Pay, Google Pay and MB WAY only; legacy methods still show in the table', async () => {
     const user = userEvent.setup();
     const s = serve(() => ({
       data: [payment({ id: 'pay_sepa', method: 'sepa_debit', cardBrand: null, currency: 'EUR' })],
@@ -297,7 +297,7 @@ describe('payments search: method filter', () => {
       within(method)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['All methods', 'Visa', 'Mastercard', 'Apple Pay', 'Google Pay']);
+    ).toEqual(['All methods', 'Visa', 'Mastercard', 'Apple Pay', 'Google Pay', 'MB WAY']);
     expect(await screen.findByText('SEPA Direct Debit')).toBeInTheDocument();
     await user.selectOptions(method, 'mastercard');
     await waitFor(() => expect(s.last().get('method')).toBe('mastercard'));

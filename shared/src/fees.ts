@@ -123,6 +123,7 @@ export function effectiveSchedule<T extends ResolvableRule>(
 ): Array<ScheduleRow & { rule: T | null }> {
   const named = new Set<PaymentMethod>(opts.methods ?? SUPPORTED_PAYMENT_METHODS);
   for (const r of rules) if (r.method !== '*') named.add(r.method);
+  if (!opts.methods) named.add('mbway'); // MB WAY is a way to be paid like any other: its rate (EUR only) is always listed
   const methods = PAYMENT_METHODS.filter((m) => named.has(m));
   const counts = [
     SINGLE_PAYMENT,
@@ -132,6 +133,7 @@ export function effectiveSchedule<T extends ResolvableRule>(
   for (const currency of CURRENCIES)
     for (const method of methods)
       for (const installments of counts) {
+        if (method === 'mbway' && (currency !== 'EUR' || installments !== SINGLE_PAYMENT)) continue; // EUR only, always one payment
         const rule = resolveRule(rules, { method, currency, installments });
         const rate = rule ?? FALLBACK_FEE_RATES[currency];
         out.push({

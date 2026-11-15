@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AuthCard } from '../../layouts/AuthLayout';
 import { Button, LinkButton, Spinner } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
 import { verifyEmail } from './api';
+import { tokenFromLocation } from './urlToken';
 
 type State = { kind: 'working' } | { kind: 'ok' } | { kind: 'fail'; message: string };
 
-/** /verify-email?token=… — posts the token exactly once, then strips it from the URL. */
+/** /verify-email#token=… (or the older ?token=…) — posts the token exactly once, then strips it from the URL. */
 export function VerifyEmailPage() {
   useDocumentTitle('Verify your email');
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const { status, refresh } = useSession();
   const [state, setState] = useState<State>({ kind: 'working' });
-  const token = useRef(params.get('token'));
+  const token = useRef(tokenFromLocation(hash, params));
   const started = useRef(false);
 
   useEffect(() => {

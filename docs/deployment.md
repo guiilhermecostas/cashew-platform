@@ -242,10 +242,11 @@ In every provider the three Render values are: `SMTP_HOST`, `SMTP_USER`, `SMTP_P
 
 Without Stripe keys the app uses a built-in **sandbox** (simulated payments): good for a first look. To test real card flows in Stripe's **test mode** (no real money):
 
+> **Configure the keys in the staff console, not in Render:** sign in to `/admin`, open **Administration › Acquirer** and follow [`acquirer.md`](acquirer.md). The keys are verified with Stripe, stored encrypted and used at once; every change asks for your authenticator code. The `STRIPE_*` variables below still work as a legacy fallback.
+
 1. Stripe Dashboard, switch to **Test mode**. **Developers > API keys**: copy the **Secret key** (`sk_test_...`) and the **Publishable key** (`pk_test_...`).
 2. **Developers > Webhooks > Add endpoint**. URL: `https://app.your-domain.com/webhooks/stripe/test`. Events: `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.succeeded`, `charge.refunded`. Save, then **reveal the Signing secret** (`whsec_...`).
-3. In Render > **Environment** add (they are optional, so they are not in `render.yaml`):
-   `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_PUBLISHABLE_KEY`, `STRIPE_TEST_WEBHOOK_SECRET`. Save (redeploy).
+3. Paste the three keys in **Acquirer › Stripe › Test › Configure keys** (or, the legacy way, add `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_PUBLISHABLE_KEY` and `STRIPE_TEST_WEBHOOK_SECRET` in Render > **Environment**).
 4. Test with Stripe's test card `4242 4242 4242 4242`, any future date, any CVC. The payment must appear in the dashboard.
 
 **Live mode (real money) is a separate decision.** Before using `STRIPE_LIVE_*`: a platform that processes payments for **many merchants** through one Stripe account normally needs **Stripe Connect** or Stripe's explicit approval,
@@ -261,7 +262,7 @@ and withdrawals are **USDT sent by hand by staff** today (no automated sender). 
 4. Sign out and sign in again.
 5. In Render > **Logs** make sure there are no red `error` lines.
 6. **Create the first administrator for the staff console** (`/admin`, [`admin.md`](admin.md)). In Render > your service > **Shell** (or locally, with `backend/.env` pointing at this database) run
-   `npm run admin:create -- --email you@your-company.com --name "Your Name" --role admin`. It prints a temporary password and an authenticator key **once**: add the key to an authenticator app,
+   `npm run admin:create -- --email you@your-company.com --name "Your Name" --role admin` (from your computer) or, in the Render shell, `node backend/dist/admin-create.js --email you@your-company.com --name "Your Name" --role admin` (the service has no `tsx`). It prints a temporary password and an authenticator key **once**: add the key to an authenticator app,
    open `https://app.your-domain.com/admin`, sign in, choose a new password. Then add `ADMIN_ALLOWED_IPS` (your office / VPN addresses) in Render > Environment.
 
 ---
@@ -361,3 +362,5 @@ Run behind HTTPS only. The database stays Supabase (use its pooler address), and
 
 - `npm run build` plus `npm run smoke:prod` start the **built server in production mode** (real SMTP mailer against a local fake mail server, Postgres with TLS, an HTTPS front proxy like Render's) and drive Chrome through sign-up with the e-mailed code, sign-in, dashboard, every Developers tab, a sandbox payment and sign-out, failing on any Content-Security-Policy violation or console error. The same runs in GitHub Actions (`deploy-check`).
 - Not covered by automated checks: the real Render, Supabase, e-mail provider and Stripe accounts (they need your credentials), Stripe's hosted card fields (they load from Stripe's servers), and real e-mail deliverability (step 6 tests it).
+
+> **Campaigns and e-mail quota.** The e-mail provider limits how many messages you can send (Resend free: about 100 a day, and only to the account owner until a sending domain is verified). E-mail campaigns ([marketing.md](marketing.md)) need a verified domain and a daily limit under your quota (Marketing › Sending limits).

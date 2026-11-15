@@ -44,6 +44,27 @@ export const CREATE_PARAMS: Param[] = [
     description:
       'Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters.',
   },
+  {
+    name: 'paymentMethod',
+    type: 'string',
+    required: false,
+    description:
+      '"card" (the default) or "mbway". With "mbway" (EUR only) the customer is asked in their MB WAY app right away and `customer` is required: see [MB WAY (Portugal)](#mbway).',
+  },
+  {
+    name: 'paymentMethods',
+    type: 'array',
+    required: false,
+    description:
+      'The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only). Send either `paymentMethod` or `paymentMethods`.',
+  },
+  {
+    name: 'customer',
+    type: 'object',
+    required: 'with paymentMethod "mbway"',
+    description:
+      'The payer of an MB WAY payment: `name`, `phone` (a Portuguese mobile number) and `taxId` (their NIF). Not used for cards.',
+  },
 ];
 
 export const SESSION_FIELDS: Param[] = [
@@ -73,6 +94,12 @@ export const SESSION_FIELDS: Param[] = [
       'Sessions expire 24 hours after creation. After that an unpaid session becomes "expired" and its checkout shows "expired".',
   },
   { name: 'createdAt', type: 'ISO 8601', description: 'Creation time.' },
+  {
+    name: 'paymentMethods / paymentMethod / mbway',
+    type: 'array / string / object',
+    description:
+      'Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See [MB WAY (Portugal)](#mbway).',
+  },
 ];
 
 export const STATUS_ROWS: Array<[string, string]> = [
@@ -291,6 +318,12 @@ export const sessionSections = (): DocSection[] => [
     title: 'Refunds',
     lead: 'Return money for a succeeded payment.',
     blocks: [
+      {
+        t: 'callout',
+        tone: 'warn',
+        title: 'MB WAY payments cannot be refunded here',
+        text: 'A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See [MB WAY (Portugal)](#mbway).',
+      },
       {
         t: 'endpoint',
         method: 'POST',

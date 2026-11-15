@@ -78,6 +78,11 @@ describe('every route × every role', () => {
     ['PUT', '/api/admin/payout-settings', 'payout_settings:manage'],
     ['GET', '/api/admin/merchants/:acct/payout-terms', 'payouts:read'],
     ['PUT', '/api/admin/merchants/:acct/payout-terms', 'payout_settings:manage'],
+    // the payment provider's keys (ADR-0019): administrators only, nobody else sees even the status
+    ['GET', '/api/admin/acquirer', 'acquirer:read'],
+    ['PUT', '/api/admin/acquirer/stripe/test', 'acquirer:manage'],
+    ['POST', '/api/admin/acquirer/stripe/test/verify', 'acquirer:manage'],
+    ['DELETE', '/api/admin/acquirer/stripe/test', 'acquirer:manage'],
   ];
   const fill = (u: string) =>
     u

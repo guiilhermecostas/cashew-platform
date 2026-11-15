@@ -5,11 +5,11 @@ separate sign-in). Design and reasons: [ADR-0014](adr/0014-staff-console.md). AP
 
 ## Roles
 
-| Role       | Can                                                                                                                                                                                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `support`  | Read the overview, merchants (incl. their payout wallets, recent activity and **pricing**), payments across all merchants, payout wallets, the **Withdrawals** queue and **Payout settings**, the **Fees** page. Cannot decide or change anything.                                       |
-| `reviewer` | Everything `support` can, plus open verification applications (decrypted details, documents), **approve / reject** verifications and payout wallets, **process withdrawals** (start, mark paid or failed, reveal the address) and **block / unblock** merchant accounts.                 |
-| `admin`    | Everything `reviewer` can, plus **change fees** (platform defaults and each merchant's pricing), **change the withdrawal terms** (platform and per merchant), the **audit trail** and the **team** page (disable / enable staff). Keep this to as few people as possible (two is ideal). |
+| Role       | Can                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `support`  | Read the overview, merchants (incl. their payout wallets, recent activity and **pricing**), payments across all merchants, payout wallets, the **Withdrawals** queue and **Payout settings**, the **Fees** page. Cannot decide or change anything.                                                                                                                                             |
+| `reviewer` | Everything `support` can, plus open verification applications (decrypted details, documents), **approve / reject** verifications and payout wallets, **process withdrawals** (start, mark paid or failed, reveal the address) and **block / unblock** merchant accounts.                                                                                                                       |
+| `admin`    | Everything `reviewer` can, plus **change fees** (platform defaults and each merchant's pricing), **change the withdrawal terms** (platform and per merchant), the **Acquirer** page (the payment provider's keys), **Notifications** and **Marketing › Campaigns**, the **audit trail** and the **team** page (disable / enable staff). Keep this to as few people as possible (two is ideal). |
 
 ## 1. Create the first administrator
 
@@ -18,9 +18,11 @@ There is no sign-up. An operator creates staff with the command line, against th
 ```bash
 # locally, with backend/.env pointing at the production database (the application role is enough)…
 npm run admin:create -- --email you@your-company.com --name "Your Name" --role admin
-# …or in a Render shell (Render > the service > Shell), where the environment is already set:
-npm run admin:create -- --email you@your-company.com --name "Your Name" --role admin
+# …or in a Render shell (Render > the service > Shell), where the environment is already set. The service has no dev tools (`tsx`), so run the compiled tool:
+node backend/dist/admin-create.js --email you@your-company.com --name "Your Name" --role admin
 ```
+
+`node backend/dist/admin-reset.js --email …` is the compiled twin of `npm run admin:reset`. Both also clear every sign-in lockout of that address.
 
 It prints, **once**: a temporary password, the authenticator secret (Base32) and the `otpauth://` URI. Nothing else stores them in clear text; there are no secret command-line arguments (so none lands in the
 shell history). Then:
@@ -95,8 +97,20 @@ model, the order in which rates are chosen and worked examples are in [`fees.md`
 - Before saving, check the **calculator** with a typical amount; a rate typed with the decimal in the wrong place (`29` instead of `2.9`) is the likeliest mistake. Percentages above 50 % and fixed amounts above
   1,000.00 are refused.
 
+**Acquirer** (`admin` only; guide: [acquirer.md](acquirer.md), design: [ADR-0019](adr/0019-acquirer-credentials.md)). Where the payment provider's keys (Stripe) are configured, per mode. A second card, **EaglePay · MB WAY**, holds the live credentials of MB WAY ([mbway.md](mbway.md), [ADR-0022](adr/0022-mbway.md)); register the webhook address it shows in the partner's dashboard. The page shows where the keys in use come
+from (saved here, the server's environment, or none) and only their **last characters**. **Configure / Replace / Remove keys** each ask for a **fresh authenticator code** (typed in the dialog; a code cannot be used twice)
+and, for live, the word `LIVE`. The keys are checked with Stripe before they are saved; the change applies to new payments at once; every administrator is e-mailed. No other role can open the page.
+
+**Notifications** (`admin` only; guide: [notifications.md](notifications.md), design: [ADR-0020](adr/0020-in-app-notifications.md)). Compose a message for the bell in the merchants' dashboard: a title, a text, a kind, an optional link
+inside the dashboard and an optional expiry, with a preview and the **live number of accounts** that will receive it. **Send** asks for your confirmation window and shows that number; it is refused if the audience changed
+meanwhile. A sent notification can be taken down but not edited. The history shows recipients and the read rate.
+
+**Marketing › Campaigns** (`admin` only; guide: [marketing.md](marketing.md), design: [ADR-0021](adr/0021-email-campaigns.md)). E-mail to users. **Marketing** goes only to people who opted in; a **service message** goes to
+every verified user and needs its own typed word. Starting a campaign needs the typed word, the exact recipient count and a **fresh authenticator code**; it can be scheduled, paused and canceled, and sending is limited
+per second and per day (**Sending limits**). Set up a verified sending domain and the footer address first.
+
 **Audit trail** (`admin`). Filter by event type (`admin.` shows everything staff did) or by merchant. Staff events: `admin.login.success|failed|challenge`, `admin.mfa.failed`, `admin.step_up`,
-`admin.password.changed`, `admin.kyc.details_viewed`, `admin.kyc.document_viewed`, `admin.kyc.approved|rejected`, `admin.payout_account.approved|rejected`, `admin.withdrawal.started|paid|failed|address_revealed`, `admin.payout_settings.updated`, `admin.merchant.blocked|unblocked`, `admin.fees.rule_set|rule_deleted`, `admin.staff.created|reset|disabled|enabled`.
+`admin.password.changed`, `admin.kyc.details_viewed`, `admin.kyc.document_viewed`, `admin.kyc.approved|rejected`, `admin.payout_account.approved|rejected`, `admin.withdrawal.started|paid|failed|address_revealed`, `admin.payout_settings.updated`, `admin.merchant.blocked|unblocked`, `admin.fees.rule_set|rule_deleted`, `admin.acquirer.updated|removed|verified|verify_failed|totp_failed`, `admin.staff.created|reset|disabled|enabled`.
 Entries name the staff id, never an e-mail address or a secret. The trail is a hash chain and cannot be edited.
 
 **Team** (`admin`). Disable a member who leaves (their sessions end at once) or enable them again. You cannot disable yourself or the last active admin.
@@ -118,3 +132,10 @@ to change the variable that does not depend on being inside the allowed network.
 - Five wrong passwords or codes lock that e-mail address for 15 minutes (doubling), exactly like merchants.
 - A TOTP code can be used once: signing in and then immediately changing the password or deciding needs the **next** code.
 - Not in the console yet: refunds, payouts, inviting people by e-mail (see ADR-0014), scheduling a fee change for a future date, volume-tier pricing (see ADR-0015).
+
+## Sign-in lockout (what happens when someone guesses your password)
+
+Wrong passwords are counted **per client network**: five wrong guesses from one network lock that network (15 minutes, doubling up to 24 hours), not you. If you
+sign in from your usual place you are unaffected; a shared ceiling of 40 wrong guesses per 15 minutes from everywhere refuses networks you have **not** signed in from
+before and never the ones you have. Wrong authenticator codes still lock the address (they need your password first). `admin:reset` clears every counter.
+Set `ADMIN_ALLOWED_IPS` so strangers never reach the sign-in at all ([`environment.md`](environment.md)).

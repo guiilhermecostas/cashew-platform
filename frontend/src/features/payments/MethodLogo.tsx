@@ -53,6 +53,14 @@ const GLYPHS: Record<PaymentMethod, ReactNode> = {
       </text>
     </g>
   ),
+  mbway: (
+    <g>
+      <rect x="8.5" y="6.5" width="23" height="13" rx="2.6" fill="#d6001c" />
+      <text x="20" y="15.9" textAnchor="middle" fontFamily={FONT} fontSize="7.4" fontWeight="800" fill="#fff" letterSpacing=".2">
+        MB WAY
+      </text>
+    </g>
+  ),
   sepa_debit: (
     <g>
       <text x="20" y="15.6" textAnchor="middle" fontFamily={FONT} fontSize="8.4" fontWeight="800" fill="#1d3f8e" letterSpacing=".3">

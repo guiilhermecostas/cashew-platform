@@ -13,6 +13,8 @@ import {
   type KycDocumentDto,
   type UploadedDocument,
 } from '@cashew/shared';
+import { decryptField } from '../../lib/crypto.js';
+import type { KeyMaterial } from '../../lib/keyring.js';
 
 /**
  * The country rules (shared/src/kyc-countries.ts) applied to what is stored. The RULES always come from the account's own stored country and
@@ -24,10 +26,22 @@ export interface DocRow {
   kind: string | null;
   side: DocumentSide | null;
   original_name: string;
+  /** The file name, encrypted (ADR-0023). NULL for a document stored before: `original_name` then holds the name. */
+  name_enc: string | null;
   size_bytes: number;
   uploaded_at: string;
 }
-export const DOC_COLUMNS = 'id, type, kind, side, original_name, size_bytes, uploaded_at';
+export const DOC_COLUMNS = 'id, type, kind, side, original_name, name_enc, size_bytes, uploaded_at';
+
+/** The name a person gave the file: decrypted when it is stored encrypted, the plain column for older rows (a file name is often a person's name). */
+export const documentName = (key: KeyMaterial, r: Pick<DocRow, 'id' | 'original_name' | 'name_enc'>): string => {
+  if (!r.name_enc) return r.original_name;
+  try {
+    return decryptField(key, r.name_enc, `docname:${r.id}`);
+  } catch {
+    return 'document';
+  }
+};
 
 interface RulesOf {
   kyc_country: string | null;
@@ -40,14 +54,14 @@ export const slotsOf = (a: RulesOf): DocumentType[] => requiredSlots(a.kyc_count
 
 const uploadedOf = (rows: readonly DocRow[]): UploadedDocument[] => rows.map((r) => ({ type: r.type, kind: r.kind, side: r.side }));
 
-export function toDocumentDto(rules: readonly DocumentRequirement[], r: DocRow): KycDocumentDto {
+export function toDocumentDto(rules: readonly DocumentRequirement[], r: DocRow, key: KeyMaterial): KycDocumentDto {
   return {
     id: r.id,
     type: r.type,
     kind: r.kind,
     side: r.side,
     counts: counts(rules, { type: r.type, kind: r.kind, side: r.side }),
-    originalName: r.original_name,
+    originalName: documentName(key, r),
     sizeBytes: Number(r.size_bytes),
     uploadedAt: r.uploaded_at,
   };

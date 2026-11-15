@@ -852,4 +852,512 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_kyc_documents_slot_side ON kyc_documents(ac
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0006_kyc_document_kinds', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0007_acquirer_credentials ─────────────────────────────────────────────
+-- ── acquirer credentials ──────────────────────────────────────────────────
+-- secrets_enc    AES-256-GCM JSON of the secret fields, AAD "acquirer:<provider>:<mode>" (never readable without ENCRYPTION_KEY).
+-- public_fields  JSON of the non-secret fields (e.g. the publishable key).
+-- secret_hints   JSON of masked hints (prefix and last 4 characters only): what the console shows instead of the secret.
+-- provider_account  the account id the provider reported when the key was verified (e.g. acct_...); verified_at: when.
+-- version        1, 2, 3...: incremented on every change so that every server instance notices it.
+CREATE TABLE IF NOT EXISTS acquirer_credentials (
+  provider         TEXT    NOT NULL CHECK (provider IN ('stripe')),
+  mode             TEXT    NOT NULL CHECK (mode IN ('test','live')),
+  secrets_enc      TEXT    NOT NULL,
+  public_fields    TEXT    NOT NULL DEFAULT '{}',
+  secret_hints     TEXT    NOT NULL DEFAULT '{}',
+  provider_account TEXT,
+  verified_at      TEXT,
+  created_at       TEXT    NOT NULL,
+  updated_at       TEXT    NOT NULL,
+  updated_by       TEXT    NOT NULL,                      -- the staff id
+  version          INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+  PRIMARY KEY (provider, mode)
+);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE acquirer_credentials ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON acquirer_credentials;
+CREATE POLICY cashew_app_access ON acquirer_credentials FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON acquirer_credentials FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON acquirer_credentials FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON acquirer_credentials TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0007_acquirer_credentials', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0008_notifications_campaigns ──────────────────────────────────────────
+-- ── in-app notifications ──────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS notifications (
+  id         TEXT PRIMARY KEY,
+  title      TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 80),
+  body       TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 600),
+  kind       TEXT NOT NULL CHECK (kind IN ('info','success','warning','important')),
+  link       TEXT CHECK (link IS NULL OR link ~ '^/[^/]'  OR link = '/'),
+  status     TEXT NOT NULL CHECK (status IN ('draft','sent','deleted')),
+  audience   TEXT NOT NULL DEFAULT '{}',          -- JSON of the filters that were used (kept for the history)
+  expires_at TEXT,
+  created_by TEXT,                                -- staff id, or NULL for a notification the platform raised itself
+  created_at TEXT NOT NULL,
+  sent_at    TEXT,
+  recipients INTEGER NOT NULL DEFAULT 0 CHECK (recipients >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_status_created ON notifications(status, created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS notification_recipients (
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at      TEXT NOT NULL,                  -- = the notification's sent_at: the bell lists by it
+  read_at         TEXT,
+  PRIMARY KEY (notification_id, account_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notif_recipients_account ON notification_recipients(account_id, created_at DESC, notification_id DESC);
+CREATE INDEX IF NOT EXISTS idx_notif_recipients_unread  ON notification_recipients(account_id) WHERE read_at IS NULL;
+
+-- ── e-mail campaigns ──────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS campaigns (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+  subject      TEXT NOT NULL CHECK (char_length(subject) BETWEEN 1 AND 120),
+  preheader    TEXT NOT NULL DEFAULT '',
+  body         TEXT NOT NULL,                     -- the safe markup source (never HTML): see shared/src/campaign-markup.ts
+  type         TEXT NOT NULL CHECK (type IN ('marketing','service')),
+  status       TEXT NOT NULL CHECK (status IN ('draft','scheduled','sending','paused','sent','canceled','failed')),
+  audience     TEXT NOT NULL DEFAULT '{}',
+  scheduled_at TEXT,
+  started_at   TEXT,
+  completed_at TEXT,
+  created_by   TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_campaigns_created ON campaigns(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_campaigns_active  ON campaigns(status) WHERE status IN ('scheduled','sending');
+
+-- One row per (campaign, user): the unit of work. 'sending' is a lease: a row that stays there past the lease means the process died after
+-- claiming it, and it is closed as failed ('interrupted') instead of being sent again - at most once, never twice.
+CREATE TABLE IF NOT EXISTS campaign_recipients (
+  campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status      TEXT NOT NULL CHECK (status IN ('queued','sending','sent','failed','skipped')),
+  error       TEXT,                               -- a short fixed code, never a provider message or an address
+  claimed_at  TEXT,
+  sent_at     TEXT,
+  PRIMARY KEY (campaign_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_campaign_recipients_status ON campaign_recipients(campaign_id, status);
+CREATE INDEX IF NOT EXISTS idx_campaign_recipients_sent   ON campaign_recipients(sent_at) WHERE status = 'sent';
+
+CREATE TABLE IF NOT EXISTS marketing_settings (
+  id             TEXT PRIMARY KEY CHECK (id = 'default'),
+  per_second     INTEGER NOT NULL CHECK (per_second BETWEEN 1 AND 10),
+  per_day        INTEGER NOT NULL CHECK (per_day BETWEEN 1 AND 5000),
+  footer_address TEXT NOT NULL DEFAULT '',
+  updated_at     TEXT NOT NULL,
+  updated_by     TEXT
+);
+INSERT INTO marketing_settings (id, per_second, per_day, footer_address, updated_at, updated_by)
+VALUES ('default', 2, 500, '', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'system')
+ON CONFLICT DO NOTHING;
+
+-- ── consent ───────────────────────────────────────────────────────────────
+-- Marketing e-mail needs an opt-in (never pre-ticked). The latest of the two timestamps wins: opted in = opt_in set and not older than opt_out.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_opt_in_at  TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS marketing_opt_out_at TEXT;
+ALTER TABLE pending_registrations ADD COLUMN IF NOT EXISTS marketing_opt_in INTEGER NOT NULL DEFAULT 0;
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notification_recipients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaigns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaign_recipients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE marketing_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON notifications;
+CREATE POLICY cashew_app_access ON notifications FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON notification_recipients;
+CREATE POLICY cashew_app_access ON notification_recipients FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON campaigns;
+CREATE POLICY cashew_app_access ON campaigns FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON campaign_recipients;
+CREATE POLICY cashew_app_access ON campaign_recipients FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON marketing_settings;
+CREATE POLICY cashew_app_access ON marketing_settings FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON notifications FROM %I', r);
+      EXECUTE format('REVOKE ALL ON notification_recipients FROM %I', r);
+      EXECUTE format('REVOKE ALL ON campaigns FROM %I', r);
+      EXECUTE format('REVOKE ALL ON campaign_recipients FROM %I', r);
+      EXECUTE format('REVOKE ALL ON marketing_settings FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON notifications FROM PUBLIC;
+REVOKE ALL ON notification_recipients FROM PUBLIC;
+REVOKE ALL ON campaigns FROM PUBLIC;
+REVOKE ALL ON campaign_recipients FROM PUBLIC;
+REVOKE ALL ON marketing_settings FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON notifications TO cashew_app;
+GRANT SELECT, INSERT, UPDATE ON notification_recipients TO cashew_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON campaigns TO cashew_app;
+GRANT SELECT, INSERT, UPDATE ON campaign_recipients TO cashew_app;
+GRANT SELECT, INSERT, UPDATE ON marketing_settings TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0008_notifications_campaigns', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0010_mbway ────────────────────────────────────────────────────────────
+-- ── the new gateway ────────────────────────────────────────────────────────
+ALTER TABLE checkout_sessions DROP CONSTRAINT IF EXISTS checkout_sessions_provider_check;
+ALTER TABLE checkout_sessions ADD CONSTRAINT checkout_sessions_provider_check CHECK (provider IN ('stripe','sandbox','eaglepay'));
+ALTER TABLE acquirer_credentials DROP CONSTRAINT IF EXISTS acquirer_credentials_provider_check;
+ALTER TABLE acquirer_credentials ADD CONSTRAINT acquirer_credentials_provider_check CHECK (provider IN ('stripe','eaglepay'));
+
+-- ── which ways a link can be paid ──────────────────────────────────────────
+ALTER TABLE checkout_sessions ADD COLUMN IF NOT EXISTS payment_methods TEXT NOT NULL DEFAULT 'card';
+ALTER TABLE checkout_sessions DROP CONSTRAINT IF EXISTS checkout_sessions_payment_methods_check;
+ALTER TABLE checkout_sessions ADD CONSTRAINT checkout_sessions_payment_methods_check CHECK (payment_methods IN ('card','mbway','card,mbway'));
+
+-- ── MB WAY money on the payment ────────────────────────────────────────────
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS vat_amount     BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS customer_total BIGINT;
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_vat_check;
+ALTER TABLE payments ADD CONSTRAINT payments_vat_check CHECK (vat_amount >= 0 AND (customer_total IS NULL OR customer_total = amount + vat_amount));
+
+-- ── MB WAY attempts ────────────────────────────────────────────────────────
+-- provider_ref  the payment partner's transaction id (provider 'eaglepay') or the simulator's reference ('sandbox', test mode only).
+-- amount        the BASE amount in cents (what the merchant receives, before fees); vat_amount is added on top; total_amount is what the customer pays.
+-- phone_masked  '+351 91•••••01'. phone_hash is an HMAC of the number (never the number): it limits how often one phone can be asked.
+-- scenario      simulator only: what the test number makes happen.
+-- next_check_at when the payment partner is asked next (a lost webhook never leaves a payment unbooked); NULL once the attempt is final.
+-- flag          'amount_mismatch' | 'provider_reversal': something staff must look at (the payment was NOT booked / the partner reversed it).
+CREATE TABLE IF NOT EXISTS mbway_charges (
+  id            TEXT   PRIMARY KEY,                                  -- mbw_...
+  session_id    TEXT   NOT NULL REFERENCES checkout_sessions(id) ON DELETE CASCADE,
+  account_id    TEXT   NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  mode          TEXT   NOT NULL CHECK (mode IN ('test','live')),
+  provider      TEXT   NOT NULL CHECK (provider IN ('eaglepay','sandbox')),
+  provider_ref  TEXT   NOT NULL,
+  status        TEXT   NOT NULL CHECK (status IN ('awaiting_approval','succeeded','failed','expired')),
+  failure_code  TEXT   CHECK (failure_code IS NULL OR failure_code IN ('mbway_declined','mbway_rejected','mbway_expired')),
+  amount        BIGINT NOT NULL CHECK (amount > 0),
+  vat_amount    BIGINT NOT NULL CHECK (vat_amount >= 0),
+  total_amount  BIGINT NOT NULL,
+  vat_rate_bps  INTEGER NOT NULL CHECK (vat_rate_bps >= 0),
+  phone_masked  TEXT   NOT NULL,
+  phone_hash    TEXT   NOT NULL,
+  scenario      TEXT,
+  expires_at    TEXT   NOT NULL,
+  created_at    TEXT   NOT NULL,
+  updated_at    TEXT   NOT NULL,
+  next_check_at TEXT,
+  checks        INTEGER NOT NULL DEFAULT 0,
+  flag          TEXT   CHECK (flag IS NULL OR flag IN ('amount_mismatch','provider_reversal')),
+  CHECK (total_amount = amount + vat_amount)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mbway_charges_provider_ref ON mbway_charges(provider, provider_ref);
+-- one open attempt per session: a second "pay" while the customer is still being asked is refused by the database itself
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mbway_charges_open_session ON mbway_charges(session_id) WHERE status = 'awaiting_approval';
+CREATE INDEX IF NOT EXISTS idx_mbway_charges_due ON mbway_charges(next_check_at) WHERE status = 'awaiting_approval';
+CREATE INDEX IF NOT EXISTS idx_mbway_charges_phone ON mbway_charges(phone_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_mbway_charges_session ON mbway_charges(session_id, created_at DESC);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE mbway_charges ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON mbway_charges;
+CREATE POLICY cashew_app_access ON mbway_charges FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON mbway_charges FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON mbway_charges FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON mbway_charges TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0010_mbway', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0011_db_integrity ─────────────────────────────────────────────────────
+-- ── 1. frozen columns and status graphs (application role only) ───────────
+-- Every guard returns at once for any other role. The columns are compared through to_jsonb(): a column that does not exist yet compares NULL = NULL.
+CREATE OR REPLACE FUNCTION cashew_changed(n anyelement, o anyelement, cols text[]) RETURNS text
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog AS $fn$
+DECLARE c text;
+BEGIN
+  FOREACH c IN ARRAY cols LOOP
+    IF to_jsonb(n) -> c IS DISTINCT FROM to_jsonb(o) -> c THEN RETURN c; END IF;
+  END LOOP;
+  RETURN NULL;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_changed(anyelement, anyelement, text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cashew_changed(anyelement, anyelement, text[]) TO cashew_app;  -- called from the guard triggers, as the invoking role
+
+CREATE OR REPLACE FUNCTION cashew_deny(msg text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog AS $fn$
+BEGIN
+  RAISE EXCEPTION '%', msg USING ERRCODE = 'insufficient_privilege';
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_deny(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cashew_deny(text) TO cashew_app;
+
+-- Withdrawals: the snapshot taken when it was requested is final; only the processing fields move, along the status graph.
+CREATE OR REPLACE FUNCTION cashew_payouts_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+DECLARE c text;
+BEGIN
+  IF current_user <> 'cashew_app' THEN RETURN NEW; END IF;
+  c := cashew_changed(NEW, OLD, ARRAY['id','account_id','mode','currency','amount','fee','usdt_amount','fx_rate_ppm','network','bank_account_id','destination_label','idempotency_key','request_hash','created_at','address_enc']);
+  IF c IS NOT NULL THEN PERFORM cashew_deny('payouts.' || c || ' is frozen once a withdrawal exists'); END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'pending'    AND NEW.status IN ('in_transit','paid','failed','canceled'))
+    OR (OLD.status = 'in_transit' AND NEW.status IN ('paid','failed'))) THEN
+    PERFORM cashew_deny('payouts.status cannot go from ' || OLD.status || ' to ' || NEW.status);
+  END IF;
+  IF OLD.status IN ('paid','failed','canceled') AND (NEW.tx_hash IS DISTINCT FROM OLD.tx_hash) THEN
+    PERFORM cashew_deny('payouts.tx_hash is frozen once a withdrawal is final');
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_payouts_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER payouts_guard BEFORE UPDATE ON payouts FOR EACH ROW EXECUTE FUNCTION cashew_payouts_guard();
+
+-- Payments: amounts and identity never change; once succeeded, neither do the fee and its snapshot (the net can only go down: refunds).
+CREATE OR REPLACE FUNCTION cashew_payments_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+DECLARE c text;
+BEGIN
+  IF current_user <> 'cashew_app' THEN RETURN NEW; END IF;
+  c := cashew_changed(NEW, OLD, ARRAY['id','account_id','mode','currency','amount','created_at']);
+  IF c IS NOT NULL THEN PERFORM cashew_deny('payments.' || c || ' is frozen once a payment exists'); END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'failed'    AND NEW.status = 'succeeded')
+    OR (OLD.status = 'succeeded' AND NEW.status = 'refunded')) THEN
+    PERFORM cashew_deny('payments.status cannot go from ' || OLD.status || ' to ' || NEW.status);
+  END IF;
+  IF OLD.status IN ('succeeded','refunded') THEN
+    c := cashew_changed(NEW, OLD, ARRAY['fee','fee_percent_bps','fee_fixed','installments','vat_amount','customer_total']);
+    IF c IS NOT NULL THEN PERFORM cashew_deny('payments.' || c || ' is frozen once a payment has succeeded'); END IF;
+    IF NEW.net > OLD.net OR NEW.net < 0 THEN PERFORM cashew_deny('payments.net can only decrease once a payment has succeeded'); END IF;
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_payments_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER payments_guard BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION cashew_payments_guard();
+
+-- Payout wallets: the address (ciphertext and keyed hash), the network and the owner never change (a wallet is replaced by a NEW row); the review
+-- moves along in_review -> approved | rejected, once; the removal date is set once.
+CREATE OR REPLACE FUNCTION cashew_wallets_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+DECLARE c text;
+BEGIN
+  IF current_user <> 'cashew_app' THEN RETURN NEW; END IF;
+  c := cashew_changed(NEW, OLD, ARRAY['id','account_id','currency','account_holder','details_enc','label','network','address_hash','created_at']);
+  IF c IS NOT NULL THEN PERFORM cashew_deny('bank_accounts.' || c || ' is frozen once a wallet exists'); END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (OLD.status = 'in_review' AND NEW.status IN ('approved','rejected')) THEN
+    PERFORM cashew_deny('bank_accounts.status cannot go from ' || OLD.status || ' to ' || NEW.status);
+  END IF;
+  IF OLD.reviewed_at IS NOT NULL AND (NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at OR NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by) THEN
+    PERFORM cashew_deny('bank_accounts.reviewed_* is set once');
+  END IF;
+  IF NEW.reviewed_at IS NOT NULL AND NEW.reviewed_at !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$' THEN PERFORM cashew_deny('bank_accounts.reviewed_at must be an ISO-8601 instant'); END IF;
+  IF OLD.deleted_at IS NOT NULL AND NEW.deleted_at IS DISTINCT FROM OLD.deleted_at THEN PERFORM cashew_deny('bank_accounts.deleted_at is set once'); END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_wallets_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER bank_accounts_guard BEFORE UPDATE ON bank_accounts FOR EACH ROW EXECUTE FUNCTION cashew_wallets_guard();
+
+-- ── 2. the ledger ─────────────────────────────────────────────────────────
+-- Signs and bounds. Existing rows are checked (VALIDATE), so a database that already holds odd rows stops here instead of carrying them on.
+ALTER TABLE ledger_entries DROP CONSTRAINT IF EXISTS ledger_amount_sign;
+ALTER TABLE ledger_entries ADD CONSTRAINT ledger_amount_sign CHECK (
+     (type = 'payment' AND amount > 0)
+  OR (type = 'fee'     AND amount <= 0)
+  OR (type = 'refund'  AND amount < 0)
+  OR  type IN ('payout','adjustment')) NOT VALID;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_amount_sign;
+ALTER TABLE ledger_entries DROP CONSTRAINT IF EXISTS ledger_amount_bound;
+ALTER TABLE ledger_entries ADD CONSTRAINT ledger_amount_bound CHECK (amount BETWEEN -10000000000000 AND 10000000000000) NOT VALID;
+ALTER TABLE ledger_entries VALIDATE CONSTRAINT ledger_amount_bound;
+
+-- One entry per payment, per fee, and per direction of a withdrawal (the debit, the credit-back): a replayed booking cannot double-credit.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ledger_payment      ON ledger_entries (ref_id) WHERE type = 'payment';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ledger_fee          ON ledger_entries (ref_id) WHERE type = 'fee';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ledger_payout_debit ON ledger_entries (ref_id) WHERE type = 'payout' AND amount < 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ledger_payout_back  ON ledger_entries (ref_id) WHERE type = 'payout' AND amount > 0;
+
+-- What the application role may add to the ledger: only what a record of the same account, mode and currency explains.
+CREATE OR REPLACE FUNCTION cashew_ledger_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+DECLARE p record; refunded bigint;
+BEGIN
+  IF current_user <> 'cashew_app' THEN RETURN NEW; END IF;
+  IF NEW.type = 'adjustment' THEN PERFORM cashew_deny('ledger_entries: adjustments are a staff-only operation'); END IF;
+  IF NEW.ref_id IS NULL THEN PERFORM cashew_deny('ledger_entries.ref_id is required'); END IF;
+  IF NEW.type IN ('payment','fee','refund') THEN
+    SELECT account_id, mode, currency, amount, fee, status INTO p FROM payments WHERE id = NEW.ref_id;
+    IF NOT FOUND OR p.account_id <> NEW.account_id OR p.mode <> NEW.mode OR p.currency <> NEW.currency OR p.status NOT IN ('succeeded','refunded') THEN
+      PERFORM cashew_deny('ledger_entries.' || NEW.type || ' needs a succeeded payment of the same account, mode and currency');
+    END IF;
+    IF NEW.type = 'payment' AND NEW.amount <> p.amount THEN PERFORM cashew_deny('ledger_entries.payment must equal the payment amount'); END IF;
+    IF NEW.type = 'fee' AND -NEW.amount <> p.fee THEN PERFORM cashew_deny('ledger_entries.fee must equal the payment fee'); END IF;
+    IF NEW.type = 'refund' THEN
+      SELECT COALESCE(-SUM(amount), 0) INTO refunded FROM ledger_entries WHERE type = 'refund' AND ref_id = NEW.ref_id;
+      IF refunded - NEW.amount > p.amount THEN PERFORM cashew_deny('ledger_entries.refund would exceed the payment amount'); END IF;
+    END IF;
+  ELSIF NEW.type = 'payout' THEN
+    SELECT account_id, mode, currency, amount, status INTO p FROM payouts WHERE id = NEW.ref_id;
+    IF NOT FOUND OR p.account_id <> NEW.account_id OR p.mode <> NEW.mode OR p.currency <> NEW.currency THEN
+      PERFORM cashew_deny('ledger_entries.payout needs a withdrawal of the same account, mode and currency');
+    END IF;
+    IF NEW.amount < 0 AND -NEW.amount <> p.amount THEN PERFORM cashew_deny('ledger_entries.payout debit must equal the withdrawal amount'); END IF;
+    IF NEW.amount > 0 AND (NEW.amount <> p.amount OR p.status NOT IN ('failed','canceled')) THEN
+      PERFORM cashew_deny('ledger_entries.payout credit-back needs a failed or canceled withdrawal of the same amount');
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_ledger_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER ledger_entries_guard BEFORE INSERT ON ledger_entries FOR EACH ROW EXECUTE FUNCTION cashew_ledger_guard();
+
+-- ── 3. deleting an account can never cascade through the financial records ─
+DO $do$
+DECLARE t text; c record;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['payments','payouts','ledger_entries','bank_accounts','checkout_sessions'] LOOP
+    FOR c IN SELECT conname FROM pg_constraint
+             WHERE conrelid = ('public.' || t)::regclass AND contype = 'f' AND confrelid = 'public.accounts'::regclass AND confdeltype = 'c' LOOP
+      EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT %I', t, c.conname);
+      EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I FOREIGN KEY (account_id) REFERENCES public.accounts(id) ON DELETE RESTRICT', t, c.conname);
+    END LOOP;
+  END LOOP;
+END
+$do$;
+
+-- ── 4. timestamps that decide security outcomes are well-formed ───────────
+DO $do$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES ('sessions', 'expires_at', false), ('sessions', 'last_seen_at', false), ('sessions', 'created_at', false), ('sessions', 'reauth_at', true), ('sessions', 'revoked_at', true), ('staff_sessions', 'expires_at', false), ('staff_sessions', 'last_seen_at', false), ('staff_sessions', 'created_at', false), ('staff_sessions', 'step_up_at', true), ('staff_sessions', 'revoked_at', true), ('login_attempts', 'window_start', false), ('login_attempts', 'locked_until', true), ('email_tokens', 'expires_at', false), ('login_challenges', 'expires_at', false), ('staff_login_challenges', 'expires_at', false), ('pending_registrations', 'expires_at', false), ('payout_account_requests', 'expires_at', false)) AS v(tbl, col, nullable) LOOP
+    IF to_regclass('public.' || r.tbl) IS NULL THEN CONTINUE; END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ('public.' || r.tbl)::regclass AND conname = 'iso_' || r.col) THEN
+      EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (%s) NOT VALID', r.tbl, 'iso_' || r.col,
+        CASE WHEN r.nullable THEN format('%I IS NULL OR %I ~ ''^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$''', r.col, r.col)
+             ELSE format('%I ~ ''^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$''', r.col) END);
+    END IF;
+    EXECUTE format('ALTER TABLE public.%I VALIDATE CONSTRAINT %I', r.tbl, 'iso_' || r.col);
+  END LOOP;
+END
+$do$;
+
+-- ── 5. the Data API roles ─────────────────────────────────────────────────
+-- anon / authenticated cannot even resolve names in schema public. PUBLIC's USAGE has to go too (a role keeps whatever PUBLIC has), so the roles that
+-- legitimately work in the schema get it explicitly first. Functions created from now on are not executable by PUBLIC, anon or authenticated.
+-- service_role is NOT touched: other tools in the same Supabase project may use it (see docs/security.md).
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['postgres', 'service_role', 'supabase_admin', 'supabase_read_only_user', 'supabase_etl_admin', 'dashboard_user', 'authenticator', 'cashew_app'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', r); END IF;
+  END LOOP;
+  REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE USAGE ON SCHEMA public FROM %I', r);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0011_db_integrity', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0012_http_hardening ───────────────────────────────────────────────────
+ALTER TABLE login_attempts ADD COLUMN IF NOT EXISTS subject TEXT;
+CREATE INDEX IF NOT EXISTS idx_login_attempts_subject ON login_attempts(subject) WHERE subject IS NOT NULL;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0012_http_hardening', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0013_crypto_audit_privacy ─────────────────────────────────────────────
+-- ── audit trail: keyed chain ──────────────────────────────────────────────
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS chain_v SMALLINT NOT NULL DEFAULT 1;   -- 1 = unkeyed sha256 (legacy), 2 = HMAC under the chain sub-key
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS kid     TEXT;                          -- the master key id the HMAC sub-key was derived from
+
+-- The database refuses a row that does not continue the chain: prev_hash must be the hash of the last row (or 'genesis'), and the chain version
+-- can never go back to the unkeyed one once keyed rows exist. It takes the same advisory lock as the application, so a row written by any other
+-- path is serialised with it. (A row that does continue the chain but carries a hash nobody can compute without the key fails verification.)
+CREATE OR REPLACE FUNCTION cashew_audit_chain_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+DECLARE last_hash text; last_v smallint;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('cashew.audit_log.chain', 0));
+  SELECT hash, chain_v INTO last_hash, last_v FROM audit_log ORDER BY id DESC LIMIT 1;
+  IF NOT FOUND THEN last_hash := 'genesis'; last_v := 0; END IF;
+  IF NEW.prev_hash IS DISTINCT FROM last_hash THEN
+    RAISE EXCEPTION 'audit_log: prev_hash does not continue the chain' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.chain_v < last_v THEN
+    RAISE EXCEPTION 'audit_log: the chain version cannot go back to an unkeyed hash' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_audit_chain_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER audit_log_chain BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION cashew_audit_chain_guard();
+
+-- Where the verifier resumes, and a lease (an instant) so that only one server instance runs it at a time. One row.
+CREATE TABLE IF NOT EXISTS audit_checkpoints (
+  id               SMALLINT PRIMARY KEY CHECK (id = 1),
+  last_id          BIGINT   NOT NULL,
+  last_hash        TEXT     NOT NULL,
+  last_version     SMALLINT NOT NULL DEFAULT 1,
+  verified_at      TEXT     NOT NULL,
+  full_verified_at TEXT,
+  lease_until      TEXT
+);
+
+-- ── identity documents: envelope encryption, no plaintext digest, encrypted name ─
+ALTER TABLE kyc_documents ADD COLUMN IF NOT EXISTS dek_enc  TEXT;   -- the file's own data key, wrapped under the kek/kyc-doc sub-key (NULL = written before)
+ALTER TABLE kyc_documents ADD COLUMN IF NOT EXISTS name_enc TEXT;   -- the original file name, encrypted (original_name then holds a generic label)
+ALTER TABLE kyc_documents ALTER COLUMN sha256 DROP NOT NULL;
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE audit_checkpoints ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON audit_checkpoints;
+CREATE POLICY cashew_app_access ON audit_checkpoints FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON audit_checkpoints FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON audit_checkpoints FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON audit_checkpoints TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0013_crypto_audit_privacy', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

@@ -1,0 +1,33 @@
+# Who must review a change before it can be merged (branch protection: "Require review from Code Owners").
+# With a single maintainer, add a second reviewer (even a trusted outside one) for the security-critical paths below: GitHub does not let
+# an author approve their own pull request, so without a second account this rule would block every merge.
+# Replace/extend the handles; later entries win.
+
+*                                   @guiilhermecostas
+
+# Money, identity and cryptography
+/backend/src/lib/crypto.ts          @guiilhermecostas
+/backend/src/lib/audit.ts           @guiilhermecostas
+/backend/src/lib/password.ts        @guiilhermecostas
+/backend/src/lib/session.ts         @guiilhermecostas
+/backend/src/config/env.ts          @guiilhermecostas
+/backend/src/modules/admin/         @guiilhermecostas
+/backend/src/modules/acquirer/      @guiilhermecostas
+/backend/src/modules/payments/      @guiilhermecostas
+/backend/src/modules/kyc/           @guiilhermecostas
+/backend/src/plugins/               @guiilhermecostas
+/backend/src/db/migrations/         @guiilhermecostas
+/database/                          @guiilhermecostas
+
+# Build, deploy and supply chain
+/.github/                           @guiilhermecostas
+/render.yaml                        @guiilhermecostas
+/Dockerfile                         @guiilhermecostas
+/package.json                       @guiilhermecostas
+/package-lock.json                  @guiilhermecostas
+/scripts/                           @guiilhermecostas
+
+# Security documents
+/SECURITY.md                        @guiilhermecostas
+/docs/security.md                   @guiilhermecostas
+/docs/runbooks/                     @guiilhermecostas

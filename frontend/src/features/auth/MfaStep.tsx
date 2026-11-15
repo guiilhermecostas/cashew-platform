@@ -87,7 +87,7 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
-            maxLength={16}
+            maxLength={24}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             error={error ?? undefined}

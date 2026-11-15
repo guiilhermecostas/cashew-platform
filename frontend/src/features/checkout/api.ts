@@ -1,5 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CheckoutPublicSchema, CheckoutStatusSchema, type CheckoutPublicDto, type SandboxScenarioSchema } from '@cashew/shared';
+import {
+  CheckoutPublicSchema,
+  CheckoutStatusSchema,
+  type CheckoutPublicDto,
+  type MbwayCustomer,
+  type SandboxScenarioSchema,
+} from '@cashew/shared';
 import type { z } from 'zod';
 import { get, isApiError, post } from '../../lib/api';
 
@@ -31,6 +37,15 @@ export function useSandboxConfirm(id: string) {
   });
 }
 
+/** The customer starts an MB WAY payment: the server asks them in their MB WAY app and answers with the attempt (awaiting_approval). */
+export function useMbwayStart(id: string) {
+  return useMutation({
+    mutationFn: (body: { name: string; phone: string; taxId: string }) =>
+      post(`/api/checkout/${enc(id)}/mbway`, body, { schema: CheckoutStatusSchema, expect401: true }),
+  });
+}
+export type MbwayInput = Pick<MbwayCustomer, 'name' | 'phone' | 'taxId'>;
+
 export type CheckoutState = 'ready' | 'paid' | 'failed' | 'retry' | 'expired' | 'closed';
 
 /**
@@ -41,7 +56,8 @@ export function checkoutState(c: CheckoutPublicDto, now = Date.now()): CheckoutS
   if (c.status === 'succeeded' || c.status === 'refunded') return 'paid';
   const expired = c.status === 'expired' || Date.parse(c.expiresAt) <= now;
   // The server only hands out the secrets while the payment can still be paid (sandbox included).
-  const hasForm = !!c.clientSecret && !!c.publishableKey;
+  // MB WAY needs no secrets: a link that offers it can be paid (again) until it expires.
+  const hasForm = (!!c.clientSecret && !!c.publishableKey) || c.paymentMethods.includes('mbway');
   if (c.status === 'expired') return 'expired';
   if (c.status === 'failed') return !expired && hasForm ? 'retry' : 'failed';
   if (expired) return 'expired';
@@ -71,6 +87,9 @@ const FAILURE: Record<string, string> = {
   authentication_failed: 'We could not verify your identity with your bank (3-D Secure). Try again or use another card.',
   authentication_required: 'Your bank requires extra authentication (3-D Secure). Try again to complete it.',
   processing_error: 'Something went wrong while processing your card. Try again in a moment.',
+  mbway_declined: 'The payment was declined in the MB WAY app. No money was taken.',
+  mbway_rejected: 'MB WAY or your bank did not authorise the payment. No money was taken.',
+  mbway_expired: 'The MB WAY request expired before it was approved. No money was taken.',
   expired: 'This payment link has expired.',
   canceled: 'This payment was canceled.',
 };

@@ -46,12 +46,12 @@ export const totpCodeSchema = z
   .string()
   .trim()
   .regex(/^\d{6}$/, 'Enter the 6-digit code');
-/** Either a 6-digit TOTP code or a backup code like "a1b2c-d3e4f". */
+/** Either a 6-digit TOTP code or a backup code like "k3x9-q7m2-p4wd-h8ns". */
 export const mfaCodeSchema = z
   .string()
   .trim()
   .min(6)
-  .max(16)
+  .max(24)
   .regex(/^[A-Za-z0-9-]+$/, 'Invalid code');
 
 /** ISO date (YYYY-MM-DD) that is a real calendar date and a plausible birth date (18+). */

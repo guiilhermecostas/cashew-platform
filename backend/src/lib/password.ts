@@ -1,23 +1,73 @@
 import { hash, verify } from '@node-rs/argon2';
+import { runArgon } from './argon-gate.js';
 import { hmacSha256 } from './crypto.js';
+import { AppError } from './errors.js';
+import type { Db } from '../db/client.js';
+import { asPeppers, type PepperMaterial } from './peppers.js';
 
 /** Argon2id parameters follow the OWASP Password Storage Cheat Sheet (m=19 MiB, t=2, p=1 minimum). We use more. */
 const PARAMS = { algorithm: 2 /* Argon2id */, memoryCost: 47_104, timeCost: 3, parallelism: 1 } as const;
+const PARAM_TEXT = `m=${PARAMS.memoryCost},t=${PARAMS.timeCost},p=${PARAMS.parallelism}`;
 
 const prehash = (pepper: string, password: string) => hmacSha256(pepper, password).toString('base64');
 
-export const hashPassword = (pepper: string, password: string) => hash(prehash(pepper, password), PARAMS);
-export const verifyPassword = async (pepper: string, stored: string, password: string) => {
+/**
+ * Stored form (ADR-0023): the plain Argon2id string when the pepper is `p1` (exactly what has always been stored), and `pw:<pepper id>:<argon2id string>`
+ * for any other pepper, so a pepper can be rotated: a sign-in verifies with the pepper named in the hash and rehashes under the active one.
+ * `pepper` is the ring, or one bare secret (read as `p1`).
+ */
+const PREFIX = /^pw:([a-z0-9_-]{1,16}):/;
+const split = (stored: string): { id: string; argon: string } => {
+  const m = PREFIX.exec(stored);
+  return m ? { id: m[1]!, argon: stored.slice(m[0].length) } : { id: 'p1', argon: stored };
+};
+
+export async function hashPassword(pepper: PepperMaterial, password: string): Promise<string> {
+  const ring = asPeppers(pepper);
+  const argon = await runArgon(() => hash(prehash(ring.active, password), PARAMS));
+  return ring.activeId === 'p1' ? argon : `pw:${ring.activeId}:${argon}`;
+}
+export const verifyPassword = async (pepper: PepperMaterial, stored: string, password: string): Promise<boolean> => {
   try {
-    return await verify(stored, prehash(pepper, password));
-  } catch {
+    const { id, argon } = split(stored);
+    const secret = asPeppers(pepper).get(id);
+    if (secret === undefined) return false; // hashed with a pepper this deployment no longer has
+    return await runArgon(() => verify(argon, prehash(secret, password)));
+  } catch (e) {
+    if (e instanceof AppError) throw e; // "the service is busy" is not "wrong password"
     return false;
   }
 };
+/** True when a stored hash was made with another pepper than the active one, or with weaker Argon2 parameters: rehash it after a successful sign-in. */
+export function needsRehash(pepper: PepperMaterial, stored: string): boolean {
+  const { id, argon } = split(stored);
+  return id !== asPeppers(pepper).activeId || !argon.startsWith('$argon2id$') || !argon.includes(`$${PARAM_TEXT}$`);
+}
+
+/**
+ * After a SUCCESSFUL password check: a hash made with an older pepper (or weaker Argon2 parameters) is replaced by one under the active pepper, so a
+ * pepper rotation needs no reset and no flag day. Compare-and-swap on the old hash (a parallel password change wins); never fails the sign-in.
+ */
+export async function rehashIfStale(
+  db: Db,
+  table: 'users' | 'staff_users',
+  id: string,
+  pepper: PepperMaterial,
+  stored: string,
+  password: string,
+): Promise<boolean> {
+  if (!needsRehash(pepper, stored)) return false;
+  try {
+    const fresh = await hashPassword(pepper, password);
+    return (await db.run(`UPDATE ${table} SET password_hash = ? WHERE id = ? AND password_hash = ?`, fresh, id, stored)).changes === 1;
+  } catch {
+    return false;
+  }
+}
 
 /** Verified against when the account does not exist, so response time does not reveal account existence. */
 let dummy: Promise<string> | null = null;
-export const dummyVerify = async (pepper: string, password: string) => {
+export const dummyVerify = async (pepper: PepperMaterial, password: string) => {
   dummy ??= hashPassword(pepper, 'not-a-real-password-just-burning-cpu');
   await verifyPassword(pepper, await dummy, password);
 };

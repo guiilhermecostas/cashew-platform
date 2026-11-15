@@ -22,7 +22,7 @@ const vars = svc.envVars;
 /** Variable names the backend reads (every `KEY:` of the Zod schema). */
 const schemaKeys = [...read('backend/src/config/env.ts').matchAll(/^ {2}([A-Z][A-Z0-9_]+):/gm)].map((m) => m[1]!);
 /** Set by the platform / build, not read from the app's schema. */
-const PLATFORM = new Set(['NODE_VERSION']);
+const PLATFORM = new Set(['NODE_VERSION', 'UV_THREADPOOL_SIZE']); // read by the platform / by Node itself, not by our env schema
 const REQUIRED_IN_PROD = [
   'APP_ORIGIN',
   'TRUST_PROXY',
@@ -114,6 +114,53 @@ describe('render.yaml', () => {
     expect(loaded.isProd).toBe(true);
     expect(loaded.trustProxy).toBe(1);
     expect(loaded.smtp?.port).toBe(587);
+  });
+});
+
+describe('build and install hardening (AUDIT-OPS-03, -04, -13, -21)', () => {
+  const buildCommand = String(svc.buildCommand);
+  it('never runs a dependency install script where the platform hands over every secret', () => {
+    expect(buildCommand).toContain('npm ci --include=dev --ignore-scripts');
+    expect(buildCommand).toContain('npm prune --omit=dev --ignore-scripts');
+    const docker = read('Dockerfile');
+    for (const line of docker.split('\n').filter((l) => /RUN npm ci/.test(l))) expect(line, line).toContain('--ignore-scripts');
+  });
+  it('deploys only after the CI passed, and builds no pull-request previews', () => {
+    expect(svc.autoDeployTrigger).toBe('checksPass');
+    expect(svc.previews).toEqual({ generation: 'off' });
+  });
+  it('pins the Node patch and the base image by digest, in step with each other', () => {
+    const docker = read('Dockerfile');
+    const render = vars.find((x) => x.key === 'NODE_VERSION')!.value!;
+    expect(docker).toContain(`ARG NODE_VERSION=${render}`);
+    expect(docker).toMatch(/^ARG NODE_DIGEST=sha256:[0-9a-f]{64}$/m);
+    const froms = docker.split('\n').filter((l) => /^FROM /.test(l));
+    expect(froms).toHaveLength(3);
+    for (const f of froms) expect(f).toContain('node:${NODE_VERSION}-slim@${NODE_DIGEST}');
+  });
+  it('removes the package managers from the runtime image', () => {
+    const docker = read('Dockerfile');
+    const runtime = docker.slice(docker.indexOf('AS runtime'));
+    expect(runtime).toMatch(/rm -rf [^\n]*\/usr\/local\/lib\/node_modules\/npm/);
+  });
+  it('compiles the staff tools next to the server, because production has no tsx', () => {
+    const tsup = read('backend/tsup.config.ts');
+    expect(tsup).toContain("'admin-create': 'src/scripts/admin-create.ts'");
+    expect(tsup).toContain("'admin-reset': 'src/scripts/admin-reset.ts'");
+    expect(tsup).toContain("server: 'src/server.ts'");
+  });
+  it('has a root .npmrc that refuses a wrong Node, pins new dependencies and keeps the audit level', () => {
+    const rc = read('.npmrc');
+    for (const l of ['engine-strict=true', 'audit-level=high', 'save-exact=true']) expect(rc).toContain(l);
+    expect(rc).not.toMatch(/^ignore-scripts=true/m); // the embedded PostgreSQL of the tests needs its postinstall step
+  });
+  it('declares the thread pool size for the platform and the server sets its own default', () => {
+    expect(vars.find((x) => x.key === 'UV_THREADPOOL_SIZE')?.value).toBe('12');
+    expect(
+      read('backend/src/server.ts')
+        .split('\n')
+        .find((l) => l.startsWith('import')),
+    ).toContain('threadpool');
   });
 });
 

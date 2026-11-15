@@ -1,0 +1,113 @@
+import { safeRatio, type KpiFeesReport } from '@cashew/shared';
+import { formatNumber, money } from '../../../lib/format';
+import { formatRate, percentDelta, pointsDelta } from '../format';
+import { SectionCard, Tile, share } from '../parts';
+import { BreakdownBlock, TrendBlock, againstText, axisMoney, methodName, percent, type BreakdownRow } from '../reportParts';
+import { ReportFrame } from '../ReportFrame';
+import { useKpiReport } from '../reportApi';
+import { useKpiFilters } from '../useKpiFilters';
+
+function FeesView({ r }: { r: KpiFeesReport }) {
+  const cur = r.meta.currency;
+  const t = r.totals.current;
+  const p = r.totals.previous;
+  const against = againstText(r.meta);
+  const rateOf = (x: typeof t) => safeRatio(x.fees, x.gross);
+  const empty = t.approved === 0 ? 'No approved payments match these filters in this period.' : null;
+  const rows: BreakdownRow[] = r.byMethod.map((m) => ({
+    key: m.key,
+    label: methodName(m.key),
+    value: m.fees,
+    display: `${money(m.fees, cur)} · ${percent(safeRatio(m.fees, m.gross))}`,
+    cells: [money(m.fees, cur), money(m.gross, cur), percent(safeRatio(m.fees, m.gross), 2), formatNumber(m.approved)],
+  }));
+  const parts = [
+    { key: 'pct', label: 'Percentage part', value: t.percentagePart },
+    { key: 'fixed', label: 'Fixed part', value: t.fixedPart },
+    { key: 'untracked', label: 'Before rates were recorded', value: t.untracked },
+  ];
+  return (
+    <>
+      <div className="kpi-tiles">
+        <Tile
+          label="Fees paid"
+          value={money(t.fees, cur)}
+          delta={p ? percentDelta(t.fees, p.fees, 'down', against) : undefined}
+          caption="On approved payments"
+        />
+        <Tile
+          label="Effective rate"
+          value={formatRate(rateOf(t), 2)}
+          delta={p ? pointsDelta(rateOf(t), rateOf(p), 'down', against) : undefined}
+          caption="Fees of gross volume"
+        />
+        <Tile label="Percentage part" value={money(t.percentagePart, cur)} caption={share(t.percentagePart, t.fees)} />
+        <Tile label="Fixed part" value={money(t.fixedPart, cur)} caption={share(t.fixedPart, t.fees)} />
+        <Tile
+          label="Withdrawal fees"
+          value={money(r.withdrawals.fee, 'USD')}
+          delta={
+            r.withdrawals.previousFee !== null ? percentDelta(r.withdrawals.fee, r.withdrawals.previousFee, 'down', against) : undefined
+          }
+          caption={`${formatNumber(r.withdrawals.count)} withdrawals, in US dollars`}
+        />
+      </div>
+      <SectionCard id="kpi-fee-trend" title="Fees over time" help="Fees charged on approved payments per bucket." empty={empty}>
+        <TrendBlock
+          title="Fees"
+          caption="Fees over time"
+          meta={r.meta}
+          current={r.series}
+          compare={r.compareSeries}
+          metric={{ name: 'Fees', get: (x) => x.fees, format: axisMoney(cur) }}
+          extra={[
+            { header: 'Gross volume', get: (x) => money(x.gross, cur) },
+            { header: 'Effective rate', get: (x) => percent(safeRatio(x.fees, x.gross), 2) },
+          ]}
+          height={190}
+        />
+      </SectionCard>
+      <SectionCard id="kpi-fee-method" title="Fees by payment method" help="What each method costs, and its effective rate." empty={empty}>
+        <BreakdownBlock
+          title="Payment method"
+          caption="Fees by payment method"
+          first="Method"
+          columns={[
+            { header: 'Fees', align: 'right' },
+            { header: 'Gross volume', align: 'right' },
+            { header: 'Effective rate', align: 'right' },
+            { header: 'Payments', align: 'right' },
+          ]}
+          rows={rows}
+        />
+      </SectionCard>
+      <SectionCard
+        id="kpi-fee-split"
+        title="What the fees are made of"
+        help="The rate in force when each payment was made is stored with it: changing your rates never rewrites the past."
+        empty={empty}
+      >
+        <dl className="kpi-funnel">
+          {parts.map((x) => (
+            <div key={x.key}>
+              <dt>{x.label}</dt>
+              <dd className="num">
+                {money(x.value, cur)} <span className="muted">{share(x.value, t.fees)}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </SectionCard>
+    </>
+  );
+}
+
+export function FeesTab() {
+  const { query } = useKpiFilters();
+  const q = useKpiReport('fees', query);
+  return (
+    <ReportFrame topic="fees" query={query} q={q}>
+      {(r) => <FeesView r={r} />}
+    </ReportFrame>
+  );
+}

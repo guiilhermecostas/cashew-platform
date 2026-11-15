@@ -55,7 +55,15 @@ describe('shell animation coordination', () => {
 describe('notifications panel', () => {
   it('opens from the bell and its empty state is text only: no icon above the message', async () => {
     const user = userEvent.setup();
-    mockApi((url) => (url.startsWith('/api/auth/session') ? { body: session() } : url.startsWith('/api/') ? { body: {} } : undefined));
+    mockApi((url) =>
+      url.startsWith('/api/auth/session')
+        ? { body: session() }
+        : url.startsWith('/api/notifications')
+          ? { body: { data: [], nextCursor: null, unread: 0 } }
+          : url.startsWith('/api/')
+            ? { body: {} }
+            : undefined,
+    );
     renderApp('/home');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
     const empty = document.querySelector('.popover-empty')!;

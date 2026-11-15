@@ -70,14 +70,42 @@ export async function checkReadiness(ctx: Ctx, log?: { warn: (o: unknown, m?: st
   return { status, checks: { database, mail, migrations: migrationsState } };
 }
 
+/** How long a readiness answer is reused (AUDIT-HTTP-04): a probe, or a flood, costs the database nothing but one round trip per window. */
+const READY_TTL_MS = 5_000;
+/** A failure is re-checked sooner, so recovery is noticed within a couple of seconds. */
+const READY_FAIL_TTL_MS = 2_000;
+
 export async function healthRoutes(app: FastifyInstance, opts: { ctx: Ctx }): Promise<void> {
-  const route = { config: { rateLimit: false as const }, logLevel: 'silent' as const };
+  // /healthz never touches a dependency, so it needs neither cache nor limit. /readyz is public and does database work: it is cached AND limited per client.
+  const live = { config: { rateLimit: false as const }, logLevel: 'silent' as const };
+  const ready = {
+    config: { rateLimit: { max: opts.ctx.env?.isTest ? 100_000 : 120, timeWindow: '1 minute' } },
+    logLevel: 'silent' as const,
+  };
   const noStore = { 'cache-control': 'no-store', pragma: 'no-cache' };
 
-  app.get('/healthz', route, async (_req, reply) => reply.headers(noStore).send({ status: 'ok' }));
+  app.get('/healthz', live, async (_req, reply) => reply.headers(noStore).send({ status: 'ok' }));
 
-  app.get('/readyz', route, async (_req, reply) => {
-    const r = await checkReadiness(opts.ctx, app.log);
+  let cached: { at: number; value: Readiness } | null = null;
+  let inflight: Promise<Readiness> | null = null;
+  const readiness = (): Promise<Readiness> => {
+    const now = Date.now();
+    if (cached && now - cached.at < (cached.value.status === 'unavailable' ? READY_FAIL_TTL_MS : READY_TTL_MS))
+      return Promise.resolve(cached.value);
+    // Callers that arrive while a check is running share it instead of starting their own.
+    inflight ??= checkReadiness(opts.ctx, app.log)
+      .then((value) => {
+        cached = { at: Date.now(), value };
+        return value;
+      })
+      .finally(() => {
+        inflight = null;
+      });
+    return inflight;
+  };
+
+  app.get('/readyz', ready, async (_req, reply) => {
+    const r = await readiness();
     return reply
       .headers(noStore)
       .status(r.status === 'unavailable' ? 503 : 200)

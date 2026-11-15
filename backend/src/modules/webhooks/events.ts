@@ -14,6 +14,7 @@ import {
 import type { Ctx } from '../../lib/context.js';
 import { newId } from '../../lib/ids.js';
 import type { HookRow } from './dto.js';
+import { MBWAY_LATERAL, mbwayDtoOf, methodsOf, type MbwayCols } from '../checkout/mbway-dto.js';
 
 /**
  * The outbox. `emit*` functions are called by the code that changes payment / payout state, INSIDE the same database transaction, so an
@@ -24,8 +25,10 @@ import type { HookRow } from './dto.js';
 type Data = WebhookEventPayload['data']['object'];
 const DAY_MS = 86_400_000;
 
-interface PaymentEventRow {
+interface PaymentEventRow extends Partial<MbwayCols> {
   id: string;
+  method: string;
+  payment_methods: string | null;
   mode: Mode;
   amount: number;
   currency: Currency;
@@ -42,9 +45,11 @@ interface PaymentEventRow {
 /** The payment as `GET /v1/payment-sessions/:id` returns it (same fields, same neutral vocabulary), plus `failureCode`. */
 export async function paymentObject(ctx: Ctx, accountId: string, paymentId: string): Promise<WebhookPaymentObject | null> {
   const r = await ctx.db.one<PaymentEventRow>(
-    `SELECT p.id, p.mode, p.amount, p.currency, p.status, p.description, p.customer_email, p.failure_code, p.created_at AS paid_at,
-            s.metadata, s.expires_at, s.created_at AS session_created_at
+    `SELECT p.id, p.mode, p.amount, p.currency, p.status, p.description, p.customer_email, p.failure_code, p.created_at AS paid_at, p.method,
+            s.metadata, s.expires_at, s.created_at AS session_created_at, s.payment_methods,
+            mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires
        FROM payments p LEFT JOIN checkout_sessions s ON s.id = p.id AND s.account_id = p.account_id
+       ${MBWAY_LATERAL}
       WHERE p.id = ? AND p.account_id = ?`,
     paymentId,
     accountId,
@@ -73,6 +78,14 @@ export async function paymentObject(ctx: Ctx, accountId: string, paymentId: stri
     expiresAt: r.expires_at ?? new Date(Date.parse(createdAt) + DAY_MS).toISOString(),
     createdAt,
     failureCode: r.failure_code,
+    // Only links that offer MB WAY carry the extra fields, so a card payment keeps exactly the shape it always had.
+    ...(methodsOf(r.payment_methods).includes('mbway')
+      ? {
+          paymentMethods: methodsOf(r.payment_methods),
+          ...(r.method === 'card' || r.method === 'mbway' ? { paymentMethod: r.method } : {}),
+          mbway: mbwayDtoOf(r),
+        }
+      : {}),
   };
 }
 

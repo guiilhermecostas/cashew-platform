@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { IsoDate, paginated } from './common.js';
 import { CURRENCIES } from './currency.js';
 import { ModeSchema, SessionStatusSchema } from './enums.js';
-import { emailSchema } from './validators.js';
+import { emailSchema, optionalText } from './validators.js';
+import { MbwayCustomerSchema, MbwaySchema, MbwayTestNumberSchema, OfferedMethodSchema, type OfferedMethod } from './mbway.js';
 
 /**
  * Card payments through the Cash.ew API. Amounts are integers in minor units (cents). Currencies: USD and EUR.
@@ -42,7 +43,7 @@ export const returnUrlSchema = z
   .url()
   .refine((u) => u.startsWith('https://') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(u), 'Use an https:// URL');
 
-export const CreatePaymentSessionRequestSchema = z
+const CreatePaymentSessionBase = z
   .object({
     amount: z
       .number({ required_error: 'Amount is required' })
@@ -50,12 +51,55 @@ export const CreatePaymentSessionRequestSchema = z
       .min(MIN_CHARGE, `Minimum amount is ${MIN_CHARGE} (0.50)`)
       .max(MAX_CHARGE),
     currency: CurrencyInputSchema,
-    description: z.string().trim().max(200).optional(),
+    description: optionalText(200),
     customerEmail: emailSchema.optional(),
     metadata: MetadataSchema.optional(),
     returnUrl: returnUrlSchema.optional(),
+    /**
+     * How the customer pays. `card` (default) = the card form on the hosted checkout. `mbway` = MB WAY (Portugal, EUR only): Cash.ew asks the customer to
+     * approve in their MB WAY app right away, so `customer` (name, phone, NIF) is required. Send either `paymentMethod` or `paymentMethods`.
+     */
+    paymentMethod: OfferedMethodSchema.optional(),
+    /** Ways the hosted checkout offers: `['card','mbway']` shows a choice (the customer then enters their phone and NIF on the page). */
+    paymentMethods: z.array(OfferedMethodSchema).min(1).max(2).optional(),
+    /** The payer, for MB WAY. */
+    customer: MbwayCustomerSchema.optional(),
   })
   .strict();
+
+/** The ways a request offers: `paymentMethod`, else `paymentMethods`, else card only. */
+export const offeredMethods = (v: {
+  paymentMethod?: OfferedMethod | undefined;
+  paymentMethods?: OfferedMethod[] | undefined;
+}): OfferedMethod[] => (v.paymentMethod ? [v.paymentMethod] : (v.paymentMethods ?? ['card']));
+
+/** Fields message of the currency rule: the API turns it into the `mbway_currency_must_be_eur` error code. */
+export const MBWAY_EUR_ONLY_MESSAGE = 'MB WAY is only available in EUR';
+
+/** Cross-field rules of the payment methods (shared by the API and the dashboard body). */
+const refineMethods = (
+  v: {
+    currency: string;
+    paymentMethod?: OfferedMethod | undefined;
+    paymentMethods?: OfferedMethod[] | undefined;
+    customer?: unknown;
+  },
+  ctx: z.RefinementCtx,
+) => {
+  if (v.paymentMethod && v.paymentMethods)
+    ctx.addIssue({ code: 'custom', path: ['paymentMethods'], message: 'Send either paymentMethod or paymentMethods, not both' });
+  if (v.paymentMethods && new Set(v.paymentMethods).size !== v.paymentMethods.length)
+    ctx.addIssue({ code: 'custom', path: ['paymentMethods'], message: 'List each payment method once' });
+  const methods = offeredMethods(v);
+  if (methods.includes('mbway') && v.currency !== 'EUR')
+    ctx.addIssue({ code: 'custom', path: ['currency'], message: MBWAY_EUR_ONLY_MESSAGE });
+  if (v.paymentMethod === 'mbway' && !v.customer)
+    ctx.addIssue({ code: 'custom', path: ['customer'], message: 'customer (name, phone and taxId) is required for MB WAY' });
+  if (!methods.includes('mbway') && v.customer)
+    ctx.addIssue({ code: 'custom', path: ['customer'], message: 'customer is only used for MB WAY' });
+};
+export const CreatePaymentSessionRequestSchema = CreatePaymentSessionBase.superRefine(refineMethods);
+
 export type CreatePaymentSessionRequest = z.infer<typeof CreatePaymentSessionRequestSchema>;
 
 /**
@@ -63,7 +107,7 @@ export type CreatePaymentSessionRequest = z.infer<typeof CreatePaymentSessionReq
  * appear in the merchant-facing API (/v1), the dashboard, the documentation or error messages: merchants integrate with
  * Cash.ew only and must not need to know — or be able to tell — which acquirer is behind it.
  */
-export const GATEWAYS = ['stripe', 'sandbox'] as const;
+export const GATEWAYS = ['stripe', 'sandbox', 'eaglepay'] as const;
 export const GatewaySchema = z.enum(GATEWAYS);
 export type GatewayName = z.infer<typeof GatewaySchema>;
 
@@ -86,6 +130,12 @@ export const PaymentSessionSchema = z.object({
   checkoutUrl: z.string(),
   expiresAt: IsoDate,
   createdAt: IsoDate,
+  /** Present when the link offers MB WAY: the ways it can be paid. Omitted for card-only links. */
+  paymentMethods: z.array(OfferedMethodSchema).optional(),
+  /** Present when the link offers MB WAY and a payment exists: how it was paid (`card` or `mbway`). */
+  paymentMethod: OfferedMethodSchema.optional(),
+  /** Present once an MB WAY payment was started: where it stands (awaiting_approval → succeeded | failed | expired). Null before; omitted for card-only links. */
+  mbway: MbwaySchema.nullable().optional(),
 });
 export type PaymentSessionDto = z.infer<typeof PaymentSessionSchema>;
 export const PaymentSessionPageSchema = paginated(PaymentSessionSchema);
@@ -144,13 +194,26 @@ export const CheckoutPublicSchema = z.object({
   expiresAt: IsoDate,
   /** Test mode only. */
   testCards: z.array(TestCardSchema).nullable(),
+  /** The ways this link can be paid. */
+  paymentMethods: z.array(OfferedMethodSchema).default(['card']),
+  /** The current (or last) MB WAY attempt, null before the customer started one. */
+  mbway: MbwaySchema.nullable().default(null),
+  /** Test mode only, when MB WAY is offered: the simulator's phone numbers. */
+  mbwayTestNumbers: z.array(MbwayTestNumberSchema).nullable().default(null),
 });
 export type CheckoutPublicDto = z.infer<typeof CheckoutPublicSchema>;
 export const CheckoutStatusSchema = z.object({
   status: SessionStatusSchema,
   failureCode: z.string().nullable(),
   returnUrl: z.string().nullable(),
+  /** The MB WAY attempt, while there is one: the hosted page polls this until the customer has approved or it failed. */
+  mbway: MbwaySchema.nullable().optional(),
 });
 
 /** Used by the dashboard ("Create payment link"): same body as the API, authenticated with the session cookie instead of a key. */
-export const DashboardCreateSessionRequestSchema = CreatePaymentSessionRequestSchema.extend({ mode: ModeSchema }).strict();
+export const DashboardCreateSessionRequestSchema = CreatePaymentSessionBase.extend({ mode: ModeSchema })
+  .strict()
+  .superRefine(refineMethods);
+
+/** Body of `POST /api/checkout/:id/mbway`: the customer starts the MB WAY payment from the hosted page. */
+export const MbwayStartRequestSchema = MbwayCustomerSchema;

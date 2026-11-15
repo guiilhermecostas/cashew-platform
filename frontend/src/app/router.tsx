@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { RouteError } from './RouteError';
 import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout';
@@ -10,11 +10,13 @@ import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
+import { UnsubscribePage } from '../features/marketing/UnsubscribePage';
 import { BalancesPage } from '../features/balances/BalancesPage';
 import { DevelopersPage } from '../features/developers/DevelopersPage';
 import { HomePage } from '../features/home/HomePage';
 import { OnboardingPage } from '../features/onboarding/OnboardingPage';
 import { PaymentsPage } from '../features/payments/PaymentsPage';
+import { KpiIndexRedirect } from '../features/kpi/KpiTabs';
 import { GuestOnly, IndexRedirect, RequireAuth } from './guards';
 import { NotFoundPage } from './NotFoundPage';
 import { PageSpinner } from '../components/ui';
@@ -24,6 +26,11 @@ const SignupPage = lazy(() => import('../features/auth/SignupPage').then((m) => 
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 // KPI dashboard: charts only this page needs, loaded on demand.
 const KpiPage = lazy(() => import('../features/kpi/KpiPage').then((m) => ({ default: m.KpiPage })));
+// Each KPI sub-tab is its own chunk: the page shell is light, a tab loads when it is opened.
+const kpiTab = (load: () => Promise<{ default: ComponentType }>) => {
+  const Tab = lazy(load);
+  return lazyPage(<Tab />);
+};
 // Hosted checkout: public, loaded on demand (Stripe.js itself is fetched from js.stripe.com only when a payable session is shown).
 const CheckoutPage = lazy(() => import('../features/checkout/CheckoutPage'));
 const CompletePage = lazy(() => import('../features/checkout/CompletePage'));
@@ -55,6 +62,7 @@ export const routes: RouteObject[] = [
       // Token pages work signed in or out.
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/unsubscribe', element: <UnsubscribePage /> },
     ],
   },
   {
@@ -91,7 +99,43 @@ export const routes: RouteObject[] = [
               { path: '/home', element: <HomePage /> },
               { path: '/payments', element: <PaymentsPage /> },
               { path: '/balances', element: <BalancesPage /> },
-              { path: '/kpi', element: lazyPage(<KpiPage />) },
+              {
+                path: '/kpi',
+                element: lazyPage(<KpiPage />),
+                children: [
+                  { index: true, element: <KpiIndexRedirect /> },
+                  {
+                    path: 'overview',
+                    element: kpiTab(() => import('../features/kpi/OverviewTab').then((m) => ({ default: m.OverviewTab }))),
+                  },
+                  {
+                    path: 'sales',
+                    element: kpiTab(() => import('../features/kpi/reports/SalesTab').then((m) => ({ default: m.SalesTab }))),
+                  },
+                  {
+                    path: 'payments',
+                    element: kpiTab(() => import('../features/kpi/reports/PaymentsTab').then((m) => ({ default: m.PaymentsTab }))),
+                  },
+                  {
+                    path: 'refunds',
+                    element: kpiTab(() => import('../features/kpi/reports/RefundsTab').then((m) => ({ default: m.RefundsTab }))),
+                  },
+                  {
+                    path: 'customers',
+                    element: kpiTab(() => import('../features/kpi/reports/CustomersTab').then((m) => ({ default: m.CustomersTab }))),
+                  },
+                  {
+                    path: 'payouts',
+                    element: kpiTab(() => import('../features/kpi/reports/PayoutsTab').then((m) => ({ default: m.PayoutsTab }))),
+                  },
+                  { path: 'fees', element: kpiTab(() => import('../features/kpi/reports/FeesTab').then((m) => ({ default: m.FeesTab }))) },
+                  {
+                    path: 'compare',
+                    element: kpiTab(() => import('../features/kpi/reports/CompareTab').then((m) => ({ default: m.CompareTab }))),
+                  },
+                  { path: '*', element: <KpiIndexRedirect /> },
+                ],
+              },
               { path: '/developers', element: <DevelopersPage /> },
               { path: '/settings', element: lazyPage(<SettingsPage />) },
               { path: '/onboarding', element: <OnboardingPage /> },

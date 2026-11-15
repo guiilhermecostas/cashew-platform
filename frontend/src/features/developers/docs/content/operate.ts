@@ -15,6 +15,13 @@ export const ERROR_ROWS: ErrorRow[] = [
     when: 'The body, query or header is invalid. `fields` says which field and why: amount below the minimum, unsupported currency, unknown property, bad Idempotency-Key.',
   },
   {
+    status: 400,
+    code: 'mbway_phone_invalid',
+    when: 'MB WAY: the phone is not a Portuguese mobile number (9 digits starting 91, 92, 93 or 96).',
+  },
+  { status: 400, code: 'mbway_tax_id_invalid', when: 'MB WAY: the NIF is not a valid 9-digit Portuguese tax number.' },
+  { status: 400, code: 'mbway_currency_must_be_eur', when: 'MB WAY exists only in EUR: you asked for it with another currency.' },
+  {
     status: 401,
     code: 'invalid_api_key',
     when: 'The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused.',
@@ -38,7 +45,7 @@ export const ERROR_ROWS: ErrorRow[] = [
   {
     status: 409,
     code: 'payment_not_refundable',
-    when: 'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, or the refund could not be processed.',
+    when: 'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API).',
   },
   { status: 429, code: 'rate_limited', when: 'Too many requests. Wait for the number of seconds in the Retry-After header, then retry.' },
   {
@@ -55,6 +62,16 @@ export const ERROR_ROWS: ErrorRow[] = [
     status: 503,
     code: 'payments_unavailable',
     when: 'Card payments are not enabled for this mode yet.',
+  },
+  {
+    status: 503,
+    code: 'processor_unavailable',
+    when: 'MB WAY could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key).',
+  },
+  {
+    status: 503,
+    code: 'payments_unavailable',
+    when: 'MB WAY is not switched on for live mode on your account yet: ask support. Test mode is not affected.',
   },
 ];
 
@@ -109,6 +126,11 @@ export const operateSections = (base: string): DocSection[] => [
       },
       { t: 'sub', id: 'test-cards', title: 'Test cards' },
       { t: 'testcards' },
+      { t: 'sub', id: 'test-mbway', title: 'Test MB WAY' },
+      {
+        t: 'p',
+        text: 'MB WAY (Portugal, EUR) runs in a built-in **simulator** with test keys: no real phone is asked and no money moves. The phone number you send decides the outcome (approved, declined, expired, unavailable, rejected). See the full table of test numbers in [MB WAY (Portugal)](#mbway).',
+      },
       {
         t: 'mistakes',
         items: [
@@ -213,6 +235,7 @@ export const operateSections = (base: string): DocSection[] => [
         t: 'ul',
         items: [
           '**100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.',
+          'MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Over the limit you get `429 rate_limited`.',
           'Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.',
           'When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.',
           'Creating sessions is safe to retry when you send an `Idempotency-Key`.',
@@ -232,6 +255,12 @@ export const operateSections = (base: string): DocSection[] => [
       },
       { t: 'code', caption: 'smoke.sh', language: 'bash', code: SMOKE_TEST(base) },
       {
+        t: 'callout',
+        tone: 'info',
+        title: 'Also try MB WAY',
+        text: 'Create an EUR payment with `"paymentMethod": "mbway"` and the test phone `910000001`, then read it twice: it goes from `awaiting_approval` to `succeeded`. See [Test MB WAY](#mbway).',
+      },
+      {
         t: 'mistakes',
         items: [
           'Running it with a live key: it would create a real payment session. Use a test key.',
@@ -246,6 +275,12 @@ export const operateSections = (base: string): DocSection[] => [
     lead: 'Everything to check before taking real payments.',
     blocks: [
       { t: 'checklist', steps: GO_LIVE_STEPS },
+      {
+        t: 'callout',
+        tone: 'info',
+        title: 'Taking MB WAY payments?',
+        text: 'MB WAY has to be switched on for your live account (ask support). Until then live MB WAY requests answer `503 payments_unavailable`. See [MB WAY (Portugal)](#mbway).',
+      },
       {
         t: 'p',
         text: 'Cash.ew operates card processing for you: there is nothing to set up or configure on the card-processing side yourself.',

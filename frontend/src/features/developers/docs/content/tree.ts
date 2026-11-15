@@ -1,4 +1,5 @@
 import type { Block, DocSection, HttpMethod } from './model';
+import { mbwaySections } from './mbway';
 import { operateSections } from './operate';
 import { sessionSections } from './sessions';
 import { startSections } from './start';
@@ -33,6 +34,7 @@ export interface DocGroup {
 export const SECTION_SOURCES: ReadonlyArray<(base: string) => DocSection[]> = [
   startSections,
   () => sessionSections(),
+  () => mbwaySections(),
   operateSections,
   () => toolsSections(),
   () => webhookSections(),
@@ -42,6 +44,7 @@ export const SECTION_SOURCES: ReadonlyArray<(base: string) => DocSection[]> = [
 export const GROUPS: ReadonlyArray<{ id: string; title: string; topics: readonly string[] }> = [
   { id: 'get-started', title: 'Get started', topics: ['overview', 'first-payment', 'authentication', 'quickstart', 'example-project'] },
   { id: 'payments', title: 'Payments', topics: ['create-payment', 'retrieve-payment', 'hosted-checkout', 'idempotency', 'refunds'] },
+  { id: 'payment-methods', title: 'Payment methods', topics: ['mbway'] },
   { id: 'account', title: 'Account', topics: ['balance'] },
   {
     id: 'merchant-webhooks',

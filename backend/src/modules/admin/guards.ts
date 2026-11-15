@@ -26,11 +26,29 @@ export function registerStaffRealm(app: FastifyInstance, ctx: Ctx, sessions: Sta
   app.addHook('onRoute', (route) => {
     route.config = { ...(route.config as object), realm: 'staff' } as typeof route.config;
   });
+  // A ceiling per staff MEMBER on top of the per-network limits: one stolen staff session used from many networks gets one allowance, not many.
+  const staffReads = app.createRateLimit({
+    max: ctx.env.ACCOUNT_READS_PER_MIN ?? (ctx.env.isTest ? 600_000 : 600),
+    timeWindow: '1 minute',
+    keyGenerator: (req) => `staff:${req.staff?.staff.id}:read`,
+  });
+  const staffWrites = app.createRateLimit({
+    max: ctx.env.ACCOUNT_WRITES_PER_MIN ?? (ctx.env.isTest ? 120_000 : 120),
+    timeWindow: '1 minute',
+    keyGenerator: (req) => `staff:${req.staff?.staff.id}:write`,
+  });
   app.addHook('onRequest', async (req) => {
     req.staff = null;
     if (!allowed(req.ip)) throw Errors.notFound();
     const token = req.cookies[staffCookieName(ctx.env.isProd)];
     if (token) req.staff = await sessions.resolve(token);
+    if (req.staff) {
+      const r = await (SAFE_METHODS.has(req.method) ? staffReads : staffWrites)(req);
+      if (!r.isAllowed && r.isExceeded)
+        throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', 429, undefined, {
+          'retry-after': String(r.ttlInSeconds),
+        });
+    }
     if (SAFE_METHODS.has(req.method)) return;
     assertAllowedOrigin(req, ctx);
     if (req.staff && req.routeOptions.config.csrf !== 'origin-only') {

@@ -11,7 +11,13 @@ export interface MailMessage {
   /** Optional HTML alternative. Table layout + inline styles only (no scripts, no remote CSS). */
   html?: string;
   links?: string[];
+  /**
+   * Extra headers, only from the allow-list in `ALLOWED_EXTRA_HEADERS` (bulk mail: `List-Unsubscribe`, `List-Unsubscribe-Post`, `Precedence`). Names and
+   * values are checked for line breaks by the transport: a header can never be used to inject another header or a recipient.
+   */
+  headers?: Record<string, string>;
 }
+export const ALLOWED_EXTRA_HEADERS = ['List-Unsubscribe', 'List-Unsubscribe-Post', 'Precedence'] as const;
 /** What `/readyz` needs to know about the mail transport. Contains no secrets, hosts or error texts. */
 export interface MailHealth {
   driver: 'console' | 'smtp';

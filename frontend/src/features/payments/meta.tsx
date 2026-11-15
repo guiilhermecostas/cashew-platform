@@ -8,6 +8,7 @@ export const METHOD_LABEL: Record<PaymentMethod, string> = {
   sepa_debit: 'SEPA Direct Debit',
   ideal: 'iDEAL',
   bank_transfer: 'Bank transfer',
+  mbway: 'MB WAY',
 };
 
 const STATUS: Record<PaymentStatus, { label: string; tone: Tone; path: string }> = {

@@ -54,7 +54,7 @@ describe('platform defaults', () => {
       updatedBy: 'System',
     });
     expect(byCurrency.EUR).toMatchObject({ accountId: null, method: '*', installments: 0, percentBps: 150, fixedAmount: 25 });
-    expect(r.body.schedule).toHaveLength(6); // 2 currencies × card, Apple Pay, Google Pay
+    expect(r.body.schedule).toHaveLength(7); // 2 currencies × card, Apple Pay, Google Pay + MB WAY (EUR)
     for (const row of r.body.schedule) expect(row).toMatchObject({ installments: 1, source: 'default' });
   });
 

@@ -3,7 +3,9 @@ import { createStaff } from '../modules/admin/provision.js';
 import { printCredentials } from './admin-print.js';
 import { openCtx } from './bootstrap.js';
 
-const USAGE = 'Usage: npm run admin:create -- --email <address> --name "<full name>" --role <support|reviewer|admin>';
+const USAGE =
+  'Usage: npm run admin:create -- --email <address> --name "<full name>" --role <support|reviewer|admin>\n' +
+  '   on a server without dev tools (Render shell, the container): node backend/dist/admin-create.js --email <address> --name "<full name>" --role <role>';
 const { values } = parseArgs({ options: { email: { type: 'string' }, name: { type: 'string' }, role: { type: 'string' } }, strict: true });
 if (!values.email || !values.name || !values.role) {
   console.error(USAGE);

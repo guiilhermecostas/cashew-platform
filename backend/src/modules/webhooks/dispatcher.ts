@@ -140,6 +140,7 @@ export class WebhookDispatcher {
     const signature = buildSignatureHeader(activeSecrets(env, hook, now), timestamp, ev.payload);
     const result = await this.ctx.webhookSender.send({
       url: hook.url,
+      scope: hook.account_id,
       body: ev.payload,
       headers: {
         'Content-Type': 'application/json',

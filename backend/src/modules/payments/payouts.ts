@@ -28,6 +28,7 @@ import { DAY_MS, addLedgerEntry, availableBalance } from './ledger.js';
 import { decodeCursor, pageOf } from './cursor.js';
 import { withdrawalTermsFor } from './payout-settings.js';
 import { emitPayoutEvent } from '../webhooks/events.js';
+import { systemNotify } from '../notifications/system.js';
 
 /** Where a TEST withdrawal that names no wallet "goes". Test withdrawals are simulated: nothing is sent anywhere. */
 export const TEST_DESTINATION = 'Test wallet (simulated)';
@@ -548,6 +549,7 @@ export async function completePayout(ctx: Ctx, id: string, txHashRaw: string, by
       { staffId: by.staffId, payoutId: id, network: r.network, txHash: hash },
     );
     await emitPayoutEvent(ctx, 'payout.paid', r.account_id, toPayoutDto(paid));
+    if (r.mode === 'live') await systemNotify(ctx, r.account_id, 'payout.paid'); // the bell, in the same transaction
     return { payout: toPayoutDto(paid), changed: true, accountId: r.account_id };
   });
   if (moved.changed)
@@ -580,6 +582,7 @@ export async function failPayout(ctx: Ctx, id: string, reason: string, by: Mover
       { staffId: by.staffId, payoutId: id, amount: Number(r.amount), currency: r.currency },
     );
     await emitPayoutEvent(ctx, 'payout.failed', r.account_id, toPayoutDto(failed));
+    if (r.mode === 'live') await systemNotify(ctx, r.account_id, 'payout.failed');
     return { payout: toPayoutDto(failed), changed: true, accountId: r.account_id };
   });
   if (moved.changed) notifyLive(ctx, moved.payout, moved.accountId, withdrawalFailedMail, { at: new Date().toISOString() });

@@ -10,9 +10,10 @@ import {
 } from '@cashew/shared';
 import type { Env } from '../../config/env.js';
 import type { Ctx } from '../../lib/context.js';
-import { decryptBuffer, encryptBuffer, randomToken, sha256 } from '../../lib/crypto.js';
+import { encryptField, openFile, randomToken, sealFile } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
+import { documentName } from './requirements.js';
 import { assertEditable, loadAccount, touchDraft } from './service.js';
 
 /** Files per application: the largest rule set needs 4, the rest is room for files that no longer fit after a change of country. */
@@ -45,7 +46,7 @@ const ACCOUNT_ID = /^acct_[A-Za-z0-9_-]{16,40}$/;
 const STORAGE_KEY = /^[A-Za-z0-9_-]{20,64}\.enc$/;
 
 /** Joins <UPLOAD_DIR>/<accountId>/<storageKey> and proves the result cannot escape the upload root. */
-export function storagePath(env: Env, accountId: string, storageKey: string): string {
+export function storagePath(env: Pick<Env, 'UPLOAD_DIR'>, accountId: string, storageKey: string): string {
   if (!ACCOUNT_ID.test(accountId) || !STORAGE_KEY.test(storageKey)) throw new Error('invalid storage location');
   const root = resolve(env.UPLOAD_DIR);
   const p = resolve(root, accountId, storageKey);
@@ -93,7 +94,9 @@ export async function storeDocument(ctx: Ctx, accountId: string, input: UploadIn
   const storageKey = `${randomToken(24)}.enc`;
   const path = storagePath(ctx.env, accountId, storageKey);
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await writeFile(path, encryptBuffer(ctx.env.encryptionKey, data, `doc:${id}`), { flag: 'wx', mode: 0o600 });
+  // Envelope encryption: a data key of its own per file, wrapped under the key ring (rotation re-wraps 60 bytes, never rewrites the file).
+  const sealed = sealFile(ctx.env.encryptionKey, data, id);
+  await writeFile(path, sealed.blob, { flag: 'wx', mode: 0o600 });
 
   let replaced: { storage_key: string }[] = [];
   try {
@@ -119,17 +122,19 @@ export async function storeDocument(ctx: Ctx, accountId: string, input: UploadIn
         input.side,
       );
       await ctx.db.run(
-        'INSERT INTO kyc_documents (id, account_id, type, kind, side, original_name, mime, size_bytes, storage_key, sha256, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO kyc_documents (id, account_id, type, kind, side, original_name, name_enc, dek_enc, mime, size_bytes, storage_key, sha256, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
         id,
         accountId,
         input.type,
         input.kind,
         input.side,
-        sanitizeFileName(input.fileName),
+        'document', // the person's file name is often a person's name: it is kept ENCRYPTED, never in this column
+        encryptField(ctx.env.encryptionKey, sanitizeFileName(input.fileName), `docname:${id}`),
+        sealed.dekEnc,
         real,
         data.length,
         storageKey,
-        sha256(data),
+        null, // no digest of the plaintext identity document is kept (the GCM tag already proves integrity)
         new Date().toISOString(),
       );
       await touchDraft(ctx, accountId);
@@ -144,14 +149,17 @@ export async function storeDocument(ctx: Ctx, accountId: string, input: UploadIn
 
 export async function readDocument(ctx: Ctx, accountId: string, id: string): Promise<{ data: Buffer; mime: string; name: string }> {
   // Scoped by account_id: a foreign id is indistinguishable from a missing one (no IDOR, no enumeration).
-  const d = await ctx.db.one<{ id: string; mime: string; original_name: string; storage_key: string }>(
-    'SELECT id, mime, original_name, storage_key FROM kyc_documents WHERE id = ? AND account_id = ?',
-    id,
-    accountId,
-  );
+  const d = await ctx.db.one<{
+    id: string;
+    mime: string;
+    original_name: string;
+    name_enc: string | null;
+    dek_enc: string | null;
+    storage_key: string;
+  }>('SELECT id, mime, original_name, name_enc, dek_enc, storage_key FROM kyc_documents WHERE id = ? AND account_id = ?', id, accountId);
   if (!d) throw Errors.notFound('Document not found.');
   const blob = await readFile(storagePath(ctx.env, accountId, d.storage_key));
-  return { data: decryptBuffer(ctx.env.encryptionKey, blob, `doc:${d.id}`), mime: d.mime, name: d.original_name };
+  return { data: openFile(ctx.env.encryptionKey, blob, d.dek_enc, d.id), mime: d.mime, name: documentName(ctx.env.encryptionKey, d) };
 }
 
 export async function removeDocument(ctx: Ctx, accountId: string, id: string): Promise<void> {

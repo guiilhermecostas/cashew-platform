@@ -20,6 +20,7 @@ import { BUILDERS, ERROR_ROWS, buildDocTree, buildSections, type Block, type Doc
 import { SOURCE_BASE_URL, projectFiles, zipEntries } from '../features/developers/example/project';
 import { MASTER_PROMPT, buildLlmMarkdown, buildLlmsIndex } from '../features/developers/docs/content/llm';
 import { emptyReport, makeReport } from '../features/kpi/kpi.fixture';
+import { REPORT_FIXTURES, emptySales } from '../features/kpi/reports.fixture';
 import { mockApi, renderApp, session } from './helpers';
 
 vi.setConfig({ testTimeout: 30000 });
@@ -44,6 +45,7 @@ vi.mock('@stripe/react-stripe-js', async () => {
 /** Forbidden in anything readable (case-insensitive). `\b` keeps ordinary words ("api_key", "before_…") from matching. */
 const FORBIDDEN: ReadonlyArray<[string, RegExp]> = [
   ['processor name', /stripe/i],
+  ['payment partner name (MB WAY)', /eagle/i],
   ['"payment element"', /payment[\s_-]?element/i],
   ['client secret', /client[\s_-]?secret/i],
   ['publishable key', /publishable/i],
@@ -302,6 +304,9 @@ describe('white-label guard: hosted checkout', () => {
     returnUrl: 'https://shop.example.com/thanks',
     expiresAt: '2099-01-01T00:00:00.000Z',
     testCards: null,
+    paymentMethods: ['card'],
+    mbway: null,
+    mbwayTestNumbers: null,
     ...over,
   });
   const noForm = { clientSecret: null, publishableKey: null } as const;
@@ -587,6 +592,28 @@ describe('white-label guard: KPI dashboard', () => {
       expectClean(`KPI page (${label})`, readable());
       // customers are never named, whatever the data says
       expect(readable(document.querySelector('.kpi')!)).not.toMatch(/@[a-z0-9-]+\.[a-z]{2,}/i);
+    });
+});
+
+describe('white-label guard: KPI sub-tabs', () => {
+  for (const topic of ['sales', 'payments', 'refunds', 'customers', 'payouts', 'fees', 'compare'] as const)
+    it(`the ${topic} report is clean (with data and empty), including its hidden tables and tooltips' text`, async () => {
+      for (const [label, report] of [
+        ['with data', REPORT_FIXTURES[topic]()],
+        ['empty', topic === 'sales' ? emptySales() : REPORT_FIXTURES[topic]()],
+      ] as const) {
+        cleanup();
+        mockApi((url) => {
+          if (url === '/api/auth/session') return { body: session() };
+          if (url.startsWith(`/api/kpi/${topic}?`)) return { body: report };
+          return undefined;
+        });
+        renderApp(`/kpi/${topic}`);
+        await screen.findByRole('tabpanel');
+        await waitFor(() => expect(document.querySelector('.kpi-body[aria-busy="true"]')).toBeNull());
+        expectClean(`KPI ${topic} (${label})`, readable());
+        expect(readable(document.querySelector('.kpi')!)).not.toMatch(/@[a-z0-9-]+\.[a-z]{2,}/i); // customers are never named
+      }
     });
 });
 

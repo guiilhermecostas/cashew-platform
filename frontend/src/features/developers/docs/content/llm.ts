@@ -1,6 +1,6 @@
 import { TEST_CARDS, TEST_CARD_HELP } from '@cashew/shared';
 import { buildSections } from './tree';
-import { FLOW_DESCRIPTION, FLOW_NOTE, FLOW_STEPS } from './flow';
+import { FLOW_DESCRIPTION, FLOW_NOTE, FLOW_STEPS, MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './flow';
 import { LANG_LABEL, type Block, type DocSection, type Lang, type Sample } from './model';
 
 export const LLM_FILENAME = 'cashew-llm.md';
@@ -14,7 +14,7 @@ const fence = (lang: string, code: string) => `${FENCE}${lang}\n${code}\n${FENCE
 const jsonOrHttp = (c: string) => (c.trimStart().startsWith('{') ? 'json' : 'http');
 
 /** The brief for the assistant. Kept short: the reference below is what it should rely on. */
-export const MASTER_PROMPT = `You are a senior backend engineer. Integrate **Cash.ew card payments (USD and EUR)** into the user's application, using ONLY the API reference in this document.
+export const MASTER_PROMPT = `You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, and MB WAY in Portugal in EUR)** into the user's application, using ONLY the API reference in this document.
 
 Before you write any code, ask the user:
 1. Which programming language and web framework does their server use?
@@ -87,8 +87,11 @@ function renderBlock(b: Block, base: string): string {
       return b.steps
         .map((s, i) => `${i + 1}. **${md(s.title)}**: ${md(s.text)}${s.link ? ` (${s.link.label} in the dashboard)` : ''}`)
         .join('\n');
-    case 'flow':
-      return `Payment flow:\n\n${FLOW_STEPS.map((s, i) => `${i + 1}. ${s.actor}: ${s.action}`).join('\n')}\n\n${FLOW_DESCRIPTION} ${FLOW_NOTE}`;
+    case 'flow': {
+      const mb = b.kind === 'mbway';
+      const steps = mb ? MBWAY_FLOW_STEPS : FLOW_STEPS;
+      return `${mb ? 'MB WAY payment flow' : 'Payment flow'}:\n\n${steps.map((s, i) => `${i + 1}. ${s.actor}: ${s.action}`).join('\n')}\n\n${mb ? MBWAY_FLOW_DESCRIPTION : FLOW_DESCRIPTION} ${mb ? MBWAY_FLOW_NOTE : FLOW_NOTE}`;
+    }
     case 'testcards':
       return `| Card number | Brand | Result |\n| --- | --- | --- |\n${TEST_CARDS.map((c) => `| \`${c.number}\` | ${c.brand} | ${c.outcome} |`).join('\n')}\n\n- Expiry: ${TEST_CARD_HELP.expiry}\n- CVC: ${TEST_CARD_HELP.cvc}\n- ZIP / postal code: ${TEST_CARD_HELP.postalCode}`;
     case 'builder':
@@ -138,7 +141,7 @@ export function buildLlmsIndex(): string {
   return (
     [
       '# Cash.ew',
-      '> Cash.ew is a payments platform for USD and EUR card payments. Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.',
+      '> Cash.ew is a payments platform for card payments in USD and EUR and MB WAY (Portugal, EUR). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.',
       'Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Results are delivered by signed webhooks (HMAC-SHA256, `Cash.ew-Signature`); `GET /v1/payment-sessions/:id` is the source of truth and the fallback.',
       '## Docs',
       '- [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.',

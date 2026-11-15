@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
 import { ModeSchema } from './enums.js';
+import { shortText } from './validators.js';
 
 export const ApiKeySchema = z.object({
   id: z.string(),
@@ -14,7 +15,8 @@ export const ApiKeySchema = z.object({
   revokedAt: IsoDate.nullable(),
 });
 export type ApiKeyDto = z.infer<typeof ApiKeySchema>;
-export const CreateApiKeyRequestSchema = z.object({ name: z.string().trim().min(1).max(60), mode: ModeSchema }).strict();
+// `shortText` also refuses control characters (a NUL byte used to reach the database and answer 500: AUDIT-HTTP-03).
+export const CreateApiKeyRequestSchema = z.object({ name: shortText(60), mode: ModeSchema }).strict();
 /** `secret` is returned exactly once. We only store a SHA-256 hash. */
 export const CreateApiKeyResponseSchema = z.object({ key: ApiKeySchema, secret: z.string() });
 

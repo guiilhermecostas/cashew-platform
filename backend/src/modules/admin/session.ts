@@ -98,7 +98,8 @@ export class StaffSessionService {
     const s = await this.db.one<StaffSessionRow>('SELECT * FROM staff_sessions WHERE id = ?', sha256(token));
     if (!s || s.revoked_at) return null;
     const now = Date.now();
-    if (Date.parse(s.expires_at) <= now || now - Date.parse(s.last_seen_at) > STAFF_IDLE_MS) {
+    // Fail closed: an expiry or a last-seen instant that cannot be read counts as expired.
+    if (!(Date.parse(s.expires_at) > now) || !(now - Date.parse(s.last_seen_at) <= STAFF_IDLE_MS)) {
       await this.revoke(s.id);
       return null;
     }

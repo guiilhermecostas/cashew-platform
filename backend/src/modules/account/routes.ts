@@ -8,7 +8,7 @@ import {
   type SessionInfoDto,
 } from '@cashew/shared';
 import { AppError, Errors, parse } from '../../lib/errors.js';
-import { decryptField, encryptField, safeEqual, sha256 } from '../../lib/crypto.js';
+import { decryptField, encryptField, recoveryCodeMatches, recoveryCodeStored } from '../../lib/crypto.js';
 import { hashPassword, passwordProblem, verifyPassword } from '../../lib/password.js';
 import { checkTotp, generateBackupCodes, generateTotpSecret, totpQr, totpUri } from '../../lib/totp.js';
 import { securityNoticeMail } from '../../lib/mail-templates.js';
@@ -51,17 +51,22 @@ export async function accountRoutes(app: FastifyInstance) {
     const { currentPassword, newPassword } = parse(ChangePasswordRequestSchema, req.body);
     const a = req.auth!;
     const key = LoginGuard.key(a.user.email);
-    await guard.assertNotLocked(key);
-    if (!(await verifyPassword(env.PASSWORD_PEPPER, a.user.password_hash, currentPassword))) {
-      await guard.fail(key);
-      throw new AppError('invalid_credentials', 'Your current password is incorrect.', 401, { currentPassword: 'Incorrect password' });
+    const claim = await guard.claim(key); // reserved before the comparison (AUDIT-HTTP-08)
+    let right: boolean;
+    try {
+      right = await verifyPassword(env.peppers, a.user.password_hash, currentPassword);
+    } catch (e) {
+      await guard.release(claim);
+      throw e;
     }
+    if (!right)
+      throw new AppError('invalid_credentials', 'Your current password is incorrect.', 401, { currentPassword: 'Incorrect password' });
     await guard.reset(key);
     const problem = passwordProblem(newPassword, { email: a.user.email, firstName: a.user.first_name, lastName: a.user.last_name });
     if (problem) throw new AppError('weak_password', problem, 400, { newPassword: problem });
     if (currentPassword === newPassword)
       throw new AppError('weak_password', 'Choose a password you have not used before.', 400, { newPassword: 'Must be different' });
-    const hash = await hashPassword(env.PASSWORD_PEPPER, newPassword);
+    const hash = await hashPassword(env.peppers, newPassword);
     const now = new Date().toISOString();
     await db.run('UPDATE users SET password_hash = ?, password_changed_at = ?, updated_at = ? WHERE id = ?', hash, now, now, a.user.id);
     await sessions.revokeAllForUser(a.user.id);
@@ -104,7 +109,12 @@ export async function accountRoutes(app: FastifyInstance) {
         u.id,
       );
       await db.run('DELETE FROM mfa_backup_codes WHERE user_id = ?', u.id);
-      for (const c of backupCodes) await db.run('INSERT INTO mfa_backup_codes (user_id, code_hash) VALUES (?,?)', u.id, sha256(c));
+      for (const c of backupCodes)
+        await db.run(
+          'INSERT INTO mfa_backup_codes (user_id, code_hash) VALUES (?,?)',
+          u.id,
+          recoveryCodeStored(env.encryptionKey, u.id, c),
+        );
       await sessions.revokeAllForUser(u.id);
     });
     const s = await sessions.create(u.id, req.ip, (req.headers['user-agent'] as string | undefined) ?? null, { reauthed: true });
@@ -144,13 +154,12 @@ export async function accountRoutes(app: FastifyInstance) {
       await guard.reset(codeKey);
       return;
     }
-    const h = sha256(code.toLowerCase());
     const hit = (
       await db.all<{ id: number; code_hash: string }>(
         'SELECT id, code_hash FROM mfa_backup_codes WHERE user_id = ? AND used_at IS NULL',
         u.id,
       )
-    ).find((r) => safeEqual(r.code_hash, h));
+    ).find((r) => recoveryCodeMatches(env.encryptionKey, u.id, code, r.code_hash));
     if (!hit) return invalid();
     const used = await db.run('UPDATE mfa_backup_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', new Date().toISOString(), hit.id);
     if (used.changes !== 1) return invalid();
@@ -168,6 +177,8 @@ export async function accountRoutes(app: FastifyInstance) {
         u.id,
       );
       await db.run('DELETE FROM mfa_backup_codes WHERE user_id = ?', u.id);
+      // Turning the second factor OFF is the moment a stolen session is most dangerous: every other device is signed out (AUDIT-HTTP-07).
+      await sessions.revokeAllForUser(u.id, req.auth!.session.id);
     });
     await audit.record('mfa.disabled', actorOf(req));
     notify(u, 'two-factor authentication was turned off');
@@ -181,7 +192,13 @@ export async function accountRoutes(app: FastifyInstance) {
     const backupCodes = generateBackupCodes();
     await db.tx(async () => {
       await db.run('DELETE FROM mfa_backup_codes WHERE user_id = ?', u.id);
-      for (const c of backupCodes) await db.run('INSERT INTO mfa_backup_codes (user_id, code_hash) VALUES (?,?)', u.id, sha256(c));
+      for (const c of backupCodes)
+        await db.run(
+          'INSERT INTO mfa_backup_codes (user_id, code_hash) VALUES (?,?)',
+          u.id,
+          recoveryCodeStored(env.encryptionKey, u.id, c),
+        );
+      await sessions.revokeAllForUser(u.id, req.auth!.session.id); // new recovery codes: other devices must prove themselves again (AUDIT-HTTP-07)
     });
     await audit.record('mfa.backup_codes_regenerated', actorOf(req));
     return { backupCodes };
@@ -210,6 +227,8 @@ export async function accountRoutes(app: FastifyInstance) {
   });
   app.delete('/sessions/:id', async (req) => {
     const { id } = req.params as { id: string };
+    // Session ids are SHA-256 hex digests: anything else (a NUL byte, a long string) is "not found" and never reaches the database (AUDIT-HTTP-03).
+    if (!/^[0-9a-f]{64}$/.test(id)) throw Errors.notFound('Session not found.');
     const row = await db.one<{ id: string }>('SELECT id FROM sessions WHERE id = ? AND user_id = ?', id, req.auth!.user.id); // ownership check → no IDOR
     if (!row) throw Errors.notFound('Session not found.');
     await sessions.revoke(row.id);

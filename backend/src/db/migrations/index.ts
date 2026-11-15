@@ -4,6 +4,12 @@ import { m0003 } from './0003_fee_rules.js';
 import { m0004 } from './0004_account_block.js';
 import { m0005 } from './0005_usdt_payouts.js';
 import { m0006 } from './0006_kyc_document_kinds.js';
+import { m0007 } from './0007_acquirer_credentials.js';
+import { m0008 } from './0008_notifications_campaigns.js';
+import { m0010 } from './0010_mbway.js';
+import { m0011 } from './0011_db_integrity.js';
+import { m0012 } from './0012_http_hardening.js';
+import { m0013 } from './0013_crypto_audit_privacy.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -13,4 +19,10 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0004_account_block', sql: m0004 },
   { id: '0005_usdt_payouts', sql: m0005 },
   { id: '0006_kyc_document_kinds', sql: m0006 },
+  { id: '0007_acquirer_credentials', sql: m0007 },
+  { id: '0008_notifications_campaigns', sql: m0008 },
+  { id: '0010_mbway', sql: m0010 },
+  { id: '0011_db_integrity', sql: m0011 },
+  { id: '0012_http_hardening', sql: m0012 },
+  { id: '0013_crypto_audit_privacy', sql: m0013 },
 ];

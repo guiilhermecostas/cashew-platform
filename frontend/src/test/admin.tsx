@@ -243,3 +243,37 @@ export const merchantPayoutTerms = (over: Record<string, unknown> = {}) => ({
   maxDaily: { overrideUsd: null, defaultUsd: 10_000_000, effectiveUsd: 10_000_000 },
   ...over,
 });
+
+// ── Acquirer (the payment provider's keys) ──────────────────────────────────
+export const acquirerMode = (mode: 'test' | 'live', over: Record<string, unknown> = {}) => ({
+  mode,
+  source: 'none',
+  configured: false,
+  state: 'ok',
+  secretKeyHint: null,
+  publishableKey: null,
+  webhookSecretHint: null,
+  providerAccount: null,
+  verifiedAt: null,
+  updatedAt: null,
+  updatedBy: null,
+  webhookUrl: `https://pay.example.test/webhooks/stripe/${mode}`,
+  ...over,
+});
+/** The status of the Stripe card: what the console shows for the test and the live mode. */
+export const acquirerStatus = (test: Record<string, unknown> = {}, live: Record<string, unknown> = {}) => ({
+  providers: [{ provider: 'stripe', label: 'Stripe', modes: [acquirerMode('test', test), acquirerMode('live', live)] }],
+});
+/** A mode with keys saved in the console. */
+export const savedKeys = (mode: 'test' | 'live', over: Record<string, unknown> = {}) => ({
+  source: 'admin',
+  configured: true,
+  secretKeyHint: `sk_${mode}_…a1b2`,
+  publishableKey: `pk_${mode}_publishableBODY1234`,
+  webhookSecretHint: 'whsec_…c3d4',
+  providerAccount: 'acct_1AbCdEf',
+  verifiedAt: '2026-11-14T10:00:00.000Z',
+  updatedAt: '2026-11-14T10:00:00.000Z',
+  updatedBy: 'Sam Admin',
+  ...over,
+});

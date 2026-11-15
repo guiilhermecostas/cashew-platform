@@ -125,7 +125,7 @@ describe('the two-step confirmation', () => {
     const code = await payoutCode(t, u.email);
     const row = (await requestRowFor(t, body.requestId))!;
     expect(row.id).not.toBe(body.requestId);
-    expect(row.details_enc).toMatch(/^v1\./);
+    expect(row.details_enc).toMatch(/^v2\./);
     expect(row.details_enc).not.toContain(ADDR);
     expect(row.code_hash).not.toContain(code);
     expect(JSON.parse(decryptField(t.env.encryptionKey, row.details_enc, `payout-request:${row.id}`))).toEqual({ address: ADDR });

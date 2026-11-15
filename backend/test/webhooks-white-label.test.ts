@@ -43,14 +43,14 @@ describe('webhooks are processor-agnostic', () => {
     await anon.post(`/api/checkout/${bad}/sandbox-confirm`, { scenario: 'declined_funds' }, { origin: ORIGIN });
     await api.post(`/v1/payment-sessions/${ok}/refunds`, { amount: 500 });
     await u.c.post('/api/payments/test', { amount: 4_000, currency: 'USD', outcome: 'succeeded' });
-    await t.db.run(
+    await t.admin.run(
       "INSERT INTO ledger_entries (account_id, mode, currency, amount, type, ref_id, available_on, created_at) VALUES (?,'test','USD',50000,'adjustment','x',?,?)",
       u.session.account.id,
       new Date(0).toISOString(),
       new Date().toISOString(),
     );
     await u.c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 10_000 });
-    await t.db.run(
+    await t.admin.run(
       'UPDATE payouts SET created_at = ?, arrival_date = ?',
       new Date(Date.now() - 3_600_000).toISOString(),
       new Date(Date.now() - 1_000).toISOString(),

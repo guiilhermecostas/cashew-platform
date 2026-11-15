@@ -63,7 +63,12 @@ const KNOWN_SHAPES = [
   ['Stripe webhook signing secret', /\bwhsec_[A-Za-z0-9+/=_-]{16,}/, { fixtures: true }],
   ['Cash.ew webhook signing secret', /\bcwhs_[A-Za-z0-9]{16,}/, { fixtures: true }],
   ['Cash.ew API key', /\bcw_(?:live|test)_[A-Za-z0-9]{16,}/, { fixtures: true }],
-  ['private key block', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----/],
+  ['private key block', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----/],
+  ['Supabase secret key', /\bsb_secret_[A-Za-z0-9_-]{16,}/],
+  ['Supabase access token', /\bsbp_[0-9a-f]{30,}/],
+  ['Render API key', /\brnd_[A-Za-z0-9]{20,}/],
+  ['npm access token', /\bnpm_[A-Za-z0-9]{36}\b/],
+  ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['AWS access key id', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/],
   ['Slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
@@ -74,7 +79,7 @@ const KNOWN_SHAPES = [
 
 // name = value assignments in env files, YAML, JSON, shell, docs, code
 const SECRET_NAMES =
-  '(?:ENCRYPTION_KEY|PASSWORD_PEPPER|SMTP_PASS(?:WORD)?|DATABASE_ADMIN_URL|DATABASE_URL|STRIPE_[A-Z_]*(?:SECRET_KEY|WEBHOOK_SECRET)|[A-Z_]*API_KEY|[A-Z_]*PRIVATE_KEY|[A-Z_]*_TOKEN|[A-Z_]*_SECRET)';
+  '(?:ENCRYPTION_KEY|PASSWORD_PEPPERS?|SMTP_PASS(?:WORD)?|MAIL_PASS(?:WORD)?|[A-Z_]*_PASSWORD|DATABASE_ADMIN_URL|DATABASE_URL|STRIPE_[A-Z_]*(?:SECRET_KEY|WEBHOOK_SECRET)|[A-Z_]*API_KEY|[A-Z_]*PRIVATE_KEY|[A-Z_]*_TOKEN|[A-Z_]*_SECRET)';
 const ASSIGNMENT = new RegExp(`\\b(${SECRET_NAMES})\\b["']?\\s*[=:]\\s*["']?([^\\s"'#,;)}\\]]{12,})`);
 const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:/@'"`]+):([^\s@'"`/]{6,})@[^\s'"`]+/i;
 
@@ -86,6 +91,12 @@ function entropy(s) {
   return h;
 }
 const looksRandom = (v) => v.length >= 20 && new Set(v).size >= 10 && entropy(v) >= 3.6 && /[A-Za-z]/.test(v) && /[0-9]/.test(v);
+// A variable that holds a PASSWORD is a secret even when a person chose it: no "looks random" test, only a plausible length and no reference/placeholder.
+const PASSWORD_NAME = /(?:^|_)PASS(?:WORD)?$/;
+const looksLikePassword = (v) =>
+  v.length >= 8 && /[A-Za-z]/.test(v) && /[^A-Za-z]/.test(v) && !/^(?:true|false|null|undefined|none)$/i.test(v);
+// Where a connection URL is a real service whatever the file it sits in (a pasted production URL in a test file is still a leak).
+const REAL_HOST = /\.(?:supabase\.(?:co|com)|onrender\.com|render\.com|rds\.amazonaws\.com|neon\.tech|railway\.app)\b/i;
 
 const findings = [];
 const add = (file, line, rule, text) => findings.push({ file, line, rule, hint: `${text.slice(0, 4)}… (${text.length} chars)` });
@@ -103,17 +114,28 @@ function scan(file, text, isFixture) {
       add(file, i + 1, rule, m[0]);
     }
     const a = ASSIGNMENT.exec(line);
+    // a reference (process.env.X, ${X}, <x>), a call, or a URL path (a constant such as ADMIN_PASSWORD = '/admin/password') is not a value
+    const reference = (v) => /^(?:process\.env|env\.|source\.|e\.|import\.meta|\$|<|\{|\/)/.test(v) || /[()[\]]|=>/.test(v);
     if (
       a &&
       !PLACEHOLDER.test(a[2]) &&
       !isFixture &&
-      looksRandom(a[2]) &&
-      !/^(?:process\.env|env\.|source\.|e\.|import\.meta)/.test(a[2]) &&
-      !/[()[\]]|=>/.test(a[2])
+      !reference(a[2]) &&
+      (looksRandom(a[2]) || (PASSWORD_NAME.test(a[1]) && looksLikePassword(a[2])))
     )
       add(file, i + 1, `${a[1]} has a real-looking value`, a[2]);
     const u = URL_CREDENTIALS.exec(line);
-    if (u && !PLACEHOLDER.test(u[0]) && !isFixture && !/^(?:password|pass|pw|secret|\$|\{|<)/i.test(u[2]) && looksRandom(u[2]))
+    // The password of a connection URL is a secret however short or human it is; only an obvious placeholder word excuses it. A URL that names a real
+    // hosting domain is checked in test files as well.
+    if (
+      u &&
+      !PLACEHOLDER.test(u[0]) &&
+      (!isFixture || REAL_HOST.test(u[0])) &&
+      !/^(?:password|pass|pw|secret|\$|\{|<)/i.test(u[2]) &&
+      !/^[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)+$/.test(u[2]) && // THE-DATABASE-PASSWORD: a placeholder written in words
+      !/^(?:localhost|127\.0\.0\.1)/.test(u[0].split('@')[1] ?? '') &&
+      u[2].length >= 6
+    )
       add(file, i + 1, 'credentials inside a connection URL', u[2]);
     if (!isFixture)
       for (const tok of line.match(/[A-Za-z0-9+/_=-]{40,}/g) ?? []) {

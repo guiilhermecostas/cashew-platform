@@ -521,7 +521,12 @@ describe('hosted checkout (public)', () => {
     ]);
     const after = (await pub().get(`/api/checkout/${s.id}`)).body;
     expect(after).toMatchObject({ status: 'succeeded', clientSecret: null, publishableKey: null }); // hosted checkout payload: nothing left to pay
-    expect((await pub().get(`/api/checkout/${s.id}/status`)).body).toEqual({ status: 'succeeded', failureCode: null, returnUrl: null });
+    expect((await pub().get(`/api/checkout/${s.id}/status`)).body).toEqual({
+      status: 'succeeded',
+      failureCode: null,
+      returnUrl: null,
+      mbway: null,
+    });
     expect((await m.api.get(`/v1/payment-sessions/${s.id}`)).body).toMatchObject({ status: 'succeeded' });
     expect((await confirm(s.id, 'success')).status).toBe(409); // cannot be paid twice
     expect(await t.db.all('SELECT 1 FROM ledger_entries WHERE ref_id = ?', s.id)).toHaveLength(2);

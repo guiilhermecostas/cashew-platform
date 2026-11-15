@@ -14,8 +14,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
@@ -30,9 +31,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci --ignore-scripts
+      # scripts/audit-gate.mjs = `npm audit --omit=dev` at the HIGH level, plus time-boxed, documented exceptions in .audit-allowlist.json
+      # (the level is never lowered; an expired exception fails the job again).
       - run: npm run audit:deps
   # Production readiness: the production bundle is built, the container image builds, and the BUILT server is started in production mode
   # (real SMTP mailer against a local fake, Postgres with TLS, HTTPS front proxy) and driven by a real browser: sign-up with the e-mailed
@@ -42,11 +46,22 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium
       - run: npm run build
       - run: npm run smoke:prod
       - name: Container image builds (Dockerfile)
         run: docker build -t cashew:ci .
+  # The single check to require (GitHub: Settings > Rules > the `main` ruleset, and Render: Auto-Deploy "After CI Checks Pass"): it is green only when
+  # every job above is. A job that fails, is cancelled or never ran cannot be overlooked by a missing entry in the list of required checks.
+  ci-ok:
+    if: always()
+    needs: [verify, audit, deploy-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All jobs passed
+        run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false

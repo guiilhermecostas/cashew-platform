@@ -38,6 +38,9 @@ export interface PaymentRow {
   customer_email: string | null;
   failure_code: string | null;
   created_at: string;
+  /** MB WAY: the VAT the customer paid on top of `amount` (0 for every other method). */
+  vat_amount?: number | string | null;
+  customer_total?: number | string | null;
 }
 export const toPaymentDto = (r: PaymentRow): PaymentDto => ({
   id: r.id,
@@ -53,6 +56,9 @@ export const toPaymentDto = (r: PaymentRow): PaymentDto => ({
   customerEmail: r.customer_email,
   failureCode: r.failure_code,
   createdAt: r.created_at,
+  ...(r.method === 'mbway' && r.customer_total != null
+    ? { vatAmount: Number(r.vat_amount ?? 0), customerTotal: Number(r.customer_total) }
+    : {}),
 });
 
 /**

@@ -9,7 +9,8 @@ import {
 } from '@cashew/shared';
 import { AppError } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
-import { hmacSha256, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
+import { randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
+import { lockoutKey } from '../../lib/keyring.js';
 import { hashPassword, passwordProblem } from '../../lib/password.js';
 import { accountExistsMail, signupCodeMail } from '../../lib/mail-templates.js';
 import type { Ctx } from '../../lib/context.js';
@@ -37,6 +38,7 @@ interface PendingRow {
   decoy: number;
   terms_version: string;
   privacy_version: string;
+  marketing_opt_in: number;
   expires_at: string;
   created_at: string;
 }
@@ -68,8 +70,13 @@ export class SignupService {
   private mail(p: Promise<void>) {
     p.catch((e) => this.ctx.log.error({ e }, 'mail send failed')); // delivery problems never fail or slow the request
   }
+  /** Keyed under the `hmac/signup-code` sub-key of the key ring (ADR-0023), not under the password pepper. */
   private codeHash(id: string, code: string) {
-    return hmacSha256(this.ctx.env.PASSWORD_PEPPER, `signup:${id}:${code}`).toString('hex');
+    return this.ctx.env.encryptionKey.hmac('signup-code', `${id}:${code}`);
+  }
+  /** A code is also accepted when it was hashed under an older key of the ring (a rotation in the middle of a sign-up). */
+  private codeMatches(id: string, code: string, stored: string) {
+    return this.ctx.env.encryptionKey.hmacAll('signup-code', `${id}:${code}`).some((h) => safeEqual(h, stored));
   }
   private newCode() {
     return randomInt(0, 10 ** SIGNUP_CODE_LENGTH)
@@ -87,7 +94,7 @@ export class SignupService {
   }
   private async load(registrationId: string): Promise<PendingRow> {
     const row = await this.ctx.db.one<PendingRow>('SELECT * FROM pending_registrations WHERE id = ?', sha256(registrationId));
-    if (!row || Date.parse(row.expires_at) <= Date.now())
+    if (!row || !(Date.parse(row.expires_at) > Date.now()))
       throw new AppError('registration_expired', 'This sign-up expired. Please start again.', 410);
     return row;
   }
@@ -104,7 +111,7 @@ export class SignupService {
     const existing = await db.one<{ first_name: string }>('SELECT first_name FROM users WHERE lower(email) = lower(?)', body.email);
     const withinLimit = await this.guard.throttle('signup', body.email, START_PER_EMAIL.max, START_PER_EMAIL.windowMs);
     const decoy = Boolean(existing) || !withinLimit;
-    const passwordHash = await hashPassword(this.ctx.env.PASSWORD_PEPPER, body.password); // same cost for every outcome
+    const passwordHash = await hashPassword(this.ctx.env.peppers, body.password); // same cost for every outcome
 
     const registrationId = randomToken(32);
     const id = sha256(registrationId);
@@ -113,8 +120,8 @@ export class SignupService {
     const expiresAt = new Date(now + CODE_TTL_MS).toISOString();
     await db.run(
       `INSERT INTO pending_registrations
-         (id, email, first_name, last_name, phone, password_hash, code_hash, attempts, sends, last_sent_at, decoy, terms_version, privacy_version, ip, expires_at, created_at)
-       VALUES (?,?,?,?,?,?,?,0,1,?,?,?,?,?,?,?)`,
+         (id, email, first_name, last_name, phone, password_hash, code_hash, attempts, sends, last_sent_at, decoy, terms_version, privacy_version, ip, expires_at, created_at, marketing_opt_in)
+       VALUES (?,?,?,?,?,?,?,0,1,?,?,?,?,?,?,?,?)`,
       id,
       body.email,
       body.firstName,
@@ -129,11 +136,12 @@ export class SignupService {
       actor.ip,
       expiresAt,
       sent,
+      body.marketingOptIn ? 1 : 0,
     );
 
     if (code) this.mail(this.ctx.mailer.send(signupCodeMail(body.email, body.firstName, code, this.origin)));
     else if (existing && withinLimit) this.mail(this.ctx.mailer.send(accountExistsMail(body.email, existing.first_name, this.origin)));
-    await this.ctx.audit.record('signup.started', { ip: actor.ip }, { emailHash: sha256(body.email).slice(0, 12) });
+    await this.ctx.audit.record('signup.started', { ip: actor.ip }, { emailHash: lockoutKey(`email:${body.email}`).slice(0, 12) });
     return this.response(registrationId, body.email, expiresAt, sent);
   }
 
@@ -186,12 +194,12 @@ export class SignupService {
       row.id,
       MAX_ATTEMPTS,
     );
-    const ok = !!claimed && !row.decoy && safeEqual(this.codeHash(row.id, code), row.code_hash); // always computed: same work for decoys
+    const ok = !!claimed && !row.decoy && this.codeMatches(row.id, code, row.code_hash); // always computed: same work for decoys
     if (!ok) {
       const attempts = claimed?.attempts ?? MAX_ATTEMPTS;
       if (attempts >= MAX_ATTEMPTS) {
         await db.run('DELETE FROM pending_registrations WHERE id = ?', row.id);
-        await this.ctx.audit.record('signup.code_locked', { ip: actor.ip }, { emailHash: sha256(row.email).slice(0, 12) });
+        await this.ctx.audit.record('signup.code_locked', { ip: actor.ip }, { emailHash: lockoutKey(`email:${row.email}`).slice(0, 12) });
         throw new AppError('registration_expired', 'Too many incorrect codes. Please start again.', 410);
       }
       throw new AppError('code_invalid', 'That code is not correct.', 400, { code: 'That code is not correct' });
@@ -207,8 +215,8 @@ export class SignupService {
         await db.run('INSERT INTO accounts (id, kyc_status, created_at) VALUES (?, ?, ?)', accountId, 'not_started', now);
         await db.run(
           `INSERT INTO users (id, account_id, email, first_name, last_name, phone, password_hash, password_changed_at, email_verified_at,
-                              terms_accepted_at, terms_version, privacy_version, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+                              terms_accepted_at, terms_version, privacy_version, created_at, updated_at, marketing_opt_in_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           userId,
           accountId,
           row.email,
@@ -223,6 +231,7 @@ export class SignupService {
           row.privacy_version,
           now,
           now,
+          row.marketing_opt_in ? now : null, // consent is stored with the moment it was given
         );
         await db.run('DELETE FROM pending_registrations WHERE lower(email) = lower(?)', row.email); // single use; also clears any decoys/duplicates
       });
@@ -236,7 +245,7 @@ export class SignupService {
     await this.ctx.audit.record(
       'user.signup',
       { accountId, userId, ip: actor.ip, ...(actor.userAgent ? { userAgent: actor.userAgent } : {}) },
-      { emailVerified: true, terms: row.terms_version, privacy: row.privacy_version },
+      { emailVerified: true, terms: row.terms_version, privacy: row.privacy_version, marketingOptIn: !!row.marketing_opt_in },
     );
     return { userId, accountId };
   }

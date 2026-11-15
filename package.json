@@ -32,8 +32,11 @@
     "migrate": "npm run migrate -w @cashew/backend --",
     "db:schema": "npm run db:schema -w @cashew/backend --",
     "db:create": "npm run db:create -w @cashew/backend",
-    "audit:deps": "npm audit --omit=dev --audit-level=high",
+    "audit:deps": "node scripts/audit-gate.mjs",
     "secrets:generate": "node scripts/generate-secrets.mjs",
+    "crypto:reencrypt": "npm run crypto:reencrypt -w @cashew/backend --",
+    "account:export": "npm run account:export -w @cashew/backend --",
+    "account:anonymize": "npm run account:anonymize -w @cashew/backend --",
     "check:secrets": "node scripts/check-secrets.mjs",
     "smoke:prod": "npm run smoke:prod -w @cashew/backend"
   },

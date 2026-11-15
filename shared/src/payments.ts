@@ -4,7 +4,7 @@ import { CURRENCIES, type Currency } from './currency.js';
 import { CardBrandSchema, ModeSchema, PaymentMethodSchema, PaymentStatusSchema, PayoutStatusSchema } from './enums.js';
 import { PayoutNetworkSchema } from './payout-networks.js';
 import { PayoutAccountSchema } from './payout-accounts.js';
-import { totpCodeSchema } from './validators.js';
+import { optionalText, totpCodeSchema } from './validators.js';
 import { PAYMENT_MAX_RANGE_DAYS, PaymentFilterMethodSchema, PaymentSearchSchema } from './payment-search.js';
 
 export const CurrencySchema = z.enum(CURRENCIES);
@@ -26,6 +26,10 @@ export const PaymentSchema = z.object({
   customerEmail: z.string().nullable(),
   failureCode: z.string().nullable(),
   createdAt: IsoDate,
+  /** MB WAY only: the VAT added on top of `amount` and paid by the customer, in cents. Omitted for other methods. */
+  vatAmount: z.number().int().optional(),
+  /** MB WAY only: what the customer paid (`amount` + `vatAmount`). Omitted for other methods. */
+  customerTotal: z.number().int().optional(),
 });
 export type PaymentDto = z.infer<typeof PaymentSchema>;
 export const PaymentPageSchema = paginated(PaymentSchema).extend({
@@ -80,7 +84,7 @@ export const CreateTestPaymentRequestSchema = z
   .object({
     amount: z.number().int().min(50).max(99_999_999),
     currency: CurrencySchema,
-    description: z.string().trim().max(200).optional(),
+    description: optionalText(200),
     outcome: z.enum(['succeeded', 'failed', 'random']).default('succeeded'),
   })
   .strict();

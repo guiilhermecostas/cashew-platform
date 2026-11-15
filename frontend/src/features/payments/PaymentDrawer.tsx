@@ -16,7 +16,8 @@ export interface PaymentDrawerProps {
 }
 
 /** A refund is only possible for succeeded payments made in the sandbox. */
-export const canRefund = (p: Pick<PaymentDto, 'status' | 'mode'>) => p.mode === 'test' && p.status === 'succeeded';
+export const canRefund = (p: Pick<PaymentDto, 'status' | 'mode'> & { method?: PaymentDto['method'] }) =>
+  p.mode === 'test' && p.status === 'succeeded' && p.method !== 'mbway'; // MB WAY payments are not refundable through Cash.ew
 
 export function PaymentDrawer({ paymentId, preview, onClose }: PaymentDrawerProps) {
   const open = !!paymentId;
@@ -120,6 +121,11 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
             {refundError}
           </Banner>
         )}
+        {p.method === 'mbway' && p.status === 'succeeded' && (
+          <Banner tone="info">
+            MB WAY payments cannot be refunded here. The amount above is what you receive, before fees; the VAT is not part of it.
+          </Banner>
+        )}
         {p.status === 'refunded' && !refundError && (
           <Banner tone="info">This payment was refunded. The processing fee is not returned.</Banner>
         )}
@@ -133,6 +139,12 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
           </span>
         </Row>
         <Row label="Amount">{money(p.amount, p.currency)}</Row>
+        {p.customerTotal !== undefined && (
+          <>
+            <Row label="VAT paid by the customer">{money(p.vatAmount ?? 0, p.currency)}</Row>
+            <Row label="Customer paid">{money(p.customerTotal, p.currency)}</Row>
+          </>
+        )}
         <Row label="Fee">{money(p.fee, p.currency)}</Row>
         <Row label="Net">{money(p.net, p.currency)}</Row>
         <Row label="Currency">{p.currency}</Row>

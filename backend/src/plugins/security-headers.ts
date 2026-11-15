@@ -8,6 +8,8 @@ export const strictDirectives = (isProd: boolean): Record<string, string[]> => (
   'default-src': ["'self'"],
   'script-src': ["'self'"],
   'style-src': ["'self'"],
+  // Kept ON PURPOSE: the web app sets React `style={{…}}` attributes in 120+ places (layout values computed at run time); the CSP would block every one
+  // of them and break the pages. Inline <style> elements and <script> stay forbidden (style-src / script-src are 'self'), which is what matters.
   'style-src-attr': ["'unsafe-inline'"],
   'img-src': ["'self'", 'data:'],
   'font-src': ["'self'"],
@@ -16,6 +18,9 @@ export const strictDirectives = (isProd: boolean): Record<string, string[]> => (
   'base-uri': ["'none'"],
   'form-action': ["'self'"],
   'frame-ancestors': ["'none'"],
+  // Violations are reported to our own endpoint (plugins/csp-report.ts): `report-uri` for every browser, `report-to` for the Reporting API.
+  'report-uri': ['/csp-report'],
+  'report-to': ['csp'],
   ...(isProd ? { 'upgrade-insecure-requests': [] } : {}),
 });
 export const checkoutDirectives = (isProd: boolean): Record<string, string[]> => ({
@@ -54,7 +59,12 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
     const path = req.url.split('?')[0]!;
     reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     reply.header('x-request-id', req.id);
-    if (env.isProd && req.protocol === 'https') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (env.isProd && req.protocol === 'https')
+      reply.header(
+        'strict-transport-security',
+        env.HSTS_PRELOAD ? 'max-age=63072000; includeSubDomains; preload' : 'max-age=31536000; includeSubDomains',
+      );
+    reply.header('reporting-endpoints', 'csp="/csp-report"');
     // The logo inside e-mails is loaded by mail clients from other origins: the only response that may be embedded cross-origin.
     if (path === '/email-logo.png') reply.header('cross-origin-resource-policy', 'cross-origin');
     // The staff console is not for search engines (its API answers must not be indexed or cached either).

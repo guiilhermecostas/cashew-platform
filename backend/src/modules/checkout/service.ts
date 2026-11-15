@@ -1,12 +1,16 @@
 import {
   CURRENCIES,
+  MBWAY_TEST_NUMBERS,
   TEST_CARDS,
+  offeredMethods,
   type CardBrand,
   type CheckoutPublicDto,
   type CreatePaymentSessionRequest,
   type Currency,
   type GatewayName,
   type Mode,
+  type OfferedMethod,
+  type PaymentMethod,
   type PaymentSessionDto,
   type PaymentStatus,
   type RefundDto,
@@ -23,6 +27,8 @@ import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
 import { decodeCursor, pageOf } from '../payments/cursor.js';
 import { feeForPayment } from '../fees/resolve.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
+import { MBWAY_LATERAL, mbwayDtoOf, methodsColumn, methodsOf, type MbwayCols } from './mbway-dto.js';
+import { reconcileIfDue, startMbway } from './mbway.js';
 
 export const SESSION_TTL_MS = 24 * 3_600_000;
 export const IDEMPOTENCY_TTL_MS = 24 * 3_600_000;
@@ -35,7 +41,7 @@ export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
  * A checkout session (a payment LINK, never a payment) joined with its payment, if one exists. The payment created for a session
  * reuses the session's id, so `payment_*` / `failure_code` are NULL until the customer's card attempt has an outcome.
  */
-export interface SessionRow {
+export interface SessionRow extends Partial<MbwayCols> {
   id: string;
   account_id: string;
   mode: Mode;
@@ -56,17 +62,25 @@ export interface SessionRow {
   payment_status: PaymentStatus | null;
   payment_fee: number | null;
   failure_code: string | null;
+  /** The ways this link can be paid: `card`, `mbway` or `card,mbway`. */
+  payment_methods: string;
+  /** How the payment was made, once it exists (`card`, `mbway`…). */
+  payment_method: PaymentMethod | null;
 }
 
 /** The session plus what its payment says. Every query selects through this so the join (always by id AND account) lives in one place. */
 const SELECT_SESSION = `SELECT s.id, s.account_id, s.mode, s.amount, s.currency, s.description, s.customer_email, s.metadata, s.return_url, s.provider,
        s.provider_ref, s.status, s.expires_at, s.created_at, COALESCE(p.card_brand, s.card_brand) AS card_brand,
-       p.status AS payment_status, p.fee AS payment_fee, p.failure_code AS failure_code
-  FROM checkout_sessions s LEFT JOIN payments p ON p.id = s.id AND p.account_id = s.account_id`;
+       p.status AS payment_status, p.fee AS payment_fee, p.failure_code AS failure_code, s.payment_methods, p.method AS payment_method,
+       mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires
+  FROM checkout_sessions s LEFT JOIN payments p ON p.id = s.id AND p.account_id = s.account_id
+  ${MBWAY_LATERAL}`;
 
 const gatewayDown = () =>
   new AppError('processor_unavailable', 'The card processing service is temporarily unavailable. Please try again.', 502);
 const notRefundable = (m: string) => new AppError('payment_not_refundable', m, 409);
+export const MBWAY_REFUND_MESSAGE =
+  'MB WAY payments cannot be refunded through the API. The money is returned outside Cash.ew: contact support to arrange it.';
 const isCurrency = (c: string): c is Currency => (CURRENCIES as readonly string[]).includes(c);
 
 export const checkoutUrl = (ctx: Ctx, id: string) => `${ctx.env.origins[0]}/pay/${id}`;
@@ -110,13 +124,31 @@ export const toSessionDto = (ctx: Ctx, row: SessionRow): PaymentSessionDto => ({
   checkoutUrl: checkoutUrl(ctx, row.id),
   expiresAt: row.expires_at,
   createdAt: row.created_at,
+  // Only links that offer MB WAY carry these: card-only links keep exactly the shape they always had.
+  ...(methodsOf(row.payment_methods).includes('mbway')
+    ? {
+        paymentMethods: methodsOf(row.payment_methods),
+        ...(row.payment_method === 'card' || row.payment_method === 'mbway' ? { paymentMethod: row.payment_method } : {}),
+        mbway: mbwayDtoOf(row),
+      }
+    : {}),
 });
+
+/** Can an MB WAY payment be (re)started on this link now? It must offer MB WAY, be unexpired and unpaid, and have no attempt still waiting for the customer. */
+export const canStartMbway = (row: SessionRow, now = Date.now()): boolean =>
+  methodsOf(row.payment_methods).includes('mbway') &&
+  row.status !== 'expired' &&
+  !isExpired(row, now) &&
+  row.payment_status !== 'succeeded' &&
+  row.payment_status !== 'refunded' &&
+  row.mb_status !== 'awaiting_approval';
 
 // ── create ──────────────────────────────────────────────────────────────────
 /**
- * Creates a checkout session (an open payment link, NOT a payment) plus a gateway intent. Shared by the API-key endpoint and the
- * dashboard. The payment row only appears once the customer's card attempt has an outcome. The session row is written first so the provider reference can always be traced back to it; if the gateway fails the row is removed again
- * and the caller gets a clean 502 (nothing from the provider is forwarded).
+ * Creates a checkout session (an open payment link, NOT a payment). Shared by the API-key endpoint and the dashboard. A link that offers CARD gets a
+ * gateway intent; a link that offers MB WAY (EUR only) needs the MB WAY gateway of the mode, and with `paymentMethod: 'mbway'` the customer is asked in
+ * their MB WAY app right away. The payment row only appears once an attempt has an outcome. The session row is written first so the provider reference
+ * can always be traced back to it; if a gateway fails the row is removed again and the caller gets a clean error (nothing from the provider is forwarded).
  */
 export async function createSession(
   ctx: Ctx,
@@ -130,14 +162,18 @@ export async function createSession(
   },
 ): Promise<PaymentSessionDto> {
   await assertAccountActive(ctx.db, p.accountId); // a blocked account creates no payment links (ADR-0016), whatever route got here
-  const gateway = ctx.gateways.forMode(p.mode); // throws gateway_not_configured (live without keys) before anything is written
+  const { body } = p;
+  const methods: OfferedMethod[] = offeredMethods(body);
+  // Both gateways are resolved BEFORE anything is written: live without keys fails here (payments_unavailable), and MB WAY never falls back to the simulator in live.
+  const gateway = methods.includes('card') ? ctx.gateways.forMode(p.mode) : null;
+  const mbwayGateway = methods.includes('mbway') ? ctx.gateways.mbway(p.mode) : null;
+  const provider: GatewayName = gateway ? gateway.name : mbwayGateway!.name;
   const now = new Date();
   const id = newId('pay');
-  const { body } = p;
   await ctx.db.run(
     `INSERT INTO checkout_sessions (id, account_id, mode, amount, currency, description, customer_email, metadata, return_url, provider, provider_ref,
-                                    status, expires_at, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,'open',?,?)`,
+                                    status, expires_at, created_at, payment_methods)
+     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,'open',?,?,?)`,
     id,
     p.accountId,
     p.mode,
@@ -147,36 +183,51 @@ export async function createSession(
     body.customerEmail ?? null,
     JSON.stringify(body.metadata ?? {}),
     body.returnUrl ?? null,
-    gateway.name,
+    provider,
     new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
     now.toISOString(),
+    methodsColumn(methods),
   );
-  let intent;
-  try {
-    intent = await gateway.createIntent({
-      paymentId: id,
-      accountId: p.accountId,
-      mode: p.mode,
-      amount: body.amount,
-      currency: body.currency,
-      description: body.description || null,
-      metadata: body.metadata ?? {},
-    });
-  } catch (e) {
-    await ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ? AND provider_ref IS NULL', id, p.accountId);
-    ctx.log.error(
-      { gateway: gateway.name, mode: p.mode, detail: e instanceof GatewayError ? e.detail : 'unexpected' },
-      'payment session: gateway failed',
-    );
-    throw gatewayDown();
+  const remove = () =>
+    ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ? AND provider_ref IS NULL', id, p.accountId);
+  if (gateway) {
+    let intent;
+    try {
+      intent = await gateway.createIntent({
+        paymentId: id,
+        accountId: p.accountId,
+        mode: p.mode,
+        amount: body.amount,
+        currency: body.currency,
+        description: body.description || null,
+        metadata: body.metadata ?? {},
+      });
+    } catch (e) {
+      await remove();
+      ctx.log.error(
+        { gateway: gateway.name, mode: p.mode, detail: e instanceof GatewayError ? e.detail : 'unexpected' },
+        'payment session: gateway failed',
+      );
+      throw gatewayDown();
+    }
+    await ctx.db.run('UPDATE checkout_sessions SET provider_ref = ? WHERE id = ? AND account_id = ?', intent.providerRef, id, p.accountId);
   }
-  await ctx.db.run('UPDATE checkout_sessions SET provider_ref = ? WHERE id = ? AND account_id = ?', intent.providerRef, id, p.accountId);
+  if (body.paymentMethod === 'mbway') {
+    try {
+      const row = (await loadSession(ctx, id))!;
+      await startMbway(ctx, row, body.customer!, { via: p.via, actor: p.actor });
+    } catch (e) {
+      await ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ?', id, p.accountId); // nothing was created
+      throw e;
+    }
+  }
   await ctx.audit.record('payment_session.created', p.actor, {
     sessionId: id,
     mode: p.mode,
     currency: body.currency,
     amount: body.amount,
-    gateway: gateway.name,
+    gateway: provider,
+    methods,
     via: p.via,
     ...(p.keyId ? { keyId: p.keyId } : {}),
   });
@@ -255,11 +306,15 @@ async function createPayment(
     brand: CardBrand | null;
     failureCode: string | null;
     at: Date;
+    /** How the customer paid. */
+    method: PaymentMethod;
+    /** MB WAY: the VAT the customer paid on top of the (base) amount, and the total they paid. */
+    vat?: { vatAmount: number; customerTotal: number } | undefined;
   },
 ): Promise<void> {
   await ctx.db.run(
-    `INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at, installments, fee_percent_bps, fee_fixed)
-     VALUES (?,?,?,?,?,?,?,?,'card',?,?,?,?,?,?,?,?)`,
+    `INSERT INTO payments (id, account_id, mode, amount, currency, fee, net, status, method, card_brand, description, customer_email, failure_code, created_at, installments, fee_percent_bps, fee_fixed, vat_amount, customer_total)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     s.id,
     s.account_id,
     s.mode,
@@ -268,7 +323,8 @@ async function createPayment(
     o.fee,
     o.net,
     o.status,
-    o.brand ?? s.card_brand,
+    o.method,
+    o.method === 'card' ? (o.brand ?? s.card_brand) : null,
     s.description,
     s.customer_email,
     o.failureCode,
@@ -276,80 +332,136 @@ async function createPayment(
     o.rate?.installments ?? 1,
     o.rate?.percentBps ?? null,
     o.rate?.fixedAmount ?? null,
+    o.vat?.vatAmount ?? 0,
+    o.vat?.customerTotal ?? null,
   );
   await ctx.db.run("UPDATE checkout_sessions SET status = 'completed' WHERE id = ? AND account_id = ?", s.id, s.account_id);
 }
 
-/**
- * Card charged → payment `succeeded`: fee, net and the two ledger entries are written together. The payment row is created now, or
- * a `failed` one (an earlier declined attempt of the same session) is flipped. Replays and late duplicates change nothing.
- * A success reported by the provider is always booked, even on an expired session: the money has moved.
- */
-export function applyPaymentSucceeded(ctx: Ctx, ev: Evidence & { brand?: CardBrand | null }): Promise<Outcome> {
-  return withSession(ctx, ev, async (row) => {
-    if (row.payment_status === 'succeeded' || row.payment_status === 'refunded') return 'noop';
-    // Hosted checkout charges a card, in one payment. The fee comes from the merchant's rules, read in THIS transaction, and the rate is frozen on the payment.
-    const { fee, net, ...rate } = await feeForPayment(ctx, row.account_id, {
-      amount: Number(row.amount),
-      currency: row.currency,
-      method: 'card',
-    });
-    const at = new Date();
-    if (row.payment_status === 'failed') {
-      const r = await ctx.db.run(
-        "UPDATE payments SET status = 'succeeded', fee = ?, net = ?, fee_percent_bps = ?, fee_fixed = ?, installments = ?, failure_code = NULL, card_brand = COALESCE(?, card_brand) WHERE id = ? AND account_id = ? AND status = 'failed'",
-        fee,
-        net,
-        rate.percentBps,
-        rate.fixedAmount,
-        rate.installments,
-        ev.brand ?? null,
-        row.id,
-        row.account_id,
-      );
-      if (r.changes !== 1) return 'noop';
-    } else {
-      await createPayment(ctx, row, { status: 'succeeded', fee, net, rate, brand: ev.brand ?? null, failureCode: null, at });
-    }
-    const base = {
-      accountId: row.account_id,
-      mode: row.mode,
-      currency: row.currency,
-      refId: row.id,
-      availableOn: new Date(at.getTime() + settlementMs(row.mode)),
-      createdAt: at,
-    };
-    await addLedgerEntry(ctx.db, { ...base, amount: Number(row.amount), type: 'payment' });
-    await addLedgerEntry(ctx.db, { ...base, amount: -fee, type: 'fee' });
-    await ctx.audit.record('payment.succeeded', systemActor(row), {
-      paymentId: row.id,
-      mode: row.mode,
-      currency: row.currency,
-      amount: Number(row.amount),
-      gateway: row.provider,
-    });
-    await emitPaymentEvent(ctx, 'payment.succeeded', row.account_id, row.id); // same transaction: announced if and only if booked
-    return 'applied';
-  });
+/** How a payment is booked: the method, the card network (cards), and for MB WAY the VAT the customer paid on top of the base amount. */
+export interface BookOptions {
+  method: PaymentMethod;
+  brand: CardBrand | null;
+  vat?: { vatAmount: number; customerTotal: number } | undefined;
 }
 
-/** Card declined → payment `failed` (created now). Any later attempt, or a payment that already has an outcome, is a no-op: a success is never downgraded. */
-export function applyPaymentFailed(ctx: Ctx, ev: Evidence & { failureCode: string }): Promise<Outcome> {
-  return withSession(ctx, ev, async (row) => {
-    if (row.payment_status) return 'noop';
-    await createPayment(ctx, row, {
-      status: 'failed',
-      fee: 0,
-      net: 0,
-      rate: null,
-      brand: null,
-      failureCode: ev.failureCode,
-      at: new Date(),
-    });
-    await ctx.audit.record('payment.failed', systemActor(row), { paymentId: row.id, mode: row.mode, failureCode: ev.failureCode });
-    await emitPaymentEvent(ctx, 'payment.failed', row.account_id, row.id);
-    return 'applied';
+/**
+ * Books a payment as `succeeded` (call inside a transaction, with the session row locked): fee, net and the two ledger entries are written together.
+ * The payment row is created now, or a `failed` one (an earlier declined attempt of the same session) is flipped. Replays and late duplicates change
+ * nothing. A success reported by the provider is always booked, even on an expired session: the money has moved. The fee comes from the merchant's
+ * rules (read in THIS transaction) and is calculated on the payment's `amount`, which for MB WAY is the BASE amount (the VAT is not the merchant's money).
+ */
+export async function bookSucceeded(ctx: Ctx, row: SessionRow, o: BookOptions): Promise<Outcome> {
+  if (row.payment_status === 'succeeded' || row.payment_status === 'refunded') return 'noop';
+  const { fee, net, ...rate } = await feeForPayment(ctx, row.account_id, {
+    amount: Number(row.amount),
+    currency: row.currency,
+    method: o.method,
   });
+  const at = new Date();
+  if (row.payment_status === 'failed') {
+    const r = await ctx.db.run(
+      `UPDATE payments SET status = 'succeeded', fee = ?, net = ?, fee_percent_bps = ?, fee_fixed = ?, installments = ?, failure_code = NULL,
+              method = ?, vat_amount = ?, customer_total = ?,
+              card_brand = CASE WHEN ? = 'card' THEN COALESCE(?, card_brand) ELSE NULL END
+        WHERE id = ? AND account_id = ? AND status = 'failed'`,
+      fee,
+      net,
+      rate.percentBps,
+      rate.fixedAmount,
+      rate.installments,
+      o.method,
+      o.vat?.vatAmount ?? 0,
+      o.vat?.customerTotal ?? null,
+      o.method,
+      o.brand ?? null,
+      row.id,
+      row.account_id,
+    );
+    if (r.changes !== 1) return 'noop';
+  } else {
+    await createPayment(ctx, row, {
+      status: 'succeeded',
+      fee,
+      net,
+      rate,
+      brand: o.brand,
+      failureCode: null,
+      at,
+      method: o.method,
+      vat: o.vat,
+    });
+  }
+  const base = {
+    accountId: row.account_id,
+    mode: row.mode,
+    currency: row.currency,
+    refId: row.id,
+    availableOn: new Date(at.getTime() + settlementMs(row.mode)),
+    createdAt: at,
+  };
+  await addLedgerEntry(ctx.db, { ...base, amount: Number(row.amount), type: 'payment' });
+  await addLedgerEntry(ctx.db, { ...base, amount: -fee, type: 'fee' });
+  await ctx.audit.record('payment.succeeded', systemActor(row), {
+    paymentId: row.id,
+    mode: row.mode,
+    currency: row.currency,
+    amount: Number(row.amount),
+    method: o.method,
+    gateway: row.provider,
+  });
+  await emitPaymentEvent(ctx, 'payment.succeeded', row.account_id, row.id); // same transaction: announced if and only if booked
+  return 'applied';
+}
+
+/** Card charged → payment `succeeded` (see {@link bookSucceeded}). */
+export function applyPaymentSucceeded(ctx: Ctx, ev: Evidence & { brand?: CardBrand | null }): Promise<Outcome> {
+  return withSession(ctx, ev, (row) => bookSucceeded(ctx, row, { method: 'card', brand: ev.brand ?? null }));
+}
+
+/**
+ * Books a payment as `failed` (created now; call inside a transaction with the session row locked). Any later attempt, or a payment that already has an
+ * outcome, is a no-op: a success is never downgraded. An earlier FAILED attempt only remembers the latest MB WAY reason (the merchant was told once).
+ */
+export async function bookFailed(
+  ctx: Ctx,
+  row: SessionRow,
+  o: { failureCode: string; method: PaymentMethod; vat?: { vatAmount: number; customerTotal: number } | undefined },
+): Promise<Outcome> {
+  if (row.payment_status === 'failed' && o.method === 'mbway') {
+    await ctx.db.run(
+      "UPDATE payments SET failure_code = ? WHERE id = ? AND account_id = ? AND status = 'failed'",
+      o.failureCode,
+      row.id,
+      row.account_id,
+    );
+    return 'noop';
+  }
+  if (row.payment_status) return 'noop';
+  await createPayment(ctx, row, {
+    status: 'failed',
+    fee: 0,
+    net: 0,
+    rate: null,
+    brand: null,
+    failureCode: o.failureCode,
+    at: new Date(),
+    method: o.method,
+    vat: o.vat,
+  });
+  await ctx.audit.record('payment.failed', systemActor(row), {
+    paymentId: row.id,
+    mode: row.mode,
+    method: o.method,
+    failureCode: o.failureCode,
+  });
+  await emitPaymentEvent(ctx, 'payment.failed', row.account_id, row.id);
+  return 'applied';
+}
+
+/** Card declined → payment `failed` (see {@link bookFailed}). */
+export function applyPaymentFailed(ctx: Ctx, ev: Evidence & { failureCode: string }): Promise<Outcome> {
+  return withSession(ctx, ev, (row) => bookFailed(ctx, row, { failureCode: ev.failureCode, method: 'card' }));
 }
 
 /** The provider cancelled the payment attempt before any charge: an open session is closed (`expired`) and NO payment is created. */
@@ -515,6 +627,7 @@ export function refundSession(
   return withLock(p.paymentId, async () => {
     const row = await loadSession(ctx, p.paymentId, { accountId: p.accountId, mode: p.mode });
     if (!row) throw Errors.notFound('Payment not found.');
+    if (row.payment_method === 'mbway') throw notRefundable(MBWAY_REFUND_MESSAGE);
     if (row.payment_status !== 'succeeded') throw notRefundable('Only succeeded payments that are not fully refunded can be refunded.');
     const done = await refundedSoFar(ctx, row);
     const remaining = Number(row.amount) - done;
@@ -556,6 +669,7 @@ export function refundSession(
  */
 export async function expireSession(ctx: Ctx, row: SessionRow): Promise<void> {
   if (row.status !== 'open' || row.payment_status) return;
+  if (row.mb_status === 'awaiting_approval') return; // the customer is being asked in their MB WAY app: that attempt ends first, then the link can expire
   if (row.provider_ref) {
     try {
       const r = await ctx.gateways.byName(row.provider, row.mode).cancel(row.provider_ref);
@@ -579,6 +693,11 @@ export async function expireSession(ctx: Ctx, row: SessionRow): Promise<void> {
 
 /** Lazy expiry on access: returns the up-to-date row. */
 export async function freshSession(ctx: Ctx, row: SessionRow): Promise<SessionRow> {
+  if (row.mb_status === 'awaiting_approval') {
+    // Somebody is looking at a link whose customer is being asked in their MB WAY app: check the attempt now if it is due (never a flood of calls).
+    await reconcileIfDue(ctx, row);
+    row = (await loadSession(ctx, row.id)) ?? row;
+  }
   if (row.status !== 'open' || row.payment_status || !isExpired(row)) return row;
   await expireSession(ctx, row);
   return (await loadSession(ctx, row.id)) ?? row;
@@ -660,10 +779,12 @@ export async function merchantName(ctx: Ctx, accountId: string): Promise<string>
 export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<CheckoutPublicDto> {
   // A link that can still be paid is withdrawn while its merchant is blocked (ADR-0016): to the customer it is simply not there, and nothing about the
   // merchant or the reason is revealed. Links that are already settled keep rendering (the receipt page, the status after a payment in flight).
-  if (isPayable(row) && (await isAccountBlocked(ctx.db, row.account_id))) throw Errors.notFound('Payment not found.');
+  if ((isPayable(row) || canStartMbway(row)) && (await isAccountBlocked(ctx.db, row.account_id)))
+    throw Errors.notFound('Payment not found.');
+  const methods = methodsOf(row.payment_methods);
   let publishableKey: string | null = null;
   let clientSecret: string | null = null;
-  if (isPayable(row) && row.provider_ref) {
+  if (isPayable(row) && row.provider_ref && methods.includes('card')) {
     const gw = ctx.gateways.byName(row.provider, row.mode);
     try {
       clientSecret = await gw.retrieveClientSecret(row.provider_ref);
@@ -690,6 +811,12 @@ export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<Checkout
     clientSecret,
     returnUrl: row.return_url,
     expiresAt: row.expires_at,
-    testCards: row.mode === 'test' ? TEST_CARDS : null,
+    testCards: row.mode === 'test' && methods.includes('card') ? TEST_CARDS : null,
+    paymentMethods: methods,
+    mbway: mbwayDtoOf(row),
+    mbwayTestNumbers:
+      row.mode === 'test' && methods.includes('mbway')
+        ? MBWAY_TEST_NUMBERS.map((t) => ({ phone: t.phone, outcome: t.outcome, timing: t.timing }))
+        : null,
   };
 }

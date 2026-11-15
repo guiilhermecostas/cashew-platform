@@ -62,17 +62,21 @@ export function shell(origin: string, title: string, body: string): string {
 </body></html>`;
 }
 
-/** The 6-digit sign-up code. The code is in the subject line too, so it is readable from a notification. */
-export const signupCodeMail = (to: string, name: string, code: string, origin: string): MailMessage => ({
+/**
+ * The 6-digit sign-up code. The code is in the subject line too, so it is readable from a notification.
+ * The greeting never repeats the name typed into the form: nothing is verified yet, so anyone could make Cash.ew e-mail a stranger a message that
+ * says whatever they typed in that field ("Hi <80 characters of text>", AUDIT-HTTP-13). `_name` stays in the signature for the callers.
+ */
+export const signupCodeMail = (to: string, _name: string, code: string, origin: string): MailMessage => ({
   kind: 'signup_code',
   to,
   subject: `${code} is your Cash.ew verification code`,
-  text: `Hi ${name},\n\nYour Cash.ew verification code is:\n\n${code}\n\nEnter it in the sign-up window to create your account. It expires in ${SIGNUP_CODE_TTL_MINUTES} minutes and can only be used once.\n\nDo not share this code with anyone — Cash.ew staff will never ask for it. If you did not try to create an account, ignore this email: nothing was created.${sign}`,
+  text: `Hi,\n\nYour Cash.ew verification code is:\n\n${code}\n\nEnter it in the sign-up window to create your account. It expires in ${SIGNUP_CODE_TTL_MINUTES} minutes and can only be used once.\n\nDo not share this code with anyone — Cash.ew staff will never ask for it. If you did not try to create an account, ignore this email: nothing was created.${sign}`,
   html: shell(
     origin,
     'Your Cash.ew verification code',
     `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">Verify your email</p>
-      <p style="margin:0 0 20px;">Hi ${esc(name)}, enter this code in the sign-up window to create your Cash.ew account.</p>
+      <p style="margin:0 0 20px;">Hi, enter this code in the sign-up window to create your Cash.ew account.</p>
       <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
       <p style="margin:0 0 12px;color:#525252;">The code expires in ${SIGNUP_CODE_TTL_MINUTES} minutes and works once.</p>
       <p style="margin:0;color:#525252;">Never share this code. If you did not try to sign up, you can safely ignore this email — no account was created.</p>`,

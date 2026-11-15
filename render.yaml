@@ -27,10 +27,17 @@ services:
     # fine for a quick look, NOT for production (uploaded documents would vanish at every deploy). See docs/deployment.md section 0.
     plan: starter
     branch: main
-    autoDeployTrigger: commit # `checksPass` = deploy only after the GitHub CI passed; `off` = deploy by hand
+    # Deploy only after the GitHub CI (ci.yml: verify, audit, deploy-check) passed: a red build, a vulnerable dependency or a failing test never reaches
+    # production on its own (AUDIT-OPS-02). `commit` deployed every push; `off` = deploy by hand. Pull-request previews are off: a preview would run
+    # branch code with the service's secrets.
+    autoDeployTrigger: checksPass
+    previews:
+      generation: off
     # NODE_ENV=production is set for the build too, which makes npm skip devDependencies (vite, tsup, typescript...): ask for them explicitly.
     # The prune afterwards removes them again, so the running service only holds what it needs.
-    buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
+    # `--ignore-scripts`: Render hands EVERY environment variable (ENCRYPTION_KEY, DATABASE_URL...) to the build, so no dependency's install script may
+    # run there (AUDIT-OPS-03). Nothing the build needs relies on one (verified: esbuild and rollup ship their binaries as platform packages).
+    buildCommand: npm ci --include=dev --ignore-scripts && npm run build && npm prune --omit=dev --ignore-scripts
     startCommand: node backend/dist/server.js
     # /readyz = database + schema + mail transport. A new version only receives traffic once it answers 200; a bad deploy keeps the old one running.
     healthCheckPath: /readyz
@@ -49,13 +56,15 @@ services:
     envVars:
       # ── runtime ──────────────────────────────────────────────────────────────────────────────────────────
       - key: NODE_VERSION
-        value: 22.16.0 # the repository needs Node >= 22.13 (package.json engines, .nvmrc)
+        value: 22.23.5 # the latest 22.x patch when this was written (checked on the npm registry); engines need >= 22.13. Keep it current: Dependabot cannot see it.
       - key: NODE_ENV
         value: production
       - key: HOST
         value: 0.0.0.0 # Render reaches the service from outside the container; PORT is set by Render itself (do not add it)
       - key: LOG_LEVEL
         value: info
+      - key: UV_THREADPOOL_SIZE # libuv's worker pool (password hashing, file system, zlib): 4 by default, 12 here (the server also sets it before it starts)
+        value: '12'
       # ── public address and proxy ────────────────────────────────────────────────────────────────────────
       - key: APP_ORIGIN # https://<name>.onrender.com first, then your own domain (https://app.your-domain.com). No trailing slash, no path.
         sync: false
@@ -95,10 +104,15 @@ services:
       - key: WEBHOOK_ALLOW_PRIVATE_TARGETS
         value: 'false'
       # ── OPTIONAL: add in Render > Environment when needed (leave out until then) ────────────────────────
+      # Card processor keys: configure them in the staff console instead (/admin > Acquirer, docs/acquirer.md): verified, encrypted, no redeploy.
+      # The variables below are only a LEGACY fallback for a mode with nothing saved in the console.
       # Card processor, TEST mode (without these, test mode uses the built-in sandbox gateway):
       #   STRIPE_TEST_SECRET_KEY, STRIPE_TEST_PUBLISHABLE_KEY, STRIPE_TEST_WEBHOOK_SECRET
       # Card processor, LIVE mode (real money: only after docs/deployment.md section 9):
       #   STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_PUBLISHABLE_KEY, STRIPE_LIVE_WEBHOOK_SECRET
       # Mail:      MAIL_REPLY_TO (e.g. support@your-domain.com)
       # Staff console: ADMIN_ALLOWED_IPS (office / VPN addresses allowed to use /api/admin, e.g. 203.0.113.7, 198.51.100.0/24; docs/admin.md)
+      #   STRICT_ADMIN_NETWORK=true makes it mandatory (the server then refuses to boot without it); ADMIN_ALLOW_ANY_IP=true is the explicit "open on purpose".
+      # Headers:   HSTS_PRELOAD=true (2-year HSTS + preload; only for a domain ready for the browsers' preload list), SECURITY_CONTACT (security.txt)
+      # Uploads:   UPLOAD_MIN_FREE_MB (default 150), UPLOAD_IP_BUDGET_MB (40 / hour / network), UPLOAD_GLOBAL_BUDGET_MB (500 / hour)
       # Database:  DATABASE_CA_CERT (PEM of the database CA, for strict certificate checking), DATABASE_POOL_MAX, DATABASE_STATEMENT_TIMEOUT_MS

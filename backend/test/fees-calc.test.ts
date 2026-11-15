@@ -168,7 +168,7 @@ describe('which rule applies', () => {
 describe('the effective schedule', () => {
   it('with no rules at all, every row is the built-in rate and says so', () => {
     const rows = effectiveSchedule([]);
-    expect(rows).toHaveLength(CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length);
+    expect(rows).toHaveLength(CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length + 1); // + the MB WAY row (EUR only)
     for (const r of rows) {
       expect(r.source).toBe('fallback');
       expect(r).toMatchObject({ installments: 1, ...FALLBACK_FEE_RATES[r.currency] });

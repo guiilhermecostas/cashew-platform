@@ -10,7 +10,7 @@ import type { Env } from '../../config/env.js';
 import { isUniqueViolation, type Db } from '../../db/client.js';
 import { assertAccountActive } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
-import { decryptField, encryptField, hmacSha256 } from '../../lib/crypto.js';
+import { decryptField, encryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 
@@ -46,9 +46,15 @@ export const toPayoutAccountDto = (b: PayoutAccountRow): PayoutAccountDto => ({
   createdAt: b.created_at,
 });
 
-/** HMAC of network + address: stable, so duplicates are found by a unique index; keyed, so a database leak does not confirm a known address. */
-export const addressHash = (env: Pick<Env, 'PASSWORD_PEPPER'>, network: PayoutNetwork, address: string): string =>
-  hmacSha256(env.PASSWORD_PEPPER, `wallet:${network}:${address}`).toString('hex');
+/**
+ * HMAC of network + address under the `hmac/wallet-address` sub-key of the key ring (ADR-0023): stable, so duplicates are found by a unique index;
+ * keyed, so a database leak does not confirm a known address. After a key rotation old rows keep the hash of the old key until `crypto:reencrypt`
+ * recomputes it, so a duplicate is looked up under EVERY key of the ring (`addressHashes`).
+ */
+export const addressHash = (env: Pick<Env, 'encryptionKey'>, network: PayoutNetwork, address: string): string =>
+  env.encryptionKey.hmac('wallet-address', `wallet:${network}:${address}`);
+export const addressHashes = (env: Pick<Env, 'encryptionKey'>, network: PayoutNetwork, address: string): string[] =>
+  env.encryptionKey.hmacAll('wallet-address', `wallet:${network}:${address}`);
 
 export const encryptAddress = (env: Pick<Env, 'encryptionKey'>, rowId: string, address: string): string =>
   encryptField(env.encryptionKey, JSON.stringify({ address }), `bank:${rowId}`);
@@ -71,17 +77,21 @@ export const activeCount = async (db: Db, accountId: string): Promise<number> =>
 
 export const findActiveDuplicate = async (
   db: Db,
-  env: Pick<Env, 'PASSWORD_PEPPER'>,
+  env: Pick<Env, 'encryptionKey'>,
   accountId: string,
   network: PayoutNetwork,
   address: string,
-) =>
-  (await db.one<{ id: string }>(
-    `SELECT id FROM bank_accounts WHERE account_id = ? AND network = ? AND address_hash = ? AND ${ACTIVE}`,
-    accountId,
-    network,
-    addressHash(env, network, address),
-  )) ?? null;
+) => {
+  const hashes = addressHashes(env, network, address);
+  return (
+    (await db.one<{ id: string }>(
+      `SELECT id FROM bank_accounts WHERE account_id = ? AND network = ? AND address_hash IN (${hashes.map(() => '?').join(',')}) AND ${ACTIVE}`,
+      accountId,
+      network,
+      ...hashes,
+    )) ?? null
+  );
+};
 
 /** Whether this wallet may be added now (advisory for the first step; `insertPayoutAccount` re-checks under the lock). */
 export async function assertCanAdd(ctx: Ctx, accountId: string, network: PayoutNetwork, address: string): Promise<void> {

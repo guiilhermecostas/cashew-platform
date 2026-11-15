@@ -1,0 +1,20 @@
+# gitleaks configuration for .github/workflows/secret-scan.yml
+# Starts from gitleaks' default rule set (hundreds of provider key formats) and only silences what is known to be harmless.
+title = "cashew-platform"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders, generated files and test fixtures"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''^frontend/public/llms(-full)?\.txt$''', # generated API documentation with example identifiers
+  '''^CHANGELOG\.md$''',
+  '''(^|/)test/''', # fixtures build credentials with the right prefix so that prefix checks can be tested
+  '''\.test\.[cm]?[jt]sx?$''',
+]
+# A match that contains an obvious placeholder word is not a secret.
+regexes = [
+  '''(?i)(example|your[-_ ]|<[^>]+>|x{4,}|change[-_ ]?me|replace[-_ ]?me|placeholder)''',
+]

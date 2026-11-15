@@ -9,14 +9,24 @@ import type { Db } from './db/client.js';
 import { dbFromEnv } from './db/connect.js';
 import { assertSchemaCurrent } from './db/migrate.js';
 import { AuditService } from './lib/audit.js';
+import { startAuditVerifier } from './lib/audit-verifier.js';
+import { setProcessKeyring } from './lib/keyring.js';
+import { startMaintenance } from './lib/retention.js';
 import { ConsoleMailer, type Mailer } from './lib/mailer.js';
 import { SmtpMailer } from './lib/smtp-mailer.js';
 import { AppError, zodFields } from './lib/errors.js';
 import { SessionService } from './lib/session.js';
 import type { Ctx } from './lib/context.js';
-import { authenticateRequest } from './plugins/guards.js';
+import { SAFE_METHODS, authenticateRequest } from './plugins/guards.js';
 import { healthRoutes } from './plugins/health.js';
 import { registerBuildId } from './plugins/build-id.js';
+import { clientKey } from './lib/client-key.js';
+import { registerBodyGuards } from './plugins/body-guards.js';
+import { cspReportRoutes } from './plugins/csp-report.js';
+import { securityTxtRoutes } from './plugins/security-txt.js';
+import { CampaignWorker } from './modules/campaigns/worker.js';
+import { consentRoutes } from './modules/campaigns/consent-routes.js';
+import { notificationRoutes } from './modules/notifications/routes.js';
 import { registerSecurityHeaders } from './plugins/security-headers.js';
 import { isMachinePath, registerWeb } from './plugins/web.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -30,22 +40,41 @@ import { kpiRoutes } from './modules/kpi/routes.js';
 import { developerRoutes } from './modules/developers/routes.js';
 import { devRoutes } from './modules/dev/routes.js';
 import { GatewayRegistry } from './modules/gateway/registry.js';
+import { AcquirerStore } from './modules/acquirer/store.js';
 import { checkoutRoutes } from './modules/checkout/routes.js';
 import { v1Routes } from './modules/checkout/v1-routes.js';
 import { webhookRoutes } from './modules/checkout/webhook-routes.js';
 import { sweepExpired } from './modules/checkout/service.js';
-import { maskKey } from './lib/redact.js';
+import { sweepMbway } from './modules/checkout/mbway.js';
 import { buildLoggerOptions } from './lib/logger.js';
 import { syncOpenPayouts } from './modules/payments/payouts.js';
 import { WebhookDispatcher, type DispatcherOptions } from './modules/webhooks/dispatcher.js';
 import { createWebhookSender, type WebhookSender } from './modules/webhooks/sender.js';
 import { webhookRoutes as endpointWebhookRoutes } from './modules/webhooks/routes.js';
 
+/**
+ * Socket and request deadlines (AUDIT-HTTP-17). Node's defaults let a client hold a connection while sending a body one byte at a time for five
+ * minutes (slowloris). The request (headers + body) must arrive within 30 s, the headers within 15 s, an idle connection is dropped after 60 s without a
+ * request. `keepAliveTimeout` stays ABOVE the 60 s idle timeout common to load balancers, so the proxy never reuses a connection this server has
+ * just closed (the cause of sporadic 502s); a connection serves at most 1 000 requests before it is recycled.
+ */
+export const SERVER_TIMEOUTS = {
+  requestTimeout: 30_000,
+  headersTimeout: 15_000,
+  connectionTimeout: 60_000,
+  keepAliveTimeout: 65_000,
+  maxRequestsPerSocket: 1_000,
+} as const;
+
 export interface BuildOptions {
   db?: Db;
   mailer?: Mailer;
   /** Tests inject gateways backed by a fake Stripe client. */
   gateways?: GatewayRegistry;
+  /** How often the credentials saved in the staff console are re-checked for a change made by another instance. Default 15 s; 0 = no timer (tests). */
+  acquirer?: { intervalMs?: number };
+  /** E-mail campaign queue. `intervalMs` 0 = no background timer (tests drive `app.campaigns.tick(now)`); default 1 s. */
+  campaigns?: { intervalMs?: number };
   webhooks?: {
     /** Tests inject a fake: no test ever touches the network. */
     sender?: WebhookSender;
@@ -61,12 +90,18 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     // Which hops to trust is explicit (TRUST_PROXY): a bare `true` would believe a client-supplied X-Forwarded-For.
     trustProxy: fastifyTrustProxy(env.trustProxy),
     bodyLimit: 100 * 1024,
+    requestTimeout: SERVER_TIMEOUTS.requestTimeout,
+    connectionTimeout: SERVER_TIMEOUTS.connectionTimeout,
+    keepAliveTimeout: SERVER_TIMEOUTS.keepAliveTimeout,
+    maxRequestsPerSocket: SERVER_TIMEOUTS.maxRequestsPerSocket,
     // A well-formed id from the platform / a caller is kept (traceable end to end); anything else is replaced, so a log line cannot be forged.
     genReqId: (req) => {
       const given = req.headers['x-request-id'];
       return typeof given === 'string' && /^[A-Za-z0-9._-]{8,64}$/.test(given) ? given : randomBytes(8).toString('hex');
     },
   });
+
+  app.server.headersTimeout = SERVER_TIMEOUTS.headersTimeout; // not a Fastify option: a property of Node's HTTP server
 
   // The server never changes the schema (its database role cannot): it checks that the database is at the schema this build expects.
   const db = opts.db ?? dbFromEnv(env);
@@ -76,10 +111,19 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     if (!opts.db) await db.close();
     throw e;
   }
-  const audit = new AuditService(db);
+  setProcessKeyring(env.encryptionKey); // the few keyed hashes that need no `env` at hand (lockout keys…) read the ring from here
+  const audit = new AuditService(db, env.encryptionKey);
   const mailer: Mailer =
     opts.mailer ?? (env.smtp ? new SmtpMailer(env.smtp, { origin: env.origins[0]!, log: app.log }) : new ConsoleMailer(db, env, app.log));
   const gateways = opts.gateways ?? GatewayRegistry.fromEnv(env);
+  // The keys saved in the staff console (ADR-0019) are in memory BEFORE the first request: a server never answers with the wrong keys while it boots.
+  gateways.attach(new AcquirerStore(db, env.encryptionKey), app.log);
+  try {
+    await gateways.reload();
+  } catch (e) {
+    if (!opts.db) await db.close();
+    throw e;
+  }
   const webhookSender = opts.webhooks?.sender ?? createWebhookSender(env);
   const ctx: Ctx = { env, db, audit, mailer, gateways, webhookSender, log: app.log };
   const webhooks = new WebhookDispatcher(ctx, opts.webhooks?.dispatcher);
@@ -88,20 +132,16 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   app.decorate('ctx', ctx);
   app.decorate('sessions', sessions);
   app.decorate('webhooks', webhooks);
+  const campaigns = new CampaignWorker(ctx);
+  app.decorate('campaigns', campaigns);
   app.decorateRequest('auth', null);
   app.decorateRequest('staff', null);
   app.decorateRequest('apiKey', null);
   if (!env.isTest) {
     const g = gateways.describe();
-    app.log.info(
-      {
-        test: g.test,
-        live: g.live ?? 'not configured',
-        testKey: maskKey(env.stripe.test.secretKey),
-        liveKey: maskKey(env.stripe.live.secretKey),
-      },
-      'payment gateways',
-    );
+    const from = gateways.sources();
+    // Which gateway and where its keys come from (the console, the environment, nowhere): never the keys themselves.
+    app.log.info({ test: g.test, live: g.live ?? 'not configured', testKeys: from.test, liveKeys: from.live }, 'payment gateways');
   }
 
   // ── security headers (CSP, HSTS, framing, caching of API responses): plugins/security-headers.ts ──
@@ -113,7 +153,9 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     global: true,
     max: env.isTest ? 100_000 : 300,
     timeWindow: '1 minute',
-    keyGenerator: (req) => req.ip,
+    // One IPv6 /64 is ONE client (AUDIT-HTTP-01); the LRU is big enough that a flood of distinct addresses cannot evict everybody else's counters.
+    keyGenerator: (req) => clientKey(req.ip),
+    cache: 100_000,
     // Hashed build files are not an attack surface and one page load fetches dozens of them.
     allowList: (req) => req.url.startsWith('/assets/'),
     errorResponseBuilder: (_req, c) => {
@@ -122,7 +164,29 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     },
   });
 
+  registerBodyGuards(app); // NUL bytes and absurd shapes in JSON bodies are a 400 before any route sees them (AUDIT-HTTP-03)
   app.addHook('onRequest', (req, reply) => authenticateRequest(req, reply, ctx, sessions));
+
+  // Per-ACCOUNT ceilings on top of the per-network limits above (AUDIT-HTTP-01): a stolen session used from many networks, or several staff-less
+  // scripts behind one account, cannot multiply the allowance. Generous for a person (and for the dashboard's polling), tight for a script.
+  const accountReads = app.createRateLimit({
+    max: env.ACCOUNT_READS_PER_MIN ?? (env.isTest ? 600_000 : 600),
+    timeWindow: '1 minute',
+    keyGenerator: (req) => `account:${req.auth?.account.id}:read`,
+  });
+  const accountWrites = app.createRateLimit({
+    max: env.ACCOUNT_WRITES_PER_MIN ?? (env.isTest ? 120_000 : 120),
+    timeWindow: '1 minute',
+    keyGenerator: (req) => `account:${req.auth?.account.id}:write`,
+  });
+  app.addHook('onRequest', async (req) => {
+    if (!req.auth) return;
+    const r = await (SAFE_METHODS.has(req.method) ? accountReads : accountWrites)(req);
+    if (!r.isAllowed && r.isExceeded)
+      throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', 429, undefined, {
+        'retry-after': String(r.ttlInSeconds),
+      });
+  });
 
   // ── error handling: one envelope, no stack traces or internals leaked ───
   app.setErrorHandler((err: Error & { statusCode?: number; body?: ApiError; code?: string }, req, reply) => {
@@ -149,8 +213,12 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   });
   // ── routes ──────────────────────────────────────────────────────────────
   await app.register(healthRoutes, { ctx });
+  await app.register(cspReportRoutes, { env });
+  await app.register(securityTxtRoutes, { env });
   app.get('/api/health', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => ({ status: 'ok' }));
   await app.register(authRoutes, { prefix: '/api/auth' });
+  await app.register(notificationRoutes, { prefix: '/api/notifications' });
+  await app.register(consentRoutes);
   await app.register(accountRoutes, { prefix: '/api/account' });
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
@@ -172,10 +240,16 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
         .status(404)
         .send({ error: { code: 'not_found', message: 'Not found.', ...(isMachinePath(req.url) ? { requestId: req.id } : {}) } }),
     );
-  if (env.isProd && env.adminAllowedIps.length === 0)
-    app.log.warn(
-      'ADMIN_ALLOWED_IPS is not set: the staff console answers from any address (password + authenticator code still protect it). Restrict it to your office / VPN addresses.',
-    );
+  if (env.isProd && env.adminAllowedIps.length === 0) {
+    if (env.ADMIN_ALLOW_ANY_IP)
+      app.log.info("ADMIN_ALLOW_ANY_IP=true: the staff console answers from any address by the owner's explicit decision.");
+    else
+      app.log.warn(
+        'SECURITY: ADMIN_ALLOWED_IPS is not set, so the staff console (/admin) answers from ANY address on the internet; only the password and the authenticator code protect it. ' +
+          'Set ADMIN_ALLOWED_IPS to your office / VPN addresses, and STRICT_ADMIN_NETWORK=true to make the restriction mandatory (docs/environment.md). ' +
+          'Set ADMIN_ALLOW_ANY_IP=true to silence this warning if open access is intended.',
+      );
+  }
   if (env.trustProxy === true && env.isProd)
     app.log.warn(
       'TRUST_PROXY=true trusts every X-Forwarded-For hop: a client can fake its IP. Use a hop count (e.g. 1) or the proxy addresses.',
@@ -196,6 +270,10 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
       .catch((e) => app.log.warn({ e }, 'webhook maintenance failed'));
   }, 60_000);
   sweep.unref();
+  // MB WAY attempts that are still waiting for the customer are checked with the payment partner every few seconds (a lost webhook never leaves
+  // money unbooked); tests drive `sweepMbway(ctx, now)` themselves.
+  const mbwaySweep = env.isTest ? null : setInterval(() => sweepMbway(ctx).catch((e) => app.log.warn({ e }, 'mbway sweep failed')), 15_000);
+  mbwaySweep?.unref();
   // Webhook delivery: picks up due deliveries (claims are atomic, so overlapping ticks or several processes never double-send).
   const dispatchEvery = opts.webhooks?.intervalMs ?? (env.isTest ? 0 : 5_000);
   const dispatch =
@@ -203,6 +281,20 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
       ? setInterval(() => webhooks.tick().catch((e) => app.log.warn({ e }, 'webhook dispatch failed')), dispatchEvery)
       : null;
   dispatch?.unref();
+  // E-mail campaigns: one pass per second hands the allowed number of messages to the mailer (limits live in marketing_settings).
+  const campaignEvery = opts.campaigns?.intervalMs ?? (env.isTest ? 0 : 1_000);
+  const campaignTimer =
+    campaignEvery > 0
+      ? setInterval(() => campaigns.tick().catch((e) => app.log.warn({ e }, 'campaign queue failed')), campaignEvery)
+      : null;
+  campaignTimer?.unref();
+  // Credentials changed in the console by another instance: picked up within seconds (a failure keeps the gateways in use).
+  const acquirerEvery = opts.acquirer?.intervalMs ?? (env.isTest ? 0 : 15_000);
+  const acquirerPoll = acquirerEvery > 0 ? setInterval(() => void gateways.refresh(), acquirerEvery) : null;
+  acquirerPoll?.unref();
+  // Retention jobs and the audit-trail verifier (ADR-0023): in the running server only; the tests call them directly.
+  const stopMaintenance = env.isTest ? null : startMaintenance(ctx, { draftTtlDays: env.KYC_DRAFT_TTL_DAYS });
+  const stopAuditVerifier = env.isTest ? null : startAuditVerifier(ctx);
   // The mail transport is checked once the server is up (never blocks boot); /readyz reports it until it works.
   app.addHook('onReady', async () => {
     void mailer.start?.();
@@ -211,7 +303,12 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     await mailer.close?.();
     clearInterval(purge);
     clearInterval(sweep);
+    if (mbwaySweep) clearInterval(mbwaySweep);
     if (dispatch) clearInterval(dispatch);
+    stopMaintenance?.();
+    stopAuditVerifier?.();
+    if (campaignTimer) clearInterval(campaignTimer);
+    if (acquirerPoll) clearInterval(acquirerPoll);
     if (!opts.db) await db.close();
   });
   return app;

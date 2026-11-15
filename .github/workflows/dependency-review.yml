@@ -1,0 +1,29 @@
+name: Dependency review
+# On every pull request: blocks a change that ADDS a dependency with a known vulnerability (moderate and above) or an unacceptable licence,
+# before it reaches main (and therefore Render). Needs the dependency graph (Settings > Code security > Dependency graph: on).
+# On a PRIVATE repository the action needs GitHub Code Security / Advanced Security: set the repository variable GHAS_ENABLED=true to run it.
+# Tag reference: pin to a commit SHA, see docs/runbooks/hardening-checklist.md.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: ${{ !github.event.repository.private || vars.GHAS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # only to post the summary comment on failure
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure
+          deny-licenses: AGPL-3.0-only, AGPL-3.0-or-later, GPL-3.0-only, GPL-3.0-or-later

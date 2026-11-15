@@ -12,7 +12,7 @@ import { createPayout, syncPayoutStatuses } from '../modules/payments/payouts.js
 import { openCtx } from './bootstrap.js';
 
 export const DEMO_EMAIL = 'demo@cash.ew';
-export const DEMO_PASSWORD = 'Demo-Password-2026!';
+export const DEMO_PASSWORD = 'Demo-Password-2026!'; // secret-scan:allow public password of the LOCAL demo account (seed:demo is refused in production)
 
 /** Small deterministic PRNG so the demo data looks the same on every machine. */
 function rng(seed: number) {
@@ -158,7 +158,7 @@ async function main() {
     if (!user) {
       const accountId = newId('acct'),
         userId = newId('usr');
-      const hash = await hashPassword(env.PASSWORD_PEPPER, DEMO_PASSWORD);
+      const hash = await hashPassword(env.peppers, DEMO_PASSWORD);
       await db.tx(async () => {
         await db.run(
           'INSERT INTO accounts (id, kyc_status, kyc_business_type, kyc_country, kyc_submitted_at, kyc_reviewed_at, created_at) VALUES (?,?,?,?,?,?,?)',

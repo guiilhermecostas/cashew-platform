@@ -18,7 +18,7 @@ import type { Env } from '../config/env.js';
  *    `/api`, `/v1`, `/webhooks` paths and unknown files (`/assets/gone.js`) get a real 404, never HTML.
  */
 
-const MACHINE_PATH = /^\/(api|v1|webhooks)(\/|$)/;
+const MACHINE_PATH = /^\/(api|v1|webhooks|csp-report)(\/|$)/;
 const pathOf = (url: string) => url.split('?')[0]!.split('#')[0]!;
 /** Paths that belong to the API surface (JSON everywhere, never the web app). */
 export const isMachinePath = (url: string): boolean => MACHINE_PATH.test(pathOf(url));
@@ -66,15 +66,17 @@ export async function registerWeb(app: FastifyInstance, env: Env): Promise<{ roo
     cacheControl: false, // set per file in setHeaders below
     globIgnore: ['**/*.br', '**/*.gz'],
     logLevel: 'warn', // asset hits are not worth a log line each; errors and warnings still are
-    setHeaders(res, filePath) {
+    // @fastify/static >= 9 hands over the Fastify REPLY (`reply.header`); 8.x handed over the raw response (`res.setHeader`). Both are served the same way.
+    setHeaders(target: { header?: (k: string, v: string) => unknown; setHeader?: (k: string, v: string) => unknown }, filePath: string) {
+      const set = (k: string, v: string) => (typeof target.header === 'function' ? target.header(k, v) : target.setHeader!(k, v));
       const rel = relative(root, filePath)
         .split(sep)
         .join('/')
         .replace(/\.(?:br|gz)$/, ''); // the pre-compressed twin is cached like its original
-      if (rel.startsWith('assets/')) res.setHeader('cache-control', `public, max-age=${ONE_YEAR}, immutable`);
-      else if (LOGO_FILES.has(rel)) res.setHeader('cache-control', 'public, max-age=86400');
-      else res.setHeader('cache-control', 'no-cache'); // index.html, llms*.txt, favicon, theme-init.js: always revalidate
-      if (COMPRESSIBLE.test(rel)) res.setHeader('vary', 'Accept-Encoding');
+      if (rel.startsWith('assets/')) set('cache-control', `public, max-age=${ONE_YEAR}, immutable`);
+      else if (LOGO_FILES.has(rel)) set('cache-control', 'public, max-age=86400');
+      else set('cache-control', 'no-cache'); // index.html, llms*.txt, favicon, theme-init.js: always revalidate
+      if (COMPRESSIBLE.test(rel)) set('vary', 'Accept-Encoding');
     },
   });
 

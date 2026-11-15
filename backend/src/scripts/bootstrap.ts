@@ -2,6 +2,7 @@ import { loadEnv } from '../config/env.js';
 import { dbFromEnv } from '../db/connect.js';
 import { assertSchemaCurrent } from '../db/migrate.js';
 import { AuditService } from '../lib/audit.js';
+import { setProcessKeyring } from '../lib/keyring.js';
 import type { Ctx } from '../lib/context.js';
 import { ConsoleMailer } from '../lib/mailer.js';
 import { GatewayRegistry } from '../modules/gateway/registry.js';
@@ -28,13 +29,14 @@ export async function openCtx(opts: { allowProduction?: boolean } = {}): Promise
     await db.close();
     throw e;
   }
+  setProcessKeyring(env.encryptionKey);
   const mailer = new ConsoleMailer(db, env, { info: () => undefined });
   const log = { info: () => undefined, warn: () => undefined, error: () => undefined };
   return {
     ctx: {
       env,
       db,
-      audit: new AuditService(db),
+      audit: new AuditService(db, env.encryptionKey),
       mailer,
       gateways: GatewayRegistry.fromEnv(env),
       webhookSender: createWebhookSender(env),

@@ -25,6 +25,10 @@ export default function CompletePage() {
     if (settled) void refetch();
   }, [settled, refetch]);
   const amount = c ? formatMoney(c.amount, c.currency) : null;
+  // Paid with MB WAY: the customer paid the base amount PLUS Portuguese VAT, so the thank-you page says what they were actually charged.
+  const mbwayPaid = c?.mbway && c.mbway.status === 'succeeded' ? c.mbway : null;
+  const paidAmount = c && mbwayPaid ? formatMoney(mbwayPaid.totalAmount, c.currency) : amount;
+  const vatNote = c && mbwayPaid ? ` (including ${formatMoney(mbwayPaid.vat.amount, c.currency)} VAT)` : '';
 
   if (details.isError && isApiError(details.error) && details.error.status === 404)
     return (
@@ -87,7 +91,8 @@ export default function CompletePage() {
       title="Payment successful"
       body={
         <>
-          {amount ? <b className="num">{amount}</b> : 'Your payment'}
+          {paidAmount ? <b className="num">{paidAmount}</b> : 'Your payment'}
+          {vatNote}
           {c ? ` was paid to ${c.merchantName}.` : ' was received.'} A receipt may be sent by the merchant.
         </>
       }

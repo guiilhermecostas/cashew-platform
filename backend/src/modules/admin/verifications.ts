@@ -8,7 +8,7 @@ import type {
 import type { Ctx } from '../../lib/context.js';
 import { decryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
-import { checklistOf, DOC_COLUMNS, kindLabelOf, rulesOf, toDocumentDto, type DocRow } from '../kyc/requirements.js';
+import { checklistOf, DOC_COLUMNS, documentName, kindLabelOf, rulesOf, toDocumentDto, type DocRow } from '../kyc/requirements.js';
 import { approveKyc, rejectKyc } from '../kyc/service.js';
 import { listPayoutAccountsOf } from './payout-accounts.js';
 import { ACCOUNT_ID, fullName, keyset, likeContains, OWNER_COLUMNS, OWNER_JOIN, pageBy, toOwnerDto, type OwnerRow } from './query.js';
@@ -96,8 +96,8 @@ export async function verificationDetail(ctx: Ctx, accountId: string): Promise<A
       kind: d.kind,
       kindLabel: kindLabelOf(r, d.type, d.kind),
       side: d.side,
-      counts: toDocumentDto(rules, d).counts, // false: uploaded under other rules (the country or business type changed since)
-      originalName: d.original_name,
+      counts: toDocumentDto(rules, d, ctx.env.encryptionKey).counts, // false: uploaded under other rules (the country or business type changed since)
+      originalName: documentName(ctx.env.encryptionKey, d),
       mime: d.mime,
       sizeBytes: Number(d.size_bytes),
       uploadedAt: d.uploaded_at,

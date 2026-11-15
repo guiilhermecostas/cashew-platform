@@ -32,10 +32,18 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
     ],
   },
   {
+    label: 'Marketing',
+    items: [
+      { to: '/admin/notifications', label: 'Notifications', icon: 'bell', permission: 'notifications:manage' },
+      { to: '/admin/marketing', label: 'Campaigns', icon: 'inbox', permission: 'marketing:manage' },
+    ],
+  },
+  {
     label: 'Administration',
     items: [
       { to: '/admin/fees', label: 'Fees', icon: 'payments', permission: 'fees:read' },
       { to: '/admin/payout-settings', label: 'Payout settings', icon: 'bank', permission: 'payouts:read' },
+      { to: '/admin/acquirer', label: 'Acquirer', icon: 'key', permission: 'acquirer:read' },
       { to: '/admin/audit', label: 'Audit log', icon: 'inbox', permission: 'audit:read' },
       { to: '/admin/team', label: 'Team', icon: 'user', permission: 'staff:manage' },
     ],
@@ -50,6 +58,9 @@ const TITLES: Array<[string, string]> = [
   ['/admin/payout-accounts', 'Payout wallets'],
   ['/admin/fees', 'Fees'],
   ['/admin/payout-settings', 'Payout settings'],
+  ['/admin/acquirer', 'Acquirer'],
+  ['/admin/notifications', 'Notifications'],
+  ['/admin/marketing', 'Marketing'],
   ['/admin/audit', 'Audit log'],
   ['/admin/team', 'Team'],
 ];

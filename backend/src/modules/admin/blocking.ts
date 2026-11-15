@@ -3,6 +3,7 @@ import type { Ctx } from '../../lib/context.js';
 import { accountBlockedMail, accountUnblockedMail } from '../../lib/account-block-mails.js';
 import { Errors } from '../../lib/errors.js';
 import { ACCOUNT_ID } from './query.js';
+import { systemNotify } from '../notifications/system.js';
 
 interface Row {
   id: string;
@@ -68,6 +69,7 @@ export async function setAccountBlocked(
       { accountId: row.id, ip: actor.ip, userAgent: actor.userAgent },
       block ? { staffId: actor.id, reason: block.reason } : { staffId: actor.id },
     );
+    await systemNotify(ctx, row.id, block ? 'account.blocked' : 'account.unblocked'); // the internal reason is never part of it
     return { state: await stateOf(ctx, next), changed: true };
   });
   if (changed) await mailOwners(ctx, accountId, !!block);

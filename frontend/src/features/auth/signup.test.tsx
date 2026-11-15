@@ -28,7 +28,7 @@ async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Work email'), 'ada@example.com');
   await user.type(screen.getByLabelText('Phone'), '+1 (415) 555-0134');
   await user.type(screen.getByLabelText('Password'), 'a long passphrase here');
-  await user.click(screen.getByRole('checkbox'));
+  await user.click(screen.getByRole('checkbox', { name: /I agree to the/ }));
   await user.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
@@ -213,5 +213,31 @@ describe('e-mail verification dialog', () => {
     const overlay = document.querySelector('.overlay')!;
     await user.pointer({ keys: '[MouseLeft]', target: overlay });
     expect(screen.getByRole('dialog', { name: 'Verify your email' })).toBeInTheDocument();
+  });
+});
+
+describe('signup form: product updates', () => {
+  it('offers the e-mail opt-in unticked (consent must be an action) and does not require it', async () => {
+    api(() => undefined);
+    renderApp('/signup');
+    const box = await screen.findByRole('checkbox', { name: 'Send me product updates and offers (optional)' });
+    expect(box).not.toBeChecked();
+    expect(box).not.toBeRequired();
+  });
+
+  it.each([[false], [true]])('sends marketingOptIn %s (ticked = true, left alone = false)', async (tick) => {
+    const user = userEvent.setup();
+    const m = api((url) => (url === '/api/auth/signup/start' ? { body: start() } : undefined));
+    renderApp('/signup');
+    await user.type(await screen.findByLabelText('First name'), 'Ada');
+    await user.type(screen.getByLabelText('Last name'), 'Lovelace');
+    await user.type(screen.getByLabelText('Work email'), 'ada@example.com');
+    await user.type(screen.getByLabelText('Phone'), '+1 (415) 555-0134');
+    await user.type(screen.getByLabelText('Password'), 'a long passphrase here');
+    await user.click(screen.getByRole('checkbox', { name: /I agree to the/ }));
+    if (tick) await user.click(screen.getByRole('checkbox', { name: 'Send me product updates and offers (optional)' }));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await dialog();
+    expect(m.calls.find((c) => c.url === '/api/auth/signup/start')!.body).toMatchObject({ marketingOptIn: tick });
   });
 });

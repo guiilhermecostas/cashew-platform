@@ -11,7 +11,7 @@ import {
 } from '@cashew/shared';
 import { assertNotBlocked } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
-import { decryptField, encryptField, hmacSha256, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
+import { decryptField, encryptField, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import {
   payoutAccountCodeMail,
@@ -80,8 +80,12 @@ export class PayoutAccountService {
   private send(p: Promise<void>) {
     p.catch((e) => this.ctx.log.error({ e }, 'mail send failed')); // delivery problems never fail or slow the request
   }
+  /** Keyed under the `hmac/payout-code` sub-key of the key ring (ADR-0023), not under the password pepper. */
   private codeHash(id: string, code: string) {
-    return hmacSha256(this.ctx.env.PASSWORD_PEPPER, `payout-account:${id}:${code}`).toString('hex');
+    return this.ctx.env.encryptionKey.hmac('payout-code', `${id}:${code}`);
+  }
+  private codeMatches(id: string, code: string, stored: string) {
+    return this.ctx.env.encryptionKey.hmacAll('payout-code', `${id}:${code}`).some((h) => safeEqual(h, stored));
   }
   private newCode() {
     return randomInt(0, 10 ** PAYOUT_CODE_LENGTH)
@@ -151,7 +155,7 @@ export class PayoutAccountService {
     const row = await this.ctx.db.one<RequestRow>('SELECT * FROM payout_account_requests WHERE id = ?', sha256(requestId));
     // another user's request is reported exactly like an unknown one
     if (!row || row.user_id !== p.user.id || row.account_id !== p.account.id) throw Errors.notFound();
-    if (Date.parse(row.expires_at) <= Date.now()) {
+    if (!(Date.parse(row.expires_at) > Date.now())) {
       await this.ctx.db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
       throw new AppError('request_expired', 'This request expired. Please start again.', 410);
     }
@@ -259,7 +263,7 @@ export class PayoutAccountService {
     );
 
     // both checks always run, so timing does not reveal which factor failed
-    const emailOk = safeEqual(this.codeHash(row.id, body.emailCode), row.code_hash);
+    const emailOk = this.codeMatches(row.id, body.emailCode, row.code_hash);
     const step = await this.totpStep(p.user.id, body.totpCode);
     if (!claimed || !emailOk || step === null) {
       if (step === null) {

@@ -28,6 +28,31 @@ export const REQ = {
     headers: { 'Idempotency-Key': 'order-1043' },
     body: createBody('eur', 1999, 'Order #1043', '1043'),
   } satisfies Req,
+  mbwayCreate: {
+    method: 'POST',
+    path: '/v1/payment-sessions',
+    headers: { 'Idempotency-Key': 'order-1042' },
+    body: {
+      amount: 10_000,
+      currency: 'eur',
+      paymentMethod: 'mbway',
+      description: 'Online course',
+      metadata: { order_id: '1042' },
+      customer: { name: 'Rita Almeida', phone: '912345678', taxId: '123456789' },
+    },
+  } satisfies Req,
+  mbwayHosted: {
+    method: 'POST',
+    path: '/v1/payment-sessions',
+    headers: { 'Idempotency-Key': 'order-1044' },
+    body: {
+      amount: 4999,
+      currency: 'eur',
+      paymentMethods: ['card', 'mbway'],
+      description: 'Order #1044',
+      returnUrl: 'https://shop.example.com/thanks',
+    },
+  } satisfies Req,
   createMinimal: { method: 'POST', path: '/v1/payment-sessions', body: { amount: 2500, currency: 'usd' } } satisfies Req,
   retrieve: { method: 'GET', path: `/v1/payment-sessions/${EXAMPLE_ID}` } satisfies Req,
   list: { method: 'GET', path: '/v1/payment-sessions', query: { limit: 10 } } satisfies Req,
@@ -93,6 +118,106 @@ export const RES = {
   "expiresAt": "2026-01-03T10:05:00.000Z",
   "createdAt": "2026-01-02T10:05:00.000Z"
 }`,
+  mbwayCreated: (base: string) => `{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 10000,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Online course",
+  "customerEmail": null,
+  "metadata": { "order_id": "1042" },
+  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Zk4nB8vT2xC6aQ9mR1dEfH')}",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z",
+  "paymentMethods": ["mbway"],
+  "mbway": {
+    "status": "awaiting_approval",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": null
+  }
+}`,
+  mbwayPaid: `{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "mbway",
+  "amount": 10000,
+  "currency": "EUR",
+  "mbway": {
+    "status": "succeeded",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": null
+  },
+  "...": "(same fields as above)"
+}`,
+  mbwayFailed: `{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "status": "failed",
+  "paymentMethod": "mbway",
+  "amount": 10000,
+  "currency": "EUR",
+  "mbway": {
+    "status": "failed",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": "mbway_declined"
+  },
+  "...": "(same fields as above)"
+}`,
+  mbwayHosted: (base: string) => `{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 4999,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Order #1044",
+  "customerEmail": null,
+  "metadata": {},
+  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Wd7mK2xT9bC4aQ1nR8eFgH')}",
+  "expiresAt": "2026-01-03T10:10:00.000Z",
+  "createdAt": "2026-01-02T10:10:00.000Z",
+  "paymentMethods": ["card", "mbway"],
+  "mbway": null
+}`,
+  mbwayWebhook: `{
+  "id": "evt_4Nf7aQ0cD2xK9mL3pQ8sTu",
+  "object": "event",
+  "type": "payment.succeeded",
+  "apiVersion": "2026-01-01",
+  "mode": "test",
+  "createdAt": "2026-01-02T10:00:42.000Z",
+  "data": {
+    "object": {
+      "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+      "object": "payment_session",
+      "status": "succeeded",
+      "paymentMethod": "mbway",
+      "amount": 10000,
+      "currency": "EUR",
+      "failureCode": null,
+      "mbway": { "status": "succeeded", "phone": "+351 91•••••78", "amount": 10000, "vat": { "rate": 0.23, "amount": 2300 }, "totalAmount": 12300, "expiresAt": "2026-01-02T10:04:00.000Z", "failureCode": null },
+      "...": "(the other fields of the payment session)"
+    }
+  }
+}`,
+  mbwayEur: `{ "error": { "code": "mbway_currency_must_be_eur", "message": "MB WAY is only available in EUR", "fields": { "currency": "MB WAY is only available in EUR" }, "requestId": "..." } }`,
+  mbwayPhone: `{ "error": { "code": "mbway_phone_invalid", "message": "Enter a Portuguese mobile number, e.g. +351 912 345 678", "fields": { "customer.phone": "Enter a Portuguese mobile number, e.g. +351 912 345 678" }, "requestId": "..." } }`,
+  mbwayNotRefundable: `{ "error": { "code": "payment_not_refundable", "message": "MB WAY payments cannot be refunded through the API. The money is returned outside Cash.ew: contact support to arrange it.", "requestId": "..." } }`,
   succeeded: `{
   "id": "${EXAMPLE_ID}",
   "object": "payment_session",

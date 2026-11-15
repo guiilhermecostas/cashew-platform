@@ -10,6 +10,8 @@ export interface WebhookSendRequest {
   headers: Record<string, string>;
   /** Exact bytes that are signed and sent. */
   body: string;
+  /** Who the request is for (the owning account): name-resolution limits are applied per scope. */
+  scope?: string;
 }
 /** What happened on the wire. `status` is whatever the server answered (any status, redirects included); `error` only for failures without an answer. */
 export interface WebhookSendResult {
@@ -62,7 +64,7 @@ export class HttpWebhookSender implements WebhookSender {
       };
       const timer = setTimeout(() => finish({ status: null, error: 'timeout' }), timeoutMs);
 
-      resolveTarget(req.url, this.opts.policy, this.opts.resolver)
+      resolveTarget(req.url, this.opts.policy, this.opts.resolver, req.scope)
         .then((t) => {
           if (settled) return;
           const secure = t.secure;

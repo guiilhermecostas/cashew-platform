@@ -8,19 +8,17 @@ import {
   type StaffSessionDto,
 } from '@cashew/shared';
 import { AppError, parse } from '../../../lib/errors.js';
-import { decryptField, randomToken, sha256 } from '../../../lib/crypto.js';
-import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from '../../../lib/password.js';
-import { checkTotp } from '../../../lib/totp.js';
+import { randomToken, sha256 } from '../../../lib/crypto.js';
+import { dummyVerify, hashPassword, passwordProblem, rehashIfStale, verifyPassword } from '../../../lib/password.js';
 import { LoginGuard } from '../../auth/service.js';
+import { SHARED_CEILING, isKnownNetwork, staffBucketKey, staffChangeKey, staffPasswordSubject, staffSharedKey } from './lockout.js';
 import { requireStaff, staffActor, staffId } from '../guards.js';
+import { staffKey, verifyStaffCode } from '../second-factor.js';
 import { clearStaffCookie, setStaffCookie, toStaffSessionDto, type StaffRow, type StaffSessionService } from '../session.js';
 
 const ORIGIN_ONLY = { csrf: 'origin-only' as const };
 const CHALLENGE_MS = 5 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;
-
-/** Lockout key of a staff e-mail address. Distinct from the merchants' (a different prefix), and known or unknown e-mail addresses are counted alike. */
-const staffKey = (email: string) => sha256(`staff-login:${email.trim().toLowerCase()}`);
 
 /**
  * Staff sign-in: password, THEN an authenticator code, always (there is no staff account without one). A correct password only yields a short
@@ -33,20 +31,8 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
   const guard = new LoginGuard(db);
   // Tests exercise lockout directly; per-route IP limits are relaxed there.
   const lim = (max: number, timeWindow: string) => ({ rateLimit: { max: env.isTest ? max * 1000 : max, timeWindow } });
-  const aad = (s: Pick<StaffRow, 'id'>) => `staff:${s.id}:mfa`;
-
   /** A valid authenticator code that was not used before. The time step is claimed atomically: of two parallel requests with one code, one wins. */
-  async function verifyCode(staff: StaffRow, code: string): Promise<boolean> {
-    const step = checkTotp(decryptField(env.encryptionKey, staff.mfa_secret_enc, aad(staff)), code, staff.mfa_last_step);
-    if (step === null) return false;
-    const claim = await db.run(
-      'UPDATE staff_users SET mfa_last_step = ? WHERE id = ? AND (mfa_last_step IS NULL OR mfa_last_step < ?)',
-      step,
-      staff.id,
-      step,
-    );
-    return claim.changes === 1;
-  }
+  const verifyCode = (staff: StaffRow, code: string): Promise<boolean> => verifyStaffCode(ctx, staff, code);
 
   /** Opens the session for a member whose password AND authenticator code were just proven. */
   async function startSession(req: FastifyRequest, reply: FastifyReply, staff: StaffRow): Promise<StaffSessionDto> {
@@ -60,20 +46,44 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
   app.post('/login', { config: { ...ORIGIN_ONLY, ...lim(5, '1 minute') } }, async (req) => {
     const { email, password } = parse(StaffLoginRequestSchema, req.body);
     const key = staffKey(email);
-    await guard.assertNotLocked(key);
+    await guard.assertNotLocked(key); // the authenticator-code lock of this address (only someone who knew the password can have caused it)
 
     const staff = await db.one<StaffRow>('SELECT * FROM staff_users WHERE lower(email) = lower(?)', email);
     const usable = staff && !staff.disabled_at ? staff : null;
+    // Password guesses are reserved BEFORE the comparison, per client network, with a shared ceiling that never locks out the member's known
+    // networks (see ./lockout.ts). A stranger can lock his own network, not the member.
+    const subject = staffPasswordSubject(email);
+    const bucket = await guard.claim(staffBucketKey(email, req.ip), { subject });
+    let shared: Awaited<ReturnType<LoginGuard['claim']>>;
+    try {
+      shared = await guard.claim(staffSharedKey(email), {
+        subject,
+        maxFailures: SHARED_CEILING,
+        exempt: usable ? await isKnownNetwork(db, usable.id, req.ip) : false,
+      });
+    } catch (e) {
+      await guard.release(bucket);
+      throw e;
+    }
     let ok = false;
-    if (usable) ok = await verifyPassword(env.PASSWORD_PEPPER, usable.password_hash, password);
-    else await dummyVerify(env.PASSWORD_PEPPER, password); // same work for an unknown address and for a disabled member
+    try {
+      if (usable) ok = await verifyPassword(env.peppers, usable.password_hash, password);
+      else await dummyVerify(env.peppers, password); // same work for an unknown address and for a disabled member
+    } catch (e) {
+      await guard.release(bucket); // "service busy": never evaluated, so it does not count
+      await guard.release(shared);
+      throw e;
+    }
     if (!usable || !ok) {
-      await guard.fail(key);
+      // a wrong password is already counted by the two claims
       await audit.record('admin.login.failed', staffActor(req), { emailHash: key.slice(0, 12), ...(staff ? { staffId: staff.id } : {}) });
       throw new AppError('invalid_credentials', 'Incorrect email or password.', 401);
     }
-    // The failure counter is NOT cleared here: only a full sign-in (password + code) clears it, so a stolen password cannot be used to
-    // reset the budget of code guesses.
+    await rehashIfStale(db, 'staff_users', usable.id, env.peppers, usable.password_hash, password);
+    // A correct password is not a failure: the reservations are handed back. The authenticator-code lock (`staffKey`) is NOT cleared here: only a
+    // full sign-in (password + code) clears it, so a stolen password cannot be used to reset the budget of code guesses.
+    await guard.release(bucket);
+    await guard.release(shared);
     const challenge = randomToken(32);
     const expiresAt = new Date(Date.now() + CHALLENGE_MS).toISOString();
     await db.run(
@@ -118,6 +128,7 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
 
     await db.run('DELETE FROM staff_login_challenges WHERE id = ?', sha256(challengeId));
     await guard.reset(key);
+    await guard.reset(staffBucketKey(staff.email, req.ip)); // a full sign-in clears the password counter of THIS network (never anybody else's)
     const dto = await startSession(req, reply, staff);
     await audit.record('admin.login.success', staffActor(req), { staffId: staff.id });
     return dto;
@@ -156,12 +167,22 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
     const { currentPassword, newPassword, code } = parse(StaffPasswordChangeSchema, req.body);
     const a = req.staff!;
     const key = staffKey(a.staff.email);
-    await guard.assertNotLocked(key);
-    if (!(await verifyPassword(env.PASSWORD_PEPPER, a.staff.password_hash, currentPassword))) {
-      await guard.fail(key);
+    await guard.assertNotLocked(key); // the authenticator-code lock
+    // The current password is guessed at most 5 times per member (reserved before the comparison, AUDIT-HTTP-08); a correct one clears it below.
+    const changeKey = staffChangeKey(a.staff.id);
+    const claim = await guard.claim(changeKey, { subject: staffPasswordSubject(a.staff.email) });
+    let right: boolean;
+    try {
+      right = await verifyPassword(env.peppers, a.staff.password_hash, currentPassword);
+    } catch (e) {
+      await guard.release(claim);
+      throw e;
+    }
+    if (!right) {
       await audit.record('admin.password.failed', staffActor(req), { staffId: a.staff.id });
       throw new AppError('invalid_credentials', 'Incorrect current password.', 401);
     }
+    await guard.reset(changeKey);
     const problem = passwordProblem(newPassword, { email: a.staff.email, firstName: a.staff.name.split(' ')[0] ?? '', lastName: '' });
     if (problem) throw new AppError('weak_password', problem, 400, { newPassword: problem });
     if (!(await verifyCode(a.staff, code))) {
@@ -170,7 +191,7 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
       throw new AppError('mfa_invalid', 'That code is not valid. Try again.', 401);
     }
     await guard.reset(key);
-    const hash = await hashPassword(env.PASSWORD_PEPPER, newPassword);
+    const hash = await hashPassword(env.peppers, newPassword);
     const now = new Date().toISOString();
     await db.tx(async () => {
       await db.run(

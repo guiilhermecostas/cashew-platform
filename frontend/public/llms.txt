@@ -1,10 +1,10 @@
 # Cash.ew
-> Cash.ew is a payments platform for USD and EUR card payments. Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
+> Cash.ew is a payments platform for card payments in USD and EUR and MB WAY (Portugal, EUR). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
 Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Results are delivered by signed webhooks (HMAC-SHA256, `Cash.ew-Signature`); `GET /v1/payment-sessions/:id` is the source of truth and the fallback.
 ## Docs
 - [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.
 ## Sections in the full guide
-- Overview: Accept card payments in USD and EUR with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+- Overview: Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
 - First payment in 5 minutes: The shortest path from nothing to a paid test payment, using the dashboard.
 - Authentication: Authenticate server-to-server requests with a secret API key in the Authorization header.
 - Quickstart: Three steps from zero to a paid test payment.
@@ -14,6 +14,7 @@ Amounts are integers in minor units, secret keys are server-side only, and test 
 - Hosted checkout: Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
 - Idempotency & retries: Make creating a session safe to retry.
 - Refunds: Return money for a succeeded payment.
+- MB WAY (Portugal): Let your customers in Portugal pay with MB WAY: they approve the payment in the MB WAY app on their phone. No card, no typing numbers.
 - Balance: Your available and pending funds per currency, for the mode of your key.
 - Webhooks overview: Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
 - Set up an endpoint: Register a public HTTPS URL, pick the events, and store the signing secret.

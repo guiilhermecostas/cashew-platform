@@ -1,0 +1,90 @@
+name: Supply chain
+# Dependency and lockfile hygiene. Complements ci.yml (which runs `npm audit --omit=dev --audit-level=high` on every push).
+#   - lockfile guard: every package comes from the npm registry over https with an integrity hash; no git/tarball/http dependency
+#   - install-script guard: a PRODUCTION dependency that runs code at install time fails the job (dev tools on the allow-list are fine)
+#   - registry signatures / provenance attestations are verified (`npm audit signatures`)
+#   - a daily audit so a new advisory shows up even when nobody pushed (CVE watch); failure e-mails the repository admins
+#
+# Actions are referenced by tag here. Pin them to full commit SHAs once, with `npx pinact run` (or `npx pin-github-action <file>`),
+# and let Dependabot (github-actions ecosystem) keep the SHAs current. See docs/runbooks/hardening-checklist.md.
+on:
+  pull_request:
+    paths: ['package.json', 'package-lock.json', '*/package.json', '.github/workflows/supply-chain.yml']
+  push:
+    branches: [main]
+    paths: ['package.json', 'package-lock.json', '*/package.json']
+  schedule:
+    - cron: '17 5 * * *' # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lockfile:
+    name: Lockfile and install scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Lockfile only points at the npm registry, with integrity hashes
+        run: |
+          node - <<'EOF'
+          const lock = JSON.parse(require('fs').readFileSync('package-lock.json', 'utf8'));
+          const bad = [];
+          for (const [path, p] of Object.entries(lock.packages ?? {})) {
+            if (!path || p.link || !path.includes('node_modules')) continue; // the root and the workspaces (backend, frontend, shared) are local
+            if (!p.resolved || !p.resolved.startsWith('https://registry.npmjs.org/')) bad.push(`${path}: resolved=${p.resolved ?? '(none)'}`);
+            if (!p.integrity) bad.push(`${path}: no integrity hash`);
+          }
+          if (bad.length) { console.error('Lockfile problems:\n  ' + bad.join('\n  ')); process.exit(1); }
+          console.log(`lockfile ok: ${Object.keys(lock.packages).length} entries`);
+          EOF
+      - name: No production dependency runs code at install time
+        run: |
+          node - <<'EOF'
+          const lock = JSON.parse(require('fs').readFileSync('package-lock.json', 'utf8'));
+          // Dev-only tools that legitimately have an install script (binary download / validation). `dev: true` is set by npm for them.
+          const offenders = Object.entries(lock.packages)
+            .filter(([path, p]) => path && p.hasInstallScript && !p.dev)
+            .map(([path, p]) => `${path}@${p.version}`);
+          if (offenders.length) {
+            console.error('Production packages with an install script (review, then allow explicitly or replace):\n  ' + offenders.join('\n  '));
+            process.exit(1);
+          }
+          console.log('no production package has an install script');
+          EOF
+      - name: Install exactly what the lockfile says, without running package scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify registry signatures and provenance attestations
+        run: npm audit signatures
+
+  audit:
+    name: npm audit (production, high and above)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
+      # Informational: the dev tool chain (vitest, vite, eslint...) never reaches the running service, but a compromised dev tool runs on
+      # developer machines and in CI. The report is not a gate, read it in the job summary.
+      - name: Full audit (informational)
+        if: always()
+        run: npm audit --audit-level=critical || true

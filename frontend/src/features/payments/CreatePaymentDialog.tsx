@@ -17,6 +17,14 @@ import { TestCardsPanel } from '../checkout/TestCardsPanel';
 import { useCreatePaymentSession, useCreateTestPayment } from './api';
 import { validatePaymentAmount } from './validation';
 
+/** How the link can be paid. MB WAY (EUR only) adds 23% VAT on top of the amount, paid by the customer. */
+type Methods = 'card' | 'mbway' | 'both';
+const METHOD_OPTIONS: Array<{ value: Methods; label: string }> = [
+  { value: 'card', label: 'Card' },
+  { value: 'mbway', label: 'MB WAY' },
+  { value: 'both', label: 'Card and MB WAY' },
+];
+
 type Outcome = CreateTestPaymentRequest['outcome'];
 const OUTCOMES: Array<{ value: Outcome; label: string }> = [
   { value: 'succeeded', label: 'Succeeds' },
@@ -59,6 +67,8 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
   const [description, setDescription] = useState('');
   const [email, setEmail] = useState('');
   const [outcome, setOutcome] = useState<Outcome>('succeeded');
+  const [methods, setMethods] = useState<Methods>('card');
+  const offersMbway = currency === 'EUR' && methods !== 'card'; // MB WAY exists in EUR only
   const [amountError, setAmountError] = useState<string>();
   const [emailError, setEmailError] = useState<string>();
   const [formError, setFormError] = useState<string>();
@@ -97,6 +107,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
         currency,
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(email.trim() ? { customerEmail: email.trim() } : {}),
+        ...(offersMbway ? { paymentMethods: methods === 'both' ? (['card', 'mbway'] as const) : (['mbway'] as const) } : {}),
       },
       {
         onSuccess: (s) => {
@@ -178,6 +189,18 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
             <Segmented label="Currency" value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
           </div>
         </div>
+        {currency === 'EUR' && (
+          <div className="field">
+            <span className="field-label">Payment methods</span>
+            <Segmented label="Payment methods" value={methods} onChange={setMethods} options={METHOD_OPTIONS} />
+            {offersMbway && (
+              <span className="field-hint">
+                MB WAY (Portugal) adds 23% VAT on top of the amount; the customer pays it and you receive the amount you entered, before
+                fees.
+              </span>
+            )}
+          </div>
+        )}
         <Input
           label="Description"
           name="description"

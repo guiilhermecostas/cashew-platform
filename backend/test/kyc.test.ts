@@ -178,7 +178,7 @@ describe('KYC wizard', () => {
     await uploadDoc(u.c, 'identity_document', PDF(marker), { name: 'my-passport.pdf' });
 
     const acct = (await t.db.one<{ kyc_details_enc: string }>('SELECT kyc_details_enc FROM accounts WHERE id = ?', u.accountId))!;
-    expect(acct.kyc_details_enc.startsWith('v1.')).toBe(true);
+    expect(acct.kyc_details_enc.startsWith('v2.')).toBe(true);
     expect(acct.kyc_details_enc).not.toMatch(/Lovelace|1990-05-17|Analytical/);
 
     const banks = await t.db.all<{ details_enc: string; label: string }>(
@@ -187,7 +187,7 @@ describe('KYC wizard', () => {
     );
     expect(banks).toHaveLength(2);
     for (const b of banks) {
-      expect(b.details_enc.startsWith('v1.')).toBe(true);
+      expect(b.details_enc.startsWith('v2.')).toBe(true);
       expect(b.details_enc).not.toContain(TRON_WALLET.address);
       expect(b.details_enc.toLowerCase()).not.toContain(ETH_WALLET.address.toLowerCase());
       expect(b.label).not.toContain(TRON_WALLET.address);

@@ -112,7 +112,7 @@ describe('webhooks', () => {
     expect(signingSecret).toMatch(/^cwhs_[A-Za-z0-9_-]{43}$/);
     expect(webhook).toMatchObject({ url: 'https://hooks.example.com/cashew', events: ['payment.succeeded', 'payout.paid'], enabled: true });
     const row = (await t.db.one<{ secret_enc: string }>('SELECT secret_enc FROM webhooks WHERE id = ?', webhook.id))!;
-    expect(row.secret_enc.startsWith('v1.')).toBe(true);
+    expect(row.secret_enc.startsWith('v2.')).toBe(true);
     expect(row.secret_enc).not.toContain(signingSecret.slice(10, 30));
     const list = await c.get('/api/developers/webhooks');
     expect(list.body.data).toHaveLength(1);

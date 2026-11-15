@@ -19,6 +19,7 @@ export function SignupPage() {
   const { startSignup } = useSession();
   const [v, setV] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '' });
   const [terms, setTerms] = useState(false);
+  const [marketing, setMarketing] = useState(false); // never pre-ticked: consent has to be an action
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -34,7 +35,7 @@ export function SignupPage() {
     setFormError(null);
     setExpired(false);
     const local: Errors = {};
-    const parsed = validate(SignupRequestSchema, { ...v, acceptTerms: terms });
+    const parsed = validate(SignupRequestSchema, { ...v, acceptTerms: terms, marketingOptIn: marketing });
     if (parsed.errors) Object.assign(local, parsed.errors);
     if (local.email) local.email = v.email.trim() ? 'Enter a valid email address' : 'Enter your email address';
     const fb = passwordFeedback(v.password, v);
@@ -171,6 +172,12 @@ export function SignupPage() {
               .
             </>
           }
+        />
+        <Checkbox
+          name="marketingOptIn"
+          checked={marketing}
+          onChange={(e) => setMarketing(e.target.checked)}
+          label="Send me product updates and offers (optional)"
         />
         <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Creating your account…">
           Create account

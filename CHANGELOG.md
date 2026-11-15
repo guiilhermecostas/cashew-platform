@@ -4,6 +4,68 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### HTTP surface hardening ([ADR-0025](docs/adr/0025-http-surface-hardening.md), [`docs/security.md`](docs/security.md) §16)
+
+- **Rate limits count one client per network.** An IPv6 /64 is one client (it used to be 2^64): the global limiter, every route limiter, the `/v1` failed-key limiter and the upload budget.
+- **Password guesses are claimed before they are compared.** Sign-in, re-confirmation, password change and the staff console reserve an attempt under a row lock before Argon2 runs; a burst of parallel guesses compares at most five.
+- **The staff console cannot be locked out by a stranger.** Counters per (address, client network) plus a shared ceiling that exempts the member's known networks; `admin:create` / `admin:reset` clear every counter (migration `0012_http_hardening`: `login_attempts.subject`).
+- **Per-account and per-staff ceilings.** On top of the per-network limits, one merchant account (and one staff member) gets one allowance — 600 reads and 120 writes a minute, tunable with `ACCOUNT_READS_PER_MIN` / `ACCOUNT_WRITES_PER_MIN` — so a stolen session spread over many networks cannot multiply it.
+- **Argon2 concurrency gate** (2 at a time, bounded queue, 503 `service_busy` + `Retry-After`), a 12-thread libuv pool, and webhook hostnames resolved with c-ares (bounded overall and per account) instead of `dns.lookup`. Two more blocked IPv6 ranges.
+- **Body guard**: NUL bytes, deep nesting, more than 5 000 values and arrays beyond 2 000 elements are a 400 before any schema runs; control characters refused in API key names and payment descriptions; session ids shape-checked.
+- **No enumeration oracle in forgot-password**, no attacker-chosen text in the sign-up code mail, other devices signed out when two-factor is turned off or the recovery codes are regenerated.
+- **Deadlines and budgets**: request 30 s / headers 15 s / idle 60 s, `/readyz` cached 5 s and rate limited, document uploads limited per network and overall and refused before the disk is nearly full (503 `storage_unavailable`).
+- **Reset and verification links carry the token in the URL fragment** (never sent to a server); the old `?token=` form still works for one release.
+- **CSP reporting** at `POST /csp-report`, `GET /.well-known/security.txt`, `HSTS_PRELOAD`, `SECURITY_CONTACT`; `SECURITY.md` no longer names the undeliverable `security@cash.ew`.
+- **Boot fails closed** on a hosting platform without `NODE_ENV`; `STRICT_ADMIN_NETWORK=true` makes `ADMIN_ALLOWED_IPS` mandatory (a loud warning otherwise; `ADMIN_ALLOW_ANY_IP=true` opts out).
+- **Pipeline**: `@fastify/static` 10.x, the CI audit gate (`scripts/audit-gate.mjs`, level `high` never lowered, dated exceptions only in `.audit-allowlist.json`), `--ignore-scripts` on Render and in the image, the base image pinned by digest (Node 22.23.5), no `npm`/`yarn` in the runtime image, `pino-pretty` a dev dependency, `render.yaml` waits for the CI (`checksPass`) and builds no previews, `ci-ok` aggregate check, Dependabot cooldown + Docker, `.npmrc`, a stronger `check:secrets`, and `node backend/dist/admin-create.js` / `admin-reset.js` for servers without `tsx`.
+
+### KPI sub-tabs, reports by topic, comparisons and filters ([`docs/kpi.md`](docs/kpi.md))
+
+- **The KPI page is organised into sub-tabs** that are routes: `/kpi/overview` (the previous page, unchanged in substance), `/kpi/sales`, `/kpi/payments`, `/kpi/refunds`, `/kpi/customers`, `/kpi/payouts`, `/kpi/fees` and `/kpi/compare`.
+  `/kpi` redirects to the Overview keeping its query string. Each tab is loaded on demand; the tabs are real links with WAI-ARIA keyboard behaviour (arrows, Home, End), and the focus stays on the tab.
+- **One filter bar** (all tabs but the Overview), kept in the URL: period (7 d / 30 d / 90 d / 12 m / this month / last month / custom, up to 400 days), comparison (previous period, same period last year, custom, none),
+  grouping (auto / day / week / month), currency, payment method, card network, status and an amount range, with removable chips and "Reset filters". Anything invalid in the address falls back to its default.
+- **New endpoints** `GET /api/kpi/{sales,payments,refunds,customers,payouts,fees,compare}`: aggregation in PostgreSQL in the viewer's time zone (daylight-saving correct), the period and its comparison with the same filters,
+  server-side CSV export (formula-injection safe, 5,000 rows at most), strict bounded queries, one read-only transaction with an 8 s statement timeout, per-account rate limit, `no-store`. Counts only: no customer data.
+  The Compare builder takes a metric and a dimension from allow-lists. The refund statements now look the refunded payment up by its primary key (the old plan took 21 s on 100,000 payments), also in the Overview.
+- **Tests:** hand-computed fixtures per topic, DST and bucket boundaries, filter matrix, comparison maths, validation, tenant isolation, CSV, limiter, write-nothing check, URL state, states, privacy and white-label for every tab;
+  `KPI_PERF=1` measures every report on 100,000 payments.
+
+### MB WAY (Portugal, EUR) ([ADR-0022](docs/adr/0022-mbway.md), [`docs/mbway.md`](docs/mbway.md))
+
+- **New payment method.** `paymentMethod: "mbway"` (or `paymentMethods: ["card","mbway"]`) on `POST /v1/payment-sessions` and in the dashboard's Create payment dialog; the hosted page asks for the Portuguese mobile number and NIF and
+  waits while the customer approves in the MB WAY app. VAT of 23% is added on top: the customer pays `amount + VAT`, the merchant is credited `amount`, the fee is calculated on `amount`; payments carry `vatAmount` and `customerTotal`.
+- **Test environment in our API.** A built-in simulator (no network, no real phone): `910000001` approves, `…02` declines, `…03` expires, `…04` is unavailable, `…05` is rejected by the bank. Live never falls back to it.
+- **Safe by construction.** The partner's webhook (`POST /webhooks/eaglepay`) is only a trigger; every result is booked from an authenticated lookup. A sweeper re-checks charges. NIF and name are never stored; the phone is masked + hashed
+  for per-phone / per-link limits. MB WAY payments are not refundable through the API.
+- **`/admin` › Acquirer › EaglePay · MB WAY.** Live credentials entered in the console with the same protections as the Stripe keys (fresh authenticator code, `LIVE`, verified before saving, encrypted, audited, e-mailed).
+- **Docs:** new MB WAY topic in Developers › Documentation (plain steps, copy-and-paste examples, the test numbers), also in `llms.txt`.
+- **Migration `0010_mbway`**: apply it before deploying (`npm run migrate`), then enter the credentials in the panel and register `https://<domain>/webhooks/eaglepay` in the partner's dashboard.
+
+### In-app notifications and e-mail campaigns ([ADR-0020](docs/adr/0020-in-app-notifications.md), [ADR-0021](docs/adr/0021-email-campaigns.md), [`docs/notifications.md`](docs/notifications.md), [`docs/marketing.md`](docs/marketing.md))
+
+- **The bell is real.** Merchants see an unread badge and the latest notifications (plain text, in-app links, mark read / all read, refreshed every minute). The platform raises notices for verification and wallet
+  decisions, live withdrawal results and blocks, in the same transaction as the change. The icon in the empty state is gone.
+- **`/admin` › Notifications (admin only).** Compose with a preview and a live recipient count, audience by status / country / account ids, send with a confirmation that names the count, take down, history with the read rate.
+- **`/admin` › Marketing › Campaigns (admin only).** E-mail campaigns of two types: **marketing** (opt-in only) and **service** (every verified user, own typed word). Safe markup (no HTML), a preview built from the same
+  tree, test to yourself, schedule, pause / resume / cancel, progress, **Sending limits** (per second / per day, footer address). Starting needs the step-up, a fresh authenticator code, the typed word and the exact count.
+- **Consent:** optional, never pre-ticked sign-up checkbox, a toggle in Settings, a one-click **unsubscribe** (`/unsubscribe`, `List-Unsubscribe` headers) and a durable at-most-once queue (atomic claims, resumes after a crash,
+  throttled, consent re-checked at send time). No open or click tracking.
+- New permissions `notifications:manage` and `marketing:manage` (admin only). **Migration `0008_notifications_campaigns`**: apply it before deploying (`npm run migrate`). Campaigns need a verified sending domain at your
+  e-mail provider (Resend's free tier only delivers to the account owner).
+
+### Acquirer keys in the staff console ([ADR-0019](docs/adr/0019-acquirer-credentials.md), [`docs/acquirer.md`](docs/acquirer.md))
+
+- **New `/admin` › Acquirer page (administrators only).** Configure, replace and remove the Stripe keys per mode. The platform now uses the keys saved there; the `STRIPE_*` variables remain only as a **legacy fallback** for
+  a mode with nothing saved (live still never falls back to the sandbox). Keys are verified with Stripe before they are saved (a refused key, or one of the other mode, is not stored), encrypted at rest (AES-256-GCM, bound to
+  their row), and never shown again (only `sk_live_…a1b2`-style hints), logged or returned.
+- **A fresh single-use authenticator code is required in the request** for every change (and the typed word `LIVE` for live keys); wrong codes count against the sign-in lockout; the code is spent atomically with the write.
+  Every change is audited (`admin.acquirer.*`) and e-mailed to all active administrators.
+- **The gateway registry loads the saved keys before the server listens**, refreshes at once after a change and every 15 s for other instances, and keeps the gateways that work if a reload fails. Payments made with the old key
+  keep working (refunds, cancels) after a rotation within the same Stripe account.
+- New permissions `acquirer:read` and `acquirer:manage` (admin only). **Migration `0007_acquirer_credentials`**: apply it before deploying (`npm run migrate`), then enter the keys in the panel and delete the `STRIPE_*`
+  variables from the server. `ENCRYPTION_KEY` now also protects these keys: back it up.
+
 ### Withdrawals in USDT ([ADR-0017](docs/adr/0017-usdt-payouts.md), [`docs/payments.md`](docs/payments.md))
 
 - **Withdrawals are paid 100 % in USDT.** Merchants register wallets (Tron, Ethereum, BSC, Polygon, Solana; up to 5 active; unique per network and address) in the verification wizard or in Settings > Payouts

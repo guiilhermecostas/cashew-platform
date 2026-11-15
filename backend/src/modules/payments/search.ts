@@ -60,7 +60,7 @@ const foldColumn = (col: string): string =>
 /** What the dashboard shows for a method, as searchable text. Cards carry their network, so both "card" and "visa" find a Visa payment. */
 const METHOD_TEXT_SQL =
   "(CASE method WHEN 'card' THEN 'card ' || COALESCE(card_brand, '') WHEN 'apple_pay' THEN 'apple pay' WHEN 'google_pay' THEN 'google pay'" +
-  " WHEN 'sepa_debit' THEN 'sepa direct debit' WHEN 'ideal' THEN 'ideal' WHEN 'bank_transfer' THEN 'bank transfer' ELSE method END)";
+  " WHEN 'sepa_debit' THEN 'sepa direct debit' WHEN 'ideal' THEN 'ideal' WHEN 'bank_transfer' THEN 'bank transfer' WHEN 'mbway' THEN 'mb way mbway' ELSE method END)";
 
 const MAX_WHOLE_DIGITS = 9; // amounts never exceed 99,999,999 minor units
 

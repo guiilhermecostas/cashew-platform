@@ -12,8 +12,8 @@ import {
   type LoginResponse,
 } from '@cashew/shared';
 import { AppError, parse } from '../../lib/errors.js';
-import { randomToken, safeEqual, sha256, decryptField } from '../../lib/crypto.js';
-import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from '../../lib/password.js';
+import { randomToken, recoveryCodeMatches, sha256, decryptField } from '../../lib/crypto.js';
+import { dummyVerify, hashPassword, passwordProblem, rehashIfStale, verifyPassword } from '../../lib/password.js';
 import { checkTotp } from '../../lib/totp.js';
 import { resetPasswordMail, securityNoticeMail, verifyEmailMail } from '../../lib/mail-templates.js';
 import { toSessionDto, type UserRow } from '../../lib/session.js';
@@ -31,7 +31,8 @@ export async function authRoutes(app: FastifyInstance) {
   const signup = new SignupService(ctx, guard);
   // Tests exercise lockout directly; per-route IP limits are relaxed there.
   const lim = (max: number, timeWindow: string) => ({ rateLimit: { max: env.isTest ? max * 1000 : max, timeWindow } });
-  const link = (path: string, token: string) => `${env.origins[0]}${path}?token=${encodeURIComponent(token)}`;
+  // The token travels in the URL FRAGMENT: it never reaches a server, so it cannot be written to an edge / proxy access log (AUDIT-HTTP-16).
+  const link = (path: string, token: string) => `${env.origins[0]}${path}#token=${encodeURIComponent(token)}`;
   const mail = (p: Promise<void>) => p.catch((e) => app.log.error({ e }, 'mail send failed')); // never block or fail a request on email delivery
 
   /** Creates the session, sets the cookie, records the login. Always a NEW session id (prevents fixation). */
@@ -66,14 +67,21 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/login', { config: { ...ORIGIN_ONLY, ...lim(10, '1 minute') } }, async (req, reply) => {
     const { email, password } = parse(LoginRequestSchema, req.body);
     const key = LoginGuard.key(email);
-    await guard.assertNotLocked(key);
+    // The attempt is RESERVED before the password is compared (AUDIT-HTTP-08): a burst of parallel guesses can never get more than the budget compared,
+    // and one that does not fit is refused with 429 without costing an Argon2 hash. Unknown addresses are counted the same way.
+    const claim = await guard.claim(key);
 
     const user = await db.one<UserRow>('SELECT * FROM users WHERE lower(email) = lower(?)', email);
     let ok = false;
-    if (user) ok = await verifyPassword(env.PASSWORD_PEPPER, user.password_hash, password);
-    else await dummyVerify(env.PASSWORD_PEPPER, password); // same work whether or not the account exists
+    try {
+      if (user) ok = await verifyPassword(env.peppers, user.password_hash, password);
+      else await dummyVerify(env.peppers, password); // same work whether or not the account exists
+    } catch (e) {
+      await guard.release(claim); // "service busy": the guess was never evaluated, so it does not count
+      throw e;
+    }
     if (!user || !ok) {
-      await guard.fail(key);
+      // a wrong password is already counted by the claim
       await audit.record(
         'login.failed',
         { ...actorOf(req), userId: user?.id ?? null, accountId: user?.account_id ?? null },
@@ -81,9 +89,12 @@ export async function authRoutes(app: FastifyInstance) {
       );
       throw new AppError('invalid_credentials', 'Incorrect email or password.', 401);
     }
+    await rehashIfStale(db, 'users', user.id, env.peppers, user.password_hash, password); // a pepper rotation is completed one sign-in at a time
     if (user.mfa_enabled_at) {
       // The failure counter is NOT cleared here (the staff console does the same): a correct password only opens the second step, and only a full
       // sign-in clears the counter. Otherwise whoever knows the password could renew his budget of authenticator-code guesses at will.
+      // The reservation of this attempt is handed back: a correct password is not a failure.
+      await guard.release(claim);
       const challenge = randomToken(32);
       const expires = new Date(Date.now() + 5 * 60_000).toISOString();
       await db.run(
@@ -108,7 +119,8 @@ export async function authRoutes(app: FastifyInstance) {
       'SELECT user_id, expires_at, attempts FROM login_challenges WHERE id = ?',
       sha256(challengeId),
     );
-    if (!ch || Date.parse(ch.expires_at) <= Date.now())
+    if (!ch || !(Date.parse(ch.expires_at) > Date.now()))
+      // fail closed: an unreadable instant is an expired one
       throw new AppError('token_invalid', 'This sign-in attempt expired. Please start again.', 401);
     const user = (await db.one<UserRow>('SELECT * FROM users WHERE id = ?', ch.user_id))!;
     const key = LoginGuard.key(user.email);
@@ -153,12 +165,11 @@ export async function authRoutes(app: FastifyInstance) {
       );
       return claim.changes === 1;
     }
-    const hash = sha256(code.trim().toLowerCase());
     const rows = await db.all<{ id: number; code_hash: string }>(
       'SELECT id, code_hash FROM mfa_backup_codes WHERE user_id = ? AND used_at IS NULL',
       user.id,
     );
-    const hit = rows.find((r) => safeEqual(r.code_hash, hash));
+    const hit = rows.find((r) => recoveryCodeMatches(env.encryptionKey, user.id, code, r.code_hash));
     if (!hit) return false;
     const used = await db.run('UPDATE mfa_backup_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', new Date().toISOString(), hit.id);
     if (used.changes !== 1) return false; // a parallel request spent this code first
@@ -183,9 +194,15 @@ export async function authRoutes(app: FastifyInstance) {
     const { password } = parse(ReauthRequestSchema, req.body);
     const a = req.auth!;
     const key = LoginGuard.key(a.user.email);
-    await guard.assertNotLocked(key);
-    if (!(await verifyPassword(env.PASSWORD_PEPPER, a.user.password_hash, password))) {
-      await guard.fail(key);
+    const claim = await guard.claim(key); // reserved before the comparison (AUDIT-HTTP-08)
+    let right: boolean;
+    try {
+      right = await verifyPassword(env.peppers, a.user.password_hash, password);
+    } catch (e) {
+      await guard.release(claim);
+      throw e;
+    }
+    if (!right) {
       await audit.record('reauth.failed', actorOf(req));
       throw new AppError('invalid_credentials', 'Incorrect password.', 401);
     }
@@ -223,10 +240,21 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/forgot-password', { config: { ...ORIGIN_ONLY, ...lim(5, '1 hour') } }, async (req) => {
     const { email } = parse(ForgotPasswordRequestSchema, req.body);
     const u = await db.one<UserRow>('SELECT * FROM users WHERE lower(email) = lower(?)', email);
-    if (u && (await guard.throttle('forgot', email, 3, 3_600_000))) {
+    // The SAME database work whether or not the address has an account (AUDIT-HTTP-02): the throttle, a token transaction (a decoy of the same shape
+    // when nothing is issued) and one audit entry. How long the answer takes, and how much the database does, says nothing about who is registered.
+    const allowed = await guard.throttle('forgot', email, 3, 3_600_000);
+    const send = !!u && allowed;
+    if (send)
       void mail(mailer.send(resetPasswordMail(u.email, u.first_name, link('/reset-password', await tokens.issue(u.id, 'reset_password')))));
-      await audit.record('password.reset_requested', { ...actorOf(req), userId: u.id, accountId: u.account_id });
-    }
+    else
+      await db.tx(async () => {
+        await db.run(
+          "UPDATE email_tokens SET used_at = used_at WHERE user_id = ? AND purpose = 'reset_password' AND used_at IS NULL",
+          'none',
+        );
+        await db.run('SELECT 1 WHERE FALSE');
+      });
+    await audit.record('password.reset_requested', { ...actorOf(req), userId: send ? u.id : null, accountId: send ? u.account_id : null });
     return { ok: true };
   });
 
@@ -237,7 +265,7 @@ export async function authRoutes(app: FastifyInstance) {
     const user = (await db.one<UserRow>('SELECT * FROM users WHERE id = ?', t.userId))!;
     const problem = passwordProblem(password, { email: user.email, firstName: user.first_name, lastName: user.last_name });
     if (problem) throw new AppError('weak_password', problem, 400, { password: problem });
-    const hash = await hashPassword(env.PASSWORD_PEPPER, password);
+    const hash = await hashPassword(env.peppers, password);
     if (!(await tokens.consume(token, 'reset_password')))
       throw new AppError('token_invalid', 'This reset link is invalid or has expired.', 400);
     const now = new Date().toISOString();

@@ -5,7 +5,7 @@ export const startSections = (base: string): DocSection[] => [
   {
     id: 'overview',
     title: 'Overview',
-    lead: 'Accept card payments in USD and EUR with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.',
+    lead: 'Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.',
     blocks: [
       { t: 'flow' },
       {
@@ -14,6 +14,10 @@ export const startSections = (base: string): DocSection[] => [
           ['Base URL', `\`${base}\``],
           ['Format', 'JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).'],
           ['Currencies', '`usd` and `eur` (any letter case). Responses use upper case.'],
+          [
+            'Ways to pay',
+            '**Cards** in USD and EUR, and **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app): see [MB WAY (Portugal)](#mbway).',
+          ],
           [
             'Modes',
             '**Test** (`sk_test_` keys, simulated money) and **Live** (`sk_live_` keys, real money). The key decides the mode; they never mix.',

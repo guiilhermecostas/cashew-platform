@@ -16,7 +16,7 @@ export interface DeltaView {
 const toneOf = (change: number, better: Better): DeltaView['tone'] =>
   change === 0 || better === 'none' ? 'flat' : change > 0 === (better === 'up') ? 'good' : 'bad';
 
-function view(change: number, text: string, better: Better, unit: string): DeltaView {
+function view(change: number, text: string, better: Better, unit: string, against = 'the previous period'): DeltaView {
   const dir = change > 0 ? 'Up' : change < 0 ? 'Down' : 'Unchanged';
   const tone = toneOf(change, better);
   const verdict = tone === 'good' ? ', an improvement' : tone === 'bad' ? ', a decline' : '';
@@ -24,26 +24,26 @@ function view(change: number, text: string, better: Better, unit: string): Delta
     tone,
     arrow: change > 0 ? '▲' : change < 0 ? '▼' : null,
     text,
-    sr: change === 0 ? 'Unchanged vs the previous period' : `${dir} ${text} ${unit}vs the previous period${verdict}`,
+    sr: change === 0 ? `Unchanged vs ${against}` : `${dir} ${text} ${unit}vs ${against}${verdict}`,
   };
 }
 
 /** Relative change in percent. "New" when there was nothing before, "—" when there is nothing at all (never NaN / Infinity). */
-export function percentDelta(current: number, previous: number, better: Better): DeltaView {
+export function percentDelta(current: number, previous: number, better: Better, against = 'the previous period'): DeltaView {
   const pct = percentChange(current, previous);
   if (pct === null)
     return current > 0
-      ? { tone: 'flat', arrow: null, text: 'New', sr: 'New: nothing in the previous period' }
+      ? { tone: 'flat', arrow: null, text: 'New', sr: `New: nothing in ${against}` }
       : { tone: 'flat', arrow: null, text: '—', sr: 'No change data: nothing in either period' };
   const r = Math.round(pct * 10) / 10;
-  return view(r, `${Math.abs(r).toFixed(1)}%`, better, '');
+  return view(r, `${Math.abs(r).toFixed(1)}%`, better, '', against);
 }
 
 /** Change of a rate (0..1 fractions) in percentage points. "—" when either period has no rate. */
-export function pointsDelta(current: number | null, previous: number | null, better: Better): DeltaView {
+export function pointsDelta(current: number | null, previous: number | null, better: Better, against = 'the previous period'): DeltaView {
   if (current === null || previous === null) return { tone: 'flat', arrow: null, text: '—', sr: 'No comparison available' };
   const r = Math.round((current - previous) * 1000) / 10;
-  return view(r, `${Math.abs(r).toFixed(1)} pts`, better, '');
+  return view(r, `${Math.abs(r).toFixed(1)} pts`, better, '', against);
 }
 
 /** 0.943 → "94.3%"; null → "—". */

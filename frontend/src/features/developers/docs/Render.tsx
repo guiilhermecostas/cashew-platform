@@ -6,6 +6,7 @@ import { Builder } from './Builder';
 import { Callout, CodeTabs, CopyLink, DataTable, EndpointLine, Mistakes, PanelPointer, ParamTable, Snippet } from './blocks';
 import { isPanelBlock, splitTopic, type Block, type DocTopic } from './content';
 import { useDocs } from './context';
+import { MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './content/flow';
 import { FlowDiagram } from './FlowDiagram';
 import { Inline } from './Inline';
 import { SignatureCalculator } from './SignatureCalculator';
@@ -188,7 +189,11 @@ export function BlockView({ b }: { b: Block }) {
     case 'sigcalc':
       return <SignatureCalculator />;
     case 'flow':
-      return <FlowDiagram />;
+      return b.kind === 'mbway' ? (
+        <FlowDiagram steps={MBWAY_FLOW_STEPS} title="MB WAY payment flow" description={MBWAY_FLOW_DESCRIPTION} note={MBWAY_FLOW_NOTE} />
+      ) : (
+        <FlowDiagram />
+      );
     case 'testcards':
       return <TestCards />;
     case 'checklist':

@@ -34,6 +34,9 @@ export interface StripeApi {
     ): Promise<{ id: string; amount: number; status: string | null }>;
   };
   webhooks: { constructEvent(payload: Buffer, header: string, secret: string, tolerance?: number): Stripe.Event };
+  /** Used only to check a key before it is saved (see `verifyStripeKey`). */
+  balance: { retrieve(): Promise<{ livemode: boolean }> };
+  accounts: { retrieve(): Promise<{ id: string }> };
 }
 export type StripeClientFactory = (secretKey: string) => StripeApi;
 
@@ -223,4 +226,38 @@ export function normalizeEvent(event: Stripe.Event): GatewayEvent {
     default:
       return base('ignored');
   }
+}
+
+/** What Stripe said about a secret key. */
+export interface StripeKeyVerification {
+  /** The Stripe account the key belongs to (`acct_…`), or null when a restricted key may not read it (informational). */
+  providerAccount: string | null;
+  livemode: boolean;
+}
+
+/**
+ * Asks Stripe whether a secret key works, and which mode it is for, BEFORE it is saved: a key Stripe refuses is never stored and a live key can
+ * never be saved as a test key. Reading the balance needs the "Balance: read" permission on a restricted key. Throws a {@link GatewayError}:
+ * `rejected` (Stripe refused the key, or it belongs to the other mode) or `unavailable` (Stripe could not be reached: try again). Only the SDK's
+ * error type is kept, never its message (it can echo part of the key).
+ */
+export async function verifyStripeKey(factory: StripeClientFactory, secretKey: string, mode: Mode): Promise<StripeKeyVerification> {
+  const client = factory(secretKey);
+  let livemode: boolean;
+  try {
+    livemode = (await client.balance.retrieve()).livemode === true;
+  } catch (e) {
+    const type = typeof (e as { type?: unknown })?.type === 'string' ? (e as { type: string }).type : 'unknown';
+    const refused = type === 'StripeAuthenticationError' || type === 'StripePermissionError' || type === 'StripeInvalidRequestError';
+    throw new GatewayError(refused ? 'rejected' : 'unavailable', 'Stripe could not verify this key', type);
+  }
+  if (livemode !== (mode === 'live')) throw new GatewayError('rejected', 'The key belongs to the other mode', 'livemode_mismatch');
+  let providerAccount: string | null = null;
+  try {
+    const id = (await client.accounts.retrieve()).id;
+    providerAccount = typeof id === 'string' && /^acct_[A-Za-z0-9]{6,60}$/.test(id) ? id : null;
+  } catch {
+    /* a restricted key may not read the account: the id is informational only */
+  }
+  return { providerAccount, livemode };
 }

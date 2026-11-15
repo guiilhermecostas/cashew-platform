@@ -1,0 +1,94 @@
+/* The bell and its list (features/notifications). Tokens only. */
+.notif-trigger {
+  position: relative;
+}
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font: 700 10px/16px var(--font);
+  text-align: center;
+}
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(420px, 60dvh);
+  overflow-y: auto;
+}
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+}
+.notif-item:disabled {
+  cursor: default;
+}
+.notif-item:hover:not(:disabled),
+.notif-item:focus-visible {
+  background: var(--surface-2, var(--control-bg));
+}
+.notif-item.is-unread {
+  background: var(--brand-soft);
+}
+.notif-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.notif-success {
+  background: var(--good);
+}
+.notif-warning {
+  background: var(--warn, #c2410c);
+}
+.notif-important {
+  background: var(--bad, #b91c1c);
+}
+.notif-info {
+  background: var(--muted);
+}
+.notif-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.notif-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.notif-body {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.notif-time {
+  color: var(--muted);
+  font-size: 12px;
+}

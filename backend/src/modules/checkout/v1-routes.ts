@@ -9,6 +9,8 @@ import {
   type PaymentSessionDto,
 } from '@cashew/shared';
 import { AppError, Errors, parse } from '../../lib/errors.js';
+import { clientKey } from '../../lib/client-key.js';
+import { parseWithMbwayCodes } from './mbway-parse.js';
 import { registerApiKeyAuth } from '../../plugins/api-key.js';
 import { SETTLEMENT_DAYS, balancesFor } from '../payments/ledger.js';
 import { IDEMPOTENCY_KEY_RE, IdempotencyStore, requestHash } from './idempotency.js';
@@ -41,7 +43,7 @@ export async function v1Routes(app: FastifyInstance) {
   registerApiKeyAuth(app, ctx);
 
   // Per-key limits (key id; IP as a fallback). The global per-IP limit is switched off for these routes (config.rateLimit = false).
-  const perKey = (req: FastifyRequest) => req.apiKey?.keyId ?? req.ip;
+  const perKey = (req: FastifyRequest) => req.apiKey?.keyId ?? clientKey(req.ip);
   const relax = (n: number) => (env.isTest ? n * 1000 : n);
   const limiter = (max: number) => {
     const check = app.createRateLimit({ max: relax(max), timeWindow: '1 minute', keyGenerator: perKey });
@@ -71,7 +73,7 @@ export async function v1Routes(app: FastifyInstance) {
   const scope = (req: FastifyRequest) => ({ accountId: req.apiKey!.accountId, mode: req.apiKey!.mode });
 
   app.post('/payment-sessions', { config: OFF, onRequest: creating }, async (req, reply) => {
-    const body = parse(CreatePaymentSessionRequestSchema, req.body);
+    const body = parseWithMbwayCodes(CreatePaymentSessionRequestSchema, req.body);
     const { accountId, mode, keyId } = req.apiKey!;
 
     const raw = req.headers['idempotency-key'];

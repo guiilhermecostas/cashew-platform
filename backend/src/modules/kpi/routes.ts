@@ -3,6 +3,7 @@ import { KpiQuerySchema, type KpiReport } from '@cashew/shared';
 import { parse } from '../../lib/errors.js';
 import { requireAuth } from '../../plugins/guards.js';
 import { assertModeAllowed } from '../payments/payments.js';
+import { registerReportRoutes } from './reports/routes.js';
 import { buildKpiReport } from './service.js';
 
 /**
@@ -24,4 +25,7 @@ export async function kpiRoutes(app: FastifyInstance) {
       return buildKpiReport(ctx, req.auth!.account.id, q);
     },
   );
+
+  // The topic reports behind the sub-tabs of the KPI page (sales, payments, refunds, customers, payouts, fees, compare).
+  registerReportRoutes(app);
 }

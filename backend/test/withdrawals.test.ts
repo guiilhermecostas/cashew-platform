@@ -77,7 +77,7 @@ describe('requesting a withdrawal', () => {
     // frozen on the row, with the address encrypted under THIS payout
     const row = (await t.db.one<Record<string, string | number | null>>('SELECT * FROM payouts WHERE id = ?', r.body.id))!;
     expect(row).toMatchObject({ fee: 500, usdt_amount: 9_500, fx_rate_ppm: 1_000_000, network: 'tron', status: 'pending', mode: 'live' });
-    expect(String(row.address_enc)).toMatch(/^v1\./);
+    expect(String(row.address_enc)).toMatch(/^v2\./);
     expect(JSON.parse(decryptField(t.env.encryptionKey, String(row.address_enc), `payout:${r.body.id}`))).toEqual({
       address: TRON_WALLET.address,
     });

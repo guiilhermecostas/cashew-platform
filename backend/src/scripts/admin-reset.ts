@@ -5,7 +5,9 @@ import { openCtx } from './bootstrap.js';
 
 const { values } = parseArgs({ options: { email: { type: 'string' } }, strict: true });
 if (!values.email) {
-  console.error('Usage: npm run admin:reset -- --email <address>');
+  console.error(
+    'Usage: npm run admin:reset -- --email <address>\n   on a server without dev tools (Render shell, the container): node backend/dist/admin-reset.js --email <address>',
+  );
   process.exit(1);
 }
 

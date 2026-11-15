@@ -66,7 +66,8 @@ export type Block =
   | { t: 'samples'; caption: string; sample: Sample }
   /** The webhook signature calculator (interactive only: runs in the browser, sends nothing anywhere). */
   | { t: 'sigcalc' }
-  | { t: 'flow' }
+  /** The payment flow diagram: the card flow by default, or the MB WAY flow (`kind: 'mbway'`). */
+  | { t: 'flow'; kind?: 'card' | 'mbway' }
   | { t: 'testcards' }
   | { t: 'checklist'; steps: ChecklistStep[] }
   /** Starts a sub-section of the topic: it becomes a heading, an entry of the navigation tree and of "On this page". */

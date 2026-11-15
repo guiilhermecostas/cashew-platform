@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { authenticator } from 'otplib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { IDEMPOTENCY_KEY_PATTERN, SUPPORT_EMAIL } from '@cashew/shared';
+import { Keyring } from '../src/lib/keyring.js';
 import { buildLoggerOptions } from '../src/lib/logger.js';
 import { addressHash, insertPayoutAccount } from '../src/modules/payout-accounts/accounts.js';
 import { rejectPayoutAccount } from '../src/modules/payout-accounts/review.js';
@@ -350,7 +351,7 @@ describe('4. the wallet: approved, not removed, not brand new', () => {
       // a TEST withdrawal is not affected
       await addLedger(t, m.accountId, 'test', 'USD', 100_000);
       expect((await m.c.post('/api/payouts', { mode: 'test', currency: 'USD', amount: 10_000 })).status).toBe(201);
-      await t.db.run(
+      await t.admin.run(
         'UPDATE bank_accounts SET reviewed_at = ? WHERE id = ?',
         new Date(Date.now() - 25 * 3_600_000).toISOString(),
         m.walletId,
@@ -549,7 +550,7 @@ describe('6. limits (the USD value; pending withdrawals count)', () => {
     expect((await m.c.post(`/api/payouts/${a.body.id}/cancel`, { totpCode: await freshTotp(t, m.email, m.secret) })).status).toBe(200);
     expect((await withdraw(t, m, body(m, { amount: 20_000 }))).status).toBe(201);
     // an old one stops counting after a day
-    await t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - 25 * 3_600_000).toISOString(), b.body.id);
+    await t.admin.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - 25 * 3_600_000).toISOString(), b.body.id);
     expect((await withdraw(t, m, body(m, { amount: 20_000 }))).status).toBe(201);
     // another merchant is unaffected
     const other = await merchant(20_000_000);
@@ -742,7 +743,7 @@ describe('8. races with wallet removal, review and block', () => {
     const hold = gate();
     const locked = gate();
     const reject = t.db.tx(async () => {
-      await t.db.run("UPDATE bank_accounts SET status = 'rejected', rejection_reason = 'No' WHERE id = ?", review.id);
+      await t.admin.run("UPDATE bank_accounts SET status = 'rejected', rejection_reason = 'No' WHERE id = ?", review.id);
       locked.open();
       await hold.closed;
     });
@@ -927,12 +928,12 @@ describe('11. the data layer says no, whatever the application does', () => {
   });
 
   it('a wallet hash is a keyed HMAC: the same address on the same network always matches, another network or another key does not', () => {
-    const env = { PASSWORD_PEPPER: 'p'.repeat(40) };
+    const env = { encryptionKey: Keyring.single(randomBytes(32)) };
     const h = addressHash(env, 'tron', ADDR);
     expect(h).toMatch(/^[0-9a-f]{64}$/);
     expect(addressHash(env, 'tron', ADDR)).toBe(h);
     expect(addressHash(env, 'ethereum', ADDR)).not.toBe(h);
-    expect(addressHash({ PASSWORD_PEPPER: 'q'.repeat(40) }, 'tron', ADDR)).not.toBe(h);
+    expect(addressHash({ encryptionKey: Keyring.single(randomBytes(32)) }, 'tron', ADDR)).not.toBe(h);
     expect(h).not.toContain(ADDR);
   });
 });

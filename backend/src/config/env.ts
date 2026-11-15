@@ -1,5 +1,7 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { Keyring } from '../lib/keyring.js';
+import { PepperRing } from '../lib/peppers.js';
 import { parseIpAllowList } from '../lib/ip-allowlist.js';
 import { parseMailbox } from '../lib/mailbox.js';
 
@@ -62,10 +64,20 @@ const EnvSchema = z.object({
     z.coerce.number().int().min(1000).max(120_000).default(15_000),
   ),
   UPLOAD_DIR: z.string().default('./data/uploads'),
-  /** 32 random bytes, base64. Field-level AES-256-GCM key for PII / bank details / MFA secrets. */
-  ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY must be 32 bytes, base64-encoded'),
-  /** Secret mixed into every password before hashing (HMAC-SHA256). Rotating it invalidates all passwords. */
-  PASSWORD_PEPPER: z.string().min(32, 'PASSWORD_PEPPER must be at least 32 characters'),
+  /** Identity documents of an account that never submitted its verification are removed after this many days without a new upload (0 = never). */
+  KYC_DRAFT_TTL_DAYS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(3650).default(90)),
+  /** 32 random bytes, base64: the original single master key (the key `k1` of the ring). Optional when ENCRYPTION_KEYRING is set. */
+  ENCRYPTION_KEY: emptyToUndefined(z.string().optional()),
+  /** The key ring: `k2:<base64 32 bytes>,k1:<base64 32 bytes>` (every master key that may still be needed to read data). See lib/keyring.ts. */
+  ENCRYPTION_KEYRING: emptyToUndefined(z.string().max(2000).optional()),
+  /** The key id that encrypts new data (default: the first of ENCRYPTION_KEYRING, else `k1`). */
+  ENCRYPTION_ACTIVE: emptyToUndefined(z.string().max(16).optional()),
+  /** Secret mixed into every password before hashing (HMAC-SHA256): the pepper `p1`. Optional when PASSWORD_PEPPERS is set. */
+  PASSWORD_PEPPER: emptyToUndefined(z.string().min(32, 'PASSWORD_PEPPER must be at least 32 characters').optional()),
+  /** The pepper ring: `p2:<secret>,p1:<secret>`. Rotating a pepper no longer invalidates passwords: they are rehashed at the next sign-in. */
+  PASSWORD_PEPPERS: emptyToUndefined(z.string().max(2000).optional()),
+  /** The pepper id that hashes new passwords (default: the first of PASSWORD_PEPPERS, else `p1`). */
+  PASSWORD_PEPPER_ACTIVE: emptyToUndefined(z.string().max(16).optional()),
   COOKIE_SECURE: bool.optional(),
   /**
    * Which proxies to trust for X-Forwarded-* (client IP for rate limits/audit, protocol for secure cookies and HSTS).
@@ -101,6 +113,26 @@ const EnvSchema = z.object({
    * Optional (empty = no restriction: the password and the authenticator code still protect it). Recommended in production.
    */
   ADMIN_ALLOWED_IPS: emptyToUndefined(z.string().trim().max(2000).optional()),
+  /**
+   * When `true`, production REFUSES TO BOOT without ADMIN_ALLOWED_IPS (unless ADMIN_ALLOW_ANY_IP=true): the owner's switch to make the network
+   * restriction of the staff console mandatory. Off by default so an existing deployment keeps starting; without it a loud warning is logged.
+   */
+  STRICT_ADMIN_NETWORK: bool.default('false'),
+  /** The owner's explicit decision to serve the staff console from any address (silences the warning and satisfies STRICT_ADMIN_NETWORK). */
+  ADMIN_ALLOW_ANY_IP: bool.default('false'),
+  /** Adds `preload` (and a 2-year max-age) to Strict-Transport-Security. Only for a domain that is ready for the browsers' HSTS preload list. */
+  HSTS_PRELOAD: bool.default('false'),
+  /** Contact published in /.well-known/security.txt (RFC 9116): an e-mail address or an https URL. Defaults to the support address. */
+  SECURITY_CONTACT: emptyToUndefined(z.string().trim().max(320).optional()),
+  /** Uploads (identity documents): refuse with 503 when the disk has less than this much free space (MB). */
+  UPLOAD_MIN_FREE_MB: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(150)),
+  /** Uploads: bytes one client network may send per hour (MB) and all clients together per hour (MB). */
+  UPLOAD_IP_BUDGET_MB: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(10_000).default(40)),
+  UPLOAD_GLOBAL_BUDGET_MB: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(100_000).default(500)),
+
+  /** Requests per minute ONE account (reads / writes) or ONE staff member may make, however many networks they come from. */
+  ACCOUNT_READS_PER_MIN: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(1_000_000).optional()),
+  ACCOUNT_WRITES_PER_MIN: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(1_000_000).optional()),
 
   // ── Stripe (platform keys, server-side only; all optional) ──────────────────────────────────────────────────────
   // A TEST variable must hold a test credential and a LIVE variable a live one: a mix-up is refused at boot.
@@ -132,12 +164,17 @@ export interface SmtpConfig {
   replyTo?: string;
 }
 
-export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY'> & {
+export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY' | 'PASSWORD_PEPPER'> & {
+  /** The ACTIVE pepper secret (for the few keyed hashes that predate the rings; passwords go through `peppers`). */
+  PASSWORD_PEPPER: string;
   isProd: boolean;
   isTest: boolean;
   origins: string[];
   cookieSecure: boolean;
-  encryptionKey: Buffer;
+  /** The key ring: what encrypts and decrypts data at rest and derives every keyed hash (lib/keyring.ts). */
+  encryptionKey: Keyring;
+  /** The pepper ring: what passwords are mixed with before Argon2 (lib/peppers.ts). */
+  peppers: PepperRing;
   /** Parsed TRUST_PROXY (see {@link TrustProxy}). */
   trustProxy: TrustProxy;
   /** Parsed ADMIN_ALLOWED_IPS (validated); empty = the staff console is not restricted by address. */
@@ -200,6 +237,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const adminIps = parseIpAllowList(e.ADMIN_ALLOWED_IPS);
   if ('problem' in adminIps) problems.push(`ADMIN_ALLOWED_IPS: ${adminIps.problem}`);
 
+  // Fail closed (AUDIT-HTTP-19): a service that runs on a hosting platform but forgot NODE_ENV would silently start with the DEVELOPMENT defaults
+  // (dev routes with an unauthenticated mailbox, the console mailer, relaxed cookies). The platform's own marker says it is deployed.
+  const deployed = ['RENDER', 'DYNO', 'FLY_APP_NAME', 'K_SERVICE', 'KUBERNETES_SERVICE_HOST', 'AWS_EXECUTION_ENV', 'VERCEL'].some(
+    (k) => !!source[k],
+  );
+  if (deployed && source.NODE_ENV === undefined)
+    problems.push('NODE_ENV: must be set explicitly (production) on a hosting platform; the unset default is development');
+
   const smtpMissing = (['SMTP_HOST', 'MAIL_FROM'] as const).filter((k) => !e[k]);
   const from = e.MAIL_FROM ? parseMailbox(e.MAIL_FROM) : null;
   if (e.MAIL_FROM && !from) problems.push('MAIL_FROM: must be a valid mailbox, e.g. Cash.ew <no-reply@your-domain.com>');
@@ -208,6 +253,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (e.MAIL_DRIVER === 'smtp') for (const k of smtpMissing) problems.push(`${k}: required when MAIL_DRIVER=smtp`);
 
   if (isProd) {
+    if (e.STRICT_ADMIN_NETWORK && !e.ADMIN_ALLOW_ANY_IP && 'entries' in adminIps && adminIps.entries.length === 0)
+      problems.push(
+        'ADMIN_ALLOWED_IPS: required in production while STRICT_ADMIN_NETWORK=true (list your office / VPN addresses, or set ADMIN_ALLOW_ANY_IP=true to accept the risk explicitly)',
+      );
     if (e.KYC_AUTO_APPROVE) problems.push('KYC_AUTO_APPROVE: must not be enabled in production');
     const dbUrl = parseDatabaseUrl(e.DATABASE_URL);
     if (dbUrl) {
@@ -234,10 +283,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         'TRUST_PROXY: must be set explicitly in production (e.g. 1 behind one proxy, false when the API faces the internet directly)',
       );
     if (e.MAIL_DRIVER !== 'smtp') problems.push('MAIL_DRIVER: must be smtp in production (the console mailer is development only)');
-    if (looksLikePlaceholder(e.ENCRYPTION_KEY))
+    if (e.ENCRYPTION_KEY && looksLikePlaceholder(e.ENCRYPTION_KEY))
       problems.push('ENCRYPTION_KEY: looks like a placeholder; generate a real one (npm run secrets:generate)');
-    if (looksLikePlaceholder(e.PASSWORD_PEPPER))
+    if (e.ENCRYPTION_KEYRING && looksLikePlaceholder(e.ENCRYPTION_KEYRING.replace(/[,:]/g, '')))
+      problems.push('ENCRYPTION_KEYRING: looks like a placeholder; generate real keys (npm run secrets:generate)');
+    if (e.PASSWORD_PEPPER && looksLikePlaceholder(e.PASSWORD_PEPPER))
       problems.push('PASSWORD_PEPPER: looks like a placeholder; generate a real one (npm run secrets:generate)');
+    if (e.PASSWORD_PEPPERS && looksLikePlaceholder(e.PASSWORD_PEPPERS.replace(/[,:]/g, '')))
+      problems.push('PASSWORD_PEPPERS: looks like a placeholder; generate real secrets (npm run secrets:generate)');
     if (e.SMTP_PASS && looksLikePlaceholder(e.SMTP_PASS)) problems.push('SMTP_PASS: looks like a placeholder');
     if (e.HOST === '127.0.0.1' && source.RENDER === 'true')
       problems.push('HOST: must be 0.0.0.0 on Render so the platform can reach the service');
@@ -248,6 +301,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   ] as const) {
     if (!!secret !== !!publishable) problems.push(`STRIPE_${mode}_SECRET_KEY / STRIPE_${mode}_PUBLISHABLE_KEY: set both, or neither`);
   }
+  // The key and pepper rings: every master key must be 32 random-looking bytes (not a repeated byte or a pattern). Messages never contain values.
+  const keyring = Keyring.parse({ keyring: e.ENCRYPTION_KEYRING, active: e.ENCRYPTION_ACTIVE, legacy: e.ENCRYPTION_KEY });
+  if (typeof keyring === 'string') problems.push(`ENCRYPTION_KEY / ENCRYPTION_KEYRING: ${keyring}`);
+  const peppers = PepperRing.parse({ peppers: e.PASSWORD_PEPPERS, active: e.PASSWORD_PEPPER_ACTIVE, legacy: e.PASSWORD_PEPPER });
+  if (typeof peppers === 'string') problems.push(`PASSWORD_PEPPER / PASSWORD_PEPPERS: ${peppers}`);
   if (problems.length) return fail(problems);
 
   const { TRUST_PROXY: _tp, ...rest } = e;
@@ -257,7 +315,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     isTest: e.NODE_ENV === 'test',
     origins,
     cookieSecure: e.COOKIE_SECURE ?? isProd,
-    encryptionKey: Buffer.from(e.ENCRYPTION_KEY, 'base64'),
+    encryptionKey: keyring as Keyring,
+    peppers: peppers as PepperRing,
+    PASSWORD_PEPPER: (peppers as PepperRing).active,
     trustProxy: trustProxy as TrustProxy,
     adminAllowedIps: 'entries' in adminIps ? adminIps.entries : [],
     ...(e.MAIL_DRIVER === 'smtp' && from

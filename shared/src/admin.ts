@@ -45,6 +45,10 @@ export const STAFF_PERMISSIONS = [
   'payouts:read', // see the withdrawal queue (ADR-0017)
   'payouts:process', // start, complete or fail a withdrawal; reveal the wallet address to send to
   'payout_settings:manage', // the platform's withdrawal fee, minimum and EUR→USD rate, and a merchant's own fee
+  'acquirer:read', // see which payment-provider keys are configured (masked) (ADR-0019)
+  'acquirer:manage', // add, replace or remove them: always with a fresh authenticator code
+  'notifications:manage', // compose and send in-app notifications to merchants (ADR-0020)
+  'marketing:manage', // e-mail campaigns and their sending limits (ADR-0021)
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
 export type StaffPermission = z.infer<typeof StaffPermissionSchema>;

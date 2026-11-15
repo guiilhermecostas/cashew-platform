@@ -14,7 +14,6 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
-  Popover,
   Tooltip,
   useToast,
   type IconName,
@@ -25,6 +24,7 @@ import { useMode } from '../lib/mode';
 import { beginShellAnimation } from '../lib/shell';
 import { useAuthedSession } from '../lib/session';
 import { useTheme } from '../lib/theme';
+import { NotificationsBell } from '../features/notifications/NotificationsBell';
 
 const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName }> }> = [
   {
@@ -174,18 +174,6 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
   );
 }
 
-function Notifications() {
-  return (
-    <Popover label="Notifications" panelLabel="Notifications" triggerClassName="icon-btn ghost" trigger={<Icon name="bell" />}>
-      <div className="popover-head">Notifications</div>
-      <div className="popover-empty">
-        <b>You&apos;re all caught up</b>
-        <span>New activity on your account will show up here.</span>
-      </div>
-    </Popover>
-  );
-}
-
 /** Global banners: email verification + KYC state. */
 function GlobalBanners() {
   const { user, account } = useAuthedSession();
@@ -267,8 +255,11 @@ export function AppLayout() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
-  // Move focus to the page content after route changes (screen readers + keyboard users).
+  // Move focus to the page content after route changes (screen readers + keyboard users), except when the focus is on an in-page tab list that
+  // routes (data-keep-focus, e.g. the KPI tabs): a tab the person just reached with the arrow keys keeps the focus.
   useEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.closest('[data-keep-focus]')) return;
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [location.pathname]);
 
@@ -318,7 +309,7 @@ export function AppLayout() {
           <span className="panel-title">{pageTitle(location.pathname)}</span>
           <div className="head-actions">
             <ModeSwitch />
-            <Notifications />
+            <NotificationsBell />
             <UserMenu variant="avatar" />
           </div>
         </header>

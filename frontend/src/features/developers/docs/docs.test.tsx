@@ -76,6 +76,7 @@ describe('the tab and the topic tree (typed content)', () => {
     expect(TREE.map((g) => g.title)).toEqual([
       'Get started',
       'Payments',
+      'Payment methods',
       'Account',
       'Webhooks',
       'Testing',
@@ -126,10 +127,11 @@ describe('navigation', () => {
     expect(n.getByRole('link', { name: 'Retrieve a payment' })).toHaveAccessibleDescription('GET');
     expect(n.getByRole('link', { name: 'Refunds' })).toHaveAccessibleDescription('POST');
     expect(n.getByRole('link', { name: 'Balance' })).toHaveAccessibleDescription('GET');
+    expect(n.getByRole('link', { name: 'MB WAY (Portugal)' })).toHaveAccessibleDescription('POST');
     expect(n.getByRole('link', { name: 'Overview' })).not.toHaveAccessibleDescription();
     // exactly the topics that document an endpoint carry a badge
     const badged = TOPICS.filter((t) => t.method).map((t) => t.id);
-    expect(badged).toEqual(['create-payment', 'retrieve-payment', 'refunds', 'balance']);
+    expect(badged).toEqual(['create-payment', 'retrieve-payment', 'refunds', 'mbway', 'balance']);
     expect(document.querySelectorAll('.docs-nav .docs-method')).toHaveLength(badged.length);
   });
 

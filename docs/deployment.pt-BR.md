@@ -242,6 +242,8 @@ Em todo provedor, os valores no Render são: `SMTP_HOST`, `SMTP_USER`, `SMTP_PAS
 
 Sem chaves da Stripe o app usa um **sandbox** embutido (pagamentos simulados): bom para um primeiro contato. Para testar fluxos reais de cartão no **modo de teste** da Stripe (sem dinheiro real):
 
+> **Configure as chaves no painel de equipe, não no Render:** entre em `/admin`, abra **Administration › Acquirer** e siga [`acquirer.md`](acquirer.md) (em inglês). As chaves são verificadas na Stripe, guardadas criptografadas e usadas na hora; toda alteração pede o código do seu autenticador. As variáveis `STRIPE_*` abaixo continuam funcionando como alternativa antiga.
+
 1. No Dashboard da Stripe, mude para **Test mode**. **Developers > API keys**: copie a **Secret key** (`sk_test_...`) e a **Publishable key** (`pk_test_...`).
 2. **Developers > Webhooks > Add endpoint**. URL: `https://app.seu-dominio.com/webhooks/stripe/test`. Eventos: `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.succeeded`, `charge.refunded`. Salve e depois **revele o Signing secret** (`whsec_...`).
 3. No Render > **Environment** adicione (são opcionais, por isso não estão no `render.yaml`):
@@ -261,7 +263,7 @@ e os repasses para contas bancárias são hoje **apenas no razão (ledger)** (ne
 4. Saia e entre de novo.
 5. No Render > **Logs** confirme que não há linhas vermelhas de `error`.
 6. **Crie o primeiro administrador do painel interno** (`/admin`, [`admin.md`](admin.md), em inglês). No Render > seu serviço > **Shell** (ou na sua máquina, com `backend/.env` apontando para este banco) rode
-   `npm run admin:create -- --email voce@sua-empresa.com --name "Seu Nome" --role admin`. Ele mostra **uma única vez** uma senha temporária e uma chave do autenticador: coloque a chave num app autenticador,
+   `npm run admin:create -- --email voce@sua-empresa.com --name "Seu Nome" --role admin` (no seu computador) ou, no Shell do Render, `node backend/dist/admin-create.js --email voce@sua-empresa.com --name "Seu Nome" --role admin` (o serviço não tem `tsx`). Ele mostra **uma única vez** uma senha temporária e uma chave do autenticador: coloque a chave num app autenticador,
    abra `https://app.seu-dominio.com/admin`, entre e escolha uma senha nova. Depois adicione `ADMIN_ALLOWED_IPS` (os endereços do seu escritório / VPN) em Render > Environment.
 
 ---
@@ -361,3 +363,5 @@ Rode só atrás de HTTPS. O banco continua sendo o Supabase (use o endereço do 
 
 - `npm run build` mais `npm run smoke:prod` iniciam o **servidor compilado em modo de produção** (mailer SMTP real contra um servidor de e-mail falso local, Postgres com TLS, um proxy HTTPS na frente como o do Render) e conduzem o Chrome pelo cadastro com o código recebido por e-mail, login, painel, todas as abas de Developers, um pagamento sandbox e saída, falhando em qualquer violação de Content-Security-Policy ou erro de console. O mesmo roda no GitHub Actions (`deploy-check`).
 - Não coberto por verificações automáticas: as contas reais do Render, Supabase, provedor de e-mail e Stripe (precisam das suas credenciais), os campos de cartão hospedados da Stripe (carregam dos servidores da Stripe) e a entregabilidade real de e-mail (o passo 6 testa).
+
+> **Campanhas e cota de e-mail.** O provedor de e-mail limita quantas mensagens você pode enviar (Resend grátis: cerca de 100 por dia, e só para o dono da conta até verificar um domínio de envio). As campanhas de e-mail ([marketing.md](marketing.md)) precisam de um domínio verificado e de um limite diário abaixo da sua cota (Marketing › Sending limits).

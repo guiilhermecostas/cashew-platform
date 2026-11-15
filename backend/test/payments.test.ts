@@ -232,7 +232,7 @@ describe('overview', () => {
   it('aligns the previous period by day index', async () => {
     const { c, session } = await signedUp(t);
     const id = (await pay(c, 20_000, 'USD')).body.id as string;
-    await t.db.run('UPDATE payments SET created_at = ? WHERE id = ?', new Date(Date.now() - 8 * 86_400_000).toISOString(), id); // inside the previous 7-day window
+    await t.admin.run('UPDATE payments SET created_at = ? WHERE id = ?', new Date(Date.now() - 8 * 86_400_000).toISOString(), id); // inside the previous 7-day window
     const o = (await c.get('/api/overview?days=7')).body.currencies[0];
     expect(o.gross).toBe(0);
     expect(o.previousGross).toBe(20_000);
@@ -278,7 +278,7 @@ describe('overview: refunded and methods', () => {
     expect(empty).toMatchObject({ refunded: { count: 0, amount: 0 }, methods: [], cardBrands: [] });
     expect(empty.series).toHaveLength(30);
     const id = (await pay(c, 12_000, 'USD')).body.id as string;
-    await t.db.run(
+    await t.admin.run(
       "UPDATE payments SET method = 'card', created_at = ? WHERE id = ?",
       new Date(Date.now() - 20 * 86_400_000).toISOString(),
       id,
@@ -336,7 +336,7 @@ describe('overview: card networks', () => {
     const theirs = (await pay(other.c, 99_000, 'USD')).body.id as string;
     const old = (await pay(a.c, 5_000, 'USD')).body.id as string;
     await t.db.run("UPDATE payments SET method = 'card', card_brand = 'visa' WHERE id IN (?,?,?)", mine, theirs, old);
-    await t.db.run('UPDATE payments SET created_at = ? WHERE id = ?', new Date(Date.now() - 20 * 86_400_000).toISOString(), old);
+    await t.admin.run('UPDATE payments SET created_at = ? WHERE id = ?', new Date(Date.now() - 20 * 86_400_000).toISOString(), old);
     const seven = brandOf((await a.c.get('/api/overview?days=7')).body);
     expect(seven.visa).toMatchObject({ total: 1, approved: 1, amount: 11_000 }); // not the other account's 99k, not the 20-day-old payment
     const thirty = brandOf((await a.c.get('/api/overview?days=30')).body);
@@ -404,7 +404,7 @@ describe('payouts (withdrawals in USDT)', () => {
     expect(await balance(c, 'USD')).toMatchObject({ available: 97_070 - 50_000 }); // the WHOLE amount leaves the balance, fee included
     expect((await c.get('/api/payouts')).body.data[0].status).toBe('pending');
     const age = (sec: number) =>
-      t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - sec * 1000).toISOString(), r.body.id);
+      t.admin.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - sec * 1000).toISOString(), r.body.id);
     await age(30);
     expect((await c.get('/api/payouts')).body.data[0].status).toBe('in_transit');
     expect((await t.db.one<{ status: string }>('SELECT status FROM payouts WHERE id = ?', r.body.id))!.status).toBe('in_transit'); // persisted on read
@@ -507,7 +507,7 @@ describe('payouts (withdrawals in USDT)', () => {
     expect((await u.c.get('/api/payouts?mode=test')).body.data).toHaveLength(0);
     expect((await u.c.get('/api/balances?mode=live')).body.balances[0].available).toBe(490_000);
     // a LIVE withdrawal does not move by itself: only staff can
-    await t.db.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - 5 * 86_400_000).toISOString(), ok.body.id);
+    await t.admin.run('UPDATE payouts SET created_at = ? WHERE id = ?', new Date(Date.now() - 5 * 86_400_000).toISOString(), ok.body.id);
     expect((await u.c.get('/api/payouts?mode=live')).body.data[0].status).toBe('pending');
   });
 

@@ -9,9 +9,13 @@
 | [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                                               |
 | [admin.md](admin.md)                                          | **Staff console** (`/admin`): roles, creating the first administrator, daily review work, lost device                       |
 | [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                                       |
+| [mbway.md](mbway.md)                                          | **MB WAY** (Portugal, EUR): flow, VAT, test simulator numbers, credentials, operations                                      |
 | [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                                          |
 | [fees.md](fees.md)                                            | **Fees**: the rule (5 % + $1.00 on $100.00 → $6.00), precedence, frozen on each payment, configuring it in `/admin`         |
+| [acquirer.md](acquirer.md)                                    | **Acquirer**: configuring the payment provider's keys in `/admin`, rotating them, what to do when something fails           |
 | [kyc-documents.md](kyc-documents.md)                          | **Identity documents by country**: the catalogue (RG/CNH in Brazil…), replacement rules, adding a country, review checklist |
+| [notifications.md](notifications.md)                          | **In-app notifications**: the merchant bell, composing and sending from `/admin`, notices the platform raises               |
+| [marketing.md](marketing.md)                                  | **E-mail campaigns**: consent, unsubscribe, sending limits, how to run a campaign safely                                    |
 | [payments.md](payments.md)                                    | Card payments through Stripe, the sandbox gateway, USDT withdrawals                                                         |
 | [webhooks.md](webhooks.md)                                    | Merchant webhooks: events, signature, retries                                                                               |
 | [kpi.md](kpi.md)                                              | KPI dashboard definitions                                                                                                   |

@@ -25,6 +25,7 @@ import {
 } from '../payout-accounts/accounts.js';
 import { approveWizardPayoutAccounts } from '../payout-accounts/review.js';
 import { checklistOf, DOC_COLUMNS, documentsComplete, rulesOf, slotsOf, toDocumentDto, type DocRow } from './requirements.js';
+import { systemNotify } from '../notifications/system.js';
 
 export const EDITABLE_STATUSES: readonly KycStatus[] = ['not_started', 'in_progress', 'rejected'];
 
@@ -148,7 +149,7 @@ export async function buildKycState(ctx: Ctx, accountId: string): Promise<KycSta
   const bt = (a.kyc_business_type as BusinessType | null) ?? null;
   const required = slotsOf(a);
   const rules = rulesOf(a);
-  const documents: KycDocumentDto[] = docs.map((d) => toDocumentDto(rules, d));
+  const documents: KycDocumentDto[] = docs.map((d) => toDocumentDto(rules, d, ctx.env.encryptionKey));
   return {
     status: a.kyc_status,
     businessType: bt,
@@ -240,6 +241,7 @@ export async function approveKyc(
       { accountId },
       { via, ...(reviewerId ? { staffId: reviewerId } : {}) },
     );
+    await systemNotify(ctx, accountId, 'kyc.approved');
     return true;
   });
   if (changed) await notifyUsers(ctx, accountId, true);
@@ -269,6 +271,7 @@ export async function rejectKyc(
       { accountId },
       { via, ...(reviewerId ? { staffId: reviewerId } : {}) },
     );
+    await systemNotify(ctx, accountId, 'kyc.rejected');
   });
   await notifyUsers(ctx, accountId, false, text);
 }

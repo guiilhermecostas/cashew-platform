@@ -4,6 +4,7 @@ import type { Ctx } from '../lib/context.js';
 import { AppError } from '../lib/errors.js';
 import { sha256 } from '../lib/crypto.js';
 import { accountBlocked } from '../lib/account-block.js';
+import { clientKey } from '../lib/client-key.js';
 
 export interface ApiKeyAuth {
   accountId: string;
@@ -50,7 +51,7 @@ export function registerApiKeyAuth(app: FastifyInstance, ctx: Ctx): void {
   const failures = app.createRateLimit({
     max: env.isTest ? 30_000 : 30,
     timeWindow: '1 minute',
-    keyGenerator: (req: FastifyRequest) => req.ip,
+    keyGenerator: (req: FastifyRequest) => clientKey(req.ip),
   });
 
   const authenticate = async (req: FastifyRequest): Promise<ApiKeyAuth> => {

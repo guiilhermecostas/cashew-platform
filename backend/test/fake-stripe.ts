@@ -14,7 +14,8 @@ export class FakeStripe implements StripeApi {
   failRefund: 'rejected' | 'unavailable' | null = null;
   /** What cancel() does: succeed, or throw an invalid-request error while the PaymentIntent has this status. */
   cancelFails: 'succeeded' | 'canceled' | null = null;
-  private n = 0;
+  /** One counter for every fake: two clients (a rotated key) must never hand out the same PaymentIntent id. */
+  private static seq = 0;
   private byKey = new Map<string, { id: string; client_secret: string }>();
 
   private err(kind: 'rejected' | 'unavailable') {
@@ -30,7 +31,8 @@ export class FakeStripe implements StripeApi {
       this.created.push({ params, options });
       const existing = this.byKey.get(options.idempotencyKey);
       if (existing) return existing;
-      const pi = { id: `pi_fake_${++this.n}`, client_secret: `pi_fake_${this.n}_secret_xyz` };
+      const n = ++FakeStripe.seq;
+      const pi = { id: `pi_fake_${n}`, client_secret: `pi_fake_${n}_secret_xyz` };
       this.byKey.set(options.idempotencyKey, pi);
       return pi;
     },
@@ -52,6 +54,34 @@ export class FakeStripe implements StripeApi {
     },
   };
   webhooks = offline.webhooks as unknown as StripeApi['webhooks'];
+
+  // ── checking a key before it is saved (see verifyStripeKey) ─────────────
+  /** What `balance.retrieve()` answers: the mode Stripe says the key belongs to. */
+  livemode = false;
+  accountId: string = 'acct_fake0001';
+  /** How the check fails: Stripe refuses the key, a restricted key lacks the permission, or Stripe cannot be reached. */
+  failBalance: 'auth' | 'permission' | 'network' | null = null;
+  /** A restricted key may not read the account: the id is then unknown (informational). */
+  failAccount = false;
+  balanceCalls = 0;
+  balance: StripeApi['balance'] = {
+    retrieve: async () => {
+      this.balanceCalls++;
+      if (this.failBalance)
+        throw Object.assign(new Error('provider said: sk_test_LEAK'), {
+          type: { auth: 'StripeAuthenticationError', permission: 'StripePermissionError', network: 'StripeConnectionError' }[
+            this.failBalance
+          ],
+        });
+      return { livemode: this.livemode };
+    },
+  };
+  accounts: StripeApi['accounts'] = {
+    retrieve: async () => {
+      if (this.failAccount) throw Object.assign(new Error('provider said: sk_test_LEAK'), { type: 'StripePermissionError' });
+      return { id: this.accountId };
+    },
+  };
 }
 
 /** A Stripe event envelope (the parts our code reads). */

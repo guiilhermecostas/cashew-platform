@@ -67,7 +67,7 @@ export const refundRows = (db: Db, s: Scope, r: Range): Promise<RefundRow[]> =>
   db.all<RefundRow>(
     `SELECT l.ref_id AS id, -l.amount AS amount, l.created_at AS created_at, p.created_at AS payment_at
        FROM ledger_entries l
-       LEFT JOIN payments p ON p.id = l.ref_id AND p.account_id = l.account_id AND p.mode = l.mode
+       LEFT JOIN LATERAL (SELECT created_at FROM payments WHERE id = l.ref_id AND account_id = l.account_id AND mode = l.mode) p ON true
       WHERE l.account_id = ? AND l.mode = ? AND l.currency = ? AND l.type = 'refund' AND l.created_at >= ? AND l.created_at < ?`,
     s.accountId,
     s.mode,

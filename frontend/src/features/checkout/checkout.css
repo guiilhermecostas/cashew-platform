@@ -255,3 +255,61 @@
     padding: var(--sp-5);
   }
 }
+
+/* MB WAY (ADR-0022) */
+.mbway {
+  gap: var(--sp-4);
+}
+.mbway-breakdown {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-4);
+  background: var(--control-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--font-base);
+}
+.mbway-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.mbway-breakdown dt {
+  color: var(--muted);
+}
+.mbway-breakdown dd {
+  margin: 0;
+}
+.mbway-total {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+  font-weight: 650;
+}
+.mbway-total dt {
+  color: var(--text);
+}
+.mbway-wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0 var(--sp-2);
+  text-align: center;
+}
+.mbway-wait h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.mbway-wait h2:focus {
+  outline: none;
+}
+.mbway-wait p {
+  margin: 0;
+}
+.mbway-clock {
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--brand-soft);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 600;
+}

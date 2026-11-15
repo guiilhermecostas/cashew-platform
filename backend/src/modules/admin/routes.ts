@@ -26,6 +26,9 @@ import { type StaffSessionService } from './session.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
 import { withdrawalRoutes } from './withdrawals-routes.js';
+import { acquirerRoutes } from './acquirer-routes.js';
+import { campaignAdminRoutes } from './campaigns-routes.js';
+import { notificationAdminRoutes } from './notifications-routes.js';
 
 /**
  * The staff console API (`/api/admin`, ADR-0014). A separate realm: its own cookie, session table and CSRF secret; merchant sessions never work here.
@@ -172,6 +175,13 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
 
   // ── withdrawals (USDT payouts) and their terms: ADR-0017 ─────────────────
   await app.register(withdrawalRoutes);
+
+  // ── the payment provider's keys (Stripe first): ADR-0019 ─────────────────
+  await app.register(acquirerRoutes);
+
+  // ── in-app notifications and e-mail campaigns: ADR-0020 / ADR-0021 ─────────
+  await app.register(notificationAdminRoutes, { prefix: '/notifications' });
+  await app.register(campaignAdminRoutes, { prefix: '/marketing' });
 
   // ── audit trail & team (admins) ─────────────────────────────────────────
   app.get('/audit', { preHandler: guard('audit:read') }, async (req) => listAudit(ctx, parse(AdminListAuditQuerySchema, req.query)));

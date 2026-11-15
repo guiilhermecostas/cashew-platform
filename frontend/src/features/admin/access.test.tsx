@@ -109,8 +109,11 @@ describe('navigation per role', () => {
       'Verifications',
       'Withdrawals',
       'Payout wallets',
+      'Notifications',
+      'Campaigns',
       'Fees',
       'Payout settings',
+      'Acquirer',
       'Audit log',
       'Team',
     ]);

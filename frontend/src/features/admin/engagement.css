@@ -1,0 +1,140 @@
+/* Notifications and Marketing in the staff console. Tokens only. */
+.adm-audience {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.adm-audience legend {
+  padding: 0 var(--sp-2);
+  font-weight: 600;
+}
+.adm-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  cursor: pointer;
+}
+.adm-count {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--brand-strong, var(--text));
+}
+.adm-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-5);
+}
+.adm-compose {
+  display: grid;
+  gap: var(--sp-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1100px) {
+  .adm-compose {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+  }
+}
+.adm-preview-col {
+  display: grid;
+  gap: var(--sp-4);
+  position: sticky;
+  top: var(--sp-3);
+}
+.adm-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.adm-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+.adm-tabs {
+  display: flex;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.adm-tabs a {
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+.adm-tabs a[aria-current='page'] {
+  color: var(--text);
+  border-bottom-color: var(--brand);
+}
+.adm-checklist {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-sm);
+}
+.adm-checklist li {
+  display: flex;
+  gap: var(--sp-2);
+}
+.adm-checklist .ok {
+  color: var(--good);
+}
+.adm-checklist .todo {
+  color: var(--muted);
+}
+.mk-mail {
+  display: grid;
+  gap: var(--sp-2);
+}
+.mk-subject {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.mk-pre {
+  color: var(--muted);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+.mk-card {
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  color: #262626;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mk-card p {
+  margin: 0 0 12px;
+}
+.mk-card ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.mk-link {
+  color: #c2410c;
+  text-decoration: underline;
+}
+.mk-button {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #f59a23;
+  color: #fff;
+  font-weight: 600;
+}
+.adm-help {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}

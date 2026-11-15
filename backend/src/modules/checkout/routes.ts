@@ -1,9 +1,17 @@
 import type { FastifyInstance } from 'fastify';
-import { DashboardCreateSessionRequestSchema, SandboxConfirmRequestSchema, type CheckoutStatusSchema } from '@cashew/shared';
+import {
+  DashboardCreateSessionRequestSchema,
+  MbwayStartRequestSchema,
+  SandboxConfirmRequestSchema,
+  type CheckoutStatusSchema,
+} from '@cashew/shared';
 import type { z } from 'zod';
 import { AppError, Errors, parse } from '../../lib/errors.js';
 import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
 import { assertModeAllowed } from '../payments/payments.js';
+import { mbwayDtoOf, methodsOf } from './mbway-dto.js';
+import { parseWithMbwayCodes } from './mbway-parse.js';
+import { startMbway } from './mbway.js';
 import {
   PAYMENT_ID_RE,
   confirmSandbox,
@@ -39,7 +47,7 @@ export async function checkoutRoutes(app: FastifyInstance) {
 
   // ── dashboard ───────────────────────────────────────────────────────────
   app.post('/payment-sessions', { preHandler: [requireAuth, requireNotBlocked], config: lim(30, '1 minute') }, async (req, reply) => {
-    const { mode, ...body } = parse(DashboardCreateSessionRequestSchema, req.body);
+    const { mode, ...body } = parseWithMbwayCodes(DashboardCreateSessionRequestSchema, req.body);
     const a = req.auth!;
     if (mode === 'live') {
       assertModeAllowed(a.account.kyc_status, 'live'); // KYC approved, re-checked on every request
@@ -55,14 +63,35 @@ export async function checkoutRoutes(app: FastifyInstance) {
   // Polled by the checkout page after the customer paid; a little looser than the rest.
   app.get('/checkout/:id/status', { config: lim(120, '1 minute') }, async (req): Promise<z.infer<typeof CheckoutStatusSchema>> => {
     const row = await load(req);
-    return { status: sessionStatusOf(row), failureCode: row.failure_code, returnUrl: row.return_url };
+    return { status: sessionStatusOf(row), failureCode: row.failure_code, returnUrl: row.return_url, mbway: mbwayDtoOf(row) };
+  });
+
+  // The customer starts the MB WAY payment from the hosted page: name, phone and NIF. Not cookie-authenticated, so Origin is checked but no CSRF token.
+  // Tight limits (per IP here; per link and per phone inside startMbway): nobody can use this to bother a stranger's phone.
+  app.post('/checkout/:id/mbway', { config: { csrf: 'origin-only', ...lim(10, '1 minute') } }, async (req) => {
+    const customer = parseWithMbwayCodes(MbwayStartRequestSchema, req.body);
+    const row = await load(req);
+    if (!methodsOf(row.payment_methods).includes('mbway')) throw Errors.notFound('Payment not found.');
+    await startMbway(ctx, row, customer, {
+      via: 'checkout',
+      actor: { accountId: row.account_id, ip: req.ip, userAgent: (req.headers['user-agent'] as string | undefined) ?? null },
+    });
+    const after = (await loadSession(ctx, row.id))!;
+    const out: z.infer<typeof CheckoutStatusSchema> = {
+      status: sessionStatusOf(after),
+      failureCode: after.failure_code,
+      returnUrl: after.return_url,
+      mbway: mbwayDtoOf(after),
+    };
+    return out;
   });
 
   // Sandbox gateway only (test mode without Stripe keys). Not cookie-authenticated, so it needs the Origin check but no CSRF token.
   app.post('/checkout/:id/sandbox-confirm', { config: { csrf: 'origin-only', ...lim(20, '1 minute') } }, async (req) => {
     const { scenario } = parse(SandboxConfirmRequestSchema, req.body);
     const row = await load(req);
-    if (row.provider !== 'sandbox' || row.mode !== 'test') throw Errors.notFound('Payment not found.');
+    if (row.provider !== 'sandbox' || row.mode !== 'test' || !methodsOf(row.payment_methods).includes('card'))
+      throw Errors.notFound('Payment not found.');
     if (!isPayable(row)) throw new AppError('conflict', 'This payment link can no longer be paid.', 409);
     // Concurrent confirmations queue up inside confirmSandbox (row lock); only the one that changed something is a payment attempt: the rest are too late.
     if ((await confirmSandbox(ctx, row, scenario)) !== 'applied')

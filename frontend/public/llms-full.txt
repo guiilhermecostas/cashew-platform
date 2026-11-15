@@ -4,7 +4,7 @@
 
 ## Instructions for the AI assistant
 
-You are a senior backend engineer. Integrate **Cash.ew card payments (USD and EUR)** into the user's application, using ONLY the API reference in this document.
+You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, and MB WAY in Portugal in EUR)** into the user's application, using ONLY the API reference in this document.
 
 Before you write any code, ask the user:
 1. Which programming language and web framework does their server use?
@@ -28,7 +28,7 @@ Rules you MUST follow:
 
 ## Overview
 
-Accept card payments in USD and EUR with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
 
 Payment flow:
 
@@ -42,6 +42,7 @@ Your server creates a payment session with a secret key. Cash.ew returns a check
 - **Base URL**: `https://YOUR_CASHEW_BASE_URL`
 - **Format**: JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).
 - **Currencies**: `usd` and `eur` (any letter case). Responses use upper case.
+- **Ways to pay**: **Cards** in USD and EUR, and **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app): see "MB WAY (Portugal)".
 - **Modes**: **Test** (`sk_test_` keys, simulated money) and **Live** (`sk_live_` keys, real money). The key decides the mode; they never mix.
 - **Endpoints**: `POST /v1/payment-sessions`, `GET /v1/payment-sessions/:id`, `GET /v1/payment-sessions`, `POST /v1/payment-sessions/:id/refunds`, `GET /v1/balance`.
 
@@ -273,6 +274,9 @@ Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`C
 | `customerEmail` | `string` | no | A valid email address, up to 254 characters. Stored lower-cased. |
 | `metadata` | `object` | no | Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it. |
 | `returnUrl` | `string` | no | Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters. |
+| `paymentMethod` | `string` | no | "card" (the default) or "mbway". With "mbway" (EUR only) the customer is asked in their MB WAY app right away and `customer` is required: see "MB WAY (Portugal)". |
+| `paymentMethods` | `array` | no | The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only). Send either `paymentMethod` or `paymentMethods`. |
+| `customer` | `object` | with paymentMethod "mbway" | The payer of an MB WAY payment: `name`, `phone` (a Portuguese mobile number) and `taxId` (their NIF). Not used for cards. |
 
 ### Examples
 
@@ -558,6 +562,7 @@ What you’ll see: response 201 (EUR):
 | `checkoutUrl` | `string` |  | The hosted checkout page. Send the customer here. |
 | `expiresAt` | `ISO 8601` |  | Sessions expire 24 hours after creation. After that an unpaid session becomes "expired" and its checkout shows "expired". |
 | `createdAt` | `ISO 8601` |  | Creation time. |
+| `paymentMethods / paymentMethod / mbway` | `array / string / object` |  | Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See "MB WAY (Portugal)". |
 
 #### Statuses
 
@@ -903,6 +908,8 @@ What you’ll see (409):
 
 Return money for a succeeded payment.
 
+> **MB WAY payments cannot be refunded here** A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See "MB WAY (Portugal)".
+
 **Endpoint:** `POST /v1/payment-sessions/:id/refunds` : Refund all or part of a succeeded payment. (limit: 100 requests/min per key)
 
 Headers: `Authorization`, `Content-Type`.
@@ -997,6 +1004,565 @@ What you’ll see: refunding something that is not refundable (409):
 - Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).
 - Refunding more than what is left: the second partial refund is limited to the remaining amount.
 - Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.
+
+## MB WAY (Portugal)
+
+Let your customers in Portugal pay with MB WAY: they approve the payment in the MB WAY app on their phone. No card, no typing numbers.
+
+**Endpoint:** `POST /v1/payment-sessions` : Create a payment session with paymentMethod "mbway": the customer is asked in their MB WAY app. (limit: 30 requests/min per key)
+
+Headers: `Authorization`, `Content-Type`, `Idempotency-Key` (optional).
+
+> **In short** Use the same call as for cards, add `"paymentMethod": "mbway"` and the customer’s name, phone and NIF, and price in **EUR**. The customer approves in the app. You get the result by webhook, or by reading the payment.
+
+### What is MB WAY?
+
+MB WAY is the most popular way to pay online in Portugal. The customer has an app on their phone linked to their bank account. Instead of typing a card number, they type their phone number, the app shows a request, and they approve it with their fingerprint or PIN.
+
+With Cash.ew you do not need a separate contract or a separate integration: it is one more way to pay, in the same API.
+
+### How it works
+
+1. Your customer chooses **MB WAY** in your shop and gives their name, phone number and NIF.
+2. Your server calls `POST /v1/payment-sessions` with `paymentMethod: "mbway"`.
+3. Cash.ew sends a request to the customer’s **MB WAY app**. The customer sees the amount to pay.
+4. The customer **approves** it in the app (usually within a minute). They have a few minutes to do it.
+5. Cash.ew confirms the payment, adds it to your balance and tells your server with a **webhook**. You can also read the payment at any time.
+
+MB WAY payment flow:
+
+1. Your server: POST /v1/payment-sessions
+2. Customer’s phone: MB WAY app asks them
+3. Customer: approves the payment
+4. Your server: webhook or GET /v1/payment-sessions/:id
+
+Your server creates a payment session with paymentMethod mbway and the customer’s phone number and NIF. Cash.ew asks the customer in their MB WAY app. The customer approves the payment in the app. Cash.ew tells your server by webhook, and you can always read the result with GET /v1/payment-sessions/:id. The customer never types a card. They approve in the MB WAY app, usually within a minute. The result is confirmed by Cash.ew before it reaches you.
+
+> **Nothing to confirm by yourself** Cash.ew checks every MB WAY payment with MB WAY before it counts. A payment is only marked paid when MB WAY confirms it, so you never have to trust the customer’s browser.
+
+### What you need
+
+- **Currency**: Euro only. Send `"currency": "eur"`. MB WAY does not exist in other currencies.
+- **The customer’s phone**: The **Portuguese mobile number** of their MB WAY account (91, 92, 93 or 96).
+- **The customer’s NIF**: Their **9-digit Portuguese tax number**. MB WAY requires it.
+- **A secret key**: Your `sk_test_…` key to try it, your `sk_live_…` key to be paid. Keys work like for cards: see "Authentication".
+- **A webhook endpoint**: Recommended: so your server learns the result by itself. See "Webhooks overview".
+
+> **Live mode** MB WAY in live mode must be switched on for your account. Until it is, live requests answer `503 payments_unavailable`. Test mode always works. Ask support to enable it when you are ready.
+
+### How much the customer pays
+
+In Portugal, MB WAY payments carry **23% VAT**. Cash.ew adds it **on top of your price**: the customer pays your price plus VAT, and **you receive your price**, before Cash.ew's fee.
+
+**Examples**
+
+| You set (amount) | VAT 23% | The customer pays | You receive (before fees) |
+| --- | --- | --- | --- |
+| €10.00 | €2.30 | €12.30 | €10.00 |
+| €25.00 | €5.75 | €30.75 | €25.00 |
+| €49.99 | €11.50 | €61.49 | €49.99 |
+| €100.00 | €23.00 | €123.00 | €100.00 |
+
+- The VAT is rounded to the cent. On €49.99 the VAT is 11.4977 → **€11.50**, so the customer pays **€61.49**. **Half a cent rounds up**: on €0.50 the VAT is 11.5 cents, which becomes 12 cents.
+- Your fee is calculated on **your price only**, never on the VAT. The VAT is not your money.
+- The response shows every number: `mbway.vat.amount` and `mbway.totalAmount`. The hosted checkout page shows them to the customer too.
+
+### Create an MB WAY payment
+
+**Request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | yes | The price in euro cents: 10000 = €100.00. This is the amount YOU receive (before fees). The 23% VAT is added on top, for the customer to pay. |
+| `currency` | `string` | yes | Always "eur". MB WAY exists only in euros: any other currency is refused with the error `mbway_currency_must_be_eur`. |
+| `paymentMethod` | `string` | yes | Send "mbway" to ask the customer in their MB WAY app right away. (Without it the link is a card payment, as before.) |
+| `customer` | `object` | yes | The person who pays. All three fields below are required. |
+| `customer.name` | `string` | yes | Their full name, 2 to 80 characters. |
+| `customer.phone` | `string` | yes | The Portuguese mobile number of their MB WAY account: 9 digits starting with 91, 92, 93 or 96, with or without +351. Spaces and dashes are fine: "912 345 678" works. |
+| `customer.taxId` | `string` | yes | Their NIF, the 9-digit Portuguese tax number (for example 123456789). Cash.ew checks the number is valid. It is sent to MB WAY and not kept. |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer. |
+| `customerEmail` | `string` | no | Optional e-mail of the customer. |
+| `metadata` | `object` | no | Your own data, echoed back on the payment. At most 10 keys. Never put secrets in it. |
+| `returnUrl` | `string` | no | Where the "Return to merchant" button leads (only used by the hosted checkout page). |
+
+MB WAY payment, EUR 100.00:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1042" \
+  -d '{
+  "amount": 10000,
+  "currency": "eur",
+  "paymentMethod": "mbway",
+  "description": "Online course",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "customer": {
+    "name": "Rita Almeida",
+    "phone": "912345678",
+    "taxId": "123456789"
+  }
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1042',
+  },
+  body: JSON.stringify({
+    amount: 10000,
+    currency: 'eur',
+    paymentMethod: 'mbway',
+    description: 'Online course',
+    metadata: {
+      order_id: '1042',
+    },
+    customer: {
+      name: 'Rita Almeida',
+      phone: '912345678',
+      taxId: '123456789',
+    },
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Python:
+
+```python
+import requests  # server-side only: keep the key out of client code
+
+res = requests.post(
+    "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions",
+    headers={
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "order-1042",
+    },
+    json={
+        "amount": 10000,
+        "currency": "eur",
+        "paymentMethod": "mbway",
+        "description": "Online course",
+        "metadata": {
+            "order_id": "1042",
+        },
+        "customer": {
+            "name": "Rita Almeida",
+            "phone": "912345678",
+            "taxId": "123456789",
+        },
+    },
+    timeout=10,
+)
+print(res.status_code, res.json())
+```
+
+PHP:
+
+```php
+<?php
+// Server-side only: never expose the key to a browser.
+$ch = curl_init('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_SECRET_KEY',
+        'Content-Type: application/json',
+        'Idempotency-Key: order-1042',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'amount' => 10000,
+        'currency' => 'eur',
+        'paymentMethod' => 'mbway',
+        'description' => 'Online course',
+        'metadata' => [
+            'order_id' => '1042',
+        ],
+        'customer' => [
+            'name' => 'Rita Almeida',
+            'phone' => '912345678',
+            'taxId' => '123456789',
+        ],
+    ]),
+    CURLOPT_TIMEOUT => 10,
+]);
+$response = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+echo $status, ' ', $response;
+```
+
+Go:
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Server-side only: never ship the key in client code.
+func main() {
+	payload := strings.NewReader(`{
+  "amount": 10000,
+  "currency": "eur",
+  "paymentMethod": "mbway",
+  "description": "Online course",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "customer": {
+    "name": "Rita Almeida",
+    "phone": "912345678",
+    "taxId": "123456789"
+  }
+}`)
+	req, _ := http.NewRequest("POST", "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions", payload)
+	req.Header.Set("Authorization", "Bearer YOUR_SECRET_KEY")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "order-1042")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(res.StatusCode, string(body))
+}
+```
+
+> **Retrying safely** Send an `Idempotency-Key` header (like in the example). If your request times out and you send it again with the same key, Cash.ew returns the same payment and does **not** ask the customer twice. See "Idempotency & retries".
+
+### The response
+
+What you’ll see: response 201:
+
+```json
+{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 10000,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Online course",
+  "customerEmail": null,
+  "metadata": { "order_id": "1042" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z",
+  "paymentMethods": ["mbway"],
+  "mbway": {
+    "status": "awaiting_approval",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": null
+  }
+}
+```
+
+**The fields that are new for MB WAY**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | The payment session id (`pay_…`). Use it to read the result later. |
+| `status` | `string` |  | The session: "open" while the customer has not approved yet, then "succeeded" (paid) or "failed". See the statuses below. |
+| `amount / currency` | `integer / "EUR"` |  | The price you set, in cents (what you receive, before fees), and the currency. |
+| `paymentMethods` | `array` |  | `["mbway"]` for this payment. |
+| `paymentMethod` | `"mbway"` |  | Appears once the payment has an outcome: how it was paid. |
+| `mbway.status` | `string` |  | "awaiting_approval" (the customer was asked), "succeeded", "failed" or "expired" (nobody answered in time). |
+| `mbway.phone` | `string` |  | The customer’s phone, masked: `+351 91•••••78`. The full number is never returned. |
+| `mbway.amount` | `integer` |  | The base amount in cents: the same as `amount`. |
+| `mbway.vat` | `object` |  | `rate` (0.23) and `amount`: the VAT in cents that is added on top. |
+| `mbway.totalAmount` | `integer` |  | What the customer pays: `amount` + VAT, in cents. |
+| `mbway.expiresAt` | `ISO 8601` |  | The customer can approve until this moment (a few minutes after the request). |
+| `mbway.failureCode` | `string \| null` |  | Why it did not succeed: `mbway_declined`, `mbway_rejected` or `mbway_expired`. Null otherwise. |
+
+The other fields (`id`, `mode`, `amount`, `currency`, `checkoutUrl`, `expiresAt`…) are the same as for any payment session: see "Create a payment".
+
+### Or let the customer pay on the hosted page
+
+Do not want to collect the phone number and NIF yourself? Create the payment link with `paymentMethods` and send the customer to `checkoutUrl`. The page lets them choose **Card** or **MB WAY** and asks for the details itself.
+
+A link that offers card and MB WAY:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1044" \
+  -d '{
+  "amount": 4999,
+  "currency": "eur",
+  "paymentMethods": [
+    "card",
+    "mbway"
+  ],
+  "description": "Order #1044",
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1044',
+  },
+  body: JSON.stringify({
+    amount: 4999,
+    currency: 'eur',
+    paymentMethods: [
+      'card',
+      'mbway',
+    ],
+    description: 'Order #1044',
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see: response 201:
+
+```json
+{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 4999,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Order #1044",
+  "customerEmail": null,
+  "metadata": {},
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "expiresAt": "2026-01-03T10:10:00.000Z",
+  "createdAt": "2026-01-02T10:10:00.000Z",
+  "paymentMethods": ["card", "mbway"],
+  "mbway": null
+}
+```
+
+- `paymentMethods` is a list: `["mbway"]` for MB WAY only, `["card","mbway"]` to offer both. It needs `"currency": "eur"`.
+- Send either `paymentMethod` or `paymentMethods`, not both.
+- On the page the customer sees the amount, the VAT and the total, then approves in their app. The page updates by itself.
+
+### Statuses and what to do
+
+**What each state means**
+
+| `status` (payment) | `mbway.status` | What it means | What to do |
+| --- | --- | --- | --- |
+| `open` | `awaiting_approval` | The customer has been asked and has not answered yet. | Wait. Show “Approve in your MB WAY app”. Do **not** deliver yet. |
+| `succeeded` | `succeeded` | The customer approved and MB WAY confirmed. The money is in your balance. | Deliver the product or service. |
+| `failed` | `failed` | The customer declined, or MB WAY or the bank did not authorise it. See `mbway.failureCode`. | Tell the customer. They can try again: create a new payment or use the same link. |
+| `failed` | `expired` | Nobody approved in time. | Offer to send a new request. |
+
+**Failure codes (`mbway.failureCode`)**
+
+| Code | Meaning |
+| --- | --- |
+| `mbway_declined` | The customer declined the payment in the MB WAY app. |
+| `mbway_rejected` | MB WAY or the customer’s bank did not authorise the payment. |
+| `mbway_expired` | The customer did not approve in time. |
+
+A payment that was approved:
+
+```json
+{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "mbway",
+  "amount": 10000,
+  "currency": "EUR",
+  "mbway": {
+    "status": "succeeded",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": null
+  },
+  "...": "(same fields as above)"
+}
+```
+
+A payment the customer declined:
+
+```json
+{
+  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "object": "payment_session",
+  "status": "failed",
+  "paymentMethod": "mbway",
+  "amount": 10000,
+  "currency": "EUR",
+  "mbway": {
+    "status": "failed",
+    "phone": "+351 91•••••78",
+    "amount": 10000,
+    "vat": { "rate": 0.23, "amount": 2300 },
+    "totalAmount": 12300,
+    "expiresAt": "2026-01-02T10:04:00.000Z",
+    "failureCode": "mbway_declined"
+  },
+  "...": "(same fields as above)"
+}
+```
+
+> **There is no “pending payment”** While the customer has not answered, the payment session is `open`: a payment (with a status of `succeeded` or `failed`) only exists once there is an outcome. That is the same rule as for cards.
+
+### Webhooks for MB WAY
+
+MB WAY payments use the **same webhooks as every other payment**: `payment.succeeded` and `payment.failed`, signed the same way. Nothing new to set up. The object inside has two extra fields for MB WAY: `paymentMethod` (`"mbway"`) and the `mbway` object.
+
+payment.succeeded for an MB WAY payment:
+
+```json
+{
+  "id": "evt_4Nf7aQ0cD2xK9mL3pQ8sTu",
+  "object": "event",
+  "type": "payment.succeeded",
+  "apiVersion": "2026-01-01",
+  "mode": "test",
+  "createdAt": "2026-01-02T10:00:42.000Z",
+  "data": {
+    "object": {
+      "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+      "object": "payment_session",
+      "status": "succeeded",
+      "paymentMethod": "mbway",
+      "amount": 10000,
+      "currency": "EUR",
+      "failureCode": null,
+      "mbway": { "status": "succeeded", "phone": "+351 91•••••78", "amount": 10000, "vat": { "rate": 0.23, "amount": 2300 }, "totalAmount": 12300, "expiresAt": "2026-01-02T10:04:00.000Z", "failureCode": null },
+      "...": "(the other fields of the payment session)"
+    }
+  }
+}
+```
+
+- Verify the signature and answer `200` quickly: see "Verify signatures".
+- Use `data.object.id` to find your order and `data.object.status` to decide what to do.
+- If you miss a webhook, `GET /v1/payment-sessions/:id` always tells the truth.
+
+### Test MB WAY
+
+With your **`sk_test_…`** key, MB WAY runs in a **simulator**: no real phone is asked and no money moves. The phone number you send decides what happens, so you can test every case.
+
+**Test phone numbers**
+
+| Phone number | What happens | When |
+| --- | --- | --- |
+| `910000001` | The customer approves: the payment succeeds | About 5 seconds after the request |
+| `910000002` | The customer declines: failed, mbway_declined | About 3 seconds after the request |
+| `910000003` | Nobody answers: failed, mbway_expired | After 120 seconds |
+| `910000004` | MB WAY is unavailable: error processor_unavailable (503), nothing is created | Immediately |
+| `910000005` | The bank rejects it: failed, mbway_rejected | About 3 seconds after the request |
+
+- **Any other valid Portuguese mobile number** (for example 936543210) is approved after about 5 seconds.
+- Use any NIF with a valid check digit, for example `123456789`.
+- The simulator sends the **same webhooks** as the real thing, so your whole integration is tested.
+- A phone number can be used **3 times per hour**: use different numbers when you test many payments.
+- Every number above is valid for the form in the checkout page too: the hosted page in test mode lists them.
+
+> **Try it now** Run the request above with `phone` `910000001`, then read the payment two or three times: it moves from `awaiting_approval` to `succeeded`.
+
+### Go live
+
+1. **Verify your account**: Live payments need your identity verification approved. See "Going live".
+2. **Ask for MB WAY to be enabled**: Contact support so that MB WAY is switched on for your live account.
+3. **Use your live key**: Replace `sk_test_…` with `sk_live_…` on your server. Everything else stays the same.
+4. **Add a live webhook endpoint**: Webhooks are separate for test and live. Create a live endpoint for `payment.succeeded` and `payment.failed`. (Open webhooks in the dashboard)
+5. **Try one small real payment**: Pay €1.00 yourself with your own MB WAY and check that the order is delivered once.
+6. **Handle every outcome**: Show the customer a clear message for declined, rejected and expired, and let them try again.
+
+### MB WAY errors
+
+**MB WAY errors and how to fix them**
+
+| `error.code` | HTTP | Why | How to fix it |
+| --- | --- | --- | --- |
+| `mbway_currency_must_be_eur` | 400 | You asked for MB WAY with a currency other than EUR. | Use `"currency": "eur"`. |
+| `mbway_phone_invalid` | 400 | The phone is not a Portuguese mobile number. | Send 9 digits starting with 91, 92, 93 or 96 (with or without +351). |
+| `mbway_tax_id_invalid` | 400 | The NIF is not valid (wrong length or wrong check digit). | Ask the customer to check their 9-digit NIF. |
+| `validation_error` | 400 | Something else is wrong: a missing `customer`, both `paymentMethod` and `paymentMethods`, an unknown field. | Read `error.fields` and fix the named fields. |
+| `payments_unavailable` | 503 | MB WAY is not switched on for live mode on your account. | Contact support. Test mode is not affected. |
+| `processor_unavailable` | 503 | MB WAY could not be reached. Nothing was created. | Wait a moment and send the request again (with the same `Idempotency-Key`). |
+| `rate_limited` | 429 | Too many requests, or the same phone number was asked too many times (3 per hour). | Wait. The `Retry-After` header says how long. |
+| `conflict` | 409 | An MB WAY request is already waiting for the customer on this link. | Wait for the customer to answer, then read the payment. |
+| `payment_not_refundable` | 409 | You tried to refund an MB WAY payment. | MB WAY payments cannot be refunded through the API: see “Limits and notes”. |
+
+Example: wrong currency:
+
+```json
+{ "error": { "code": "mbway_currency_must_be_eur", "message": "MB WAY is only available in EUR", "fields": { "currency": "MB WAY is only available in EUR" }, "requestId": "..." } }
+```
+
+Example: invalid phone number:
+
+```json
+{ "error": { "code": "mbway_phone_invalid", "message": "Enter a Portuguese mobile number, e.g. +351 912 345 678", "fields": { "customer.phone": "Enter a Portuguese mobile number, e.g. +351 912 345 678" }, "requestId": "..." } }
+```
+
+### Limits and notes
+
+- **Euro only.** MB WAY exists only in EUR.
+- **No refunds through the API.** MB WAY payments cannot be refunded with `POST /v1/payment-sessions/:id/refunds`: it answers `409 payment_not_refundable`. If a customer must get their money back, contact support.
+- **The customer has a few minutes.** The request stays valid until `mbway.expiresAt`. After that the payment fails with `mbway_expired` and you can ask again.
+- **Amount limits** are set by MB WAY and the customer’s bank. A payment above the customer’s limit is declined.
+- **Your fee** is calculated on your price, not on the VAT. See your rates in Settings > Pricing.
+- **Privacy.** The customer’s NIF and name are sent to MB WAY and are not kept. Cash.ew keeps only the masked phone number.
+- **One request at a time.** While a customer is being asked, you cannot ask the same link again until they answer or it expires.
+
+What a refund attempt answers:
+
+```json
+{ "error": { "code": "payment_not_refundable", "message": "MB WAY payments cannot be refunded through the API. The money is returned outside Cash.ew: contact support to arrange it.", "requestId": "..." } }
+```
+
+### Questions people ask
+
+- **Does the customer need an account with Cash.ew?**: No. They only need the MB WAY app and a Portuguese mobile number.
+- **Where do I find the customer’s NIF?**: You ask for it in your checkout form. It is a 9-digit number printed on their citizen card and tax documents. Cash.ew checks that it is valid.
+- **How long does the customer have?**: A few minutes. `mbway.expiresAt` tells you the exact moment.
+- **The customer says they got no request. What now?**: Check the phone number (it must be the one of their MB WAY account) and that they have the app installed. Wait for the payment to fail or expire, then send a new request.
+- **Can I charge in dollars?**: No. MB WAY is only in euros.
+- **Why is the amount in the app higher than my price?**: The app shows what the customer pays: your price plus 23% VAT. You still receive your price.
+- **Can I refund an MB WAY payment?**: Not through the API. Contact support if a customer must be refunded.
+- **Do I need a different webhook?**: No. MB WAY uses `payment.succeeded` and `payment.failed`, like cards.
 
 ## Balance
 
@@ -2000,6 +2566,10 @@ Build and test the whole flow with test keys. No real money ever moves in test m
 - CVC: Any 3 digits (4 for American Express)
 - ZIP / postal code: Any, e.g. 12345
 
+### Test MB WAY
+
+MB WAY (Portugal, EUR) runs in a built-in **simulator** with test keys: no real phone is asked and no money moves. The phone number you send decides the outcome (approved, declined, expired, unavailable, rejected). See the full table of test numbers in "MB WAY (Portugal)".
+
 **Common mistakes**
 
 - Using a real card number in test mode: it is declined. Use the test cards above.
@@ -2050,6 +2620,8 @@ else
   echo "4/4 The payment ended as '$STATUS': nothing to refund."
 fi
 ```
+
+> **Also try MB WAY** Create an EUR payment with `"paymentMethod": "mbway"` and the test phone `910000001`, then read it twice: it goes from `awaiting_approval` to `succeeded`. See "Test MB WAY".
 
 **Common mistakes**
 
@@ -2133,16 +2705,21 @@ Error envelope:
 | HTTP | code | When |
 | --- | --- | --- |
 | 400 | `validation_error` | The body, query or header is invalid. `fields` says which field and why: amount below the minimum, unsupported currency, unknown property, bad Idempotency-Key. |
+| 400 | `mbway_phone_invalid` | MB WAY: the phone is not a Portuguese mobile number (9 digits starting 91, 92, 93 or 96). |
+| 400 | `mbway_tax_id_invalid` | MB WAY: the NIF is not a valid 9-digit Portuguese tax number. |
+| 400 | `mbway_currency_must_be_eur` | MB WAY exists only in EUR: you asked for it with another currency. |
 | 401 | `invalid_api_key` | The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused. |
 | 403 | `kyc_required` | You used a live key but your account has not passed identity verification (KYC) yet. |
 | 403 | `account_blocked` | Your account was blocked by Cash.ew, so every call is refused (test and live keys) until it is unblocked. Do not retry: contact support@cajusub.com.br. |
 | 404 | `not_found` | No such payment session in the mode of your key (test and live data never mix), or the id is malformed. |
 | 409 | `idempotency_conflict` | The Idempotency-Key was already used with a different request, or a request with this key is still being processed. |
-| 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, or the refund could not be processed. |
+| 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API). |
 | 429 | `rate_limited` | Too many requests. Wait for the number of seconds in the Retry-After header, then retry. |
 | 500 | `internal_error` | Something went wrong on our side. Safe to retry (use an Idempotency-Key when creating sessions). |
 | 502 | `processor_unavailable` | The card processing service failed or is unreachable. Nothing was created; safe to retry. |
 | 503 | `payments_unavailable` | Card payments are not enabled for this mode yet. |
+| 503 | `processor_unavailable` | MB WAY could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key). |
+| 503 | `payments_unavailable` | MB WAY is not switched on for live mode on your account yet: ask support. Test mode is not affected. |
 
 ### 401 invalid_api_key
 
@@ -2303,6 +2880,7 @@ retry-after: 12
 Requests are limited per API key to keep the API fast for everyone.
 
 - **100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.
+- MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Over the limit you get `429 rate_limited`.
 - Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.
 - When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.
 - Creating sessions is safe to retry when you send an `Idempotency-Key`.
@@ -2318,5 +2896,7 @@ Everything to check before taking real payments.
 4. **Test the whole flow first**: Run create session, pay with a test card, read the result, refund, using a test key. Include a decline and a 3-D Secure card.
 5. **Switch your server to the live key**: Change only the key (and your base URL if it differs). Everything else stays identical.
 6. **Check live with a small real payment**: Pay a small amount with a real card, confirm it appears under Payments in Live mode, then refund it if you like.
+
+> **Taking MB WAY payments?** MB WAY has to be switched on for your live account (ask support). Until then live MB WAY requests answer `503 payments_unavailable`. See "MB WAY (Portugal)".
 
 Cash.ew operates card processing for you: there is nothing to set up or configure on the card-processing side yourself.

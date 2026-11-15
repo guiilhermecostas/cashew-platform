@@ -353,3 +353,98 @@
     transition: none;
   }
 }
+
+/* sub-tabs (routes) and the shared filter bar */
+.kpi-tabs {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.kpi-tabs .tab {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.kpi-panel {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+.kpi-filters {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.kpi-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+}
+.kpi-filter-row > * {
+  min-width: 0;
+}
+.kpi-filter-row .control {
+  min-width: 150px;
+}
+.kpi-filter-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--font-sm);
+}
+.kpi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.kpi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: var(--font-sm);
+}
+.kpi-chip-x {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.kpi-chip-x:hover {
+  background: var(--control-bg);
+  color: var(--text);
+}
+.kpi-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.kpi-funnel {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.kpi-funnel > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.kpi-funnel dt {
+  color: var(--muted);
+}
+.kpi-funnel dd {
+  margin: 0;
+}

@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { formatMoney, type CheckoutPublicDto } from '@cashew/shared';
-import { Banner, Button, Icon, Skeleton } from '../../components/ui';
+import { Banner, Button, Icon, Segmented, Skeleton } from '../../components/ui';
 import { CheckoutCard, Notice, Summary } from './parts';
 import { isApiError } from '../../lib/api';
 import { useDocumentTitle } from '../../lib/hooks';
 import { checkoutState, failureMessage, safeReturnUrl, useCheckout } from './api';
+import { MbwayPanel } from './MbwayPanel';
 import { SandboxForm } from './SandboxForm';
 import { StripeForm } from './StripeForm';
 import { TestCardsPanel } from './TestCardsPanel';
@@ -63,6 +65,11 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
   const navigate = useNavigate();
   const state = checkoutState(c);
   const test = c.mode === 'test';
+  const both = c.paymentMethods.includes('card') && c.paymentMethods.includes('mbway');
+  // While the customer is being asked in their MB WAY app the choice is fixed (leaving the panel would lose the countdown).
+  const waitingMbway = c.mbway?.status === 'awaiting_approval';
+  const [chosen, setChosen] = useState<'card' | 'mbway'>(c.paymentMethods.includes('card') ? 'card' : 'mbway');
+  const method = waitingMbway ? 'mbway' : chosen;
 
   if (state === 'paid') {
     const back = safeReturnUrl(c.returnUrl);
@@ -109,21 +116,50 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
   return (
     <CheckoutCard test={test}>
       <Summary c={c} />
-      {state === 'retry' && (
-        <Banner tone="bad" title="Your last attempt failed">
-          {failureMessage(c.failureCode)}
-        </Banner>
+      {both && !waitingMbway && (
+        <Segmented
+          label="Payment method"
+          value={method}
+          onChange={setChosen}
+          options={[
+            { value: 'card', label: 'Card' },
+            { value: 'mbway', label: 'MB WAY' },
+          ]}
+        />
       )}
-      {c.gateway === 'sandbox' ? (
-        <SandboxForm id={c.id} amount={c.amount} currency={c.currency} onDone={complete} />
+      {method === 'mbway' ? (
+        <>
+          <MbwayPanel c={c} onPaid={complete} />
+          <p className="checkout-secure">
+            <Icon name="lock" size={14} />
+            <span>Secure payment with MB WAY · Cash.ew</span>
+          </p>
+        </>
       ) : (
-        c.publishableKey &&
-        c.clientSecret && (
-          <StripeForm id={c.id} publishableKey={c.publishableKey} clientSecret={c.clientSecret} amount={c.amount} currency={c.currency} />
-        )
+        <>
+          {state === 'retry' && (
+            <Banner tone="bad" title="Your last attempt failed">
+              {failureMessage(c.failureCode)}
+            </Banner>
+          )}
+          {c.gateway === 'sandbox' ? (
+            <SandboxForm id={c.id} amount={c.amount} currency={c.currency} onDone={complete} />
+          ) : (
+            c.publishableKey &&
+            c.clientSecret && (
+              <StripeForm
+                id={c.id}
+                publishableKey={c.publishableKey}
+                clientSecret={c.clientSecret}
+                amount={c.amount}
+                currency={c.currency}
+              />
+            )
+          )}
+          {test && c.gateway === 'stripe' && <TestCardsPanel cards={c.testCards} />}
+          {c.gateway === 'stripe' && <Secure />}
+        </>
       )}
-      {test && c.gateway === 'stripe' && <TestCardsPanel cards={c.testCards} />}
-      {c.gateway === 'stripe' && <Secure />}
     </CheckoutCard>
   );
 }

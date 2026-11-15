@@ -1,6 +1,7 @@
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
+import { generateRecoveryCode } from './crypto.js';
 
 authenticator.options = { digits: 6, step: 30, window: 1 };
 
@@ -26,9 +27,7 @@ export function checkTotp(secret: string, code: string, lastUsedStep: number | n
   return null;
 }
 
-/** 10 single-use recovery codes, e.g. "k3x9a-q7m2p" (50 bits each). */
+/** 10 single-use recovery codes, e.g. "k3x9-q7m2-p4wd-h8ns" (16 symbols, about 79 bits each, drawn without modulo bias). */
 export function generateBackupCodes(n = 10): string[] {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-  const pick = () => Array.from(randomBytes(5), (b) => alphabet[b % alphabet.length]).join('');
-  return Array.from({ length: n }, () => `${pick()}-${pick()}`);
+  return Array.from({ length: n }, () => generateRecoveryCode());
 }

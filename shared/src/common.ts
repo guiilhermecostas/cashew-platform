@@ -7,6 +7,10 @@ export const ERROR_CODES = [
   'not_found',
   'conflict',
   'rate_limited',
+  /** Password hashing (or another scarce resource) is saturated: retry after the delay in `Retry-After`. */
+  'service_busy',
+  /** The server cannot store uploads right now (disk almost full). Nothing was saved. */
+  'storage_unavailable',
   'internal_error',
   'invalid_credentials',
   'account_locked',
@@ -54,6 +58,10 @@ export const ERROR_CODES = [
   'withdrawal_limit_exceeded',
   /** A short-lived request (e.g. "add a payout account") expired or was used up. */
   'request_expired',
+  /** MB WAY (ADR-0022): the customer's phone is not a Portuguese mobile number, the NIF is not valid, or the currency is not EUR. */
+  'mbway_phone_invalid',
+  'mbway_tax_id_invalid',
+  'mbway_currency_must_be_eur',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

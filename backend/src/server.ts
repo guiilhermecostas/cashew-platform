@@ -1,3 +1,5 @@
+// FIRST: sets the size of libuv's worker pool before anything uses it (see lib/threadpool.ts).
+import './lib/threadpool.js';
 import { loadEnv, type Env } from './config/env.js';
 import { buildApp } from './app.js';
 import { installLifecycle } from './lib/lifecycle.js';

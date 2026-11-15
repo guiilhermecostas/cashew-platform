@@ -170,3 +170,32 @@
   list-style: none;
   font-size: var(--font-sm);
 }
+
+/* Acquirer (the payment provider's keys): one block per provider and mode */
+.adm-acq {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.adm-acq h3 {
+  margin: 0;
+  font-size: var(--font-md, 1rem);
+}
+.adm-acq-head {
+  align-items: center;
+  gap: var(--sp-3);
+}
+.adm-acq-hook {
+  display: grid;
+  gap: 4px;
+}
+.adm-url {
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  font: 12px/1.5 var(--mono);
+}

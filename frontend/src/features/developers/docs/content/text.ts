@@ -41,7 +41,7 @@ function blockText(b: Block, base: string): string {
     case 'testcards':
       return 'test cards expiry cvc zip';
     case 'flow':
-      return 'flow diagram';
+      return b.kind === 'mbway' ? 'flow diagram mb way customer approves in the mb way app' : 'flow diagram';
     case 'sub':
       return b.title;
     case 'cta':

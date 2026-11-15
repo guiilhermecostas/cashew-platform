@@ -11,7 +11,7 @@ import { loadEnv, type Env } from '../src/config/env.js';
 import type { Db } from '../src/db/client.js';
 import { buildApp, type BuildOptions } from '../src/app.js';
 import { GatewayRegistry } from '../src/modules/gateway/registry.js';
-import type { StripeApi } from '../src/modules/gateway/stripe.js';
+import type { StripeApi, StripeClientFactory } from '../src/modules/gateway/stripe.js';
 import { ConsoleMailer, type MailMessage, type Mailer } from '../src/lib/mailer.js';
 import { approveKyc as approveKycService } from '../src/modules/kyc/service.js';
 import { insertPayoutAccount } from '../src/modules/payout-accounts/accounts.js';
@@ -103,7 +103,15 @@ export const STRIPE_ENV = {
  */
 export async function makeApp(
   extra: Record<string, string> = {},
-  opts: { stripe?: StripeApi; webhooks?: BuildOptions['webhooks']; mailer?: Mailer; database?: TestDatabase } = {},
+  opts: {
+    stripe?: StripeApi;
+    /** A factory instead of one fake: the registry then builds a client per secret key (tests of the console's acquirer keys). */
+    stripeFactory?: StripeClientFactory;
+    acquirer?: BuildOptions['acquirer'];
+    webhooks?: BuildOptions['webhooks'];
+    mailer?: Mailer;
+    database?: TestDatabase;
+  } = {},
 ): Promise<TestCtx> {
   const database = opts.database ?? (await createTestDatabase());
   const env = loadEnv({
@@ -119,11 +127,16 @@ export async function makeApp(
   } as NodeJS.ProcessEnv);
   const db = database.connectApp();
   const tracked = opts.mailer || env.isProd || env.smtp ? null : new TrackedMailer(db, env, { info: () => undefined });
-  const gateways = opts.stripe ? GatewayRegistry.fromEnv(env, () => opts.stripe!) : undefined;
+  const gateways = opts.stripeFactory
+    ? GatewayRegistry.fromEnv(env, opts.stripeFactory)
+    : opts.stripe
+      ? GatewayRegistry.fromEnv(env, () => opts.stripe!)
+      : undefined;
   const app = await buildApp(env, {
     db,
     ...(gateways ? { gateways } : {}),
     ...(opts.webhooks ? { webhooks: opts.webhooks } : {}),
+    ...(opts.acquirer ? { acquirer: opts.acquirer } : {}),
     ...((opts.mailer ?? tracked) ? { mailer: (opts.mailer ?? tracked)! } : {}),
   });
   if (tracked) trackers.set(app, tracked);
@@ -236,7 +249,11 @@ export const lastMailLink = async (t: TestCtx, to: string): Promise<string> => {
   if (!link) throw new Error('no mail link found');
   return link;
 };
-export const tokenFrom = (link: string) => new URL(link).searchParams.get('token')!;
+/** The one-time token of an e-mail link: in the URL fragment (`#token=…`) since AUDIT-HTTP-16; links sent before that used `?token=…`. */
+export const tokenFrom = (link: string) => {
+  const u = new URL(link);
+  return new URLSearchParams(u.hash.replace(/^#/, '')).get('token') ?? u.searchParams.get('token')!;
+};
 
 // ── KYC / money helpers ────────────────────────────────────────────────────
 export const verifyEmail = (t: TestCtx, email: string) =>
@@ -354,7 +371,8 @@ export const addLedger = (
   amount: number,
   availableOn = new Date(Date.now() - 1000),
 ) =>
-  t.db.run(
+  // A staff-style adjustment: the application role is not allowed to write one (migration 0011), so the test does it as the owner.
+  t.admin.run(
     "INSERT INTO ledger_entries (account_id, mode, currency, amount, type, ref_id, available_on, created_at) VALUES (?,?,?,?,'adjustment','test',?,?)",
     accountId,
     mode,

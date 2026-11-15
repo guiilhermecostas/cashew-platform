@@ -35,7 +35,7 @@ describe('two-factor authentication', () => {
   it('stores the secret encrypted and never returns it again', async () => {
     const e = await enroll();
     const row = (await t.db.one<{ mfa_secret_enc: string }>('SELECT mfa_secret_enc FROM users WHERE email = ?', e.email))!;
-    expect(row.mfa_secret_enc.startsWith('v1.')).toBe(true);
+    expect(row.mfa_secret_enc.startsWith('v2.')).toBe(true);
     expect(row.mfa_secret_enc).not.toContain(e.secret);
     expect(JSON.stringify((await e.c.get('/api/account/mfa/status')).body)).not.toContain(e.secret);
   });

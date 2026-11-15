@@ -3,7 +3,7 @@ import { createTransport, type Transporter } from 'nodemailer';
 import type { SmtpConfig } from '../config/env.js';
 import { assertHeaderSafe, domainOf, maskEmail, parseMailbox } from './mailbox.js';
 import { htmlFromText } from './mail-templates.js';
-import type { MailHealth, MailMessage, Mailer } from './mailer.js';
+import { ALLOWED_EXTRA_HEADERS, type MailHealth, type MailMessage, type Mailer } from './mailer.js';
 
 /**
  * Production mailer: SMTP through nodemailer (works with Resend, Postmark, Amazon SES, ... see docs/deployment.md).
@@ -112,6 +112,18 @@ interface Job {
     headers: Record<string, string>;
     replyTo?: string;
   };
+}
+
+/** The extra headers a message may carry: only the allow-listed names, with values free of control characters (no header injection). */
+function extraHeaders(h: Record<string, string> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!h) return out;
+  for (const [name, value] of Object.entries(h)) {
+    if (!(ALLOWED_EXTRA_HEADERS as readonly string[]).includes(name)) throw new Error(`header ${name} is not allowed`);
+    assertHeaderSafe(name, value);
+    out[name] = value;
+  }
+  return out;
 }
 
 const DEGRADE_AFTER = 3;
@@ -250,6 +262,7 @@ export class SmtpMailer implements Mailer {
           // Automatic transactional message: do not send out-of-office replies or auto-replies to it.
           'Auto-Submitted': 'auto-generated',
           'X-Auto-Response-Suppress': 'All',
+          ...extraHeaders(m.headers),
         },
         ...(this.cfg.replyTo ? { replyTo: this.cfg.replyTo } : {}),
       },

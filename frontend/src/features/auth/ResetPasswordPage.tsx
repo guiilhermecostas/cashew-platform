@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { passwordSchema } from '@cashew/shared';
 import { AuthCard } from '../../layouts/AuthLayout';
 import { Banner, Button, LinkButton, PasswordInput } from '../../components/ui';
@@ -8,22 +8,25 @@ import { useDocumentTitle, useSubmit } from '../../lib/hooks';
 import { passwordFeedback } from './password';
 import { PasswordStrength } from './PasswordStrength';
 import { resetPassword } from './api';
+import { tokenFromLocation } from './urlToken';
 
-/** /reset-password?token=… — the token is moved into memory and removed from the URL right away. */
+/** /reset-password#token=… (or the older ?token=…) — the token is moved into memory and removed from the URL right away. */
 export function ResetPasswordPage() {
   useDocumentTitle('Choose a new password');
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
-  const token = useRef<string | null>(params.get('token'));
-  const [hasToken] = useState(() => !!params.get('token'));
+  const [initial] = useState(() => tokenFromLocation(hash, params));
+  const token = useRef<string | null>(initial);
+  const [hasToken] = useState(() => !!initial);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (params.has('token')) navigate('/reset-password', { replace: true });
-  }, [params, navigate]);
+    if (params.has('token') || /(^|[#&])token=/.test(hash)) navigate('/reset-password', { replace: true });
+  }, [params, hash, navigate]);
 
   const [submit, pending] = useSubmit(async () => {
     setFormError(null);

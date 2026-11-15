@@ -3,6 +3,7 @@ import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
 import type { UserRow } from '../../lib/session.js';
+import { systemNotify } from '../notifications/system.js';
 
 /**
  * The review side of payout accounts. Approval is performed by Cash.ew staff in the staff console (modules/admin, ADR-0014), which calls
@@ -68,6 +69,7 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
       { accountId: r.account_id },
       { bankAccountId: id, network: r.network, reviewer: reviewerId },
     );
+    await systemNotify(ctx, r.account_id, 'wallet.approved');
     return r;
   });
   if (!row) return false;
@@ -100,6 +102,7 @@ export async function rejectPayoutAccount(
       { accountId: r.account_id },
       { bankAccountId: id, network: r.network, reviewer: reviewerId },
     );
+    await systemNotify(ctx, r.account_id, 'wallet.rejected');
     return r;
   });
   if (!row) return false;

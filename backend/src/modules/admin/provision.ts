@@ -8,6 +8,12 @@ import { AppError, parse } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { hashPassword } from '../../lib/password.js';
 import { generateTotpSecret, staffTotpUri } from '../../lib/totp.js';
+import { staffPasswordSubject } from './auth/lockout.js';
+import { staffKey } from './second-factor.js';
+
+/** Every sign-in lockout counter of an address: the password counters of each client network and the authenticator-code lock. */
+const clearLockouts = (ctx: Ctx, email: string) =>
+  ctx.db.run('DELETE FROM login_attempts WHERE subject = ? OR key = ?', staffPasswordSubject(email), staffKey(email));
 
 /**
  * Creating and re-issuing staff accounts. There is no sign-up and no invitation e-mail: an operator with access to the database credentials runs
@@ -47,7 +53,7 @@ async function secrets(ctx: Ctx, id: string, email: string) {
   return {
     password,
     secret,
-    hash: await hashPassword(ctx.env.PASSWORD_PEPPER, password),
+    hash: await hashPassword(ctx.env.peppers, password),
     enc: encryptField(ctx.env.encryptionKey, secret, `staff:${id}:mfa`),
     uri: staffTotpUri(email, secret),
   };
@@ -77,6 +83,7 @@ export async function createStaff(
         now,
         createdBy,
       );
+      await clearLockouts(ctx, email); // an address that was locked out before this account existed starts clean
       await ctx.audit.record('admin.staff.created', {}, { staffId: id, role, by: createdBy });
     });
   } catch (e) {
@@ -109,6 +116,8 @@ export async function resetStaff(ctx: Ctx, rawEmail: string, resetBy = 'cli'): P
       staff.id,
     );
     await ctx.db.run('DELETE FROM staff_login_challenges WHERE staff_id = ?', staff.id);
+    // The operator's recovery path also lifts any sign-in lockout (a stranger who knows the address could have caused one: AUDIT-HTTP-05).
+    await clearLockouts(ctx, staff.email);
     await ctx.audit.record('admin.staff.reset', {}, { staffId: staff.id, by: resetBy });
   });
   return { id: staff.id, email: staff.email, role: staff.role, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };

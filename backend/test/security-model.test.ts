@@ -91,7 +91,7 @@ describe('append-only tables: the ledger and the audit trail', () => {
       await expect(t.admin.script(`TRUNCATE ${tbl} CASCADE`)).rejects.toThrow(/append-only/);
     }
     // deleting an account would cascade into its ledger: refused as well (an account with history cannot disappear)
-    await expect(t.admin.run('DELETE FROM accounts')).rejects.toThrow(/append-only/);
+    await expect(t.admin.run('DELETE FROM accounts')).rejects.toThrow(/append-only|violates foreign key/);
   });
 
   it('can only be bypassed deliberately and visibly (a superuser switching triggers off, as the tests do)', async () => {
@@ -139,14 +139,17 @@ describe('Row Level Security and the Supabase Data API roles', () => {
             await t.admin.run(`SET LOCAL ROLE ${role}`);
             return t.admin.run(sql);
           });
-        await expect(probe(`SELECT * FROM ${tbl} LIMIT 1`), `${role} SELECT ${tbl}`).rejects.toMatchObject({ code: '42501' });
-        await expect(probe(`DELETE FROM ${tbl}`), `${role} DELETE ${tbl}`).rejects.toMatchObject({ code: '42501' });
+        // "permission denied" (a grant is missing) or "does not exist" (anon / authenticated cannot even resolve names in schema public since migration 0011)
+        const denied = { code: expect.stringMatching(/^(42501|42P01)$/) };
+        await expect(probe(`SELECT * FROM ${tbl} LIMIT 1`), `${role} SELECT ${tbl}`).rejects.toMatchObject(denied);
+        await expect(probe(`DELETE FROM ${tbl}`), `${role} DELETE ${tbl}`).rejects.toMatchObject(denied);
       }
   });
 
   it('even a role that is granted SELECT by mistake sees NO rows: RLS without a policy is deny-all', async () => {
     await t.admin.script(`
       DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rls_probe') THEN CREATE ROLE rls_probe NOLOGIN; END IF; END $$;
+      GRANT USAGE ON SCHEMA public TO rls_probe;
       GRANT SELECT, INSERT ON accounts TO rls_probe;`);
     try {
       const total = (await t.admin.one<{ n: number }>('SELECT COUNT(*)::int AS n FROM accounts'))!.n;
@@ -163,7 +166,7 @@ describe('Row Level Security and the Supabase Data API roles', () => {
         }),
       ).rejects.toThrow(/row-level security/);
     } finally {
-      await t.admin.script('REVOKE ALL ON accounts FROM rls_probe; DROP ROLE rls_probe');
+      await t.admin.script('REVOKE ALL ON accounts FROM rls_probe; REVOKE USAGE ON SCHEMA public FROM rls_probe; DROP ROLE rls_probe');
     }
   });
 

@@ -1,12 +1,17 @@
-import { Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { EmptyState, LinkButton } from '../../components/ui';
+import { AcquirerPage } from './AcquirerPage';
 import { AdminLayout } from './AdminLayout';
 import { AuditPage } from './AuditPage';
+import { CampaignPage } from './CampaignPage';
+import { CampaignsPage } from './CampaignsPage';
 import { AuthShell } from './AuthShell';
 import { FeesPage } from './FeesPage';
 import { LoginPage } from './LoginPage';
 import { MerchantDetailPage } from './MerchantDetailPage';
+import { MarketingLimitsPage } from './MarketingLimitsPage';
 import { MerchantsPage } from './MerchantsPage';
+import { NotificationsPage } from './NotificationsPage';
 import { OverviewPage } from './OverviewPage';
 import { PasswordPage } from './PasswordPage';
 import { PaymentsPage } from './PaymentsPage';
@@ -81,6 +86,19 @@ export default function AdminApp() {
             </Route>
             <Route element={<RequirePermission permission="fees:read" />}>
               <Route path="fees" element={<FeesPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="acquirer:read" />}>
+              <Route path="acquirer" element={<AcquirerPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="notifications:manage" />}>
+              <Route path="notifications" element={<NotificationsPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="marketing:manage" />}>
+              <Route path="marketing" element={<Navigate to="/admin/marketing/campaigns" replace />} />
+              <Route path="marketing/campaigns" element={<CampaignsPage />} />
+              <Route path="marketing/campaigns/new" element={<CampaignPage />} />
+              <Route path="marketing/campaigns/:id" element={<CampaignPage />} />
+              <Route path="marketing/limits" element={<MarketingLimitsPage />} />
             </Route>
             <Route element={<RequirePermission permission="audit:read" />}>
               <Route path="audit" element={<AuditPage />} />

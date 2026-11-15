@@ -1,6 +1,10 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { z } from 'zod';
 import {
+  AcquirerSaveResultSchema,
+  MbwayAcquirerSaveResultSchema,
+  MbwayAcquirerStatusSchema,
+  AcquirerStatusSchema,
   AdminAuditPageSchema,
   AdminBlockStateSchema,
   AdminFeeDefaultsSchema,
@@ -20,6 +24,10 @@ import {
   AdminStaffListSchema,
   AdminVerificationDetailSchema,
   AdminVerificationPageSchema,
+  type AcquirerKeysRequest,
+  type MbwayAcquirerKeysRequest,
+  type AcquirerProvider,
+  type AcquirerRemoveRequest,
   type AdminFeePreviewQuery,
   type AdminFeeRuleUpsert,
   type AdminListAuditQuery,
@@ -30,6 +38,7 @@ import {
   type AdminListWithdrawalsQuery,
   type AdminMerchantPayoutTermsUpdate,
   type AdminPayoutSettingsUpdate,
+  type Mode,
 } from '@cashew/shared';
 import { api, get, post, type ApiOptions } from '../../lib/api';
 
@@ -204,3 +213,35 @@ export const useMerchantPayoutTerms = (accountId: string) =>
   });
 export const saveMerchantPayoutTerms = (accountId: string, body: AdminMerchantPayoutTermsUpdate) =>
   adminPut(`/merchants/${enc(accountId)}/payout-terms`, body, { schema: AdminMerchantPayoutTermsSchema });
+
+// ── the payment provider's keys (Acquirer): ADR-0019 ──────────────────────────
+/** The status holds only masked hints, but it is admin-only: not kept once nobody looks at it. The keys themselves are NEVER in any query: they travel in mutations only. */
+export const ACQUIRER_KEY = [ADMIN_KEY, 'acquirer'] as const;
+export const useAcquirer = () =>
+  useQuery({
+    queryKey: ACQUIRER_KEY,
+    queryFn: ({ signal }) => adminGet('/acquirer', { schema: AcquirerStatusSchema, signal }),
+    ...SENSITIVE,
+  });
+/** Adds or replaces keys. The authenticator code travels in the body and is checked, then spent, by the server. */
+// A wrong authenticator code answers 401 `mfa_invalid`: that is an answer to show on the code field, not the end of the session (`expect401`).
+export const saveAcquirerKeys = (provider: AcquirerProvider, mode: Mode, body: AcquirerKeysRequest) =>
+  adminPut(`/acquirer/${provider}/${mode}`, body, { schema: AcquirerSaveResultSchema, expect401: true });
+export const removeAcquirerKeys = (provider: AcquirerProvider, mode: Mode, body: AcquirerRemoveRequest) =>
+  api(`${ADMIN_BASE}/acquirer/${provider}/${mode}`, { method: 'DELETE', body, realm: 'admin', expect401: true });
+
+// ── MB WAY credentials (ADR-0022): one LIVE set; the partner has no test environment ──
+export const MBWAY_ACQUIRER_KEY = [ADMIN_KEY, 'acquirer', 'mbway'] as const;
+export const useMbwayAcquirer = () =>
+  useQuery({
+    queryKey: MBWAY_ACQUIRER_KEY,
+    queryFn: ({ signal }) => adminGet('/acquirer/mbway', { schema: MbwayAcquirerStatusSchema, signal }),
+    ...SENSITIVE,
+  });
+export const saveMbwayCredentials = (body: MbwayAcquirerKeysRequest) =>
+  adminPut('/acquirer/mbway', body, { schema: MbwayAcquirerSaveResultSchema, expect401: true });
+/** Checks the credentials with the partner and saves nothing. */
+export const verifyMbwayCredentials = (body: MbwayAcquirerKeysRequest) =>
+  adminPost('/acquirer/mbway/verify', body, { schema: MbwayAcquirerSaveResultSchema, expect401: true });
+export const removeMbwayCredentials = (body: AcquirerRemoveRequest) =>
+  api(`${ADMIN_BASE}/acquirer/mbway`, { method: 'DELETE', body, realm: 'admin', expect401: true });

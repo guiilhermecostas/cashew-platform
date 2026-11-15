@@ -225,6 +225,81 @@ const balanceBuilder: BuilderDef = {
   build: () => ({ ok: true, req: { method: 'GET', path: '/v1/balance' } }),
 };
 
+const createMbwayBuilder: BuilderDef = {
+  id: 'create-mbway',
+  title: 'Create an MB WAY payment',
+  intro: 'Fill in the form and the snippets below update as you type. Nothing is sent anywhere: this page only writes code for you.',
+  fields: [
+    {
+      kind: 'text',
+      key: 'amount',
+      label: 'Amount in EUR (major units)',
+      hint: 'e.g. 100.00. The 23% VAT is added on top for the customer.',
+      mono: true,
+    },
+    { kind: 'text', key: 'description', label: 'Description', hint: 'Optional, up to 200 characters.', maxLength: 200 },
+    { kind: 'text', key: 'name', label: 'Customer name', hint: 'The full name of the person who pays.', maxLength: 80 },
+    {
+      kind: 'text',
+      key: 'phone',
+      label: 'MB WAY phone number',
+      hint: 'A Portuguese mobile number, e.g. 912345678 or +351912345678.',
+      mono: true,
+      maxLength: 20,
+    },
+    {
+      kind: 'text',
+      key: 'taxId',
+      label: 'NIF',
+      hint: 'The customer’s 9-digit Portuguese tax number, e.g. 123456789.',
+      mono: true,
+      maxLength: 16,
+    },
+    {
+      kind: 'text',
+      key: 'idempotencyKey',
+      label: 'Idempotency-Key',
+      hint: 'Optional. 1-64 characters: letters, numbers, _ or -.',
+      mono: true,
+      maxLength: 64,
+    },
+  ],
+  defaults: {
+    amount: '100.00',
+    description: 'Online course',
+    name: 'Rita Almeida',
+    phone: '912345678',
+    taxId: '123456789',
+    idempotencyKey: 'order-1042',
+  },
+  build(v) {
+    const errors: Record<string, string> = {};
+    const a = amountToMinor(str(v, 'amount'));
+    if (!a.ok) errors.amount = a.message;
+    const idem = str(v, 'idempotencyKey');
+    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = 'Use 1 to 64 characters: letters, numbers, "_" or "-".';
+    const body = {
+      amount: a.ok ? a.minor : 0,
+      currency: 'eur',
+      paymentMethod: 'mbway',
+      ...(str(v, 'description') ? { description: str(v, 'description') } : {}),
+      customer: { name: str(v, 'name'), phone: str(v, 'phone'), taxId: str(v, 'taxId') },
+    };
+    // The API's own request schema is the validator: what passes here is accepted by the server.
+    const parsed = CreatePaymentSessionRequestSchema.safeParse(body);
+    if (!parsed.success)
+      for (const i of parsed.error.issues) {
+        const key = i.path[0] === 'customer' ? String(i.path[1] ?? 'name') : String(i.path[0] ?? '_');
+        if (key !== 'amount' && !errors[key]) errors[key] = i.message;
+      }
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return {
+      ok: true,
+      req: { method: 'POST', path: '/v1/payment-sessions', ...(idem ? { headers: { 'Idempotency-Key': idem } } : {}), body },
+    };
+  },
+};
+
 export const BUILDERS: Record<string, BuilderDef> = Object.fromEntries(
-  [createBuilder, retrieveBuilder, listBuilder, refundBuilder, balanceBuilder].map((b) => [b.id, b]),
+  [createBuilder, createMbwayBuilder, retrieveBuilder, listBuilder, refundBuilder, balanceBuilder].map((b) => [b.id, b]),
 );

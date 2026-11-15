@@ -3,6 +3,7 @@ import { PageHeader, Tabs } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 import { ActivityPanel } from './ActivityPanel';
 import { ChangePasswordCard } from './ChangePasswordCard';
+import { MarketingPreferenceCard } from './MarketingPreferenceCard';
 import { PayoutAccountsPanel } from './PayoutAccountsPanel';
 import { PricingPanel } from './PricingPanel';
 import { ProfilePanel } from './ProfilePanel';
@@ -39,7 +40,16 @@ export function SettingsPage() {
         value={tab}
         onChange={(t) => setParams(t === 'profile' ? {} : { tab: t }, { replace: true })}
         items={[
-          { id: 'profile', label: 'Profile', content: <ProfilePanel /> },
+          {
+            id: 'profile',
+            label: 'Profile',
+            content: (
+              <>
+                <ProfilePanel />
+                <MarketingPreferenceCard />
+              </>
+            ),
+          },
           { id: 'security', label: 'Security', content: <SecurityPanel /> },
           { id: 'payouts', label: 'Payouts', content: <PayoutAccountsPanel /> },
           { id: 'pricing', label: 'Pricing', content: <PricingPanel /> },

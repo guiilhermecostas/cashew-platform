@@ -10,6 +10,7 @@ import {
   PayoutAccountRequestBodySchema,
 } from '@cashew/shared';
 import { AppError, Errors, parse } from '../../lib/errors.js';
+import { UploadGuard } from '../../lib/upload-guard.js';
 import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
 import { readDocument, removeDocument, storeDocument } from './documents.js';
 import {
@@ -41,6 +42,14 @@ export async function kycRoutes(app: FastifyInstance) {
   const { env, audit } = ctx;
   const lim = (max: number, timeWindow: string) => ({ rateLimit: { max: env.isTest ? max * 1000 : max, timeWindow } });
   const timers = new Set<NodeJS.Timeout>();
+  // Upload budgets and the free-space floor of the disk that holds the documents (AUDIT-HTTP-11).
+  const MB = 1024 * 1024;
+  const uploads = new UploadGuard({
+    dir: env.UPLOAD_DIR,
+    minFreeBytes: env.UPLOAD_MIN_FREE_MB * MB,
+    perClientBytesPerHour: env.UPLOAD_IP_BUDGET_MB * MB,
+    globalBytesPerHour: env.UPLOAD_GLOBAL_BUDGET_MB * MB,
+  });
   const state = (accountId: string) => buildKycState(ctx, accountId);
   /** A malformed id can never belong to anybody, so it is reported exactly like an unknown one. */
   const idParam = (req: { params: unknown }): string => {
@@ -79,6 +88,12 @@ export async function kycRoutes(app: FastifyInstance) {
     const accountId = req.auth!.account.id;
     assertEditable(await loadAccount(ctx, accountId));
     if (!req.isMultipart()) throw new AppError('file_rejected', 'Send the document as multipart/form-data.', 415);
+    // Before the body is read: the declared size against the byte budgets and the free space of the disk.
+    const declared = Number(req.headers['content-length']);
+    await uploads.check(
+      req.ip,
+      Number.isFinite(declared) && declared > 0 ? Math.min(declared, KYC_MAX_FILE_BYTES + 64 * 1024) : KYC_MAX_FILE_BYTES,
+    );
 
     const fields: Record<string, string> = {};
     let file: { data: Buffer; mime: string; name: string | undefined } | undefined;
@@ -111,6 +126,7 @@ export async function kycRoutes(app: FastifyInstance) {
       declaredMime: file.mime,
       data: file.data,
     });
+    uploads.record(req.ip, file.data.length);
     // slot / kind / side only: never the file name (it is the person's own text)
     await audit.record('kyc.document_uploaded', actorOf(req), { documentId: id, type: choice.type, kind: choice.kind, side: choice.side });
     return reply.status(201).send(await state(accountId));

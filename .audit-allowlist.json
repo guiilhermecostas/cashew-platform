@@ -1,0 +1,12 @@
+{
+  "$comment": "Time-boxed exceptions for scripts/audit-gate.mjs (the CI `audit` job). Every entry needs id, package, reason, mitigation and an expiry date. An expired entry fails the gate again. Never add an entry without a date; never lower the audit level instead.",
+  "exceptions": [
+    {
+      "id": "GHSA-mrhx-c7xc-m3w5",
+      "package": "zod",
+      "reason": "Memory exhaustion when validation parses an oversized collection that has size constraints. The fixed release (4.6.7+) is a MAJOR version: the 3.x line has no patch, and moving every schema of the shared contract to zod 4 is a project of its own, not a patch.",
+      "mitigation": "Every JSON body is capped at 100 KB by the server, and plugins/body-guards.ts refuses arrays longer than 2 000 elements, more than 5 000 values and nesting deeper than 32 before any schema runs (tested in backend/test/http-hardening.test.ts).",
+      "expires": "2027-02-12"
+    }
+  ]
+}
