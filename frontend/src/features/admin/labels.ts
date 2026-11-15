@@ -44,7 +44,12 @@ export const WITHDRAWAL_TONE: Record<PayoutStatus, Tone> = {
 };
 export const networkLabel = (n: PayoutNetwork | null): string => (n ? PAYOUT_NETWORK_META[n].label : '—');
 
-export const ROLE_LABEL: Record<StaffRole, string> = { support: 'Support', reviewer: 'Reviewer', admin: 'Administrator' };
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  support: 'Support',
+  reviewer: 'Reviewer',
+  admin: 'Administrator',
+  custom: 'Custom access',
+};
 
 export const DOCUMENT_LABEL: Record<string, string> = {
   identity_document: 'Identity document',
@@ -61,3 +66,39 @@ export const MASKED_FIELDS: ReadonlySet<string> = new Set(['registrationNumber',
 
 export const formatBytes = (n: number) =>
   n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/** What an audit event type reads like on the overview. Unknown types fall back to their last two words ("kyc.approved" → "Kyc approved"). */
+const EVENT_LABEL: Record<string, string> = {
+  'admin.login.success': 'Staff signed in',
+  'admin.login.failed': 'Failed staff sign-in',
+  'admin.login.challenge': 'Staff sign-in started',
+  'admin.mfa.failed': 'Wrong authenticator code',
+  'admin.step_up': 'Fresh code confirmed',
+  'admin.step_up.failed': 'Wrong code for a decision',
+  'admin.password.changed': 'Staff password changed',
+  'admin.staff.created': 'Staff member added',
+  'admin.staff.invited': 'Team member invited',
+  'admin.staff.invite_resent': 'Invitation sent again',
+  'admin.staff.invite_revoked': 'Invitation revoked',
+  'admin.staff.invite_accepted': 'Invitation accepted',
+  'admin.staff.permissions_changed': 'Staff access changed',
+  'admin.kyc.approved': 'Verification approved',
+  'admin.kyc.rejected': 'Verification rejected',
+  'admin.kyc.details_viewed': 'Application opened',
+  'admin.kyc.document_viewed': 'Document opened',
+  'admin.payout_account.approved': 'Payout wallet approved',
+  'admin.payout_account.rejected': 'Payout wallet rejected',
+  'admin.merchant.blocked': 'Merchant blocked',
+  'admin.merchant.unblocked': 'Merchant unblocked',
+  'admin.acquirer.updated': 'Provider keys changed',
+  'admin.fees.rule_set': 'Fee rate changed',
+  'login.success': 'Merchant signed in',
+  'login.mfa_challenge': 'Merchant sign-in (code asked)',
+  'login.mfa_failed': 'Wrong merchant authenticator code',
+  'user.signup': 'Merchant signed up',
+  'signup.started': 'Sign-up started',
+  'login.failed': 'Failed merchant sign-in',
+  'kyc.submitted': 'Verification submitted',
+  'payout.created': 'Withdrawal requested',
+};
+export const eventLabel = (type: string): string => EVENT_LABEL[type] ?? humanize(type.split('.').slice(-2).join(' ').replace(/_/g, ' '));

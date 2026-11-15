@@ -1,7 +1,12 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderApp, session, unauthorized } from '../../test/helpers';
+
+// The page is a lazy chunk (it pulls in the phone-number library): load it once up front so the first test does not pay for it.
+beforeAll(async () => {
+  await import('./SignupPage');
+}, 120000);
 
 configure({ asyncUtilTimeout: 6000 });
 vi.setConfig({ testTimeout: 30000 });

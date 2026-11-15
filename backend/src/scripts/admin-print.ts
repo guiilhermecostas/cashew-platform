@@ -5,7 +5,8 @@ export function printCredentials(what: 'created' | 'reset', c: StaffCredentials)
   console.log(
     [
       '',
-      `Staff member ${what}: ${c.email} (${c.role})`,
+      `Staff member ${what}: ${c.email} (${c.role === 'admin' ? 'full access' : c.role})`,
+      ...(c.role === 'admin' ? [] : ['  Access             : ' + c.permissions.join(', ')]),
       '',
       '  Temporary password : ' + c.temporaryPassword,
       '  Authenticator key  : ' + c.totpSecret,

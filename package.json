@@ -38,7 +38,9 @@
     "account:export": "npm run account:export -w @cashew/backend --",
     "account:anonymize": "npm run account:anonymize -w @cashew/backend --",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "smoke:prod": "npm run smoke:prod -w @cashew/backend"
+    "smoke:prod": "npm run smoke:prod -w @cashew/backend",
+    "check:budget": "npm run check:budget -w @cashew/frontend",
+    "perf:measure": "node frontend/scripts/perf/measure.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

@@ -17,4 +17,3 @@ export * from './Menu';
 export * from './Code';
 export * from './Stepper';
 export * from './Popover';
-export * from './PhoneInput';

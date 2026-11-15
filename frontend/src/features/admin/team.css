@@ -1,0 +1,94 @@
+/* The team page, the access picker and the invitation pages (ADR-0023). Tokens only: they follow the console's design. */
+.pp {
+  display: grid;
+  gap: var(--sp-3);
+}
+.pp-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.pp-note:empty {
+  display: none;
+}
+.pp-groups {
+  display: grid;
+  gap: var(--sp-3);
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  padding-right: var(--sp-1);
+}
+.pp-area {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.pp-area legend {
+  padding: 0 var(--sp-2);
+  font-weight: 600;
+}
+.pp-area[disabled] {
+  opacity: 0.7;
+}
+.pp-also {
+  color: var(--text);
+}
+.team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.invite-summary {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2, var(--surface));
+}
+.invite-access {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding-left: var(--sp-5);
+}
+.invite-qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+.invite-secret {
+  display: block;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.invite-steps {
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: center;
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-sm);
+}
+.invite-steps li {
+  padding: 2px var(--sp-2);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.invite-steps li[aria-current='step'] {
+  background: var(--brand-soft);
+  color: var(--text);
+  font-weight: 600;
+}

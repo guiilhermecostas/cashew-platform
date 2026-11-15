@@ -28,7 +28,7 @@ const TAG_BYTES = 16;
  * 2^32). The old `v1.<iv>.<tag>.<ciphertext>` values (raw master key, AAD = context) stay readable until `npm run crypto:reencrypt` has rewritten them.
  */
 export function purposeOfAad(aad: string): EncPurpose | 'kyc-doc' {
-  if (/^(user|staff):[^:]+:mfa$/.test(aad)) return 'mfa';
+  if (/^(user|staff|staff-invite):[^:]+:mfa$/.test(aad)) return 'mfa';
   if (/^(bank|payout|payout-request):/.test(aad)) return 'wallet';
   if (/^account:[^:]+:kyc$/.test(aad) || /^docname:/.test(aad)) return 'kyc';
   if (/^webhook:/.test(aad)) return 'webhook';

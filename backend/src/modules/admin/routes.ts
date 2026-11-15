@@ -23,6 +23,8 @@ import { listAdminPayments } from './payments.js';
 import { approveAccount, listPayoutAccounts, rejectAccount } from './payout-accounts.js';
 import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID } from './query.js';
 import { type StaffSessionService } from './session.js';
+import { staffPermissions } from './access.js';
+import { inviteRoutes } from './invites/routes.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
 import { withdrawalRoutes } from './withdrawals-routes.js';
@@ -198,6 +200,10 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
         { id: staffId(req), ...staffActor(req) },
         idParam((req.params as { id?: string }).id, STAFF_ID, 'Staff member not found.'),
         disabled,
+        staffPermissions(req.staff!.staff),
       ),
     );
+
+  // ── invitations and each member's access (ADR-0023) ─────────────────────
+  await app.register(inviteRoutes);
 }

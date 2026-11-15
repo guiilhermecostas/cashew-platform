@@ -1,24 +1,37 @@
-import type { AdminStaffMemberDto, StaffRole } from '@cashew/shared';
+import {
+  FULL_ACCESS_CONFIRMATION,
+  closePermissions,
+  isFullAccess,
+  isSubset,
+  roleFor,
+  type AdminStaffMemberDto,
+  type StaffPermissionsUpdate,
+  type StaffRole,
+} from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
-import type { StaffSessionService } from './session.js';
+import { liveStaffPermissions, staffPermissions } from './access.js';
 import { STAFF_ID } from './query.js';
+import { clearStaffCodeFailures, claimStaffStep, requireStaffCode, wrongStaffCode } from './second-factor.js';
+import type { StaffAuth, StaffSessionService } from './session.js';
 
 interface Row {
   id: string;
   email: string;
   name: string;
   role: StaffRole;
+  permissions: string;
   disabled_at: string | null;
   last_login_at: string | null;
   created_at: string;
 }
-const COLUMNS = 'id, email, name, role, disabled_at, last_login_at, created_at';
+const COLUMNS = 'id, email, name, role, permissions, disabled_at, last_login_at, created_at';
 const toDto = (r: Row): AdminStaffMemberDto => ({
   id: r.id,
   email: r.email,
   name: r.name,
   role: r.role,
+  permissions: staffPermissions(r),
   disabledAt: r.disabled_at,
   lastLoginAt: r.last_login_at,
   createdAt: r.created_at,
@@ -29,8 +42,10 @@ export async function listStaff(ctx: Ctx): Promise<AdminStaffMemberDto[]> {
   return (await ctx.db.all<Row>(`SELECT ${COLUMNS} FROM staff_users ORDER BY created_at, id`)).map(toDto);
 }
 
-/** Two admins disabling each other at the same moment must not leave the console without an admin: the check runs under this lock. */
-const ADMIN_LOCK = 'cashew.staff.admins';
+/** Two admins disabling each other (or one removing the other's access) at the same moment must not leave the console without an admin: the check runs under this lock. */
+export const ADMIN_LOCK = 'cashew.staff.admins';
+
+const outranked = () => new AppError('forbidden', 'This member has access you do not have yourself, so you cannot manage them.', 403);
 
 export async function setStaffDisabled(
   ctx: Ctx,
@@ -38,6 +53,8 @@ export async function setStaffDisabled(
   actor: { id: string; ip: string | null; userAgent: string | null },
   targetId: string,
   disabled: boolean,
+  /** What the acting member holds: they can only manage members whose access lies within their own (ADR-0023). */
+  actorPermissions: readonly string[],
 ): Promise<AdminStaffMemberDto> {
   if (!STAFF_ID.test(targetId)) throw Errors.notFound('Staff member not found.');
   const { db } = ctx;
@@ -45,6 +62,7 @@ export async function setStaffDisabled(
     await db.run('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ADMIN_LOCK);
     const target = await db.one<Row>(`SELECT ${COLUMNS} FROM staff_users WHERE id = ? FOR UPDATE`, targetId);
     if (!target) throw Errors.notFound('Staff member not found.');
+    if (!isSubset(staffPermissions(target), actorPermissions)) throw outranked();
     if (disabled) {
       if (target.id === actor.id) throw new AppError('conflict', 'You cannot disable your own account.', 409);
       if (target.role === 'admin' && !target.disabled_at) {
@@ -66,4 +84,82 @@ export async function setStaffDisabled(
     );
     return toDto({ ...target, disabled_at: at });
   });
+}
+
+/**
+ * Validates a set of permissions to GIVE (an invitation, or a member's new access): closed under what each permission needs, never more than the person
+ * giving it holds, and EVERYTHING only with the typed word. Returns the closed set. Cheap checks only: no code is spent on a refused request.
+ */
+export function checkGrant(
+  requested: readonly string[],
+  giverPermissions: readonly string[],
+  confirmFullAccess: string | undefined,
+): ReturnType<typeof closePermissions> {
+  const perms = closePermissions(requested);
+  if (perms.length === 0) throw Errors.validation('Choose at least one permission.', { permissions: 'Choose at least one permission' });
+  if (!isSubset(perms, giverPermissions))
+    throw new AppError('forbidden', 'You can only give access you have yourself.', 403, { permissions: 'Includes access you do not have' });
+  if (isFullAccess(perms) && confirmFullAccess?.trim() !== FULL_ACCESS_CONFIRMATION)
+    throw Errors.validation(`Type ${FULL_ACCESS_CONFIRMATION} to give full access.`, {
+      confirmFullAccess: `Type ${FULL_ACCESS_CONFIRMATION}`,
+    });
+  return perms;
+}
+
+/**
+ * Changes what a member may do. Rules: not your own access; only members whose access lies within yours; never more than you hold; everything only
+ * with the typed word; a fresh single-use authenticator code (spent in the same transaction as the change); the console always keeps one full-access
+ * member. It applies at once (the permissions are read from the database on every request) and is audited with the names before and after.
+ */
+export async function setStaffPermissions(
+  ctx: Ctx,
+  a: StaffAuth,
+  actor: { ip: string | null; userAgent: string | null },
+  targetId: string,
+  body: StaffPermissionsUpdate,
+): Promise<AdminStaffMemberDto> {
+  if (!STAFF_ID.test(targetId)) throw Errors.notFound('Staff member not found.');
+  const { db } = ctx;
+  const mine = staffPermissions(a.staff);
+  const next = checkGrant(body.permissions, mine, body.confirmFullAccess);
+  if (targetId === a.staff.id) throw new AppError('conflict', 'You cannot change your own access.', 409);
+  const target = await db.one<Row>(`SELECT ${COLUMNS} FROM staff_users WHERE id = ?`, targetId);
+  if (!target) throw Errors.notFound('Staff member not found.');
+  if (!isSubset(staffPermissions(target), mine)) throw outranked();
+
+  const step = await requireStaffCode(ctx, a.staff, body.totpCode, () =>
+    ctx.audit.record('admin.staff.code_failed', actor, { staffId: a.staff.id, action: 'permissions' }),
+  );
+  const result = await db.tx(async () => {
+    await db.run('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ADMIN_LOCK);
+    if (!(await claimStaffStep(ctx, a.staff.id, step))) throw wrongStaffCode(); // spent by a parallel request: only one wins
+    const row = await db.one<Row>(`SELECT ${COLUMNS} FROM staff_users WHERE id = ? FOR UPDATE`, targetId);
+    if (!row) throw Errors.notFound('Staff member not found.');
+    const before = staffPermissions(row);
+    // Re-read under the lock: the member's own access may have changed since the request started, and so may the target's.
+    const mineNow = await liveStaffPermissions(db, a.staff.id);
+    if (!mineNow.includes('staff:manage') || !isSubset(next, mineNow))
+      throw new AppError('forbidden', 'Your access does not include this.', 403);
+    if (!isSubset(before, mineNow)) throw outranked();
+    const role = roleFor(next);
+    if (row.role === 'admin' && role !== 'admin' && !row.disabled_at) {
+      const others = (await db.one<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM staff_users WHERE role = 'admin' AND disabled_at IS NULL AND id != ?",
+        row.id,
+      ))!.n;
+      if (Number(others) === 0)
+        throw new AppError('conflict', 'This is the last full-access member: the console must always keep one.', 409);
+    }
+    await db.run('UPDATE staff_users SET permissions = ?, role = ? WHERE id = ?', JSON.stringify(next), role, row.id);
+    await ctx.audit.record('admin.staff.permissions_changed', actor, {
+      staffId: a.staff.id,
+      targetStaffId: row.id,
+      before,
+      after: next,
+      role,
+    });
+    return toDto({ ...row, permissions: JSON.stringify(next), role });
+  });
+  await clearStaffCodeFailures(ctx, a.staff);
+  return result;
 }

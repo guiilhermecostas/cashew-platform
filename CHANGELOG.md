@@ -4,6 +4,23 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Faster, lighter navigation ([`docs/performance.md`](docs/performance.md))
+
+- **Smaller first load.** The phone-number metadata (~190 kB) and the API documentation (~180 kB) are no longer part of the first screen: Payments, Balances, Developers and Onboarding are on-demand pages like Settings and KPI, and the phone-dependent schemas live in their own modules (`phone-schema.ts`, `signup.ts`, `profile.ts`) with `PhoneInput` out of the UI barrel, so the metadata only loads where it is used. React, the router, React Query and Zod are separate long-lived vendor chunks, so a deploy no longer re-downloads them.
+- **Navigation without waiting.** A page's code starts downloading when its sidebar link is hovered, focused or touched, and the small pages (Payments, Balances, Settings, KPI) are warmed when the browser is idle; a lazy page shows no spinner for the first 150 ms. The Latin Inter font is preloaded.
+- **Guardrails.** `npm run check:budget` fails a build whose entry, initial JavaScript, initial CSS or any on-demand chunk outgrows `frontend/bundle-budget.json`; `npm run perf:measure` (`frontend/scripts/perf/measure.mjs`) measures cold loads, Largest Contentful Paint, layout shift, long tasks and client-side transitions in a real Chrome under desktop and slow-phone profiles.
+- Security is unchanged: the CSP stays strict, nothing is inlined or loaded from a CDN, and sensitive queries (withdrawals, wallets, checkout) keep `staleTime: 0`.
+
+### Staff invitations and permissions ([ADR-0023](docs/adr/0023-staff-invitations-and-permissions.md), [`docs/admin.md`](docs/admin.md))
+
+- **Invite a team member from the console.** Team › Invite a member: the e-mail and exactly which permissions the person gets (presets Support, Reviewer, Finance, Marketing, Full access, or tick each one; permissions that need another bring it along). Selecting every permission is full access and asks for the word `FULL ACCESS`.
+  A fresh authenticator code in the request confirms it. The person gets a single-use link (72 h) and sets their own name, password and authenticator; nothing secret is ever e-mailed or shown to anyone else.
+- **Team page**: Members (access at a glance, Edit access, Disable / Enable) and Invitations (status, invited by, Resend, Revoke). Nobody can invite, edit or disable access beyond their own; not oneself; the last full-access member is protected.
+- **Permissions are data** (migration `0014_staff_invites`: `staff_users.permissions`, role `custom`, table `staff_invites`; existing members keep exactly the access their role gave). The menu, start page and buttons follow the access.
+- **New endpoints**: `GET|POST /api/admin/staff/invites`, `POST …/invites/:id/resend`, `DELETE …/invites/:id`, `PATCH /api/admin/staff/:id/permissions`, and the public `POST /api/admin/invites/start|accept`. New audit events `admin.staff.invited|invite_resent|invite_revoked|invite_accepted|permissions_changed`.
+- `npm run admin:create` accepts `--permissions a,b,c` instead of `--role`.
+- **Production**: apply migration `0014`; the mail transport must work (an invitation whose e-mail failed is shown as such and can be resent).
+
 ### HTTP surface hardening ([ADR-0025](docs/adr/0025-http-surface-hardening.md), [`docs/security.md`](docs/security.md) §16)
 
 - **Rate limits count one client per network.** An IPv6 /64 is one client (it used to be 2^64): the global limiter, every route limiter, the `/v1` failed-key limiter and the upload budget.

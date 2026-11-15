@@ -1,6 +1,11 @@
 import { configure, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderApp, session } from '../../test/helpers';
+
+// The page is a lazy chunk (it pulls in the phone-number library): load it once up front so the first test does not pay for it.
+beforeAll(async () => {
+  await import('./SettingsPage');
+}, 120000);
 
 vi.setConfig({ testTimeout: 20000 });
 configure({ asyncUtilTimeout: 6000 });

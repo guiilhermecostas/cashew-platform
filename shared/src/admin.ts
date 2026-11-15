@@ -27,7 +27,11 @@ import { emailSchema, passwordSchema, totpCodeSchema } from './validators.js';
  */
 
 // ── roles & permissions ─────────────────────────────────────────────────────
-export const STAFF_ROLES = ['support', 'reviewer', 'admin'] as const;
+/**
+ * A member's role is a LABEL derived from the permissions they hold (ADR-0023): `admin` = every permission (full access), `support` and `reviewer` =
+ * exactly that preset, `custom` = anything else. The permissions themselves are the data (`staff_users.permissions`); see ./staff-access.ts.
+ */
+export const STAFF_ROLES = ['support', 'reviewer', 'admin', 'custom'] as const;
 export const StaffRoleSchema = z.enum(STAFF_ROLES);
 export type StaffRole = z.infer<typeof StaffRoleSchema>;
 
@@ -68,6 +72,8 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
     'payouts:process',
   ],
   admin: [...STAFF_PERMISSIONS],
+  /** A custom member's permissions are stored per member: this table has nothing to say about them. */
+  custom: [],
 };
 export const hasPermission = (role: StaffRole, p: StaffPermission): boolean => ROLE_PERMISSIONS[role].includes(p);
 
@@ -181,6 +187,20 @@ export const AdminOverviewSchema = z.object({
   }),
   /** LIVE succeeded payments of the last 30 days, per currency (minor units). */
   volume30d: z.array(z.object({ currency: CurrencySchema, payments: z.number().int(), amount: z.number().int(), fees: z.number().int() })),
+  /**
+   * The same payments per UTC day and currency (days without a payment are left out; the chart fills them with zero). `date` is `YYYY-MM-DD`.
+   * Read-only aggregates: no merchant, customer or payment is identifiable from it.
+   */
+  series30d: z
+    .array(
+      z.object({
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        currency: CurrencySchema,
+        payments: z.number().int(),
+        amount: z.number().int(),
+      }),
+    )
+    .default([]),
 });
 export type AdminOverviewDto = z.infer<typeof AdminOverviewSchema>;
 
@@ -389,6 +409,8 @@ export const AdminAuditPageSchema = paginated(AdminAuditEventSchema);
 
 // ── staff (admin only) ──────────────────────────────────────────────────────
 export const AdminStaffMemberSchema = StaffSchema.extend({
+  /** What the member may do (every permission for `admin`). */
+  permissions: z.array(StaffPermissionSchema),
   disabledAt: IsoDate.nullable(),
   lastLoginAt: IsoDate.nullable(),
   createdAt: IsoDate,

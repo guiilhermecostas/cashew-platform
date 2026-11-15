@@ -21,7 +21,8 @@ import { TeamPage } from './TeamPage';
 import { VerificationDetailPage } from './VerificationDetailPage';
 import { VerificationsPage } from './VerificationsPage';
 import { WithdrawalsPage } from './WithdrawalsPage';
-import { AdminIndexRedirect, ADMIN_HOME, RequirePermission, RequireStaff, StaffGuestOnly } from './guards';
+import { AdminIndexRedirect, ADMIN_HOME, RequirePermission, RequireStaff, StaffGuestOnly, StartPage } from './guards';
+import { AcceptInvitePage } from './AcceptInvitePage';
 import { useNoIndex } from './hooks';
 import { StaffSessionProvider } from './session';
 import './admin.css';
@@ -56,6 +57,7 @@ export default function AdminApp() {
       <Routes>
         <Route index element={<AdminIndexRedirect />} />
         <Route element={<AuthScreens />}>
+          <Route path="invite" element={<AcceptInvitePage />} />
           <Route element={<StaffGuestOnly />}>
             <Route path="login" element={<LoginPage />} />
           </Route>
@@ -65,7 +67,7 @@ export default function AdminApp() {
         </Route>
         <Route element={<RequireStaff />}>
           <Route element={<AdminLayout />}>
-            <Route path="overview" element={<OverviewPage />} />
+            <Route path="overview" element={<StartPage overview={<OverviewPage />} />} />
             <Route element={<RequirePermission permission="merchants:read" />}>
               <Route path="merchants" element={<MerchantsPage />} />
               <Route path="merchants/:accountId" element={<MerchantDetailPage />} />

@@ -273,25 +273,24 @@ export function HomePage() {
     <div className="home">
       <div className="home-head">
         <div className="home-hello">
-          <h1 className="greet">
-            <span>Hello,</span> <b>{user.firstName}</b>
-          </h1>
+          <div className="greet-row">
+            <h1 className="greet">
+              <span>Hello,</span> <b>{user.firstName}</b>
+            </h1>
+            <button
+              type="button"
+              className="icon-btn eye-btn"
+              aria-pressed={hidden}
+              aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
+              title={hidden ? 'Show amounts' : 'Hide amounts'}
+              onClick={toggleHidden}
+            >
+              <Icon name={hidden ? 'eye-off' : 'eye'} />
+            </button>
+          </div>
           <p className="muted">Track the statistics of your payments.</p>
         </div>
         <div className="home-controls">
-          <Button variant="primary" className="home-create" leftIcon={<Icon name="plus" size={14} />} onClick={() => setCreating(true)}>
-            Create payment
-          </Button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-pressed={hidden}
-            aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
-            title={hidden ? 'Show amounts' : 'Hide amounts'}
-            onClick={toggleHidden}
-          >
-            <Icon name={hidden ? 'eye-off' : 'eye'} />
-          </button>
           <Segmented label="Currency" value={currency} onChange={setPicked} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
           <Menu
             label={`Time range: ${periodLabel(days)}`}

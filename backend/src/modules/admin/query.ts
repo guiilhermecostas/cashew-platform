@@ -10,6 +10,7 @@ export const FEE_ID = /^fee_[A-Za-z0-9_-]{3,40}$/;
 export const STAFF_ID = /^stf_[A-Za-z0-9_-]{16,40}$/;
 export const NOTIF_ID = /^ntf_[A-Za-z0-9_-]{16,40}$/;
 export const CAMPAIGN_ID = /^cmp_[A-Za-z0-9_-]{16,40}$/;
+export const INVITE_ID = /^inv_[A-Za-z0-9_-]{16,40}$/;
 
 /** A path parameter of the expected shape, or the same 404 as an unknown record (no hint about what exists). */
 export function idParam(raw: unknown, shape: RegExp, what = 'Not found.'): string {

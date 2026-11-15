@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
-import { hasPermission, type StaffPermission } from '@cashew/shared';
+import type { StaffPermission } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { safeEqual } from '../../lib/crypto.js';
 import { buildIpAllowList } from '../../lib/ip-allowlist.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { assertAllowedOrigin, SAFE_METHODS } from '../../plugins/guards.js';
+import { holdsPermission } from './access.js';
 import { staffCookieName, stepUpUntil, type StaffAuth, type StaffSessionService } from './session.js';
 
 declare module 'fastify' {
@@ -66,12 +67,12 @@ export const requireStaff: preHandlerAsyncHookHandler = async (req) => {
     throw new AppError('password_change_required', 'Replace your temporary password to continue.', 403);
 };
 
-/** The role must grant the permission (the single table lives in @cashew/shared, so the web app hides exactly what the server would refuse). */
+/** The member must hold the permission (read from the database on every request; the catalogue lives in @cashew/shared, so the web app hides what the server would refuse). */
 export const requirePermission =
   (permission: StaffPermission): preHandlerAsyncHookHandler =>
   async (req) => {
     if (!req.staff) throw Errors.unauthorized();
-    if (!hasPermission(req.staff.staff.role, permission)) throw Errors.forbidden('Your role does not allow this.');
+    if (!holdsPermission(req.staff.staff, permission)) throw Errors.forbidden('Your access does not include this.');
   };
 
 /** Step-up: an authenticator code was entered in this session within the last few minutes. Required by every decision. */

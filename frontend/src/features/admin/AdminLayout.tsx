@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { StaffPermission } from '@cashew/shared';
 import { SkipLink } from '../../components/SkipLink';
-import { Avatar, Badge, Icon, Menu, MenuHeader, MenuItem, MenuSeparator, type IconName } from '../../components/ui';
-import { useMediaQuery } from '../../lib/hooks';
+import { Avatar, Badge, Icon, Menu, MenuHeader, MenuItem, MenuLabel, MenuSeparator, type IconName } from '../../components/ui';
+import { useMediaQuery, usePersistentState } from '../../lib/hooks';
+import { beginShellAnimation } from '../../lib/shell';
+import { useTheme } from '../../lib/theme';
 import { ROLE_LABEL } from './labels';
 import { useAuthedStaff } from './session';
 
@@ -15,7 +17,7 @@ interface NavItem {
   permission?: StaffPermission;
 }
 const NAV: Array<{ label: string; items: NavItem[] }> = [
-  { label: 'Overview', items: [{ to: '/admin/overview', label: 'Overview', icon: 'home' }] },
+  { label: 'Main menu', items: [{ to: '/admin/overview', label: 'Overview', icon: 'home', permission: 'merchants:read' }] },
   {
     label: 'Operations',
     items: [
@@ -93,6 +95,7 @@ function SideNav({ onNavigate }: { onNavigate: () => void }) {
 
 function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
   const { staff, logout } = useAuthedStaff();
+  const [theme, setTheme] = useTheme();
   const navigate = useNavigate();
   const items = (
     <>
@@ -107,6 +110,15 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
       <MenuItem to="/admin/password" icon={<Icon name="lock" />}>
         Change password
       </MenuItem>
+      <MenuSeparator />
+      <MenuLabel>Theme</MenuLabel>
+      <MenuItem keepOpen checked={theme === 'light'} icon={<Icon name="sun" />} onSelect={() => setTheme('light')}>
+        Light
+      </MenuItem>
+      <MenuItem keepOpen checked={theme === 'dark'} icon={<Icon name="moon" />} onSelect={() => setTheme('dark')}>
+        Dark
+      </MenuItem>
+      <MenuSeparator />
       <MenuItem
         danger
         icon={<Icon name="logout" />}
@@ -150,10 +162,20 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
 /** The staff shell: sidebar with only the sections the role may open, a header that always says this is the staff console. */
 export function AdminLayout() {
   const [open, setOpen] = useState(false);
+  const [collapsedPref, setCollapsedPref] = usePersistentState<'0' | '1'>('cw.admin.sidebar', '0', ['0', '1']);
   const location = useLocation();
   const mobile = useMediaQuery('(max-width: 860px)');
   const sidebar = useRef<HTMLElement>(null);
   const { staff } = useAuthedStaff();
+  const collapsed = !mobile && collapsedPref === '1';
+  const toggle = () => {
+    if (mobile) setOpen((o) => !o);
+    else {
+      beginShellAnimation(); // charts wait for the layout to settle instead of redrawing every frame
+      setCollapsedPref(collapsed ? '0' : '1');
+    }
+  };
+  const expanded = mobile ? open : !collapsed;
 
   useEffect(() => {
     if (sidebar.current) (sidebar.current as HTMLElement & { inert: boolean }).inert = mobile && !open;
@@ -166,11 +188,13 @@ export function AdminLayout() {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
   useEffect(() => {
+    // A route change that happens while a dialog is in use (a draft saved by "Send" moves to its own address) must not pull the focus out of it.
+    if (document.activeElement?.closest('[role="dialog"]')) return;
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [location.pathname]);
 
   return (
-    <div className="shell adm-shell">
+    <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
       <SkipLink />
       <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label="Sidebar">
         <div className="side-top">
@@ -192,21 +216,17 @@ export function AdminLayout() {
       {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
       <div className="panel">
         <header className="panel-head">
-          {mobile && (
-            <>
-              <button
-                type="button"
-                className="icon-btn ghost"
-                aria-label="Open navigation"
-                aria-expanded={open}
-                aria-controls="sidebar"
-                onClick={() => setOpen((o) => !o)}
-              >
-                <Icon name="sidebar" />
-              </button>
-              <span className="vr" aria-hidden="true" />
-            </>
-          )}
+          <button
+            type="button"
+            className="icon-btn ghost"
+            aria-label={mobile ? 'Open navigation' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={expanded}
+            aria-controls="sidebar"
+            onClick={toggle}
+          >
+            <Icon name="sidebar" />
+          </button>
+          <span className="vr" aria-hidden="true" />
           <span className="panel-title">{pageTitle(location.pathname)}</span>
           <div className="head-actions">
             <Badge tone="brand">Staff console</Badge>

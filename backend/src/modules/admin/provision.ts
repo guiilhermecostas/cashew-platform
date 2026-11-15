@@ -1,5 +1,15 @@
 import { randomBytes } from 'node:crypto';
-import { StaffRoleSchema, type StaffRole, emailSchema } from '@cashew/shared';
+import {
+  ROLE_PERMISSIONS,
+  STAFF_PERMISSIONS,
+  StaffPermissionSchema,
+  StaffRoleSchema,
+  closePermissions,
+  emailSchema,
+  roleFor,
+  type StaffPermission,
+  type StaffRole,
+} from '@cashew/shared';
 import { z } from 'zod';
 import { isUniqueViolation } from '../../db/client.js';
 import type { Ctx } from '../../lib/context.js';
@@ -8,6 +18,7 @@ import { AppError, parse } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { hashPassword } from '../../lib/password.js';
 import { generateTotpSecret, staffTotpUri } from '../../lib/totp.js';
+import { staffPermissions } from './access.js';
 import { staffPasswordSubject } from './auth/lockout.js';
 import { staffKey } from './second-factor.js';
 
@@ -16,13 +27,16 @@ const clearLockouts = (ctx: Ctx, email: string) =>
   ctx.db.run('DELETE FROM login_attempts WHERE subject = ? OR key = ?', staffPasswordSubject(email), staffKey(email));
 
 /**
- * Creating and re-issuing staff accounts. There is no sign-up and no invitation e-mail: an operator with access to the database credentials runs
- * the CLI (`npm run admin:create`), which hands over a one-time temporary password and the authenticator secret. The first sign-in replaces the password.
+ * Creating and re-issuing staff accounts from the command line: an operator with access to the database credentials runs `npm run admin:create`, which
+ * hands over a one-time temporary password and the authenticator secret; the first sign-in replaces the password. This is how the FIRST administrator
+ * is created. Everybody else is invited from the staff console (./invites): see ADR-0023.
  */
 export interface StaffCredentials {
   id: string;
   email: string;
+  /** The label of the access (`admin` = full access, `custom` = a hand-picked list). */
   role: StaffRole;
+  permissions: StaffPermission[];
   /** Shown ONCE by the caller; only its hash is stored. The member must replace it at the first sign-in. */
   temporaryPassword: string;
   /** Base32 authenticator secret, shown ONCE (stored encrypted). */
@@ -40,9 +54,15 @@ const NewStaffSchema = z
       .max(80)
       // eslint-disable-next-line no-control-regex
       .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'Invalid characters'),
-    role: StaffRoleSchema,
+    /** A preset (`support`, `reviewer`, `admin` = full access) ... */
+    role: StaffRoleSchema.exclude(['custom']).optional(),
+    /** ... or an explicit list (`--permissions merchants:read,payments:read`). Exactly one of the two. */
+    permissions: z.array(StaffPermissionSchema).min(1).max(STAFF_PERMISSIONS.length).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => (v.role === undefined) !== (v.permissions === undefined), {
+    message: 'Give either a role or a list of permissions, not both and not neither',
+  });
 
 /** 192 bits of randomness (32 URL-safe characters): far beyond any password policy, and nobody has to invent one. */
 const temporaryPassword = () => randomBytes(24).toString('base64url');
@@ -61,22 +81,26 @@ async function secrets(ctx: Ctx, id: string, email: string) {
 
 export async function createStaff(
   ctx: Ctx,
-  input: { email: string; name: string; role: string },
+  input: { email: string; name: string; role?: string | undefined; permissions?: string[] | undefined },
   createdBy = 'cli',
 ): Promise<StaffCredentials> {
-  const { email, name, role } = parse(NewStaffSchema, input);
+  const parsed = parse(NewStaffSchema, input);
+  const { email, name } = parsed;
+  const permissions = closePermissions(parsed.role ? ROLE_PERMISSIONS[parsed.role] : (parsed.permissions ?? []));
+  const role = roleFor(permissions);
   const id = newId('stf');
   const s = await secrets(ctx, id, email);
   const now = new Date().toISOString();
   try {
     await ctx.db.tx(async () => {
       await ctx.db.run(
-        `INSERT INTO staff_users (id, email, name, role, password_hash, password_changed_at, must_change_password, mfa_secret_enc, created_at, created_by)
-         VALUES (?,?,?,?,?,?,1,?,?,?)`,
+        `INSERT INTO staff_users (id, email, name, role, permissions, password_hash, password_changed_at, must_change_password, mfa_secret_enc, created_at, created_by)
+         VALUES (?,?,?,?,?,?,?,1,?,?,?)`,
         id,
         email,
         name,
         role,
+        JSON.stringify(permissions),
         s.hash,
         now,
         s.enc,
@@ -84,20 +108,20 @@ export async function createStaff(
         createdBy,
       );
       await clearLockouts(ctx, email); // an address that was locked out before this account existed starts clean
-      await ctx.audit.record('admin.staff.created', {}, { staffId: id, role, by: createdBy });
+      await ctx.audit.record('admin.staff.created', {}, { staffId: id, role, permissions, by: createdBy });
     });
   } catch (e) {
     if (isUniqueViolation(e)) throw new AppError('conflict', 'A staff member with this e-mail address already exists.', 409);
     throw e;
   }
-  return { id, email, role, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };
+  return { id, email, role, permissions, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };
 }
 
 /** Lost password or device: a new temporary password and a new authenticator secret; every session is signed out and the member must set a new password. */
 export async function resetStaff(ctx: Ctx, rawEmail: string, resetBy = 'cli'): Promise<StaffCredentials> {
   const { email } = parse(z.object({ email: emailSchema }).strict(), { email: rawEmail });
-  const staff = await ctx.db.one<{ id: string; email: string; role: StaffRole }>(
-    'SELECT id, email, role FROM staff_users WHERE lower(email) = lower(?)',
+  const staff = await ctx.db.one<{ id: string; email: string; role: StaffRole; permissions: string }>(
+    'SELECT id, email, role, permissions FROM staff_users WHERE lower(email) = lower(?)',
     email,
   );
   if (!staff) throw new AppError('not_found', 'No staff member with this e-mail address.', 404);
@@ -120,5 +144,13 @@ export async function resetStaff(ctx: Ctx, rawEmail: string, resetBy = 'cli'): P
     await clearLockouts(ctx, staff.email);
     await ctx.audit.record('admin.staff.reset', {}, { staffId: staff.id, by: resetBy });
   });
-  return { id: staff.id, email: staff.email, role: staff.role, temporaryPassword: s.password, totpSecret: s.secret, otpauthUri: s.uri };
+  return {
+    id: staff.id,
+    email: staff.email,
+    role: staff.role,
+    permissions: staffPermissions(staff),
+    temporaryPassword: s.password,
+    totpSecret: s.secret,
+    otpauthUri: s.uri,
+  };
 }

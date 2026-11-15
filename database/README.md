@@ -6,7 +6,7 @@ strategy: [ADR-0013](../docs/adr/0013-postgresql-on-supabase.md).
 | File           | What it is                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app-role.sql` | **Step 1.** Creates the role the server connects as: `cashew_app` (LOGIN, not superuser, no CREATEDB / CREATEROLE / BYPASSRLS), with its timeouts. Hand-written. Edit the password. |
-| `schema.sql`   | **Step 2.** The complete current schema: 36 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
+| `schema.sql`   | **Step 2.** The complete current schema: 38 tables, indexes, append-only triggers, Row Level Security, privileges, and the `schema_migrations` rows. **Generated: do not edit it.** |
 
 ## Create the database in Supabase (the exact steps)
 

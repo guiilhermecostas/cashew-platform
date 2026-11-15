@@ -1,9 +1,14 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { PayoutAccountDto, PayoutAccountRequestResponse, PayoutNetwork } from '@cashew/shared';
 import { kycState } from '../../test/featureHelpers';
 import { mockApi, renderApp, session } from '../../test/helpers';
+
+// The page is a lazy chunk (it pulls in the phone-number library): load it once up front so the first test does not pay for it.
+beforeAll(async () => {
+  await import('./SettingsPage');
+}, 120000);
 
 vi.setConfig({ testTimeout: 30000 });
 configure({ asyncUtilTimeout: 8000 });

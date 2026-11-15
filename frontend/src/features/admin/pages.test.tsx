@@ -1,6 +1,7 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { STAFF_PERMISSIONS } from '@cashew/shared';
 import { renderApp } from '../../test/helpers';
 import {
   apiError,
@@ -548,10 +549,11 @@ describe('team', () => {
     let disabled = false;
     const m = mockStaffApi({
       ...as('admin', { stepUpUntil: inFuture() }),
+      'GET /api/admin/staff/invites': { body: { data: [] } },
       'GET /api/admin/staff': () => ({
         body: {
           data: [
-            staffMember({ id: 'stf_1', email: 'sam@cash.ew', name: 'Sam Reviewer', role: 'admin' }),
+            staffMember({ id: 'stf_1', email: 'sam@cash.ew', name: 'Sam Reviewer', role: 'admin', permissions: [...STAFF_PERMISSIONS] }),
             staffMember({ disabledAt: disabled ? '2026-04-06T10:00:00.000Z' : null }),
           ],
         },

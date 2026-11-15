@@ -24,6 +24,13 @@ export async function overview(ctx: Ctx, now = new Date()): Promise<AdminOvervie
        FROM payments WHERE mode = 'live' AND status = 'succeeded' AND created_at >= ? GROUP BY currency`,
     month,
   );
+  // One row per UTC day and currency for the chart (created_at is an ISO-8601 UTC string: its first ten characters are the day). Aggregates only.
+  const daily = await db.all<{ day: string; currency: Currency; payments: number; amount: number }>(
+    `SELECT substr(created_at, 1, 10) AS day, currency, COUNT(*) AS payments, COALESCE(SUM(amount), 0) AS amount
+       FROM payments WHERE mode = 'live' AND status = 'succeeded' AND created_at >= ?
+      GROUP BY 1, 2 ORDER BY 1, 2`,
+    month,
+  );
   return {
     merchants: { total: Number(m.total), verified: Number(m.verified), newLast7Days: Number(m.fresh), blocked: Number(m.blocked) },
     queues: {
@@ -35,5 +42,6 @@ export async function overview(ctx: Ctx, now = new Date()): Promise<AdminOvervie
       const v = vol.find((x) => x.currency === currency);
       return { currency, payments: Number(v?.payments ?? 0), amount: Number(v?.amount ?? 0), fees: Number(v?.fees ?? 0) };
     }),
+    series30d: daily.map((d) => ({ date: d.day, currency: d.currency, payments: Number(d.payments), amount: Number(d.amount) })),
   };
 }

@@ -26,6 +26,7 @@ jobs:
       # The backend tests start a real PostgreSQL themselves (embedded-postgres: binaries come with `npm ci`), no service container needed.
       - run: npm test
       - run: npm run build
+      - run: npm run check:budget # the first load must stay light: limits in frontend/bundle-budget.json (docs/performance.md)
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 5

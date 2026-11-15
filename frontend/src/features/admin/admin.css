@@ -1,27 +1,37 @@
 /* Staff console. Built from the shared tokens and components; only what is specific to the console lives here. */
 
-/* ── sign-in screens ── */
-.adm-auth {
-  min-height: 100vh;
-  min-height: 100dvh;
-  background: var(--surface);
-}
-.adm-auth-main {
-  min-height: inherit;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 16px;
-  outline: none;
-}
+/* ── sign-in screens (the split layout is the merchant's: .auth / .auth-main / .auth-side) ── */
 .adm-auth-label {
   margin: -14px 0 22px;
+  display: flex;
+  justify-content: center;
 }
 .adm-auth-note {
   margin-top: var(--sp-6);
   max-width: 360px;
   text-align: center;
+}
+.adm-sc-rows {
+  list-style: none;
+  margin: 14px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.adm-sc-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 4%);
+  color: var(--sc-text, #ece9e3);
+  font-size: 13px;
+}
+.adm-sc-state {
+  color: var(--sc-muted);
+  font-size: 12px;
 }
 
 /* ── lists ── */
@@ -176,9 +186,10 @@
   display: grid;
   gap: var(--sp-3);
   padding: var(--sp-4);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--surface);
+  /* a flat tile inside the provider's card, like the merchant dashboard's tiles: the panel's own colour, no second border */
+  background: var(--panel);
 }
 .adm-acq h3 {
   margin: 0;
@@ -198,4 +209,247 @@
   border-radius: var(--radius-sm);
   background: var(--control-bg);
   font: 12px/1.5 var(--mono);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Look and feel shared with the merchant panel. Everything below is scoped to the console's shell (.adm-shell) so it can never change the
+   merchant app, and it only uses the app's own tokens.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── page rhythm: header, then sections, with one gap between them ── */
+.adm-shell .content-inner {
+  display: grid;
+  gap: var(--sp-5);
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.adm-shell .page-head {
+  margin-bottom: 0;
+}
+.adm-shell .page-head > div:first-child {
+  min-width: 0;
+}
+.adm-page {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+/* ── KPI tiles: the merchant dashboard's flat tile (home.css .home-stat), laid out in a grid ── */
+.adm-tiles {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 340px) {
+  .adm-tiles-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 560px) {
+  .adm-tiles-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .adm-tiles-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .adm-tiles-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.card.adm-tile {
+  padding: 14px 16px;
+}
+.adm-tile-cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.adm-tile-hot .home-stat-value {
+  color: var(--accent-text);
+}
+.adm-queue-link {
+  margin-left: auto;
+  font-weight: 600;
+  font-size: var(--font-sm);
+  color: var(--accent-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.adm-queue-link:hover {
+  text-decoration: underline;
+}
+
+/* ── overview: chart + activity ── */
+.adm-split {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .adm-split {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  }
+}
+.adm-volume .tx-head {
+  align-items: flex-start;
+}
+.adm-volume .tx-head .row {
+  align-items: center;
+  gap: 12px;
+}
+.adm-volume-empty {
+  padding: 36px 0;
+  text-align: center;
+}
+.adm-activity-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.adm-activity-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px var(--card-pad);
+  border-top: 1px solid var(--border);
+  font-size: var(--font-base);
+}
+.adm-activity-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-activity-empty {
+  padding: 12px var(--card-pad) var(--card-pad);
+}
+
+/* ── a table inside a card is flush with the card: no second border, no second shadow ── */
+.adm-shell .card > .table-wrap {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: none;
+  margin-top: 12px;
+}
+.adm-shell .card > .card {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow: none;
+  margin-top: 12px;
+}
+.adm-shell .table tbody th[scope='row'] {
+  height: var(--row-h);
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border);
+}
+.adm-shell .table tbody tr:last-child th[scope='row'] {
+  border-bottom: 0;
+}
+.adm-shell .table td.num,
+.adm-shell .table td.right {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── people and avatars in lists ── */
+.adm-person-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* in a table the name keeps a readable width and the table scrolls inside its card (never the page) */
+  min-width: 210px;
+}
+.adm-person .adm-person-cell {
+  min-width: 0;
+}
+.adm-person-cell .avatar {
+  flex: none;
+}
+
+/* ── the merchant panel's filter bar: search first, then the selects, one line that wraps ── */
+.adm-filters {
+  align-items: center;
+}
+.adm-filters .field {
+  min-width: 150px;
+}
+.adm-filters .adm-search {
+  min-width: 280px;
+  max-width: 100%;
+}
+
+/* ── detail pages: content cards on the left, a summary on the right ── */
+.adm-detail {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.adm-detail-main,
+.adm-detail-aside {
+  min-width: 0;
+}
+@media (min-width: 1180px) {
+  .adm-detail {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .adm-detail-aside {
+    position: sticky;
+    top: 0;
+    order: 2;
+  }
+  .adm-detail-main {
+    order: 1;
+  }
+}
+@media (max-width: 1179px) {
+  .adm-detail-aside {
+    order: -1;
+  }
+}
+.adm-detail-aside .adm-kv > div {
+  grid-template-columns: minmax(96px, 40%) minmax(0, 1fr);
+}
+.adm-h2 {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+/* ── the account menu's cards and badges sit on one line without crowding the title on small screens ── */
+@media (max-width: 560px) {
+  .adm-shell .head-actions .badge:not(:first-child) {
+    display: none;
+  }
+}
+
+/* ── responsive: lists and tables never widen the page; they scroll inside their card ── */
+.adm-shell .content,
+.adm-shell .content-inner {
+  min-width: 0;
+}
+
+/* ── tile labels line up whether or not a tile has a chip ── */
+.adm-tile .home-stat-top {
+  min-height: 22px;
+}
+.adm-activity-list {
+  margin-top: 4px;
+}
+/* ── the summary column is narrow: a card's title and its button wrap instead of pushing the button out of the card ── */
+.adm-detail-aside .card-head {
+  flex-wrap: wrap;
+}
+.adm-detail-aside .card-head > div:first-child {
+  flex: 1 1 160px;
+  min-width: 0;
 }

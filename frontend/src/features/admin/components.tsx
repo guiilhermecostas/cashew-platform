@@ -1,7 +1,22 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import type { KycStatus, PayoutAccountStatus, PayoutStatus } from '@cashew/shared';
-import { Badge, Banner, Button, DataTable, Dialog, EmptyState, Input, Textarea, useToast, type Column } from '../../components/ui';
+import { Link } from 'react-router-dom';
+import {
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  DataTable,
+  Dialog,
+  EmptyState,
+  Icon,
+  Input,
+  Skeleton,
+  Textarea,
+  useToast,
+  type Column,
+} from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { isApiError } from '../../lib/api';
 import { useDebouncedCallback, useSubmit } from '../../lib/hooks';
@@ -16,13 +31,68 @@ export const WithdrawalBadge = ({ status }: { status: PayoutStatus }) => (
   <Badge tone={WITHDRAWAL_TONE[status]}>{WITHDRAWAL_LABEL[status]}</Badge>
 );
 
-/** A person: name over e-mail address. */
+/** A person: initials, then the name over the e-mail address. */
 export function Person({ name, email }: { name: string; email: string | null }) {
   return (
-    <div className="adm-cell">
-      <span className="trunc">{name}</span>
-      {email && <span className="muted small trunc">{email}</span>}
+    <div className="adm-person-cell">
+      <Avatar name={name} src={null} />
+      <div className="adm-cell">
+        <span className="trunc">{name}</span>
+        {email && <span className="muted small trunc">{email}</span>}
+      </div>
     </div>
+  );
+}
+
+export interface TileChip {
+  tone: 'up' | 'down' | 'flat';
+  text: string;
+}
+
+/**
+ * A KPI tile, the same flat tile as the merchant dashboard's: the panel's own colour, a small label, a big number and a caption.
+ * `to` adds an "Open queue" link (the caller leaves it out when the role cannot open the page); `emphasis` marks a queue that needs attention.
+ */
+export function KpiTile({
+  label,
+  value,
+  caption,
+  chip,
+  loading,
+  to,
+  emphasis,
+}: {
+  label: string;
+  value: string;
+  caption: string;
+  chip?: TileChip | string | undefined;
+  loading?: boolean;
+  to?: string | undefined;
+  emphasis?: boolean;
+}) {
+  const c: TileChip | undefined = typeof chip === 'string' ? { tone: 'flat', text: chip } : chip;
+  return (
+    <article className={`card home-stat adm-tile${emphasis ? ' adm-tile-hot' : ''}`} aria-label={label} aria-busy={loading || undefined}>
+      <div className="home-stat-top">
+        <span className="home-stat-label">{label}</span>
+        {c && (
+          <span className={`chip chip-${c.tone}`}>
+            {c.tone === 'up' && <Icon name="trend-up" size={13} />}
+            {c.tone === 'down' && <Icon name="trend-down" size={13} />}
+            {c.text}
+          </span>
+        )}
+      </div>
+      <div className="home-stat-value num">{loading ? <Skeleton width={72} height={26} /> : value}</div>
+      <div className="home-stat-cap adm-tile-cap">
+        <span>{loading ? <Skeleton width={110} height={12} /> : caption}</span>
+        {to && (
+          <Link to={to} className="adm-queue-link">
+            Open queue →
+          </Link>
+        )}
+      </div>
+    </article>
   );
 }
 

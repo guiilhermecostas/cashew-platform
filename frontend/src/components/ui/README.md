@@ -2,6 +2,7 @@
 
 Plain React + CSS (tokens in `src/styles/tokens.css`, component styles in `components.css`). No UI framework.
 Import everything from the barrel: `import { Button, Card, … } from '../../components/ui'` (charts: `../../components/charts`).
+The one exception is `PhoneInput` (and `CountrySelect`): they carry the phone-number metadata (~190 kB), so they are NOT in the barrel; import them directly (`../../components/ui/PhoneInput`) from pages that load on demand (docs/performance.md).
 
 Rules of the kit: every control has a visible label, a focus ring, keyboard support and correct `aria-*`; colour is never the only signal;
 errors are announced (`role="alert"`); motion respects `prefers-reduced-motion`. Use CSS variables (`var(--brand)`, `var(--text-2)`, `var(--border)`…), never hard-coded hex.

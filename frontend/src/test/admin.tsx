@@ -1,4 +1,4 @@
-import { ROLE_PERMISSIONS, requirementsFor, type StaffRole, type StaffSessionDto } from '@cashew/shared';
+import { ROLE_PERMISSIONS, closePermissions, requirementsFor, type StaffRole, type StaffSessionDto } from '@cashew/shared';
 import { mockApi, unauthorized } from './helpers';
 
 /** A staff session as the API returns it. */
@@ -122,9 +122,26 @@ export const staffMember = (over: Record<string, unknown> = {}) => ({
   email: 'lee@cash.ew',
   name: 'Lee Support',
   role: 'support',
+  permissions: closePermissions(ROLE_PERMISSIONS.support),
   disabledAt: null,
   lastLoginAt: '2026-04-05T10:00:00.000Z',
   createdAt: '2026-01-01T10:00:00.000Z',
+  ...over,
+});
+
+/** An invitation as the list returns it (never carries a token or a link). */
+export const staffInvite = (over: Record<string, unknown> = {}) => ({
+  id: 'inv_AAAAAAAAAAAAAAAAAAAA',
+  email: 'rita@cash.ew',
+  permissions: ['merchants:read', 'payments:read'],
+  role: 'custom',
+  status: 'pending',
+  invitedBy: 'Sam Reviewer',
+  createdAt: '2026-04-05T10:00:00.000Z',
+  lastSentAt: '2026-04-05T10:00:00.000Z',
+  sendCount: 1,
+  expiresAt: '2099-04-08T10:00:00.000Z',
+  acceptedAt: null,
   ...over,
 });
 

@@ -2,13 +2,17 @@ import type { ReactNode } from 'react';
 import { Brand } from '../../components/Brand';
 import { SkipLink } from '../../components/SkipLink';
 import { Badge } from '../../components/ui';
+import { StaffShowcase } from './StaffShowcase';
 
-/** Plain centred page for the staff sign-in screens: no marketing panel, just the brand, the console label and the form. */
+/**
+ * The staff sign-in screens: the same split layout as the merchant sign-in (form first in the DOM, so keyboard users reach it before anything
+ * else; the showcase panel only on large screens), with the console label above the form.
+ */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="adm-auth">
+    <div className="auth">
       <SkipLink />
-      <main id="main" className="adm-auth-main" tabIndex={-1}>
+      <main id="main" className="auth-main" tabIndex={-1}>
         <div className="auth-brand">
           <Brand size={34} />
         </div>
@@ -18,6 +22,11 @@ export function AuthShell({ children }: { children: ReactNode }) {
         {children}
         <p className="adm-auth-note muted small">Authorised staff only. Sign-in attempts are recorded.</p>
       </main>
+      <aside className="auth-side" aria-label="About the staff console">
+        <div className="auth-panel">
+          <StaffShowcase />
+        </div>
+      </aside>
     </div>
   );
 }

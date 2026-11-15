@@ -1,15 +1,37 @@
 # Staff console (`/admin`) — operator guide
 
 The staff console is where Cash.ew staff see merchants and sales, review identity verifications, approve payout wallets and process USDT withdrawals. It lives at **`https://<your-app>/admin`** (same site as the dashboard,
-separate sign-in). Design and reasons: [ADR-0014](adr/0014-staff-console.md). API: [`api.md`](api.md#staff-console-apiadmin). Controls: [`security.md`](security.md) section 12.
+separate sign-in). Design and reasons: [ADR-0014](adr/0014-staff-console.md), invitations and permissions [ADR-0023](adr/0023-staff-invitations-and-permissions.md). API: [`api.md`](api.md#staff-console-apiadmin). Controls: [`security.md`](security.md) section 12.
 
-## Roles
+## Access: permissions, presets and full access
 
-| Role       | Can                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `support`  | Read the overview, merchants (incl. their payout wallets, recent activity and **pricing**), payments across all merchants, payout wallets, the **Withdrawals** queue and **Payout settings**, the **Fees** page. Cannot decide or change anything.                                                                                                                                             |
-| `reviewer` | Everything `support` can, plus open verification applications (decrypted details, documents), **approve / reject** verifications and payout wallets, **process withdrawals** (start, mark paid or failed, reveal the address) and **block / unblock** merchant accounts.                                                                                                                       |
-| `admin`    | Everything `reviewer` can, plus **change fees** (platform defaults and each merchant's pricing), **change the withdrawal terms** (platform and per merchant), the **Acquirer** page (the payment provider's keys), **Notifications** and **Marketing › Campaigns**, the **audit trail** and the **team** page (disable / enable staff). Keep this to as few people as possible (two is ideal). |
+What a person can do in the console is a **list of permissions** chosen when they are invited (and changeable later). There is no fixed role to pick: the old names are now just shortcuts and labels
+([ADR-0023](adr/0023-staff-invitations-and-permissions.md)). A permission that needs another one brings it along (for example approving wallets also lets you see wallets and merchants).
+
+| Area                        | Permission                                                    | Lets the person                                                                                                   |
+| --------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Merchants                   | `merchants:read` · `merchants:block`                          | See merchants and the **Overview** · block / unblock a merchant                                                   |
+| Payments                    | `payments:read`                                               | See every payment                                                                                                 |
+| Verifications               | `kyc:review`                                                  | Open applications and documents, approve or reject                                                                |
+| Payout wallets              | `payout_accounts:read` · `…:review`                           | See wallets · approve or reject them                                                                              |
+| Withdrawals                 | `payouts:read` · `payouts:process` · `payout_settings:manage` | See the queue · start, complete or fail a withdrawal and see the address · change the fee, limits, rate and terms |
+| Fees                        | `fees:read` · `fees:manage`                                   | See fees and pricing · change them                                                                                |
+| Acquirer                    | `acquirer:read` · `acquirer:manage`                           | See which provider keys exist (masked) · change them                                                              |
+| Notifications and marketing | `notifications:manage` · `marketing:manage`                   | Send in-app notifications · run e-mail campaigns and their limits                                                 |
+| Audit log                   | `audit:read`                                                  | Read the audit trail                                                                                              |
+| Team                        | `staff:manage`                                                | Invite people, change access, disable and enable accounts                                                         |
+
+**Presets** (shortcuts in the invitation window; you can still tick or untick anything): **Support** (look things up, change nothing), **Reviewer** (verifications, wallets, withdrawals, blocking),
+**Finance** (payments, withdrawals and their settings), **Marketing** (notifications and campaigns) and **Full access**.
+
+**Full access** is what you get by ticking **every** permission (or choosing that preset). It also covers any permission added in a later release. Because it includes moving money, fees, the provider
+keys and the team, it asks you to type `FULL ACCESS`. Keep it to as few people as possible (two is ideal).
+
+**Nobody can give what they do not have.** You can invite, edit, resend, revoke, disable or enable only people whose access is within yours; the permissions you do not hold are shown but not selectable. You
+cannot change your own access, and the last person with full access cannot be disabled or reduced.
+
+The menu, the start page and the buttons follow the access: someone without the Merchants permission lands on the first section they can use, and a section they cannot use is not in their menu.
+The server checks everything again, whatever the browser shows.
 
 ## 1. Create the first administrator
 
@@ -32,9 +54,28 @@ shell history). Then:
 3. You are asked to choose a **new password** (12+ characters, not a common one) and enter a **new** code (the one from sign-in is spent: wait for the next 30-second code).
 4. Clear the terminal. Pass credentials to other people only over a private channel, never e-mail.
 
-More people: the same command with their e-mail and role. `npm run admin:create` refuses an e-mail that already exists.
+More people are normally invited from the console (below). The command is for the first administrator and for recovery; it takes `--role support|reviewer|admin` **or** `--permissions merchants:read,payments:read,…` (exactly one of the two). It refuses an e-mail that already exists.
 
-## 2. Day to day
+## 2. Invite a team member
+
+Needs the **Team** permission (and you can only give access within your own).
+
+1. **Team › Invite a member.** Enter the e-mail, then choose a preset or tick the permissions. Under the list you see a one-line summary of what the person will be able to do. Ticking everything is full access
+   and asks for the word `FULL ACCESS`.
+2. Enter a **fresh code from your own authenticator app** and send. That code confirms the invitation (there is no second prompt).
+3. The person receives an e-mail with a link that works **once** and expires in **72 hours**. The invitation shows under **Team › Invitations** (Pending). **Resend** gives a new link (the old one stops working; at most
+   5 sends, 60 seconds apart); **Revoke** cancels it. Up to 50 invitations can be open.
+4. The person opens the link, chooses a **name and password** (12+ characters), scans the **QR code** (or types the key) into an authenticator app and enters its first code. Only then does the account exist. They
+   are then sent to the normal sign-in. Nobody else sees their password or key.
+5. You and the other full-access members get an e-mail when someone joins. The audit trail records the invitation, resend, revoke and acceptance (`admin.staff.invited|invite_resent|invite_revoked|invite_accepted`).
+
+If the e-mail could not be sent, the console says so (the invitation exists): fix the mail settings and use **Resend**. An invitation link is a secret: never forward it. Anyone with the link and a working
+authenticator app could join, so if it went to the wrong place, **Revoke** it and invite again.
+
+**Change someone's access:** Team › Members › **Edit access**, pick the new list, enter your authenticator code. It applies immediately, even to a session that is already open. **Disable** signs the person out at once.
+**A lost phone:** an administrator runs `npm run admin:reset` (see below); the person is signed out and receives new credentials over a private channel.
+
+## 3. Day to day
 
 **Verifications** (`reviewer`, `admin`). The queue lists applications waiting for review, oldest first. Open one to read the declared details, the **checklist of documents the merchant's country requires** (what is complete, what is missing; see [kyc-documents.md](kyc-documents.md)) and the documents (each shows the kind and side the merchant chose; a file marked **Other rules** was uploaded under another country's rules and does not count; downloads are attachments). Opening an
 application and each document is written to the audit trail with your staff id. Then **Approve** or **Reject**:
@@ -110,23 +151,23 @@ every verified user and needs its own typed word. Starting a campaign needs the 
 per second and per day (**Sending limits**). Set up a verified sending domain and the footer address first.
 
 **Audit trail** (`admin`). Filter by event type (`admin.` shows everything staff did) or by merchant. Staff events: `admin.login.success|failed|challenge`, `admin.mfa.failed`, `admin.step_up`,
-`admin.password.changed`, `admin.kyc.details_viewed`, `admin.kyc.document_viewed`, `admin.kyc.approved|rejected`, `admin.payout_account.approved|rejected`, `admin.withdrawal.started|paid|failed|address_revealed`, `admin.payout_settings.updated`, `admin.merchant.blocked|unblocked`, `admin.fees.rule_set|rule_deleted`, `admin.acquirer.updated|removed|verified|verify_failed|totp_failed`, `admin.staff.created|reset|disabled|enabled`.
+`admin.password.changed`, `admin.kyc.details_viewed`, `admin.kyc.document_viewed`, `admin.kyc.approved|rejected`, `admin.payout_account.approved|rejected`, `admin.withdrawal.started|paid|failed|address_revealed`, `admin.payout_settings.updated`, `admin.merchant.blocked|unblocked`, `admin.fees.rule_set|rule_deleted`, `admin.acquirer.updated|removed|verified|verify_failed|totp_failed`, `admin.staff.created|reset|disabled|enabled|invited|invite_resent|invite_revoked|invite_accepted|permissions_changed`.
 Entries name the staff id, never an e-mail address or a secret. The trail is a hash chain and cannot be edited.
 
 **Team** (`admin`). Disable a member who leaves (their sessions end at once) or enable them again. You cannot disable yourself or the last active admin.
 
-## 3. Lost device or password
+## 4. Lost device or password
 
 An operator runs `npm run admin:reset -- --email person@your-company.com`: new temporary password and a new authenticator secret, every session of that person is signed out, they must set a new password.
 A disabled member is reset first by enabling them in the Team page.
 
-## 4. Restrict where it can be used (recommended)
+## 5. Restrict where it can be used (recommended)
 
 Set `ADMIN_ALLOWED_IPS` on the server to the fixed addresses of your office or VPN (comma-separated IPs or CIDR ranges, IPv4 or IPv6), for example `203.0.113.7, 198.51.100.0/24`. Every other address then gets a
 plain 404 from `/api/admin`, so the console does not even reveal that it exists. `TRUST_PROXY` must be correct (on Render: `1`), otherwise the server sees the proxy's address, not the visitor's. Keep a way
 to change the variable that does not depend on being inside the allowed network.
 
-## 5. Limits worth knowing
+## 6. Limits worth knowing
 
 - Sessions end after 15 minutes without use and after 8 hours; decisions need a code from the last 5 minutes.
 - Five wrong passwords or codes lock that e-mail address for 15 minutes (doubling), exactly like merchants.

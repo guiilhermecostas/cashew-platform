@@ -1,8 +1,9 @@
 import type { FastifyReply } from 'fastify';
-import { ROLE_PERMISSIONS, STAFF_STEP_UP_MINUTES, type StaffRole, type StaffSessionDto } from '@cashew/shared';
+import { STAFF_STEP_UP_MINUTES, type StaffRole, type StaffSessionDto } from '@cashew/shared';
 import type { Db } from '../../db/client.js';
 import type { Ctx } from '../../lib/context.js';
 import { randomToken, sha256 } from '../../lib/crypto.js';
+import { staffPermissions } from './access.js';
 
 /** The staff realm (ADR-0014): its own cookie, its own session table, shorter lifetimes than the merchants'. */
 export const STAFF_IDLE_MS = 15 * 60_000;
@@ -14,6 +15,8 @@ export interface StaffRow {
   email: string;
   name: string;
   role: StaffRole;
+  /** JSON array of permission names: the source of truth (see ./access.ts). */
+  permissions: string;
   password_hash: string;
   password_changed_at: string;
   must_change_password: number;
@@ -63,7 +66,7 @@ export function stepUpUntil(s: StaffSessionRow, now = Date.now()): string | null
 
 export const toStaffSessionDto = (a: StaffAuth): StaffSessionDto => ({
   staff: { id: a.staff.id, email: a.staff.email, name: a.staff.name, role: a.staff.role },
-  permissions: [...ROLE_PERMISSIONS[a.staff.role]],
+  permissions: staffPermissions(a.staff),
   mustChangePassword: a.staff.must_change_password === 1,
   stepUpUntil: stepUpUntil(a.session),
   csrfToken: a.session.csrf_secret,
@@ -135,5 +138,12 @@ export class StaffSessionService {
     const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
     await this.db.run('DELETE FROM staff_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)', cutoff, cutoff);
     await this.db.run('DELETE FROM staff_login_challenges WHERE expires_at < ?', new Date().toISOString());
+    // Invitations that ended (accepted, revoked or expired) more than 90 days ago.
+    const old = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    await this.db.run(
+      'DELETE FROM staff_invites WHERE COALESCE(accepted_at, revoked_at, expires_at) < ? AND (accepted_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < ?)',
+      old,
+      old,
+    );
   }
 }

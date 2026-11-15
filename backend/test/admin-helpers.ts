@@ -19,9 +19,13 @@ export const STAFF_PASSWORD = 'staff-horse-battery-staple-7';
 export async function makeStaff(
   t: TestCtx,
   role: StaffRole = 'admin',
-  opts: { temporary?: boolean; email?: string; name?: string } = {},
+  opts: { temporary?: boolean; email?: string; name?: string; permissions?: string[] } = {},
 ): Promise<TestStaff> {
-  const c = await createStaff(t.app.ctx, { email: opts.email ?? uniqueEmail(), name: opts.name ?? `Test ${role}`, role });
+  const c = await createStaff(t.app.ctx, {
+    email: opts.email ?? uniqueEmail(),
+    name: opts.name ?? `Test ${role}`,
+    ...(opts.permissions ? { permissions: opts.permissions } : { role }),
+  });
   let password = c.temporaryPassword;
   if (!opts.temporary) {
     const { hashPassword } = await import('../src/lib/password.js');
@@ -32,7 +36,7 @@ export async function makeStaff(
       c.id,
     );
   }
-  return { id: c.id, email: c.email, role, password, secret: c.totpSecret };
+  return { id: c.id, email: c.email, role: c.role, password, secret: c.totpSecret };
 }
 
 /** A valid authenticator code that was NOT used yet (replay protection is moved back first; use one code twice to test replay). */

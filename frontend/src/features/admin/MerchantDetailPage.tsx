@@ -100,9 +100,9 @@ export function MerchantDetailPage() {
           </>
         }
       />
-      <div className="stack">
-        <AccountStatusCard merchant={m} />
-        <div className="grid cols-2">
+      <div className="adm-detail">
+        <aside className="adm-detail-aside stack" aria-label="Summary">
+          <AccountStatusCard merchant={m} />
           <Card as="section" aria-label="Verification">
             <CardHeader title="Verification" level={2} />
             <CardBody>
@@ -141,80 +141,81 @@ export function MerchantDetailPage() {
               </CardBody>
             )}
           </Card>
-        </div>
+        </aside>
+        <div className="adm-detail-main stack">
+          <Card as="section" aria-label="People">
+            <CardHeader title="People" subtitle="Everyone who can sign in to this account" level={2} />
+            <div className="adm-people">
+              {m.users.map((u) => (
+                <div key={u.userId} className="adm-person">
+                  <Person name={u.name} email={u.email} />
+                  <span className="muted small">{u.phone}</span>
+                  <span className="row wrap">
+                    <Badge tone={u.emailVerified ? 'good' : 'warn'}>{u.emailVerified ? 'E-mail verified' : 'E-mail not verified'}</Badge>
+                    <Badge tone={u.mfaEnabled ? 'good' : 'neutral'}>{u.mfaEnabled ? 'Two-step on' : 'Two-step off'}</Badge>
+                  </span>
+                  <span className="muted small">{u.lastLoginAt ? `Last sign-in ${formatDateTime(u.lastLoginAt)}` : 'Never signed in'}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
 
-        <Card as="section" aria-label="People">
-          <CardHeader title="People" subtitle="Everyone who can sign in to this account" level={2} />
-          <div className="adm-people">
-            {m.users.map((u) => (
-              <div key={u.userId} className="adm-person">
-                <Person name={u.name} email={u.email} />
-                <span className="muted small">{u.phone}</span>
-                <span className="row wrap">
-                  <Badge tone={u.emailVerified ? 'good' : 'warn'}>{u.emailVerified ? 'E-mail verified' : 'E-mail not verified'}</Badge>
-                  <Badge tone={u.mfaEnabled ? 'good' : 'neutral'}>{u.mfaEnabled ? 'Two-step on' : 'Two-step off'}</Badge>
-                </span>
-                <span className="muted small">{u.lastLoginAt ? `Last sign-in ${formatDateTime(u.lastLoginAt)}` : 'Never signed in'}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
+          <section aria-label="Payout wallets" className="stack stack-2">
+            <h2 className="adm-h2">Payout wallets</h2>
+            <DataTable
+              caption="Payout wallets of this merchant"
+              columns={payoutColumns()}
+              rows={m.payoutAccounts}
+              rowKey={(a) => a.id}
+              empty={<EmptyState icon={null} title="No payout wallets" />}
+            />
+            {can('payout_accounts:read') && m.payoutAccounts.some((a) => a.status === 'in_review') && (
+              <p className="muted small">
+                One is waiting for a decision: <Link to="/admin/payout-accounts">open the payout wallets queue</Link>.
+              </p>
+            )}
+          </section>
 
-        <section aria-label="Payout wallets" className="stack stack-2">
-          <h2 className="adm-h2">Payout wallets</h2>
-          <DataTable
-            caption="Payout wallets of this merchant"
-            columns={payoutColumns()}
-            rows={m.payoutAccounts}
-            rowKey={(a) => a.id}
-            empty={<EmptyState icon={null} title="No payout wallets" />}
-          />
-          {can('payout_accounts:read') && m.payoutAccounts.some((a) => a.status === 'in_review') && (
-            <p className="muted small">
-              One is waiting for a decision: <Link to="/admin/payout-accounts">open the payout wallets queue</Link>.
-            </p>
+          {can('fees:read') && (
+            <section aria-label="Pricing" className="stack stack-2">
+              <h2 className="adm-h2">Pricing</h2>
+              <PricingEditor accountId={m.accountId} />
+            </section>
           )}
-        </section>
 
-        {can('fees:read') && (
-          <section aria-label="Pricing" className="stack stack-2">
-            <h2 className="adm-h2">Pricing</h2>
-            <PricingEditor accountId={m.accountId} />
+          {can('payouts:read') && (
+            <section aria-label="Withdrawal terms" className="stack stack-2">
+              <h2 className="adm-h2">Withdrawals</h2>
+              <MerchantPayoutTerms accountId={m.accountId} />
+            </section>
+          )}
+
+          <section aria-label="Recent payments" className="stack stack-2">
+            <h2 className="adm-h2">Recent payments</h2>
+            <DataTable
+              caption="Recent payments of this merchant"
+              columns={paymentColumns}
+              rows={m.recentPayments}
+              rowKey={(p) => p.id}
+              empty={<EmptyState icon={null} title="No payments yet" />}
+            />
           </section>
-        )}
 
-        {can('payouts:read') && (
-          <section aria-label="Withdrawal terms" className="stack stack-2">
-            <h2 className="adm-h2">Withdrawals</h2>
-            <MerchantPayoutTerms accountId={m.accountId} />
+          <section aria-label="Recent activity" className="stack stack-2">
+            <h2 className="adm-h2">Recent activity</h2>
+            <DataTable
+              caption="Recent security activity of this merchant"
+              columns={[
+                { key: 'type', header: 'Event', cell: (a) => <span className="mono">{a.type}</span> },
+                { key: 'ts', header: 'When', cell: (a) => <span className="nowrap">{formatDateTime(a.ts)}</span> },
+                { key: 'ip', header: 'IP address', cell: (a) => a.ip ?? '—' },
+              ]}
+              rows={m.recentActivity}
+              rowKey={(a) => String(a.id)}
+              empty={<EmptyState icon={null} title="No recorded activity" />}
+            />
           </section>
-        )}
-
-        <section aria-label="Recent payments" className="stack stack-2">
-          <h2 className="adm-h2">Recent payments</h2>
-          <DataTable
-            caption="Recent payments of this merchant"
-            columns={paymentColumns}
-            rows={m.recentPayments}
-            rowKey={(p) => p.id}
-            empty={<EmptyState icon={null} title="No payments yet" />}
-          />
-        </section>
-
-        <section aria-label="Recent activity" className="stack stack-2">
-          <h2 className="adm-h2">Recent activity</h2>
-          <DataTable
-            caption="Recent security activity of this merchant"
-            columns={[
-              { key: 'type', header: 'Event', cell: (a) => <span className="mono">{a.type}</span> },
-              { key: 'ts', header: 'When', cell: (a) => <span className="nowrap">{formatDateTime(a.ts)}</span> },
-              { key: 'ip', header: 'IP address', cell: (a) => a.ip ?? '—' },
-            ]}
-            rows={m.recentActivity}
-            rowKey={(a) => String(a.id)}
-            empty={<EmptyState icon={null} title="No recorded activity" />}
-          />
-        </section>
+        </div>
       </div>
     </>
   );

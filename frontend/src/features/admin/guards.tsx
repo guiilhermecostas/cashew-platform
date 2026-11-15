@@ -47,19 +47,62 @@ export function StaffGuestOnly({ children }: { children?: ReactNode }) {
   return <>{children ?? <Outlet />}</>;
 }
 
+/** Where a member lands: the first section their access includes, in the order of the menu. The overview needs the merchants permission. */
+const LANDING: Array<[string, StaffPermission]> = [
+  ['/admin/overview', 'merchants:read'],
+  ['/admin/merchants', 'merchants:read'],
+  ['/admin/payments', 'payments:read'],
+  ['/admin/verifications', 'kyc:review'],
+  ['/admin/withdrawals', 'payouts:read'],
+  ['/admin/payout-accounts', 'payout_accounts:read'],
+  ['/admin/notifications', 'notifications:manage'],
+  ['/admin/marketing', 'marketing:manage'],
+  ['/admin/fees', 'fees:read'],
+  ['/admin/acquirer', 'acquirer:read'],
+  ['/admin/audit', 'audit:read'],
+  ['/admin/team', 'staff:manage'],
+];
+export const firstAllowedPath = (can: (p: StaffPermission) => boolean): string | null => LANDING.find(([, p]) => can(p))?.[0] ?? null;
+
 export function ForbiddenPage() {
   return (
     <EmptyState
       icon="lock"
       title="You do not have access to this section"
-      description="Your role does not include it. If you think this is a mistake, ask an administrator."
-      action={
-        <LinkButton to={ADMIN_HOME} variant="primary">
-          Back to the overview
-        </LinkButton>
-      }
+      description="Your access does not include it. If you think this is a mistake, ask an administrator."
+      action={<BackHomeButton />}
     />
   );
+}
+
+/** "Back to the start" goes to the first section the member can open (never to a page that would refuse them). */
+function BackHomeButton() {
+  const { can } = useStaff();
+  const home = firstAllowedPath(can);
+  return home ? (
+    <LinkButton to={home} variant="primary">
+      Go to {home === ADMIN_HOME ? 'the overview' : 'your start page'}
+    </LinkButton>
+  ) : null;
+}
+
+/** A member whose access includes no section yet (the invitation or the change is still being set up). */
+export function NoAccessYet() {
+  return (
+    <EmptyState
+      icon="lock"
+      title="Your account has no access yet"
+      description="You are signed in, but no section is enabled for you. Ask an administrator to give you access."
+    />
+  );
+}
+
+/** The start page: the overview for those who may read it, otherwise the first section they can use. */
+export function StartPage({ overview }: { overview: ReactNode }) {
+  const { can } = useStaff();
+  if (can('merchants:read')) return <>{overview}</>;
+  const home = firstAllowedPath(can);
+  return home ? <Navigate to={home} replace /> : <NoAccessYet />;
 }
 
 /** Renders its children only when the role has the permission; otherwise a clear "no access" page (the server enforces it as well). */

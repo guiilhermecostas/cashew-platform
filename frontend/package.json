@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview",
-    "docs:llm": "node --import tsx scripts/build-llm.ts"
+    "docs:llm": "node --import tsx scripts/build-llm.ts",
+    "check:budget": "node scripts/check-bundle-budget.mjs"
   },
   "dependencies": {
     "@cashew/shared": "*",

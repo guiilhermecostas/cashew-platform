@@ -13,7 +13,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   StaffLoginResponseSchema,
   StaffSessionSchema,
-  hasPermission,
   type StaffDto,
   type StaffLoginRequest,
   type StaffLoginResponse,
@@ -124,7 +123,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
       staff: session?.staff ?? null,
       expired,
       refresh,
-      can: (p) => !!session && session.permissions.includes(p) && hasPermission(session.staff.role, p),
+      can: (p) => !!session && session.permissions.includes(p),
       hasStepUp: () => !!session?.stepUpUntil && Date.parse(session.stepUpUntil) > Date.now(),
       login: (body) => adminPost('/auth/login', body, { schema: StaffLoginResponseSchema, expect401: true }),
       verifyMfa: async (body) => {

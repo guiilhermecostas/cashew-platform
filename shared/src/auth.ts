@@ -1,21 +1,7 @@
 import { z } from 'zod';
-import { emailSchema, mfaCodeSchema, nameSchema, passwordSchema, phoneSchema } from './validators.js';
+import { emailSchema, mfaCodeSchema, passwordSchema } from './validators.js';
 import { IsoDate, OkSchema } from './common.js';
 import { KycStatusSchema } from './enums.js';
-
-export const SignupRequestSchema = z
-  .object({
-    firstName: nameSchema,
-    lastName: nameSchema,
-    email: emailSchema,
-    phone: phoneSchema,
-    password: passwordSchema,
-    acceptTerms: z.literal(true, { errorMap: () => ({ message: 'You must accept the terms to continue' }) }),
-    /** Optional and never pre-ticked: product updates by e-mail (ADR-0021). Stored with the time it was given. */
-    marketingOptIn: z.boolean().optional(),
-  })
-  .strict();
-export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 
 /**
  * Sign-up is a 3-step flow and the account does NOT exist until the e-mail address is proven:

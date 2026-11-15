@@ -1,7 +1,7 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StaffRole } from '@cashew/shared';
+import { closePermissions, type StaffPermission, type StaffRole } from '@cashew/shared';
 import { getAdminCsrfToken, getCsrfToken } from '../../lib/api';
 import { renderApp } from '../../test/helpers';
 import { apiError, inFuture, mockStaffApi, ok, overview, page, staffSession } from '../../test/admin';
@@ -117,6 +117,48 @@ describe('navigation per role', () => {
       'Audit log',
       'Team',
     ]);
+  });
+
+  describe('custom access (permissions chosen when the person was invited)', () => {
+    const custom = (perms: StaffPermission[]) => staffSession('custom', { permissions: closePermissions(perms) });
+
+    it('shows only the sections the permissions allow, and no Overview without the merchants permission', async () => {
+      mockStaffApi({ 'GET /api/admin/auth/session': { body: custom(['payments:read']) }, 'GET /api/admin/payments': page([]) });
+      renderApp('/admin/payments');
+      const nav = await screen.findByRole('navigation', { name: 'Staff console' });
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((a) => a.textContent),
+      ).toEqual(['Payments']);
+    });
+
+    it('lands on the first section they can use instead of an Overview they cannot read', async () => {
+      mockStaffApi({ 'GET /api/admin/auth/session': { body: custom(['payments:read']) }, 'GET /api/admin/payments': page([]) });
+      const { router } = renderApp('/admin');
+      await screen.findByRole('navigation', { name: 'Staff console' });
+      await waitFor(() => expect(router.state.location.pathname).toBe('/admin/payments'));
+    });
+
+    it('a typed address outside their access is a plain no-access page, with a way back to what they can use', async () => {
+      mockStaffApi({ 'GET /api/admin/auth/session': { body: custom(['payments:read']) }, 'GET /api/admin/payments': page([]) });
+      renderApp('/admin/fees');
+      expect(await screen.findByText('You do not have access to this section')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /your start page/ })).toHaveAttribute('href', '/admin/payments');
+    });
+
+    it('a member with no permission at all gets a clear "no access yet" page, not a spinner or an error', async () => {
+      mockStaffApi({ 'GET /api/admin/auth/session': { body: staffSession('custom', { permissions: [] }) } });
+      renderApp('/admin/overview');
+      expect(await screen.findByText('Your account has no access yet')).toBeInTheDocument();
+    });
+
+    it('is labelled "Custom access" in the header', async () => {
+      mockStaffApi({ 'GET /api/admin/auth/session': { body: custom(['payments:read']) }, 'GET /api/admin/payments': page([]) });
+      const { container } = renderApp('/admin/payments');
+      await screen.findByRole('navigation', { name: 'Staff console' });
+      expect(within(container.querySelector('header')!).getByText('Custom access')).toBeInTheDocument();
+    });
   });
 
   it('labels the console and the role in the header, and never names the card processor', async () => {

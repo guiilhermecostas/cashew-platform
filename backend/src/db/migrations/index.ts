@@ -10,6 +10,7 @@ import { m0010 } from './0010_mbway.js';
 import { m0011 } from './0011_db_integrity.js';
 import { m0012 } from './0012_http_hardening.js';
 import { m0013 } from './0013_crypto_audit_privacy.js';
+import { m0014 } from './0014_staff_invites.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -25,4 +26,5 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0011_db_integrity', sql: m0011 },
   { id: '0012_http_hardening', sql: m0012 },
   { id: '0013_crypto_audit_privacy', sql: m0013 },
+  { id: '0014_staff_invites', sql: m0014 },
 ];

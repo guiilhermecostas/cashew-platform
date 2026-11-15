@@ -56,6 +56,20 @@ describe('overview', () => {
     expect(usd).toMatchObject({ payments: 1, amount: 10_000 });
     expect(usd.fees).toBeGreaterThan(0);
     expect(eur).toMatchObject({ payments: 1, amount: 4_000 });
+    // the chart's series: the same payments per UTC day and currency, aggregates only (nothing that identifies a merchant or a customer)
+    const today = new Date().toISOString().slice(0, 10);
+    expect(before.series30d).toEqual(
+      expect.arrayContaining([
+        { date: today, currency: 'USD', payments: 1, amount: 10_000 },
+        { date: today, currency: 'EUR', payments: 1, amount: 4_000 },
+      ]),
+    );
+    expect(before.series30d.every((d: { date: string }) => /^\d{4}-\d{2}-\d{2}$/.test(d.date))).toBe(true);
+    for (const d of before.series30d) expect(Object.keys(d).sort()).toEqual(['amount', 'currency', 'date', 'payments']);
+    const sum = (c: string) =>
+      before.series30d.filter((d: { currency: string }) => d.currency === c).reduce((a: number, d: { amount: number }) => a + d.amount, 0);
+    expect(sum('USD')).toBe(usd.amount); // the series adds up to the totals: the too-old, failed and test payments are in neither
+    expect(sum('EUR')).toBe(eur.amount);
 
     const p = await pendingMerchant(t);
     const after = (await admin.c.get('/api/admin/overview')).body;
@@ -363,7 +377,7 @@ describe('team', () => {
     const r = await admin.c.get('/api/admin/staff');
     expect(r.status).toBe(200);
     const me = r.body.data.find((x: { id: string }) => x.id === admin.staff.id);
-    expect(Object.keys(me).sort()).toEqual(['createdAt', 'disabledAt', 'email', 'id', 'lastLoginAt', 'name', 'role']);
+    expect(Object.keys(me).sort()).toEqual(['createdAt', 'disabledAt', 'email', 'id', 'lastLoginAt', 'name', 'permissions', 'role']);
     expect((await (await staffClient(t, 'reviewer')).c.get('/api/admin/staff')).status).toBe(403);
   });
 

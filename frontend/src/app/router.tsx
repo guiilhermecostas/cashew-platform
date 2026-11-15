@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, type ComponentType } from 'react';
 import { RouteError } from './RouteError';
 import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { AppLayout } from '../layouts/AppLayout';
@@ -11,21 +11,15 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { UnsubscribePage } from '../features/marketing/UnsubscribePage';
-import { BalancesPage } from '../features/balances/BalancesPage';
-import { DevelopersPage } from '../features/developers/DevelopersPage';
 import { HomePage } from '../features/home/HomePage';
-import { OnboardingPage } from '../features/onboarding/OnboardingPage';
-import { PaymentsPage } from '../features/payments/PaymentsPage';
 import { KpiIndexRedirect } from '../features/kpi/KpiTabs';
 import { GuestOnly, IndexRedirect, RequireAuth } from './guards';
 import { NotFoundPage } from './NotFoundPage';
-import { PageSpinner } from '../components/ui';
+import { BalancesPage, DevelopersPage, KpiPage, OnboardingPage, PaymentsPage, SettingsPage, lazyPage } from './lazyRoutes';
 
-// The phone-number metadata (libphonenumber) is large, so the pages that need it load on demand.
+// Pages load on demand (app/lazyRoutes.tsx: payments, balances, developers, onboarding, settings, KPI). The phone-number metadata (libphonenumber)
+// is large, so the pages that need it load on demand too.
 const SignupPage = lazy(() => import('../features/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
-const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-// KPI dashboard: charts only this page needs, loaded on demand.
-const KpiPage = lazy(() => import('../features/kpi/KpiPage').then((m) => ({ default: m.KpiPage })));
 // Each KPI sub-tab is its own chunk: the page shell is light, a tab loads when it is opened.
 const kpiTab = (load: () => Promise<{ default: ComponentType }>) => {
   const Tab = lazy(load);
@@ -39,7 +33,6 @@ const TermsPage = lazy(() => import('../features/legal/TermsPage'));
 const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
 // Staff console (/admin/*): its own chunk, its own session; merchants never download it (ADR-0014).
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
-const lazyPage = (node: JSX.Element) => <Suspense fallback={<PageSpinner />}>{node}</Suspense>;
 
 /**
  * Route table. Feature owners: replace the page component for your path (keep the path), or add nested children
@@ -97,8 +90,8 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { path: '/home', element: <HomePage /> },
-              { path: '/payments', element: <PaymentsPage /> },
-              { path: '/balances', element: <BalancesPage /> },
+              { path: '/payments', element: lazyPage(<PaymentsPage />) },
+              { path: '/balances', element: lazyPage(<BalancesPage />) },
               {
                 path: '/kpi',
                 element: lazyPage(<KpiPage />),
@@ -136,9 +129,9 @@ export const routes: RouteObject[] = [
                   { path: '*', element: <KpiIndexRedirect /> },
                 ],
               },
-              { path: '/developers', element: <DevelopersPage /> },
+              { path: '/developers', element: lazyPage(<DevelopersPage />) },
               { path: '/settings', element: lazyPage(<SettingsPage />) },
-              { path: '/onboarding', element: <OnboardingPage /> },
+              { path: '/onboarding', element: lazyPage(<OnboardingPage />) },
             ],
           },
         ],

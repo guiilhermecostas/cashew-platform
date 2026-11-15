@@ -25,6 +25,7 @@ import { beginShellAnimation } from '../lib/shell';
 import { useAuthedSession } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { NotificationsBell } from '../features/notifications/NotificationsBell';
+import { prefetchLikelyRoutes, prefetchRoute } from '../app/lazyRoutes';
 
 const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName }> }> = [
   {
@@ -59,7 +60,16 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             {g.label}
           </div>
           {g.items.map((n) => (
-            <NavLink key={n.to} to={n.to} onClick={onNavigate} className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}>
+            <NavLink
+              key={n.to}
+              to={n.to}
+              onClick={onNavigate}
+              // the page's code starts downloading before the click: the transition does not wait for the network
+              onPointerEnter={() => prefetchRoute(n.to)}
+              onFocus={() => prefetchRoute(n.to)}
+              onTouchStart={() => prefetchRoute(n.to)}
+              className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}
+            >
               <Icon name={n.icon} size={18} />
               <span>{n.label}</span>
             </NavLink>
@@ -247,6 +257,8 @@ export function AppLayout() {
   useEffect(() => {
     setOpen(false);
   }, [location.pathname]);
+  // Once the first screen is usable and the browser is idle, warm the pages people open most (app/lazyRoutes.tsx).
+  useEffect(() => prefetchLikelyRoutes(), []);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

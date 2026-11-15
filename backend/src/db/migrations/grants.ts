@@ -4,6 +4,7 @@ import { ACQUIRER_GRANTS } from './0007_acquirer_credentials.js';
 import { ENGAGEMENT_GRANTS } from './0008_notifications_campaigns.js';
 import { MBWAY_GRANTS } from './0010_mbway.js';
 import { CRYPTO_GRANTS } from './0013_crypto_audit_privacy.js';
+import { STAFF_INVITE_GRANTS } from './0014_staff_invites.js';
 import { USDT_GRANTS } from './0005_usdt_payouts.js';
 import { APP_GRANTS as BASELINE_GRANTS } from './0001_init.js';
 
@@ -17,4 +18,5 @@ export const ALL_APP_GRANTS: Record<string, string> = {
   ...ENGAGEMENT_GRANTS,
   ...MBWAY_GRANTS,
   ...CRYPTO_GRANTS,
+  ...STAFF_INVITE_GRANTS,
 };

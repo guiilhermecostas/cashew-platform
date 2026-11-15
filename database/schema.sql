@@ -1360,4 +1360,63 @@ GRANT SELECT, INSERT, UPDATE ON audit_checkpoints TO cashew_app;
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0013_crypto_audit_privacy', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0014_staff_invites ────────────────────────────────────────────────────
+-- ── permissions as data ───────────────────────────────────────────────────
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS permissions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE staff_users DROP CONSTRAINT IF EXISTS staff_users_permissions_json;
+ALTER TABLE staff_users ADD CONSTRAINT staff_users_permissions_json CHECK (permissions LIKE '[%]');
+
+ALTER TABLE staff_users DROP CONSTRAINT IF EXISTS staff_users_role_check;
+ALTER TABLE staff_users ADD CONSTRAINT staff_users_role_check CHECK (role IN ('support','reviewer','admin','custom'));
+
+-- Only members that have not been given a list yet (the default) are backfilled, so running this again never overwrites a real choice.
+UPDATE staff_users SET permissions = '["merchants:read","payments:read","payout_accounts:read","fees:read","payouts:read"]'  WHERE permissions = '[]' AND role = 'support';
+UPDATE staff_users SET permissions = '["merchants:read","payments:read","payout_accounts:read","kyc:review","payout_accounts:review","fees:read","merchants:block","payouts:read","payouts:process"]' WHERE permissions = '[]' AND role = 'reviewer';
+UPDATE staff_users SET permissions = '["merchants:read","payments:read","payout_accounts:read","kyc:review","payout_accounts:review","audit:read","staff:manage","fees:read","fees:manage","merchants:block","payouts:read","payouts:process","payout_settings:manage","acquirer:read","acquirer:manage","notifications:manage","marketing:manage"]'    WHERE permissions = '[]' AND role = 'admin';
+
+-- ── invitations ───────────────────────────────────────────────────────────
+-- token_hash         sha256 (hex) of the 256-bit token in the e-mailed link; the token itself is never stored.
+-- enrolment_secret_enc  the authenticator secret shown to the invitee at the start of the acceptance (AES-256-GCM, AAD "staff-invite:<id>:mfa");
+--                    NULL until the link is first opened and again once the invitation is accepted or revoked.
+-- attempts           wrong authenticator codes at the acceptance step: the invitation is cancelled after the limit.
+CREATE TABLE IF NOT EXISTS staff_invites (
+  id                   TEXT PRIMARY KEY,
+  email                TEXT NOT NULL,
+  permissions          TEXT NOT NULL CHECK (permissions LIKE '[%]'),
+  role                 TEXT NOT NULL CHECK (role IN ('support','reviewer','admin','custom')),
+  token_hash           TEXT NOT NULL UNIQUE,
+  expires_at           TEXT NOT NULL CHECK (expires_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  created_by           TEXT NOT NULL REFERENCES staff_users(id) ON DELETE RESTRICT,
+  created_at           TEXT NOT NULL CHECK (created_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  last_sent_at         TEXT NOT NULL CHECK (last_sent_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  send_count           INTEGER NOT NULL DEFAULT 1 CHECK (send_count >= 1),
+  attempts             INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  enrolment_secret_enc TEXT,
+  accepted_at          TEXT CHECK (accepted_at IS NULL OR accepted_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  accepted_staff_id    TEXT REFERENCES staff_users(id) ON DELETE RESTRICT,
+  revoked_at           TEXT CHECK (revoked_at IS NULL OR revoked_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$')
+);
+-- One OPEN invitation per address (an expired one is revoked when a new one is created).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_invite_open_email ON staff_invites (lower(email)) WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_staff_invites_created ON staff_invites (created_at DESC, id);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE staff_invites ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON staff_invites;
+CREATE POLICY cashew_app_access ON staff_invites FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON staff_invites FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON staff_invites FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON staff_invites TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0014_staff_invites', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

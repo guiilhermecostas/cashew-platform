@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
-import { mfaCodeSchema, nameSchema, passwordSchema, phoneSchema, totpCodeSchema } from './validators.js';
+import { mfaCodeSchema, passwordSchema, totpCodeSchema } from './validators.js';
 
-export const UpdateProfileRequestSchema = z.object({ firstName: nameSchema, lastName: nameSchema, phone: phoneSchema }).strict();
 export const ChangePasswordRequestSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema }).strict();
 
 export const MfaSetupResponseSchema = z.object({

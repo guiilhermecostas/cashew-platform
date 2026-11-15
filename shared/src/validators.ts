@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { normalizePhone } from './phone.js';
 
 // Intentional: reject ASCII control characters in user-supplied text.
 // eslint-disable-next-line no-control-regex
@@ -27,20 +26,6 @@ export const optionalText = (max = 120) =>
     .max(max)
     .refine((v) => !CONTROL_CHARS.test(v), 'Invalid characters')
     .optional();
-
-/** Any valid international phone number (checked per country by libphonenumber); output is normalised to E.164, e.g. "+14155550134". */
-export const phoneSchema = z
-  .string()
-  .trim()
-  .max(40, 'Enter a valid phone number')
-  .transform((v, ctx) => {
-    const e164 = normalizePhone(v);
-    if (!e164) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter a valid phone number for the selected country' });
-      return z.NEVER;
-    }
-    return e164;
-  });
 
 export const totpCodeSchema = z
   .string()

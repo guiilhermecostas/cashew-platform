@@ -1,0 +1,7 @@
+{
+  "_note": "Brotli kilobytes (what the server sends). Measured at 37.3 / 124.8 / 10.4 / 54.0 KB with ~8% headroom. Raise a number only in the same change that grows the code on purpose, and say why (docs/performance.md).",
+  "entryKB": 42,
+  "initialJsKB": 135,
+  "initialCssKB": 12,
+  "lazyChunkKB": 62
+}
