@@ -402,6 +402,36 @@ const overviewCurrency = (currency: 'USD' | 'EUR', over: Record<string, unknown>
 });
 
 describe('home', () => {
+  it('keeps the header controls clean: no search shortcut (search lives in Payments), only create, hide amounts, currency and period', async () => {
+    mockApi((url) => {
+      if (url === '/api/auth/session') return { body: session() };
+      if (url.startsWith('/api/overview'))
+        return { body: { mode: 'test', days: 30, currencies: [overviewCurrency('USD'), overviewCurrency('EUR')], recent: [] } };
+      if (url.startsWith('/api/balances'))
+        return {
+          body: {
+            mode: 'test',
+            settlementDays: 2,
+            balances: [
+              { currency: 'USD', available: 0, pending: 0 },
+              { currency: 'EUR', available: 0, pending: 0 },
+            ],
+          },
+        };
+      return undefined;
+    });
+    renderApp('/home');
+    expect(await screen.findByRole('heading', { name: 'Hello, Ada' })).toBeInTheDocument();
+    const controls = document.querySelector('.home-controls')!;
+    expect(within(controls as HTMLElement).queryByRole('link', { name: 'Search payments' })).not.toBeInTheDocument();
+    expect(controls.querySelector('a[href="/payments"]')).toBeNull();
+    expect(within(controls as HTMLElement).getByRole('button', { name: 'Create payment' })).toBeInTheDocument();
+    expect(within(controls as HTMLElement).getByRole('button', { name: 'Hide amounts' })).toBeInTheDocument();
+    expect(within(controls as HTMLElement).getByRole('radiogroup', { name: 'Currency' })).toBeInTheDocument();
+    // Payments is still one click away from the sidebar
+    expect(screen.getAllByRole('link', { name: 'Payments' }).length).toBeGreaterThan(0);
+  });
+
   it('shows the empty state with a create-payment action for new accounts', async () => {
     mockApi((url) => {
       if (url === '/api/auth/session') return { body: session() };

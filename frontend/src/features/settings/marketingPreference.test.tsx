@@ -48,3 +48,24 @@ describe('Settings > Profile > E-mail preferences', () => {
     await waitFor(() => expect(puts).toEqual([{ optIn: false }]));
   });
 });
+
+describe('Settings > Profile layout', () => {
+  it('keeps the e-mail preferences card inside the same grid as the other profile cards (same width, same spacing)', async () => {
+    setup(false);
+    renderApp('/settings');
+    await screen.findByRole('checkbox', { name: 'Send me product updates and offers' });
+    const grid = document.querySelector('.settings')!;
+    const titles = [...grid.querySelectorAll(':scope > .card .card-head h2, :scope > .card .card-head h3')].map((h) => h.textContent);
+    // Profile, Email, E-mail preferences, Legal: all direct children of ONE `.settings` grid
+    expect(titles).toEqual(['Profile', 'Email', 'E-mail preferences', 'Legal']);
+    expect(document.querySelectorAll('.settings')).toHaveLength(1);
+  });
+
+  it('puts the explanation under the checkbox label and links it to the control for assistive technology', async () => {
+    setup(false);
+    renderApp('/settings');
+    const box = await screen.findByRole('checkbox', { name: 'Send me product updates and offers' });
+    expect(box).toHaveAccessibleDescription('You can change this at any time. Every update also has an unsubscribe link.');
+    expect(box.closest('.check')!.querySelector('.field-hint')).toBeInTheDocument();
+  });
+});

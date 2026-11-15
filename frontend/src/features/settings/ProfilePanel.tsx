@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { LEGAL_PATHS, UpdateProfileRequestSchema } from '@cashew/shared';
 import { Link } from 'react-router-dom';
+import { MarketingPreferenceCard } from './MarketingPreferenceCard';
 import { Badge, Banner, Button, Card, CardBody, CardHeader, Input, PhoneInput, useToast } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useCountdown, useSubmit } from '../../lib/hooks';
@@ -143,6 +144,8 @@ export function ProfilePanel() {
           </div>
         </CardBody>
       </Card>
+
+      <MarketingPreferenceCard />
 
       <Card>
         <CardHeader title="Legal" subtitle="The agreements that apply to your account." />

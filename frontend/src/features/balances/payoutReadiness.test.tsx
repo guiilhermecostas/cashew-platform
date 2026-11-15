@@ -557,3 +557,20 @@ describe('deep links', () => {
     expect(await screen.findByText('No payout wallet yet.')).toBeInTheDocument();
   });
 });
+
+describe('withdrawals list: empty state', () => {
+  it.each(['test', 'live'] as const)('in %s mode shows only the message: no icon above it', async (mode) => {
+    setup({ mode, payouts: [] });
+    renderApp('/balances');
+    const title = await screen.findByText('No withdrawals yet');
+    const empty = title.closest('.empty')!;
+    expect(empty).toBeInTheDocument();
+    expect(empty.querySelector('.empty-icon')).toBeNull();
+    expect(empty.querySelector('svg')).toBeNull();
+    expect(empty).toHaveTextContent(
+      mode === 'live'
+        ? 'Your USDT withdrawals will be listed here.'
+        : 'Make a test withdrawal from your available balance to see how withdrawals progress.',
+    );
+  });
+});

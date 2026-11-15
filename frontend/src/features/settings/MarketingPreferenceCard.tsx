@@ -38,11 +38,11 @@ export function MarketingPreferenceCard() {
             )}
             <Checkbox
               label="Send me product updates and offers"
+              hint="You can change this at any time. Every update also has an unsubscribe link."
               checked={q.data.optIn}
               disabled={save.isPending}
               onChange={(e) => save.mutate(e.target.checked)}
             />
-            <p className="muted small">You can change this at any time. Every update also has an unsubscribe link.</p>
           </div>
         )}
       </CardBody>

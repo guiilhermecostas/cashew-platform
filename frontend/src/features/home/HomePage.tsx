@@ -282,9 +282,6 @@ export function HomePage() {
           <Button variant="primary" className="home-create" leftIcon={<Icon name="plus" size={14} />} onClick={() => setCreating(true)}>
             Create payment
           </Button>
-          <Link to="/payments" className="icon-btn" aria-label="Search payments">
-            <Icon name="search" />
-          </Link>
           <button
             type="button"
             className="icon-btn"

@@ -3,7 +3,6 @@ import { PageHeader, Tabs } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 import { ActivityPanel } from './ActivityPanel';
 import { ChangePasswordCard } from './ChangePasswordCard';
-import { MarketingPreferenceCard } from './MarketingPreferenceCard';
 import { PayoutAccountsPanel } from './PayoutAccountsPanel';
 import { PricingPanel } from './PricingPanel';
 import { ProfilePanel } from './ProfilePanel';
@@ -43,12 +42,7 @@ export function SettingsPage() {
           {
             id: 'profile',
             label: 'Profile',
-            content: (
-              <>
-                <ProfilePanel />
-                <MarketingPreferenceCard />
-              </>
-            ),
+            content: <ProfilePanel />,
           },
           { id: 'security', label: 'Security', content: <SecurityPanel /> },
           { id: 'payouts', label: 'Payouts', content: <PayoutAccountsPanel /> },

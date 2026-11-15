@@ -236,7 +236,7 @@ export function BalancesPage() {
                 rowKey={(p) => p.id}
                 empty={
                   <EmptyState
-                    icon="balances"
+                    icon={null}
                     title="No withdrawals yet"
                     description={
                       mode === 'live'
