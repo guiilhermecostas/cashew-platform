@@ -17,6 +17,15 @@ afterAll(async () => {
 
 const C = '/api/chargebacks';
 const ADMIN = '/api/admin/chargebacks';
+/** Mail is sent in the background (a slow provider never slows a request): wait, up to two seconds, for it to arrive. */
+async function eventually(check: () => Promise<boolean>, ms = 2_000): Promise<boolean> {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await check()) return true;
+    if (Date.now() > end) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 const LATER = () => new Date(Date.now() + 3_600_000); // after the settlement time of a test payment
 
 const pay = (accountId: string, over: Partial<Parameters<typeof recordPayment>[1]> = {}) =>
@@ -211,7 +220,7 @@ describe('answering (every chargeback must be answered)', () => {
     const lost = await b.u.c.post(`${C}/${b.id}/respond`, { kind: 'accept' });
     expect(lost.body.chargeback.status).toBe('lost');
     expect(await ledger(b.accountId, 'chargeback_reversal')).toHaveLength(0);
-    expect((await mailsTo(t, b.u.email)).some((m) => /Chargeback lost/.test(m.subject))).toBe(true);
+    expect(await eventually(async () => (await mailsTo(t, b.u.email)).some((m) => /Chargeback lost/.test(m.subject)))).toBe(true);
   });
 });
 

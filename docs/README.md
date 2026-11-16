@@ -11,6 +11,7 @@
 | [team.md](team.md)                                               | **Team access** (merchant dashboard): inviting people, permissions and presets, removing, security rules, developer notes        |
 | [../frontend/src/i18n/README.md](../frontend/src/i18n/README.md) | **Languages** (English, Português): how to write and translate texts, the glossary, the checks that keep the catalogues complete |
 | [chargebacks.md](chargebacks.md)                                 | **Chargebacks**: the merchant tab, answering before the deadline, the staff desk and its fraud signals, operations               |
+| [reserves.md](reserves.md)                                       | **Rolling reserve** ("retenção por venda"): the rule, the staff desk, releasing by hand, the permanent lock                      |
 | [security.md](security.md)                                       | Threat model, controls, key-rotation runbook, **what must be done before production**                                            |
 | [mbway.md](mbway.md)                                             | **MB WAY** (Portugal, EUR): flow, VAT, test simulator numbers, credentials, operations                                           |
 | [api.md](api.md)                                                 | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                                               |

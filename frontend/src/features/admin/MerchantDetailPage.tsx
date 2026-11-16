@@ -21,6 +21,7 @@ import { useMerchant } from './api';
 import { KeyValues, KycBadge, PayoutBadge, Person } from './components';
 import { AccountStatusCard } from './AccountStatusCard';
 import { MerchantPayoutTerms } from './MerchantPayoutTerms';
+import { MerchantReserveCard } from './MerchantReserveCard';
 import { PricingEditor } from './PricingEditor';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
@@ -190,6 +191,13 @@ export function MerchantDetailPage() {
             <section aria-label="Withdrawal terms" className="stack stack-2">
               <h2 className="adm-h2">Withdrawals</h2>
               <MerchantPayoutTerms accountId={m.accountId} />
+            </section>
+          )}
+
+          {can('reserves:read') && (
+            <section aria-label="Reserve" className="stack stack-2">
+              <h2 className="adm-h2">Reserve</h2>
+              <MerchantReserveCard accountId={m.accountId} merchantName={m.owner.name} />
             </section>
           )}
 

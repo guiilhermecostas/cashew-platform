@@ -16,6 +16,7 @@ import {
 import { assertAccountActive } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
 import { blocksRefund } from '../chargebacks/service.js';
+import { holdSaleReserve } from '../reserves/service.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { feeForPayment } from '../fees/resolve.js';
@@ -163,6 +164,16 @@ export async function recordPayment(ctx: Ctx, p: NewPayment): Promise<PaymentDto
       const base = { accountId: p.accountId, mode: p.mode, currency: p.currency, refId: row.id, availableOn, createdAt: at };
       await addLedgerEntry(ctx.db, { ...base, amount: row.amount, type: 'payment' });
       await addLedgerEntry(ctx.db, { ...base, amount: -f.fee, type: 'fee' });
+      await holdSaleReserve(ctx, {
+        accountId: p.accountId,
+        mode: p.mode,
+        currency: p.currency,
+        paymentId: row.id,
+        amount: row.amount,
+        fee: f.fee,
+        at,
+        availableOn,
+      });
     }
     await emitPaymentEvent(ctx, ok ? 'payment.succeeded' : 'payment.failed', row.account_id, row.id); // same transaction as the payment
   });

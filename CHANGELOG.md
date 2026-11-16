@@ -4,6 +4,16 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Rolling reserve: retention per sale ([ADR-0030](docs/adr/0030-rolling-reserve.md), [`docs/reserves.md`](docs/reserves.md))
+
+- **A percentage of each live sale's ticket is held back** after the standard fees (US$ 100 at 10 % retains US$ 10), per merchant, **0 % by default for everybody**, set in the staff console with hold days up to 90 (applies to future sales).
+- **Staff** see every reserve (which sale, when, which merchant, how much is still held) with filters and totals, **release held funds by hand with a fresh authenticator code** (one reserve in whole or in part, or everything for a merchant), and can **lock a merchant's reserve permanently** when fraud is found.
+- **Merchants** see only the **total retained per currency** (Balances); retained money is never available or withdrawable.
+- **Released** on schedule (never later than 90 days), when a sale is refunded in full, and **used to cover lost chargebacks**; never while the sale has an open chargeback, never for a locked reserve (enforced by the database).
+- **Terms of Service updated** (version 2026-11-16): retention, the 90-day maximum, coverage of chargebacks, the permanent block, refunding affected customers and notifying the competent authorities.
+- **New**: migration `0018_reserves` (account terms and lock, tables `reserves` and `reserve_events`, ledger types `reserve` / `reserve_release`, guards), `GET /api/reserves/summary`, staff `GET /api/admin/reserves[/:id]`, `GET|PUT /api/admin/merchants/:id/reserve`, `POST /api/admin/reserves/release`, `POST /api/admin/merchants/:id/reserve/lock`; permissions `reserves:read` / `reserves:manage`.
+- **Production**: apply migration `0018` before deploying (nothing changes until a percentage is set); tell existing merchants about the updated Terms.
+
 ### Languages: English and Brazilian Portuguese ([ADR-0028](docs/adr/0028-languages.md), [`frontend/src/i18n/README.md`](frontend/src/i18n/README.md))
 
 - **A language chip beside the person in the account menu** ("EN"; it opens English / Português (Brasil)), and a compact picker on the pages without that menu (sign-in, sign-up, invitations, the hosted checkout, legal pages). The choice is saved in the browser and used from the first paint; the first visit follows the browser's language (any Portuguese → pt-BR).

@@ -81,6 +81,12 @@ Session cookie + CSRF. Reading needs the team permission `chargebacks:read`, ans
 
 Staff: `GET /api/admin/chargebacks` (filters: mode, status, reason, source, answered, overdue, accountId, q, dates, amounts), `GET /api/admin/chargebacks/:id` (with the answer, internal notes and signals; `chargebacks:read`), `POST /api/admin/chargebacks` (register), `POST /api/admin/chargebacks/:id/decision` `{outcome: won \| lost, note?}` and `POST …/:id/notes` `{text}` (`chargebacks:manage` + step-up).
 
+## Rolling reserve (`/api/reserves`, staff `/api/admin/reserves`) - [ADR-0030](adr/0030-rolling-reserve.md), [`reserves.md`](reserves.md)
+
+Merchant (session + CSRF, team permission `balances:read`): `GET /api/reserves/summary` -> `{data: [{currency, retained}]}`: ONLY the total held (live), nothing else.
+
+Staff (`reserves:read` to read; `reserves:manage` to act): `GET /api/admin/reserves?accountId&status&open&currency&from&to&minAmount&maxAmount&q&limit&cursor` -> `{data: AdminReserve[], nextCursor, totals}`; `GET /api/admin/reserves/:id` -> `{reserve, events, payment}`; `GET /api/admin/merchants/:accountId/reserve` -> `{terms, held, released}`; `PUT /api/admin/merchants/:accountId/reserve` `{percentBps 0-10000, holdDays 1-90}` (step-up); `POST /api/admin/reserves/release` `{reserveId | accountId, amount?, note?, totpCode}` (a FRESH authenticator code; `409` when nothing is held or the reserve is locked); `POST /api/admin/merchants/:accountId/reserve/lock` `{reason, confirm: "LOCK", totpCode}` (permanent).
+
 ## KYC (`/api/kyc`) - all require a session
 
 Every mutating endpoint returns the fresh `KycState` (`KycStateSchema`) unless noted. Status flow: `not_started -> in_progress -> pending_review -> approved | rejected (-> in_progress)`. Edits (steps 1-3, document upload/delete) are only possible in `not_started | in_progress | rejected`, otherwise `409 kyc_invalid_state`.

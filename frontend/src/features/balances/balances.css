@@ -28,6 +28,18 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.balance-retained {
+  margin: 0 0 var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+.balance-figures-one {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: var(--sp-2);
+}
+.balance-retained-note {
+  margin: 0;
+}
 .balance-actions {
   gap: var(--sp-3);
 }

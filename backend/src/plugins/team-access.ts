@@ -83,6 +83,8 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'POST /api/payout-accounts/requests/:id/resend': all('wallets:manage'),
   'POST /api/payout-accounts/:id/remove': all('wallets:manage'),
 
+  'GET /api/reserves/summary': all('balances:read'),
+
   // ── reports
   'GET /api/kpi': all('reports:read'),
   'GET /api/kpi/compare': all('reports:read'),

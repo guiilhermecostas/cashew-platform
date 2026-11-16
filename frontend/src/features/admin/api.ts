@@ -13,6 +13,10 @@ import {
   AdminFeePreviewSchema,
   AdminFeeRuleSchema,
   AdminMerchantFeesSchema,
+  AdminMerchantReserveSchema,
+  AdminReserveDetailSchema,
+  AdminReservePageSchema,
+  AdminReserveReleaseResultSchema,
   AdminMerchantDetailSchema,
   AdminMerchantPageSchema,
   AdminMerchantPayoutTermsSchema,
@@ -36,6 +40,10 @@ import {
   type AdminListChargebacksQuery,
   type AdminFeeRuleUpsert,
   type AdminListAuditQuery,
+  type AdminListReservesQuery,
+  type AdminReserveLock,
+  type AdminReserveRelease,
+  type ReserveTermsUpdate,
   type AdminListMerchantsQuery,
   type AdminListPaymentsQuery,
   type AdminListPayoutAccountsQuery,
@@ -84,10 +92,10 @@ interface Page<T> {
 }
 
 /** Cursor-paginated list. A new filter starts again from the first page; the old rows stay on screen until the new ones arrive. */
-function usePagedList<T>(
+function usePagedList<P extends Page<unknown>>(
   key: readonly unknown[],
   path: string,
-  schema: z.ZodType<Page<T>>,
+  schema: z.ZodType<P>,
   query: Query,
   opts: { sensitive?: boolean; enabled?: boolean } = {},
 ) {
@@ -269,3 +277,34 @@ export const decideChargeback = (id: string, body: AdminChargebackDecision) =>
   adminPost(`/chargebacks/${enc(id)}/decision`, body, { schema: AdminChargebackDetailSchema });
 export const addChargebackNote = (id: string, text: string) =>
   adminPost(`/chargebacks/${enc(id)}/notes`, { text }, { schema: AdminChargebackDetailSchema });
+
+// ── rolling reserves (ADR-0030) ─────────────────────────────────────────────
+export const useReserves = (q: Omit<AdminListReservesQuery, 'cursor'>) =>
+  usePagedList(['reserves'], '/reserves', AdminReservePageSchema, { ...q }, { sensitive: true });
+
+export const useReserve = (id: string) =>
+  useQuery({
+    queryKey: [ADMIN_KEY, 'reserve', id],
+    queryFn: ({ signal }) => adminGet(`/reserves/${enc(id)}`, { schema: AdminReserveDetailSchema, signal }),
+    ...SENSITIVE,
+  });
+
+export const merchantReserveKey = (accountId: string) => [ADMIN_KEY, 'merchant-reserve', accountId] as const;
+export const useMerchantReserve = (accountId: string) =>
+  useQuery({
+    queryKey: merchantReserveKey(accountId),
+    queryFn: ({ signal }) => adminGet(`/merchants/${enc(accountId)}/reserve`, { schema: AdminMerchantReserveSchema, signal }),
+    ...SENSITIVE,
+  });
+
+/** The terms need the step-up (see StaffActionDialog). */
+export const saveReserveTerms = (accountId: string, body: ReserveTermsUpdate) =>
+  adminPut(`/merchants/${enc(accountId)}/reserve`, body, { schema: AdminMerchantReserveSchema });
+/**
+ * Releasing and locking need a FRESH authenticator code in the body (checked, then spent by the server). A wrong code answers 401 `mfa_invalid`:
+ * that is an answer to show on the code field, not the end of the session (`expect401`).
+ */
+export const releaseReserves = (body: AdminReserveRelease) =>
+  adminPost('/reserves/release', body, { schema: AdminReserveReleaseResultSchema, expect401: true });
+export const lockReserve = (accountId: string, body: AdminReserveLock) =>
+  adminPost(`/merchants/${enc(accountId)}/reserve/lock`, body, { schema: AdminMerchantReserveSchema, expect401: true });

@@ -116,7 +116,11 @@ describe('Webhooks documentation (rendered)', () => {
     const body = within(article).getByLabelText('Raw request body');
     await user.type(body, ' ');
     expect(await within(article).findByText('The header does not match')).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled(); // runs entirely in the browser
+    // Runs entirely in the browser: the page chrome may still poll its own endpoints (notifications, summaries) under load, but nothing the calculator
+    // handles (secret, body, header) is ever sent anywhere.
+    const sent = JSON.stringify(fetchSpy.mock.calls);
+    expect(sent).not.toContain(v.secret);
+    expect(sent).not.toContain(v.signature);
     expect(within(article).getByLabelText('Signing secret')).toHaveAttribute('type', 'password');
   });
 

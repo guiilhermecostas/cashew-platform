@@ -19,6 +19,8 @@ import { PasswordPage } from './PasswordPage';
 import { PaymentsPage } from './PaymentsPage';
 import { PayoutAccountsPage } from './PayoutAccountsPage';
 import { PayoutSettingsPage } from './PayoutSettingsPage';
+import { ReserveDetailPage } from './ReserveDetailPage';
+import { ReservesPage } from './ReservesPage';
 import { TeamPage } from './TeamPage';
 import { VerificationDetailPage } from './VerificationDetailPage';
 import { VerificationsPage } from './VerificationsPage';
@@ -80,6 +82,10 @@ export default function AdminApp() {
             <Route element={<RequirePermission permission="chargebacks:read" />}>
               <Route path="chargebacks" element={<ChargebacksPage />} />
               <Route path="chargebacks/:id" element={<ChargebackDetailPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="reserves:read" />}>
+              <Route path="reserves" element={<ReservesPage />} />
+              <Route path="reserves/:id" element={<ReserveDetailPage />} />
             </Route>
             <Route element={<RequirePermission permission="kyc:review" />}>
               <Route path="verifications" element={<VerificationsPage />} />

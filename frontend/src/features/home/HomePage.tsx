@@ -10,6 +10,7 @@ import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
 import { useAuthedSession } from '../../lib/session';
 import { useBalances } from '../balances/api';
+import { useRetained } from '../balances/reserves';
 import { CreatePaymentDialog } from '../payments/CreatePaymentDialog';
 import { METHOD_LABEL, StatusBadge } from '../payments/meta';
 import { MethodLogo, methodName } from '../payments/MethodLogo';
@@ -72,6 +73,7 @@ function Kpis({
   hidden,
   balance,
   balanceState,
+  retained,
   showApproved,
   showBalance,
 }: {
@@ -80,6 +82,8 @@ function Kpis({
   hidden: boolean;
   balance: number | undefined;
   balanceState: 'loading' | 'error' | 'ok';
+  /** Held back from live sales in this currency (rolling reserve); undefined when nothing is held. Not part of the balance. */
+  retained: number | undefined;
   showApproved: boolean;
   showBalance: boolean;
 }) {
@@ -102,7 +106,13 @@ function Kpis({
           loading={balanceState === 'loading'}
           chip={currency}
           value={balanceState === 'ok' && balance !== undefined ? m(balance) : '—'}
-          caption={balanceState === 'error' ? t('Could not load balance') : t('Current balance')}
+          caption={
+            balanceState === 'error'
+              ? t('Could not load balance')
+              : retained !== undefined
+                ? t('Current balance · {amount} retained', { amount: m(retained) })
+                : t('Current balance')
+          }
         />
       )}
     </div>
@@ -293,6 +303,7 @@ export function HomePage() {
   const [hidden, toggleHidden] = useHideAmounts();
   const q = useOverview(mode, days, seePayments);
   const balances = useBalances(mode, seeBalances);
+  const retained = useRetained(mode, seeBalances);
   const data = q.data;
   const currency = picked ?? (data ? defaultCurrency(data) : 'USD');
   const current = data?.currencies.find((c) => c.currency === currency);
@@ -368,6 +379,7 @@ export function HomePage() {
             hidden={hidden}
             balance={balance}
             balanceState={balanceState}
+            retained={retained.data?.get(currency)}
             showApproved={seePayments}
             showBalance={seeBalances}
           />

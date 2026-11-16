@@ -22,6 +22,8 @@ import { healthRoutes } from './plugins/health.js';
 import { registerBuildId } from './plugins/build-id.js';
 import { teamRoutes } from './modules/team/routes.js';
 import { chargebackRoutes } from './modules/chargebacks/routes.js';
+import { reserveRoutes } from './modules/reserves/routes.js';
+import { releaseDueReserves } from './modules/reserves/service.js';
 import { registerTeamAccess } from './plugins/team-access.js';
 import { clientKey } from './lib/client-key.js';
 import { registerBodyGuards } from './plugins/body-guards.js';
@@ -227,6 +229,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(accountRoutes, { prefix: '/api/account' });
   await app.register(teamRoutes);
   await app.register(chargebackRoutes);
+  await app.register(reserveRoutes);
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });
@@ -281,6 +284,11 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   // money unbooked); tests drive `sweepMbway(ctx, now)` themselves.
   const mbwaySweep = env.isTest ? null : setInterval(() => sweepMbway(ctx).catch((e) => app.log.warn({ e }, 'mbway sweep failed')), 15_000);
   mbwaySweep?.unref();
+  // Rolling reserves (ADR-0030): what has been held long enough is given back, every few minutes; tests drive `releaseDueReserves(ctx, now)` themselves.
+  const reserveSweep = env.isTest
+    ? null
+    : setInterval(() => releaseDueReserves(ctx).catch((e) => app.log.warn({ e }, 'reserve release failed')), 5 * 60_000);
+  reserveSweep?.unref();
   // Webhook delivery: picks up due deliveries (claims are atomic, so overlapping ticks or several processes never double-send).
   const dispatchEvery = opts.webhooks?.intervalMs ?? (env.isTest ? 0 : 5_000);
   const dispatch =
@@ -311,6 +319,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     clearInterval(purge);
     clearInterval(sweep);
     if (mbwaySweep) clearInterval(mbwaySweep);
+    if (reserveSweep) clearInterval(reserveSweep);
     if (dispatch) clearInterval(dispatch);
     stopMaintenance?.();
     stopAuditVerifier?.();

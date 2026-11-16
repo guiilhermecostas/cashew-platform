@@ -20,6 +20,7 @@ export const PERMISSION_AREAS = [
   { id: 'acquirer', label: 'Acquirer', description: 'The payment providers’ keys.' },
   { id: 'engagement', label: 'Notifications and marketing', description: 'Messages to merchants.' },
   { id: 'chargebacks', label: 'Chargebacks', description: 'Disputes opened by cardholders and the merchants’ answers.' },
+  { id: 'reserves', label: 'Reserves', description: 'The share of each sale held back from a merchant.' },
   { id: 'audit', label: 'Audit log', description: 'The record of everything done in the console.' },
   { id: 'team', label: 'Team', description: 'Who has access to this console.' },
 ] as const;
@@ -128,6 +129,19 @@ export const PERMISSION_META: Record<StaffPermission, PermissionMeta> = {
     description:
       'Register a chargeback, record the provider’s decision (it returns or keeps the money) and write internal notes. Always asks for an authenticator code.',
     implies: ['chargebacks:read'],
+  },
+  'reserves:read': {
+    area: 'reserves',
+    label: 'View reserves',
+    description: 'See every merchant’s reserve: which sale it was held from, when, how much is still held, and the terms of each merchant.',
+    implies: ['merchants:read', 'payments:read'],
+  },
+  'reserves:manage': {
+    area: 'reserves',
+    label: 'Manage reserves',
+    description:
+      'Set a merchant’s reserve terms, release held money by hand and lock a reserve permanently. Releasing and locking always ask for an authenticator code.',
+    implies: ['reserves:read'],
   },
   'audit:read': { area: 'audit', label: 'Read the audit log', description: 'See who did what, and when, in the console.', implies: [] },
   'staff:manage': {

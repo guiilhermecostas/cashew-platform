@@ -306,6 +306,14 @@ Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) block
 - **Reads are scoped** to the account (another account's chargeback is 404) and, for staff, gated by `chargebacks:read`; the staff signals (the customer's history across merchants) never reach a merchant.
 - **A refund cannot double-pay a disputed payment:** refunds are refused while a chargeback is open or lost.
 
+## 21. Rolling reserve ([ADR-0030](adr/0030-rolling-reserve.md), [`reserves.md`](reserves.md))
+
+- **The money is enforced by the database:** a `reserve` ledger entry must hold exactly the reserve's amount, once; `reserve_release` entries can never total more than was held, never for a locked merchant, and `reserves.released` must equal the ledger's releases (checked by a trigger on every update). A reserve needs a succeeded payment of the same account, mode and currency within its amount; its identity is frozen; the history is append-only.
+- **The fraud lock is irreversible for the application role** (trigger) and honoured everywhere: the schedule, staff releases, full refunds and chargeback cover all refuse a locked reserve. The reason is on the account (staff only), never in the audit trail.
+- **Releasing and locking need a FRESH single-use authenticator code** in the request, checked with the lockout counted and spent in the same transaction as the action; changing the terms needs the step-up. Separation: `reserves:read` / `reserves:manage`.
+- **The merchant learns the total only:** no sale, date or percentage leaves the staff API; a test asserts the merchant response carries only currency and amount. Reads are scoped to the account.
+- **No surprises with refunds and chargebacks:** a sale with an open chargeback is never released on schedule; a lost chargeback draws on the reserve once, oldest first, up to its amount.
+
 ## 13. Acquirer keys (`/admin` › Acquirer)
 
 The payment provider's keys are the most valuable secret the console can change: whoever swaps them decides where card money goes. See [ADR-0019](adr/0019-acquirer-credentials.md) and [`acquirer.md`](acquirer.md).

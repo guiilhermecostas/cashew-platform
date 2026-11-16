@@ -27,6 +27,7 @@ import { newId } from '../../lib/ids.js';
 import { GatewayError, type GatewayEvent } from '../gateway/types.js';
 import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
 import { blocksRefund, decideChargeback, openChargeback } from '../chargebacks/service.js';
+import { holdSaleReserve, releaseOnFullRefund } from '../reserves/service.js';
 import { decodeCursor, pageOf } from '../payments/cursor.js';
 import { feeForPayment } from '../fees/resolve.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
@@ -405,6 +406,17 @@ export async function bookSucceeded(ctx: Ctx, row: SessionRow, o: BookOptions): 
   };
   await addLedgerEntry(ctx.db, { ...base, amount: Number(row.amount), type: 'payment' });
   await addLedgerEntry(ctx.db, { ...base, amount: -fee, type: 'fee' });
+  // After the standard fee: the merchant's rolling reserve (0 % unless staff set one; live sales only), held from the ticket (ADR-0030).
+  await holdSaleReserve(ctx, {
+    accountId: row.account_id,
+    mode: row.mode,
+    currency: row.currency,
+    paymentId: row.id,
+    amount: Number(row.amount),
+    fee,
+    at,
+    availableOn: base.availableOn,
+  });
   await ctx.audit.record('payment.succeeded', systemActor(row), {
     paymentId: row.id,
     mode: row.mode,
@@ -543,6 +555,7 @@ export function applyRefund(
       row.id,
       row.account_id,
     );
+    if (full) await releaseOnFullRefund(ctx, row.id); // the sale is void: what was held back from it goes back to the merchant
     await ctx.audit.record('payment.refunded', systemActor(row), { paymentId: row.id, amount: delta, total, full, source: ev.source });
     await emitRefundEvent(ctx, {
       accountId: row.account_id,

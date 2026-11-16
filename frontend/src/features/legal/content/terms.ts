@@ -141,7 +141,19 @@ export const TERMS: LegalDoc = {
         },
         {
           kind: 'p',
-          text: 'We may hold back a percentage of your payments as a rolling reserve, released after a set period, to cover refunds, disputes, chargebacks and other liabilities. We will tell you if a reserve applies to you and on what terms.',
+          text: 'We may hold back a percentage of the amount of each live sale (the ticket), in addition to our fees, as a rolling reserve. The percentage is set in your account and is 0% unless we tell you otherwise; a change applies to sales made after it takes effect. For example, with a 10% reserve, a sale of US$100 retains US$10 of your balance after the standard fees have been deducted.',
+        },
+        {
+          kind: 'p',
+          text: 'Retained balances are not available for payout. Your dashboard shows the total retained in each currency. We release them automatically after the retention period, which is never longer than 90 days from each sale, or earlier at our discretion, for example when a sale is refunded in full.',
+        },
+        {
+          kind: 'p',
+          text: 'While they are held, retained balances may be used to cover refunds, chargebacks (including related fees and costs) and any other amount you owe us under these Terms.',
+        },
+        {
+          kind: 'p',
+          text: 'If we identify fraud in your transactions, we may permanently block your retained balances, so that they are not released. We will refund the customers affected by the fraudulent sales, using those balances where we can, and we may notify the competent authorities of the country where you are established or operate.',
         },
         {
           kind: 'p',
@@ -171,7 +183,11 @@ export const TERMS: LegalDoc = {
         },
         {
           kind: 'p',
-          text: 'If you receive unusually high refund or chargeback rates, we may apply a reserve, change your settlement terms, or suspend the Services.',
+          text: 'Every chargeback must be answered in your dashboard before the deadline shown there, either by contesting it with an accurate explanation or by accepting it. The disputed amount is deducted from your balance when the chargeback opens and is returned if it is decided in your favour; a chargeback that is lost is covered first from your retained balances. Providing false or misleading information in an answer is a breach of these Terms.',
+        },
+        {
+          kind: 'p',
+          text: 'If you receive unusually high refund or chargeback rates, we may apply or increase a reserve, change your settlement terms, or suspend the Services.',
         },
       ],
     },

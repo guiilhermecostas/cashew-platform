@@ -72,7 +72,9 @@ export function usePayment(id: string | null, placeholder?: PaymentDto) {
 export function useInvalidateMoney() {
   const qc = useQueryClient();
   return () =>
-    Promise.all(['payments', 'payment', 'overview', 'balances', 'payouts', 'kpi'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    Promise.all(
+      ['payments', 'payment', 'overview', 'balances', 'reserves', 'payouts', 'kpi'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+    );
 }
 
 export function useCreateTestPayment() {

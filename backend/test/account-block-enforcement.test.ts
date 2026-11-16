@@ -53,7 +53,9 @@ function expectBlocked(r: { status: number; body: { error: { code: string; messa
   expect(r.body.error.code, label).toBe('account_blocked');
   expect(r.body.error.message, label).toBe(ACCOUNT_BLOCKED_MESSAGE);
   expect(r.body.error.message).toContain(SUPPORT_EMAIL);
-  expect(JSON.stringify(r.body), label).not.toMatch(/fraud|9913|Internal note/);
+  // The random request id is hex and could contain any digits, so it is left out of the leak check.
+  const { requestId: _requestId, ...visible } = r.body.error as Record<string, unknown>;
+  expect(JSON.stringify(visible), label).not.toMatch(/fraud|9913|Internal note/);
 }
 
 async function merchant(c: TestCtx = t, mode: 'test' | 'live' = 'test') {

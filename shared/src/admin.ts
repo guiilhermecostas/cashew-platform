@@ -55,6 +55,8 @@ export const STAFF_PERMISSIONS = [
   'marketing:manage', // e-mail campaigns and their sending limits (ADR-0021)
   'chargebacks:read', // see every merchant's chargebacks, their answers and the signals around them (ADR-0029)
   'chargebacks:manage', // register a chargeback, record the provider's decision (moves money), write internal notes
+  'reserves:read', // see every merchant's rolling reserve: the sales it was held from, when, and what is still held (ADR-0030)
+  'reserves:manage', // set a merchant's reserve terms, release held money by hand (a fresh authenticator code), lock a reserve permanently
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
 export type StaffPermission = z.infer<typeof StaffPermissionSchema>;

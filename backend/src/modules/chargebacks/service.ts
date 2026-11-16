@@ -19,6 +19,7 @@ import { newId } from '../../lib/ids.js';
 import type { AuthContext } from '../../lib/session.js';
 import { systemNotify } from '../notifications/system.js';
 import { addLedgerEntry, DAY_MS } from '../payments/ledger.js';
+import { coverChargebackLoss } from '../reserves/service.js';
 import { accountRecipients } from '../team/access.js';
 import { keyset, likeContains, pageBy } from '../admin/query.js';
 import { CB_COLUMNS, JOINED_SELECT, toChargebackDto, toEventDto, type ChargebackJoined, type ChargebackRow, type EventRow } from './dto.js';
@@ -267,6 +268,13 @@ async function applyOutcome(
       at: now,
     });
   }
+  // A chargeback that is LOST is paid from the merchant's reserve first (ADR-0030); a won one touches nothing.
+  if (outcome === 'lost')
+    await coverChargebackLoss(
+      ctx,
+      { id: row.id, account_id: row.account_id, mode: row.mode, currency: row.currency, amount: Number(row.amount) },
+      now,
+    );
   if (note) await addEvent(ctx, row.id, { type: 'note', visibility: 'staff', actorKind: 'staff', actorId: by.staffId, note, at: now });
   await ctx.audit.record(
     by.staffId ? `admin.chargeback.${outcome}` : `chargeback.${outcome}`,

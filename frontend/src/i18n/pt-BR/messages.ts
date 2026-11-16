@@ -356,5 +356,8 @@ const catalogue: Catalogue = {
   'Explain why this chargeback should be reversed (at least {contestMinChars} characters)':
     'Explique por que este chargeback deve ser revertido (pelo menos {contestMinChars} caracteres)',
   'Write a note': 'Escreva uma nota',
+  'An amount can only be released from one reserve': 'Um valor só pode ser liberado de uma retenção',
+  'Choose one reserve or one merchant': 'Escolha uma retenção ou um lojista',
+  'Say why (at least 10 characters)': 'Diga o motivo (pelo menos 10 caracteres)',
 };
 export default catalogue;

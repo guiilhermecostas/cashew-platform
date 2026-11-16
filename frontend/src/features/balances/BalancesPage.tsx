@@ -21,6 +21,7 @@ import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMode } from '../../lib/mode';
 import { isFinalPayout, useBalances, usePayouts, useWithdrawalTerms } from './api';
+import { useRetained } from './reserves';
 import { CancelWithdrawalDialog } from './CancelWithdrawalDialog';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
 import { PayoutStatusBadge } from './PayoutStatus';
@@ -35,8 +36,11 @@ function BalanceCard({
   balance,
   onPayout,
   minimum,
+  retained,
 }: {
   balance: BalanceDto;
+  /** The total held back from live sales in this currency (rolling reserve), or undefined when nothing is held: it is NOT part of Available or Pending. */
+  retained?: number | undefined;
   /** Undefined when the person's role cannot request withdrawals: the card then only shows the figures. */
   onPayout: (() => void) | undefined;
   minimum: number;
@@ -57,6 +61,21 @@ function BalanceCard({
             <dd className="balance-sub">{money(pending, currency)}</dd>
           </div>
         </dl>
+        {retained !== undefined && (
+          <div className="balance-retained" data-testid="retained">
+            <dl className="balance-figures balance-figures-one">
+              <div>
+                <dt>{t('Retained')}</dt>
+                <dd className="balance-sub">{money(retained, currency)}</dd>
+              </div>
+            </dl>
+            <p className="muted small balance-retained-note">
+              {t(
+                'Held back from your sales for a period of up to 90 days. It can be used to cover chargebacks and is released automatically.',
+              )}
+            </p>
+          </div>
+        )}
         {onPayout && (
           <div className="row wrap balance-actions">
             <Button variant="primary" onClick={onPayout} disabled={!canPayout}>
@@ -176,6 +195,7 @@ export function BalancesPage() {
   const balances = useBalances(mode);
   const payouts = usePayouts(mode);
   const { can } = useAccess();
+  const retained = useRetained(mode, can('balances:read')); // live only; nothing is asked in test mode or without the balances permission
   const canSeeWallets = can('wallets:read');
   const mayWithdraw = can('payouts:request'); // other roles see the balances and the history, and are not offered to move money
   const termsQ = useWithdrawalTerms(mayWithdraw);
@@ -215,6 +235,7 @@ export function BalancesPage() {
                   key={b.currency}
                   balance={b}
                   minimum={minimumOf(termsQ.data, b.currency)}
+                  retained={retained.data?.get(b.currency)}
                   onPayout={mayWithdraw ? () => setPayoutFor(b.currency) : undefined}
                 />
               ))
