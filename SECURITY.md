@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue. Send the report to **support@cajusub.com.br** (the address in [`/.well-known/security.txt`](https://cashew-boke.onrender.com/.well-known/security.txt); the owner can set `SECURITY_CONTACT` to a dedicated security mailbox) or use GitHub's **private vulnerability reporting** (Security tab of the repository) with:
+Please **do not** open a public issue. Send the report to **support@cajusub.com.br** (the address in [`/.well-known/security.txt`](https://cashew.payfac.dev/.well-known/security.txt); the owner can set `SECURITY_CONTACT` to a dedicated security mailbox) or use GitHub's **private vulnerability reporting** (Security tab of the repository) with:
 
 - a description and the impact,
 - steps to reproduce / proof of concept,
