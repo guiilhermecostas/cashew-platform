@@ -215,7 +215,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
           maxLength={200}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          hint={t('Optional. Shown to the customer at checkout.')}
+          hint={t('Shown to the customer at checkout. Name the product you really sell.')}
         />
         <Input
           label={t('Customer email')}

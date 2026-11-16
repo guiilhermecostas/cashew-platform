@@ -125,6 +125,18 @@ export const TERMS: LegalDoc = {
           kind: 'p',
           text: 'A payment can be declined, delayed or reversed for reasons outside our control, including decisions by the customer’s bank. A successful payment status in our dashboard or API is the only confirmation you should rely on; a browser redirect is not proof of payment.',
         },
+        {
+          kind: 'p',
+          text: 'When you create a payment, you must state the original product or service you are selling in the "description" field of the API (and in the description of the payment where you create it in the dashboard). Be accurate and clear enough for us to identify what is sold, for example the name of the product, course or plan and not only an order number. The description must match what your customer really buys and receives.',
+        },
+        {
+          kind: 'p',
+          text: 'If the description is missing, or if we find that the information you send does not match what is really sold (for example a different product or service, a different price, or a vague or generic description that hides the real product), we may, to protect your customers, you and the Services, retain the amounts of the affected payments, or of your account, while we review the matter, and we may refund the affected payments to your customers. Retained and refunded amounts are deducted from your balance, and fees already charged are not returned. We may ask you for proof of what was sold, and we will tell you what we did and why, unless the law prevents us.',
+        },
+        {
+          kind: 'p',
+          text: 'Repeated or deliberate mismatches are a breach of these Terms and may lead to suspension or termination of your account and, where we identify fraud, to the measures described in "Fees, settlement, reserves and payouts".',
+        },
       ],
     },
     {
@@ -202,6 +214,7 @@ export const TERMS: LegalDoc = {
             'for anything illegal, fraudulent, deceptive or abusive, or to evade sanctions, tax or financial regulation;',
             'for a business or product we prohibit, including illegal goods and services, counterfeit or stolen goods, unlicensed gambling, unlicensed financial or investment services, adult content involving exploitation, weapons, and other categories listed in our merchant guidelines, which we may update;',
             'to process payments for a business other than your own, or to hide who the real merchant is;',
+            'to describe, in the API or at checkout, a product or service other than the one you really sell;',
             'to test stolen or guessed card numbers, or to run card-testing or enumeration attacks;',
             'to interfere with, probe or overload the Services, or to bypass any security or access control; or',
             'to harass, defraud or mislead your customers.',

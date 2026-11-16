@@ -22,7 +22,8 @@ export const CREATE_PARAMS: Param[] = [
     name: 'description',
     type: 'string',
     required: false,
-    description: 'Up to 200 characters. Shown to the customer on the checkout page.',
+    description:
+      'Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it.',
   },
   {
     name: 'customerEmail',

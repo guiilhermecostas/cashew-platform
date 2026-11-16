@@ -27,7 +27,8 @@ const catalogue: Catalogue = {
   'MB WAY (Portugal) adds 23% VAT on top of the amount; the customer pays it and you receive the amount you entered, before fees.':
     'O MB WAY (Portugal) soma 23% de IVA ao valor; o cliente paga o IVA e você recebe o valor informado, antes das taxas.',
   Description: 'Descrição',
-  'Optional. Shown to the customer at checkout.': 'Opcional. Exibida ao cliente no checkout.',
+  'Shown to the customer at checkout. Name the product you really sell.':
+    'Exibida ao cliente no checkout. Informe o produto que você realmente vende.',
   'Customer email': 'E-mail do cliente',
   Optional: 'Opcional',
   'Add a simulated payment instantly (no checkout)': 'Adicionar um pagamento simulado na hora (sem checkout)',

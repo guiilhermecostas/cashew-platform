@@ -62,8 +62,22 @@ describe('legal content structure', () => {
     expect(PRIVACY.sections).toHaveLength(12);
     expect(TERMS.sections[16]!.blocks.map((b) => JSON.stringify(b)).join()).toContain(COMPANY.governingLaw);
   });
+  it('the Terms oblige merchants to state the real product in the API description, and say what happens otherwise', () => {
+    const text = JSON.stringify(TERMS.sections.find((s) => s.id === 'payments')!.blocks).replace(/\\"/g, '"'); // JSON escapes the quotes
+    expect(text).toContain('"description" field of the API');
+    expect(text).toMatch(/does not match what is really sold/);
+    expect(text).toMatch(/retain the amounts/);
+    expect(text).toMatch(/refund the affected payments to your customers/);
+    const prohibited = JSON.stringify(TERMS.sections.find((s) => s.id === 'acceptable-use')!.blocks);
+    expect(prohibited).toContain('a product or service other than the one you really sell');
+  });
+  it('the version has a date part and an optional same-day revision, and a new text means a new version', () => {
+    expect(TERMS_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(\.\d+)?$/);
+    expect(TERMS_VERSION).not.toBe('2026-11-16'); // the text changed after that version was published
+  });
   it('formats the version date', () => {
     expect(formatVersion('2026-11-12')).toBe('12 November 2026');
+    expect(formatVersion('2026-11-16.2')).toBe('16 November 2026'); // a same-day revision keeps the date
   });
 });
 

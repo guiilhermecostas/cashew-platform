@@ -76,7 +76,13 @@ const createBuilder: BuilderDef = {
         ['eur', 'EUR'],
       ],
     },
-    { kind: 'text', key: 'description', label: 'Description', hint: 'Optional, up to 200 characters.', maxLength: 200 },
+    {
+      kind: 'text',
+      key: 'description',
+      label: 'Description',
+      hint: 'Up to 200 characters. Name the product you really sell, as the Terms of Service require.',
+      maxLength: 200,
+    },
     { kind: 'text', key: 'customerEmail', label: 'Customer email', hint: 'Optional.', maxLength: 254 },
     { kind: 'metadata', key: 'metadata', label: 'Metadata', hint: 'Optional, up to 10 pairs. Never put secrets here.' },
     {
@@ -252,7 +258,13 @@ const createMbwayBuilder: BuilderDef = {
       hint: 'e.g. 100.00. The 23% VAT is added on top for the customer.',
       mono: true,
     },
-    { kind: 'text', key: 'description', label: 'Description', hint: 'Optional, up to 200 characters.', maxLength: 200 },
+    {
+      kind: 'text',
+      key: 'description',
+      label: 'Description',
+      hint: 'Up to 200 characters. Name the product you really sell, as the Terms of Service require.',
+      maxLength: 200,
+    },
     { kind: 'text', key: 'name', label: 'Customer name', hint: 'The full name of the person who pays.', maxLength: 80 },
     {
       kind: 'text',

@@ -45,7 +45,13 @@ export const MBWAY_CREATE_PARAMS: Param[] = [
     description:
       'Their NIF, the 9-digit Portuguese tax number (for example 123456789). Cash.ew checks the number is valid. It is sent to MB WAY and not kept.',
   },
-  { name: 'description', type: 'string', required: false, description: 'Up to 200 characters. Shown to the customer.' },
+  {
+    name: 'description',
+    type: 'string',
+    required: false,
+    description:
+      'Up to 200 characters. Shown to the customer. Name the product or service you really sell: the Terms of Service require it.',
+  },
   { name: 'customerEmail', type: 'string', required: false, description: 'Optional e-mail of the customer.' },
   {
     name: 'metadata',

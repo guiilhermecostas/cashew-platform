@@ -104,7 +104,8 @@ const catalogue: Catalogue = {
     'Valor em unidades menores (centavos): 2500 = 25,00. Somente números inteiros, de 50 (0,50) a 99.999.999.',
   '"usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected.':
     '"usd" ou "eur". Sem distinção entre maiúsculas e minúsculas ("USD" e " Eur " funcionam); as respostas sempre usam maiúsculas. Outras moedas são rejeitadas.',
-  'Up to 200 characters. Shown to the customer on the checkout page.': 'Até 200 caracteres. Exibida ao cliente na página de checkout.',
+  'Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it.':
+    'Até 200 caracteres. Exibida ao cliente na página de checkout. Informe o produto ou serviço que você realmente vende: os Termos de Serviço exigem isso.',
   'A valid email address, up to 254 characters. Stored lower-cased.':
     'Um endereço de e-mail válido, com até 254 caracteres. Armazenado em minúsculas.',
   'Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it.':
@@ -336,7 +337,8 @@ const catalogue: Catalogue = {
     'O celular português da conta MB WAY dele: 9 dígitos começando com 91, 92, 93 ou 96, com ou sem +351. Espaços e hifens são aceitos: "912 345 678" funciona.',
   'Their NIF, the 9-digit Portuguese tax number (for example 123456789). Cash.ew checks the number is valid. It is sent to MB WAY and not kept.':
     'O NIF dele, o número de contribuinte português de 9 dígitos (por exemplo, 123456789). A Cash.ew verifica se o número é válido. Ele é enviado ao MB WAY e não é guardado.',
-  'Up to 200 characters. Shown to the customer.': 'Até 200 caracteres. Exibida ao cliente.',
+  'Up to 200 characters. Shown to the customer. Name the product or service you really sell: the Terms of Service require it.':
+    'Até 200 caracteres. Exibida ao cliente. Informe o produto ou serviço que você realmente vende: os Termos de Serviço exigem isso.',
   'Optional e-mail of the customer.': 'E-mail opcional do cliente.',
   'Your own data, echoed back on the payment. At most 10 keys. Never put secrets in it.':
     'Seus próprios dados, devolvidos no pagamento. No máximo 10 chaves. Nunca coloque segredos aqui.',
@@ -1217,7 +1219,8 @@ const catalogue: Catalogue = {
   'e.g. 25.00. Converted to minor units (cents) for the API.':
     'por exemplo, 25.00. Convertido para unidades menores (centavos) para a API.',
   Description: 'Descrição',
-  'Optional, up to 200 characters.': 'Opcional, até 200 caracteres.',
+  'Up to 200 characters. Name the product you really sell, as the Terms of Service require.':
+    'Até 200 caracteres. Informe o produto que você realmente vende, como exigem os Termos de Serviço.',
   'Customer email': 'E-mail do cliente',
   'Optional.': 'Opcional.',
   Metadata: 'Metadados',

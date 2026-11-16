@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LEGAL_PATHS } from '@cashew/shared';
 import { useDocumentTitle } from '../../lib/hooks';
-import { formatVersion } from './format';
+import { formatVersion, versionDate } from './format';
 import { LegalSectionView } from './LegalSectionView';
 import { LegalToc } from './LegalToc';
 import type { LegalDoc } from './types';
@@ -32,7 +32,7 @@ export function LegalDocument({ doc }: { doc: LegalDoc }) {
           <p className="legal-updated">
             {rich(
               'Last updated: <time>{date}</time>',
-              { time: (date) => <time dateTime={doc.version}>{date}</time> },
+              { time: (date) => <time dateTime={versionDate(doc.version)}>{date}</time> },
               { date: formatVersion(doc.version) },
             )}
           </p>

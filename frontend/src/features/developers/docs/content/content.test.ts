@@ -58,6 +58,14 @@ describe('renderRequest', () => {
   });
 });
 
+describe('the description parameter', () => {
+  it('tells merchants to name the product they really sell, in the reference and in the builders', async () => {
+    const { CREATE_PARAMS } = await import('./sessions');
+    const row = CREATE_PARAMS.find((p) => p.name === 'description');
+    expect(row?.description).toContain('Terms of Service');
+  });
+});
+
 describe('request builders', () => {
   const create = BUILDERS.create!;
   const ok = (v: Record<string, unknown>) => {

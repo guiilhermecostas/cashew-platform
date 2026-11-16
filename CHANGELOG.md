@@ -4,6 +4,13 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Terms of Service: describe what you sell (version 2026-11-16.2)
+
+- **New clause** (section "Card payments"): the original product or service must be stated in the API `description` field. If it is missing, or does not match what is really sold, Cash.ew may retain the affected amounts and refund the customers; repeated or deliberate mismatches can lead to suspension. A matching item was added to the prohibited uses.
+- **Versions** may carry a same-day revision suffix (`2026-11-16.2`); the legal pages show the date part. The new version is recorded at sign-up and invitation, as before.
+- **API docs and dashboard hints** now say "name the product you really sell" (still optional for the API: it is a contractual duty, not a validation); Portuguese translated.
+- **Tell existing merchants** about the updated Terms (notifications or a campaign).
+
 ### Rolling reserve: retention per sale ([ADR-0030](docs/adr/0030-rolling-reserve.md), [`docs/reserves.md`](docs/reserves.md))
 
 - **A percentage of each live sale's ticket is held back** after the standard fees (US$ 100 at 10 % retains US$ 10), per merchant, **0 % by default for everybody**, set in the staff console with hold days up to 90 (applies to future sales).

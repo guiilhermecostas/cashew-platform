@@ -270,7 +270,7 @@ Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`C
 | --- | --- | --- | --- |
 | `amount` | `integer` | yes | Amount in minor units (cents): 2500 = 25.00. Whole numbers only, from 50 (0.50) to 99,999,999. |
 | `currency` | `string` | yes | "usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. |
-| `description` | `string` | no | Up to 200 characters. Shown to the customer on the checkout page. |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it. |
 | `customerEmail` | `string` | no | A valid email address, up to 254 characters. Stored lower-cased. |
 | `metadata` | `object` | no | Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it. |
 | `returnUrl` | `string` | no | Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters. |
@@ -1080,7 +1080,7 @@ In Portugal, MB WAY payments carry **23% VAT**. Cash.ew adds it **on top of your
 | `customer.name` | `string` | yes | Their full name, 2 to 80 characters. |
 | `customer.phone` | `string` | yes | The Portuguese mobile number of their MB WAY account: 9 digits starting with 91, 92, 93 or 96, with or without +351. Spaces and dashes are fine: "912 345 678" works. |
 | `customer.taxId` | `string` | yes | Their NIF, the 9-digit Portuguese tax number (for example 123456789). Cash.ew checks the number is valid. It is sent to MB WAY and not kept. |
-| `description` | `string` | no | Up to 200 characters. Shown to the customer. |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer. Name the product or service you really sell: the Terms of Service require it. |
 | `customerEmail` | `string` | no | Optional e-mail of the customer. |
 | `metadata` | `object` | no | Your own data, echoed back on the payment. At most 10 keys. Never put secrets in it. |
 | `returnUrl` | `string` | no | Where the "Return to merchant" button leads (only used by the hosted checkout page). |

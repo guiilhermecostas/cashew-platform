@@ -303,6 +303,7 @@ For merchants' **servers**. Not part of `/api`: no cookies, no Origin/CSRF, no C
 
 - **Auth**: header `Authorization: Bearer sk_test_...` or `sk_live_...` (keys from `POST /api/developers/keys`). The key is looked up by SHA-256, must not be revoked, and its mode is the mode of everything it touches. Live keys need an approved KYC on every request (`403 kyc_required`). Cookies are ignored; a key in the query string is rejected.
 - **One failure answer**: missing, malformed, unknown, revoked or wrong-mode keys all return `401 invalid_api_key` ("Invalid API key.") with `WWW-Authenticate: Bearer`, so nothing distinguishes the cases. Failed attempts are limited to 30/min per IP (`429`).
+- **`description` is the product actually sold** (Terms of Service, "Card payments"): optional for the API (up to 200 characters), but merchants must state the original product or service in it. A missing description, or one that does not match what is really sold, lets Cash.ew retain the affected amounts and refund the customers. Nothing is rejected by the API for this: it is a contractual duty, reviewed by staff.
 - **Limits**: 100 requests/min per key (30/min for `POST /payment-sessions`), `429 rate_limited` with `Retry-After`.
 - **Scope**: every query is scoped by the key's account **and** mode. Another account's or the other mode's id is `404`.
 - `Cache-Control: no-store` on every response. Amounts are integers in minor units; `currency` accepts `usd`/`EUR` in any case and is returned uppercase.
