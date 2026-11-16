@@ -6,6 +6,7 @@ import { ReauthDialog } from '../../components/ui/ReauthDialog';
 import { SecretDialog } from '../../components/ui/SecretDialog';
 import { isApiError } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
+import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
 import { deleteWebhook, listWebhooks, rotateWebhookSecret, webhooksKey } from './api';
 import { CreateWebhookDialog } from './CreateWebhookDialog';
@@ -30,6 +31,7 @@ export function WebhooksPanel() {
   const { toast } = useToast();
   const { mode } = useMode();
   const modeLabel = mode === 'live' ? 'Live' : 'Test';
+  const mayManage = useAccess().can('webhooks:manage'); // reading the endpoints and their deliveries is a separate permission
   const q = useQuery({ queryKey: [...webhooksKey, mode], queryFn: () => listWebhooks(mode) });
   const [creating, setCreating] = useState(false);
   const [secret, setSecret] = useState<Shown | null>(null);
@@ -76,9 +78,11 @@ export function WebhooksPanel() {
           Webhook endpoints get a signed HTTPS request when something happens in your account, such as a payment succeeding. These are your{' '}
           <strong>{modeLabel}</strong> mode endpoints{mode === 'test' ? '; switch to Live in the header for live ones' : ''}.
         </p>
-        <Button variant="primary" onClick={() => setCreating(true)} disabled={full}>
-          Add endpoint
-        </Button>
+        {mayManage && (
+          <Button variant="primary" onClick={() => setCreating(true)} disabled={full}>
+            Add endpoint
+          </Button>
+        )}
       </div>
       {full && (
         <Banner tone="info">
@@ -108,11 +112,17 @@ export function WebhooksPanel() {
           <EmptyState
             icon={null}
             title={`No ${modeLabel} webhook endpoints`}
-            description="Add an endpoint to be notified about payments and payouts."
+            description={
+              mayManage
+                ? 'Add an endpoint to be notified about payments and payouts.'
+                : 'Endpoints are added by people whose role includes managing webhooks.'
+            }
             action={
-              <Button variant="primary" onClick={() => setCreating(true)}>
-                Add endpoint
-              </Button>
+              mayManage && (
+                <Button variant="primary" onClick={() => setCreating(true)}>
+                  Add endpoint
+                </Button>
+              )
             }
           />
         </Card>

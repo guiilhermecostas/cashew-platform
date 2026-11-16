@@ -277,6 +277,26 @@ See [ADR-0014](adr/0014-staff-console.md) and [`admin.md`](admin.md). Staff can 
 
 Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) blocking, alerting on `admin.login.failed` spikes and on `admin.kyc.details_viewed` volume.
 
+## 18. Team access on a merchant account ([ADR-0026](adr/0026-merchant-team-access.md), [`team.md`](team.md))
+
+- **Authorisation is one table, fail closed.** `plugins/team-access.ts` maps every dashboard route to `self` / permissions / `owner`; an undecided route is owner-only, and `test/team-access.test.ts` fails on any route
+  that is not decided and checks, for every entry, that exactly the right permissions pass. Permissions are read from the database on every request: a change or removal applies at once.
+- **Privilege escalation is closed in depth.** Nobody grants what they do not hold; nobody changes their own access; the owner cannot be changed, removed or disabled (application AND database trigger); full
+  access needs a typed word; every change needs a fresh single-use authenticator code spent in the same transaction (with the shared lockouts); the actor's access is re-read under the lock.
+- **Invitations**: 256-bit token in the URL fragment, only the SHA-256 stored, 72 h, replaced on re-send, one answer for every dead link, code budget of 10 before the invitation is cancelled, parallel accepts
+  create one member. The authenticator secret is generated server-side and kept AES-GCM-encrypted (AAD `team-invite:<id>:mfa`) until accepted.
+- **No account enumeration**: inviting an address that already has an account looks identical to the inviter; the address's owner gets a notice, never a link. An id of another account is `404`.
+- **Removal** disables the person, ends their sessions in the same transaction, and makes sign-in and password reset behave as for an unknown address. Their history stays.
+- **Residual risk (documented, by design):** API keys are account-level, so a removed person who saw a key still knows it until it is rotated (the removal dialog says so); one e-mail address cannot be on two accounts.
+
+## 19. Webhook logs and the receiver's answer ([ADR-0027](adr/0027-webhook-logs-and-retry-policy.md), [`webhooks.md`](webhooks.md))
+
+- **The answer of a merchant's server is untrusted third-party text.** It is cut by characters (2 000), kept only when it is text, stripped of control characters and bidirectional overrides, stored in an **append-only** table (no UPDATE or DELETE for the application role, CHECK-bounded) and shown as **plain text** only: never HTML, never linkified. Only `Content-Type` and `Location` are kept from its headers (no cookies, tokens or banners). Egress is unchanged: the SSRF-safe sender connects to a validated public IP, so an answer cannot come from an internal service.
+- **No secret in the log or in the request preview:** the signature is shown as `t=<timestamp>,v1=<signature>`; the signing secret is never returned.
+- **Sample events cannot be mistaken for real ones:** test-mode endpoints only, `simulated: true`, ids and text that say "sample", nothing booked, never counted towards auto-disabling. A live endpoint gets only the connection test.
+- **The retry policy is bounded twice** (schema and database CHECKs): 1-8 attempts, a fixed wait of 30 s to 24 h, so a merchant cannot turn the dispatcher against their own endpoint (or a third party's) beyond the existing per-endpoint concurrency and the 20-failure auto-disable.
+- **Reads are scoped to the account and the endpoint** (foreign ids are 404) and need `webhooks:read` (team access, [ADR-0026](adr/0026-merchant-team-access.md)); changing the policy and sending tests need `webhooks:manage`.
+
 ## 13. Acquirer keys (`/admin` › Acquirer)
 
 The payment provider's keys are the most valuable secret the console can change: whoever swaps them decides where card money goes. See [ADR-0019](adr/0019-acquirer-credentials.md) and [`acquirer.md`](acquirer.md).

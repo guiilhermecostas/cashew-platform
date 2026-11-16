@@ -14,6 +14,7 @@ import {
 import type { Ctx } from '../../lib/context.js';
 import { newId } from '../../lib/ids.js';
 import type { HookRow } from './dto.js';
+import { sampleObject } from './samples.js';
 import { MBWAY_LATERAL, mbwayDtoOf, methodsOf, type MbwayCols } from '../checkout/mbway-dto.js';
 
 /**
@@ -90,8 +91,17 @@ export async function paymentObject(ctx: Ctx, accountId: string, paymentId: stri
 }
 
 /** The exact JSON text that is stored, signed and sent. Key order is part of the documented shape. */
-const envelope = (id: string, mode: Mode, type: WebhookEventType, data: Data, createdAt: string): string =>
-  JSON.stringify({ id, object: 'event', type, apiVersion: WEBHOOK_API_VERSION, mode, createdAt, data: { object: data } });
+const envelope = (id: string, mode: Mode, type: WebhookEventType, data: Data, createdAt: string, simulated = false): string =>
+  JSON.stringify({
+    id,
+    object: 'event',
+    type,
+    apiVersion: WEBHOOK_API_VERSION,
+    mode,
+    createdAt,
+    ...(simulated ? { simulated: true } : {}),
+    data: { object: data },
+  });
 
 async function insertDelivery(ctx: Ctx, p: { eventId: string; webhookId: string; maxAttempts: number; at: string }): Promise<string> {
   const id = newId('dlv');
@@ -116,8 +126,8 @@ async function queue(
   data: Data,
 ): Promise<string | null> {
   const subscribers = (
-    await ctx.db.all<Pick<HookRow, 'id' | 'events'>>(
-      'SELECT id, events FROM webhooks WHERE account_id = ? AND mode = ? AND enabled = 1',
+    await ctx.db.all<Pick<HookRow, 'id' | 'events' | 'retry_max_attempts'>>(
+      'SELECT id, events, retry_max_attempts FROM webhooks WHERE account_id = ? AND mode = ? AND enabled = 1',
       accountId,
       mode,
     )
@@ -137,7 +147,7 @@ async function queue(
       now,
     );
     for (const h of subscribers)
-      await insertDelivery(ctx, { eventId: id, webhookId: h.id, maxAttempts: WEBHOOK_LIMITS.maxAttempts, at: now });
+      await insertDelivery(ctx, { eventId: id, webhookId: h.id, maxAttempts: Number(h.retry_max_attempts), at: now });
   });
   return id;
 }
@@ -190,37 +200,41 @@ export async function emitPayoutEvent(
   await queue(ctx, accountId, payout.mode, type, object);
 }
 
-/** "Send test event": one `webhook.test` event for ONE endpoint (whether or not it is enabled or subscribed). Single attempt, no retries. */
+/**
+ * "Send test event": ONE event for ONE endpoint (whether or not it is enabled or subscribed), a single attempt, no retries, flagged `simulated`.
+ * `webhook.test` checks that the endpoint is reachable and verifies the signature; any other type is a SAMPLE of that real event (the route allows
+ * it for test-mode endpoints only).
+ */
 export function queueTestEvent(
   ctx: Ctx,
   hook: Pick<HookRow, 'id' | 'account_id' | 'mode'>,
+  type: WebhookEventType = 'webhook.test',
 ): Promise<{ eventId: string; deliveryId: string }> {
-  const now = new Date().toISOString();
+  const now = new Date();
+  const createdAt = now.toISOString();
   const eventId = newId('evt');
-  const payload = envelope(
-    eventId,
-    hook.mode,
-    'webhook.test',
-    { object: 'webhook_test', message: 'This is a test event from Cash.ew.' },
-    now,
-  );
+  const object: Data =
+    type === 'webhook.test' ? { object: 'webhook_test', message: 'This is a test event from Cash.ew.' } : sampleObject(ctx, type, now);
+  const payload = envelope(eventId, hook.mode, type, object, createdAt, true);
   return ctx.db.tx(async () => {
     await ctx.db.run(
       'INSERT INTO webhook_events (id, account_id, mode, type, payload, created_at) VALUES (?,?,?,?,?,?)',
       eventId,
       hook.account_id,
       hook.mode,
-      'webhook.test',
+      type,
       payload,
-      now,
+      createdAt,
     );
-    return { eventId, deliveryId: await insertDelivery(ctx, { eventId, webhookId: hook.id, maxAttempts: 1, at: now }) };
+    return { eventId, deliveryId: await insertDelivery(ctx, { eventId, webhookId: hook.id, maxAttempts: 1, at: createdAt }) };
   });
 }
 
-/** "Resend": the same event (same id, same body) to the same endpoint again, as a new delivery with the full retry policy. */
+/** "Resend": the same event (same id, same body) to the same endpoint again, as a new delivery with the endpoint's retry policy (a test event stays a single attempt). */
 export async function queueResend(ctx: Ctx, webhookId: string, eventId: string): Promise<string> {
-  const type = (await ctx.db.one<{ type: string }>('SELECT type FROM webhook_events WHERE id = ?', eventId))?.type;
-  const maxAttempts = type === 'webhook.test' ? 1 : WEBHOOK_LIMITS.maxAttempts;
+  const ev = await ctx.db.one<{ type: string; payload: string }>('SELECT type, payload FROM webhook_events WHERE id = ?', eventId);
+  const hook = await ctx.db.one<{ retry_max_attempts: number }>('SELECT retry_max_attempts FROM webhooks WHERE id = ?', webhookId);
+  const simulated = (JSON.parse(ev?.payload ?? '{}') as { simulated?: boolean }).simulated === true;
+  const maxAttempts = ev?.type === 'webhook.test' || simulated ? 1 : Number(hook?.retry_max_attempts ?? WEBHOOK_LIMITS.maxAttempts);
   return insertDelivery(ctx, { eventId, webhookId, maxAttempts, at: new Date().toISOString() });
 }

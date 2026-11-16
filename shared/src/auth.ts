@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { emailSchema, mfaCodeSchema, passwordSchema } from './validators.js';
 import { IsoDate, OkSchema } from './common.js';
 import { KycStatusSchema } from './enums.js';
+import { AccessSchema } from './team-roles.js';
 
 /**
  * Sign-up is a 3-step flow and the account does NOT exist until the e-mail address is proven:
@@ -64,6 +65,8 @@ export type AccountDto = z.infer<typeof AccountSchema>;
 export const SessionSchema = z.object({
   user: UserSchema,
   account: AccountSchema,
+  /** What THIS person may do on the account (ADR-0024): the owner, a full-access member or a member with a list. */
+  access: AccessSchema,
   /** Send as the `x-csrf-token` header on every POST/PUT/PATCH/DELETE. */
   csrfToken: z.string(),
   expiresAt: IsoDate,

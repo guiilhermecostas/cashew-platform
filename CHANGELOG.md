@@ -4,6 +4,23 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Webhooks: logs with the server's answer, retry policy, sample events ([ADR-0027](docs/adr/0027-webhook-logs-and-retry-policy.md), [`docs/webhooks.md`](docs/webhooks.md))
+
+- **Logs with an eye.** Every delivery attempt is logged with what the merchant's server answered (status, content type, a redirect's `Location`, the first 2 000 characters of a text body), shown as plain text; the log has status and event-type filters. The signature and the secret never appear.
+- **Retry policy per endpoint.** 1 to 8 attempts and either the progressive schedule or ONE fixed wait of 30 s to 24 h (e.g. "retry after 30 seconds, up to 3 attempts"). Defaults are what every endpoint did before; a change applies to what is waiting.
+- **Test events with a choice.** The connection test, and samples of `payment.succeeded`, `payment.failed`, `payment.refunded`, `payout.paid`, `payout.failed` (test-mode endpoints only), flagged `"simulated": true`, single attempt, never counted as failures, nothing booked.
+- **New**: migration `0016_webhook_logs` (`webhooks.retry_max_attempts`, `retry_delay_seconds`, append-only table `webhook_attempts`), `GET /api/developers/webhooks/:id/deliveries/:deliveryId`, `type` on `POST …/test`, `retry` on create and `PATCH`, `status` / `type` filters on the deliveries list.
+- **Production**: apply migration `0016` before deploying.
+
+### Team access: share an account by role ([ADR-0026](docs/adr/0026-merchant-team-access.md), [`docs/team.md`](docs/team.md))
+
+- **Settings › Team**: the owner invites people by e-mail and chooses what each may do — presets (Analyst, Support, Developer, Finance, Full access) or permission by permission (payments, refunds, balances, withdrawals, wallets, reports, API keys, webhooks, verification, team). Full access needs the typed word `FULL ACCESS`; everything needs a fresh authenticator code.
+- **Each person is themselves**: own e-mail, password and mandatory authenticator; every action is audited under their name; the owner can change or remove anyone (within their own access) and it takes effect on the next request.
+- **One fail-closed route table** (`plugins/team-access.ts`): a dashboard route nobody decided is owner-only, and a test walks every registered route. Menu items, pages and buttons follow the person's access.
+- **Safe by design**: no way to grant more than you hold, to touch the owner (the database refuses it too), or to probe which addresses have accounts; removal ends sessions at once; account-wide e-mail and the withdrawal security pause follow the people who can move money.
+- **New**: migration `0015_team` (`users.team_role`, `team_permissions`, `disabled_at`, `invited_by`; table `team_invites`; guard trigger), `GET /api/team`, `POST /api/team/invites[/:id/resend]`, `DELETE /api/team/invites/:id`, `PATCH /api/team/members/:id`, `POST /api/team/members/:id/remove`, public `POST /api/auth/team-invite/start|accept`; the session now carries `access`.
+- **Production**: apply migration `0015` before deploying (every existing user becomes an owner).
+
 ### Faster, lighter navigation ([`docs/performance.md`](docs/performance.md))
 
 - **Smaller first load.** The phone-number metadata (~190 kB) and the API documentation (~180 kB) are no longer part of the first screen: Payments, Balances, Developers and Onboarding are on-demand pages like Settings and KPI, and the phone-dependent schemas live in their own modules (`phone-schema.ts`, `signup.ts`, `profile.ts`) with `PhoneInput` out of the UI barrel, so the metadata only loads where it is used. React, the router, React Query and Zod are separate long-lived vendor chunks, so a deploy no longer re-downloads them.

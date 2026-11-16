@@ -15,6 +15,7 @@ import type { Db } from '../../db/client.js';
 import type { AuditActor } from '../../lib/audit.js';
 import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
+import { permissionsOfUser, type UserRow } from '../../lib/session.js';
 
 /**
  * The terms of a withdrawal (ADR-0017): the platform's default flat fee, the minimums, the EUR→USD rate, the limits and the anti-takeover pauses live
@@ -77,13 +78,33 @@ export function pausedUntilOf(row: Pick<OwnRow, 'password_changed_at' | 'mfa_ena
 /** What a withdrawal costs and needs for ONE merchant right now: its own fee and limits if it has them, else the platform's. */
 export async function withdrawalTermsFor(db: Db, accountId: string, now = Date.now()): Promise<WithdrawalTerms> {
   const s = await loadPayoutSettings(db);
-  const own = await db.one<OwnRow>(
-    `SELECT a.payout_fee_usd, a.payout_max_usd, a.payout_daily_max_usd,
-            (SELECT MAX(password_changed_at) FROM users WHERE account_id = a.id) AS password_changed_at,
-            (SELECT MAX(mfa_enabled_at) FROM users WHERE account_id = a.id) AS mfa_enabled_at
-       FROM accounts a WHERE a.id = ?`,
+  const acct = await db.one<Pick<OwnRow, 'payout_fee_usd' | 'payout_max_usd' | 'payout_daily_max_usd'>>(
+    'SELECT payout_fee_usd, payout_max_usd, payout_daily_max_usd FROM accounts WHERE id = ?',
     accountId,
   );
+  // The pause follows the people who can move the money (the owner, full access, and members who may withdraw or manage wallets): a developer changing
+  // their password does not stop the finance team. People removed from the team no longer count.
+  const movers = (
+    await db.all<Pick<UserRow, 'password_changed_at' | 'mfa_enabled_at' | 'team_role' | 'team_permissions'>>(
+      'SELECT password_changed_at, mfa_enabled_at, team_role, team_permissions FROM users WHERE account_id = ? AND disabled_at IS NULL',
+      accountId,
+    )
+  ).filter((u) => {
+    const held = permissionsOfUser(u);
+    return held.includes('payouts:request') || held.includes('wallets:manage');
+  });
+  const latest = (xs: (string | null)[]) =>
+    xs
+      .filter((x): x is string => !!x)
+      .sort()
+      .pop() ?? null;
+  const own: OwnRow | null = acct
+    ? {
+        ...acct,
+        password_changed_at: latest(movers.map((u) => u.password_changed_at)),
+        mfa_enabled_at: latest(movers.map((u) => u.mfa_enabled_at)),
+      }
+    : null;
   return {
     feeUsd: own?.payout_fee_usd == null ? s.feeUsd : Number(own.payout_fee_usd),
     minUsd: s.minUsd,

@@ -1,4 +1,13 @@
-import type { AccountDto, SessionDto, UserDto } from '@cashew/shared';
+import {
+  teamLabelFor,
+  teamPermissionsFor,
+  type AccessDto,
+  type AccountDto,
+  type SessionDto,
+  type TeamPermission,
+  type TeamRole,
+  type UserDto,
+} from '@cashew/shared';
 import type { Db } from '../db/client.js';
 import { randomToken, sha256 } from './crypto.js';
 
@@ -14,6 +23,7 @@ export interface UserRow {
   last_name: string;
   phone: string;
   password_hash: string;
+  password_changed_at: string;
   email_verified_at: string | null;
   mfa_secret_enc: string | null;
   mfa_pending_enc: string | null;
@@ -22,6 +32,12 @@ export interface UserRow {
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
+  /** The person's place on the account (ADR-0026): `owner`, `admin` (everything) or `member` (exactly `team_permissions`, a JSON array). */
+  team_role: TeamRole;
+  team_permissions: string;
+  /** Set when the person was removed from the team: they cannot sign in and every session of theirs is refused. */
+  disabled_at: string | null;
+  invited_by: string | null;
 }
 export interface AccountRow {
   id: string;
@@ -52,7 +68,24 @@ export interface AuthContext {
   user: UserRow;
   account: AccountRow;
   session: SessionRow;
+  /** What this person may do, read from the database on THIS request (a change of access, or a removal, applies at once). */
+  permissions: TeamPermission[];
 }
+
+/** The permissions of a user row: everything for an owner and an admin, exactly the stored list for a member (an unreadable list grants nothing). */
+export function permissionsOfUser(u: Pick<UserRow, 'team_role' | 'team_permissions'>): TeamPermission[] {
+  let stored: unknown = [];
+  try {
+    stored = JSON.parse(u.team_permissions);
+  } catch {
+    stored = [];
+  }
+  return teamPermissionsFor(u.team_role, Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : []);
+}
+export const accessOf = (u: Pick<UserRow, 'team_role' | 'team_permissions'>): AccessDto => {
+  const permissions = permissionsOfUser(u);
+  return { role: u.team_role, label: teamLabelFor(u.team_role, permissions), permissions };
+};
 
 export const toUserDto = (u: UserRow): UserDto => ({
   id: u.id,
@@ -73,6 +106,7 @@ export const toAccountDto = (a: AccountRow): AccountDto => ({
 export const toSessionDto = (c: AuthContext): SessionDto => ({
   user: toUserDto(c.user),
   account: toAccountDto(c.account),
+  access: accessOf(c.user),
   csrfToken: c.session.csrf_secret,
   expiresAt: c.session.expires_at,
 });
@@ -111,6 +145,11 @@ export class SessionService {
     }
     const user = await this.db.one<UserRow>('SELECT * FROM users WHERE id = ?', s.user_id);
     if (!user) return null;
+    if (user.disabled_at) {
+      // Removed from the team: the session ends here, whatever its age.
+      await this.revoke(s.id);
+      return null;
+    }
     const account = await this.db.one<AccountRow>('SELECT * FROM accounts WHERE id = ?', user.account_id);
     if (!account) return null;
     if (now - Date.parse(s.last_seen_at) > 60_000) {
@@ -118,7 +157,7 @@ export class SessionService {
       s.last_seen_at = new Date(now).toISOString();
       await this.db.run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', s.last_seen_at, s.id);
     }
-    return { user, account, session: s };
+    return { user, account, session: s, permissions: permissionsOfUser(user) };
   }
 
   async revoke(id: string) {
@@ -147,5 +186,12 @@ export class SessionService {
     await this.db.run('DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)', cutoff, cutoff);
     await this.db.run('DELETE FROM login_challenges WHERE expires_at < ?', new Date().toISOString());
     await this.db.run('DELETE FROM email_tokens WHERE expires_at < ?', cutoff);
+    // Team invitations that ended (accepted, revoked or expired) more than 90 days ago (ADR-0026): the audit trail keeps the story.
+    const old = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    await this.db.run(
+      'DELETE FROM team_invites WHERE COALESCE(accepted_at, revoked_at, expires_at) < ? AND (accepted_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < ?)',
+      old,
+      old,
+    );
   }
 }

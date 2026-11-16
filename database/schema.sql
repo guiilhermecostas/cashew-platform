@@ -1419,4 +1419,135 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON staff_invites TO cashew_app;
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0014_staff_invites', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0015_team ─────────────────────────────────────────────────────────────
+-- ── who is who on an account ──────────────────────────────────────────────
+ALTER TABLE users ADD COLUMN IF NOT EXISTS team_role TEXT NOT NULL DEFAULT 'owner';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS team_permissions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS invited_by TEXT;
+
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_team_role_check;
+ALTER TABLE users ADD CONSTRAINT users_team_role_check CHECK (team_role IN ('owner','admin','member'));
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_team_permissions_json;
+ALTER TABLE users ADD CONSTRAINT users_team_permissions_json CHECK (team_permissions LIKE '[%]');
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_disabled_at_iso;
+ALTER TABLE users ADD CONSTRAINT users_disabled_at_iso CHECK (disabled_at IS NULL OR disabled_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$');
+
+-- An account that already holds several users keeps the first as its owner; the others keep full access as admins (what they could do so far).
+UPDATE users u SET team_role = 'admin'
+ WHERE u.team_role = 'owner'
+   AND EXISTS (SELECT 1 FROM users o WHERE o.account_id = u.account_id AND o.team_role = 'owner' AND (o.created_at, o.id) < (u.created_at, u.id));
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_users_one_owner ON users (account_id) WHERE team_role = 'owner';
+
+-- ── invitations ───────────────────────────────────────────────────────────
+-- token_hash            sha256 (hex) of the 256-bit token in the e-mailed link; the token itself is never stored.
+-- enrolment_secret_enc  the authenticator secret shown to the invitee at the start of the acceptance (AES-256-GCM, AAD "team-invite:<id>:mfa");
+--                       NULL until the link is first opened and again once the invitation is accepted or revoked.
+-- attempts              wrong authenticator codes at the acceptance step: the invitation is cancelled after the limit.
+CREATE TABLE IF NOT EXISTS team_invites (
+  id                   TEXT PRIMARY KEY,
+  account_id           TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  email                TEXT NOT NULL,
+  permissions          TEXT NOT NULL CHECK (permissions LIKE '[%]'),
+  role                 TEXT NOT NULL CHECK (role IN ('admin','member')),
+  token_hash           TEXT NOT NULL UNIQUE,
+  expires_at           TEXT NOT NULL CHECK (expires_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  created_by           TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  created_at           TEXT NOT NULL CHECK (created_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  last_sent_at         TEXT NOT NULL CHECK (last_sent_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  send_count           INTEGER NOT NULL DEFAULT 1 CHECK (send_count >= 1),
+  attempts             INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  enrolment_secret_enc TEXT,
+  accepted_at          TEXT CHECK (accepted_at IS NULL OR accepted_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  accepted_user_id     TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  revoked_at           TEXT CHECK (revoked_at IS NULL OR revoked_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$')
+);
+-- One OPEN invitation per address PER ACCOUNT (an expired one is revoked when a new one is created). Per account, so that one account's
+-- invitations never tell another account anything about an address.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_team_invite_open_email ON team_invites (account_id, lower(email)) WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_team_invites_account ON team_invites (account_id, created_at DESC, id);
+
+-- ── what the database itself refuses (application role only) ──────────────
+CREATE OR REPLACE FUNCTION cashew_users_team_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $fn$
+BEGIN
+  IF current_user <> 'cashew_app' THEN RETURN NEW; END IF;
+  IF NEW.account_id IS DISTINCT FROM OLD.account_id THEN PERFORM cashew_deny('users.account_id is frozen: a person never moves to another account'); END IF;
+  IF NEW.team_role IS DISTINCT FROM OLD.team_role AND (OLD.team_role = 'owner' OR NEW.team_role = 'owner') THEN
+    PERFORM cashew_deny('users.team_role: an owner stays the owner and nobody else becomes one');
+  END IF;
+  IF OLD.team_role = 'owner' AND NEW.disabled_at IS NOT NULL THEN PERFORM cashew_deny('users.disabled_at: the owner of an account cannot be disabled'); END IF;
+  RETURN NEW;
+END
+$fn$;
+REVOKE ALL ON FUNCTION cashew_users_team_guard() FROM PUBLIC;
+CREATE OR REPLACE TRIGGER users_team_guard BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION cashew_users_team_guard();
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE team_invites ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON team_invites;
+CREATE POLICY cashew_app_access ON team_invites FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON team_invites FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON team_invites FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON team_invites TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0015_team', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
+-- ── 0016_webhook_logs ─────────────────────────────────────────────────────
+-- ── the retry policy of an endpoint ───────────────────────────────────────
+ALTER TABLE webhooks ADD COLUMN IF NOT EXISTS retry_max_attempts INTEGER NOT NULL DEFAULT 8;
+ALTER TABLE webhooks ADD COLUMN IF NOT EXISTS retry_delay_seconds INTEGER;
+ALTER TABLE webhooks DROP CONSTRAINT IF EXISTS webhooks_retry_max_attempts_range;
+ALTER TABLE webhooks ADD CONSTRAINT webhooks_retry_max_attempts_range CHECK (retry_max_attempts BETWEEN 1 AND 8);
+ALTER TABLE webhooks DROP CONSTRAINT IF EXISTS webhooks_retry_delay_range;
+ALTER TABLE webhooks ADD CONSTRAINT webhooks_retry_delay_range CHECK (retry_delay_seconds IS NULL OR retry_delay_seconds BETWEEN 30 AND 86400);
+
+-- ── the log of attempts ───────────────────────────────────────────────────
+-- response_body is untrusted text from a third party: cut to 2 000 characters, no NUL, shown as plain text only. response_status / error repeat what
+-- the delivery row keeps for its LAST attempt, here for EVERY attempt.
+CREATE TABLE IF NOT EXISTS webhook_attempts (
+  id                    TEXT PRIMARY KEY,                                  -- att_...
+  delivery_id           TEXT NOT NULL REFERENCES webhook_deliveries(id) ON DELETE CASCADE,
+  attempt               INTEGER NOT NULL CHECK (attempt >= 1),
+  at                    TEXT NOT NULL CHECK (at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  response_status       INTEGER CHECK (response_status IS NULL OR response_status BETWEEN 100 AND 599),
+  duration_ms           INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0),
+  error                 TEXT,                                              -- the same short fixed codes as webhook_deliveries.error
+  response_content_type TEXT CHECK (response_content_type IS NULL OR length(response_content_type) <= 200),
+  response_location     TEXT CHECK (response_location IS NULL OR length(response_location) <= 500),
+  response_body         TEXT CHECK (response_body IS NULL OR length(response_body) <= 2000),
+  response_truncated    BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (delivery_id, attempt)
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_attempts_delivery ON webhook_attempts (delivery_id, attempt);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE webhook_attempts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON webhook_attempts;
+CREATE POLICY cashew_app_access ON webhook_attempts FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON webhook_attempts FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON webhook_attempts FROM PUBLIC;
+GRANT SELECT, INSERT ON webhook_attempts TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0016_webhook_logs', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

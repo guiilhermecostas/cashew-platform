@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Icon, Menu, MenuItem, Segmented, Skeleton } f
 import { ErrorState } from '../../components/ui/ErrorState';
 import { formatDate, formatNumber, formatRelative, money } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
+import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
 import { useAuthedSession } from '../../lib/session';
 import { useBalances } from '../balances/api';
@@ -69,31 +70,39 @@ function Kpis({
   hidden,
   balance,
   balanceState,
+  showApproved,
+  showBalance,
 }: {
   c: OverviewCurrencyDto | undefined;
   currency: Currency;
   hidden: boolean;
   balance: number | undefined;
   balanceState: 'loading' | 'error' | 'ok';
+  showApproved: boolean;
+  showBalance: boolean;
 }) {
   const m = (minor: number) => (hidden ? MASK : money(minor, currency));
   const loading = !c;
   return (
     <div className="home-stats">
-      <KpiCard
-        label="Approved"
-        loading={loading}
-        chip={c ? deltaChip(percentChange(c.gross, c.previousGross), c.gross > 0) : undefined}
-        value={c ? m(c.gross) : ''}
-        caption={c ? countLabel(c.succeededCount) : ''}
-      />
-      <KpiCard
-        label="Available balance"
-        loading={balanceState === 'loading'}
-        chip={currency}
-        value={balanceState === 'ok' && balance !== undefined ? m(balance) : '—'}
-        caption={balanceState === 'error' ? 'Could not load balance' : 'Current balance'}
-      />
+      {showApproved && (
+        <KpiCard
+          label="Approved"
+          loading={loading}
+          chip={c ? deltaChip(percentChange(c.gross, c.previousGross), c.gross > 0) : undefined}
+          value={c ? m(c.gross) : ''}
+          caption={c ? countLabel(c.succeededCount) : ''}
+        />
+      )}
+      {showBalance && (
+        <KpiCard
+          label="Available balance"
+          loading={balanceState === 'loading'}
+          chip={currency}
+          value={balanceState === 'ok' && balance !== undefined ? m(balance) : '—'}
+          caption={balanceState === 'error' ? 'Could not load balance' : 'Current balance'}
+        />
+      )}
     </div>
   );
 }
@@ -111,7 +120,8 @@ function TransactionsCard({
   hidden: boolean;
   empty: boolean;
   mode: 'test' | 'live';
-  onCreate: () => void;
+  /** Undefined when the person's role cannot create payments: the empty state then only explains. */
+  onCreate: (() => void) | undefined;
 }) {
   let body: ReactNode;
   let legend: ReactNode = null;
@@ -128,22 +138,34 @@ function TransactionsCard({
           <EmptyState
             icon={null}
             title="Welcome to Cash.ew"
-            description="You have no payments yet. Create a payment, open its checkout link and pay with a test card to see volume, fees and balances come to life. It is a sandbox, so no real money moves."
+            description={
+              onCreate
+                ? 'You have no payments yet. Create a payment, open its checkout link and pay with a test card to see volume, fees and balances come to life. It is a sandbox, so no real money moves.'
+                : 'There are no payments yet. Test payments are a sandbox, so no real money moves.'
+            }
             action={
-              <Button variant="primary" onClick={onCreate}>
-                Create payment
-              </Button>
+              onCreate && (
+                <Button variant="primary" onClick={onCreate}>
+                  Create payment
+                </Button>
+              )
             }
           />
         ) : (
           <EmptyState
             icon={null}
             title="Live payments will appear here"
-            description="Create a payment link or use the API. When customers pay you in live mode, your volume and recent payments show up on this page."
+            description={
+              onCreate
+                ? 'Create a payment link or use the API. When customers pay you in live mode, your volume and recent payments show up on this page.'
+                : 'When customers pay you in live mode, your volume and recent payments show up on this page.'
+            }
             action={
-              <Button variant="primary" onClick={onCreate}>
-                Create payment
-              </Button>
+              onCreate && (
+                <Button variant="primary" onClick={onCreate}>
+                  Create payment
+                </Button>
+              )
             }
           />
         )}
@@ -255,19 +277,24 @@ export function HomePage() {
   useDocumentTitle('Dashboard');
   const { mode } = useMode();
   const { user } = useAuthedSession();
+  // What the person's role includes decides what is requested at all: no refused call, and no payment data fetched for someone who may not see it.
+  const { can } = useAccess();
+  const seePayments = can('payments:read');
+  const seeBalances = can('balances:read');
   const [days, setDays] = useState<Days>(30);
   const [picked, setPicked] = useState<Currency | null>(null);
   const [creating, setCreating] = useState(false);
   const [hidden, toggleHidden] = useHideAmounts();
-  const q = useOverview(mode, days);
-  const balances = useBalances(mode);
+  const q = useOverview(mode, days, seePayments);
+  const balances = useBalances(mode, seeBalances);
   const data = q.data;
   const currency = picked ?? (data ? defaultCurrency(data) : 'USD');
   const current = data?.currencies.find((c) => c.currency === currency);
   const empty = !!data && isOverviewEmpty(data);
+  const nothing = !seePayments && !seeBalances;
   const balance = balances.data?.balances.find((b) => b.currency === currency)?.available;
   const balanceState = balances.isError ? 'error' : balances.isPending ? 'loading' : 'ok';
-  const failed = q.isError && !data;
+  const failed = seePayments && q.isError && !data;
 
   return (
     <div className="home">
@@ -312,22 +339,47 @@ export function HomePage() {
         </div>
       </div>
 
-      {failed ? (
+      {nothing ? (
+        <Card as="section">
+          <EmptyState
+            icon={null}
+            title="Welcome"
+            description="Your role does not include payment figures or balances. Use the menu to open the pages you have access to."
+          />
+        </Card>
+      ) : failed ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load your overview" />
       ) : (
         <div className="home-body" aria-busy={q.isFetching || undefined}>
-          <Kpis c={current} currency={currency} hidden={hidden} balance={balance} balanceState={balanceState} />
-          <div className="home-grid">
-            <div className="home-left">
-              <TransactionsCard c={current} days={days} hidden={hidden} empty={empty} mode={mode} onCreate={() => setCreating(true)} />
-              {data && !empty && <RecentPayments data={data} hidden={hidden} />}
+          <Kpis
+            c={current}
+            currency={currency}
+            hidden={hidden}
+            balance={balance}
+            balanceState={balanceState}
+            showApproved={seePayments}
+            showBalance={seeBalances}
+          />
+          {seePayments && (
+            <div className="home-grid">
+              <div className="home-left">
+                <TransactionsCard
+                  c={current}
+                  days={days}
+                  hidden={hidden}
+                  empty={empty}
+                  mode={mode}
+                  onCreate={can('payments:create') ? () => setCreating(true) : undefined}
+                />
+                {data && !empty && <RecentPayments data={data} hidden={hidden} />}
+              </div>
+              <MethodCards c={current} currency={currency} hidden={hidden} />
             </div>
-            <MethodCards c={current} currency={currency} hidden={hidden} />
-          </div>
+          )}
         </div>
       )}
 
-      <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency} />
+      {can('payments:create') && <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency} />}
     </div>
   );
 }

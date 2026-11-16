@@ -44,8 +44,8 @@ export async function countAccounts(db: Db, f: Audience): Promise<number> {
 /** The rule of consent, in SQL: a verified e-mail and, for MARKETING only, an opt-in that is newer than any opt-out. `u` = users. */
 export const consentWhere = (type: 'marketing' | 'service'): string =>
   type === 'marketing'
-    ? 'u.email_verified_at IS NOT NULL AND u.marketing_opt_in_at IS NOT NULL AND (u.marketing_opt_out_at IS NULL OR u.marketing_opt_out_at < u.marketing_opt_in_at)'
-    : 'u.email_verified_at IS NOT NULL';
+    ? 'u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL AND u.marketing_opt_in_at IS NOT NULL AND (u.marketing_opt_out_at IS NULL OR u.marketing_opt_out_at < u.marketing_opt_in_at)'
+    : 'u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL';
 
 /** Users who would receive a campaign right now. */
 export async function countUsers(db: Db, f: Audience, type: 'marketing' | 'service'): Promise<number> {

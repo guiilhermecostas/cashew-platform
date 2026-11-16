@@ -41,6 +41,12 @@ const ENVELOPE: Param[] = [
     description: 'When the event was created (ISO 8601, UTC). Not the time of delivery: retries keep it.',
   },
   {
+    name: 'simulated',
+    type: 'boolean',
+    description:
+      'Present, and `true`, **only** on events sent from **Send test event** (the connection test and the samples). They describe nothing that really happened: never ship, fulfil or book on one. Real events do not have this field.',
+  },
+  {
     name: 'data.object',
     type: 'object',
     description: 'The object the event is about: a payment session, a refund or a payout (see the tables below).',
@@ -216,7 +222,7 @@ export function webhookSections(): DocSection[] {
             },
             {
               title: 'Send a test event',
-              text: 'Press **Send test event** on the endpoint. You see the result at once, and the request in **Recent deliveries**.',
+              text: 'Press **Send test event** on the endpoint and choose what to send: a connection test, or (on a test endpoint) a sample of a real event. You see your server’s answer at once, and the request in the **Delivery log**.',
             },
           ],
         },
@@ -299,7 +305,11 @@ export function webhookSections(): DocSection[] {
               'A withdrawal reached `failed`: the amount went back to the balance.',
               'Payout (`status: "failed"`, with `failureReason`)',
             ],
-            ['`webhook.test`', 'Only when you press **Send test event**. You do not subscribe to it.', 'A short test message'],
+            [
+              '`webhook.test`',
+              'Only when you press **Send test event** and choose the connection test. You do not subscribe to it.',
+              'A short test message',
+            ],
           ],
         },
         { t: 'sub', id: 'payments-vs-sessions', title: 'Payments versus sessions' },
@@ -362,7 +372,7 @@ export function webhookSections(): DocSection[] {
         eventBlock('webhook.test'),
         {
           t: 'p',
-          text: 'The dashboard shows the exact JSON of every delivered event: **Recent deliveries > View payload**.',
+          text: 'The dashboard shows the exact JSON of every event, with the answer of your server: **Delivery log > the eye**. Events sent from **Send test event** carry `"simulated": true` (the samples use ids that contain `sample`).',
         },
       ],
     },
@@ -381,7 +391,10 @@ export function webhookSections(): DocSection[] {
             ['`User-Agent`', `\`${H.userAgent}\``],
             [`\`${H.eventId}\``, 'The event id (`evt_…`), the same as `id` in the body. Handy for logs and deduplication.'],
             [`\`${H.eventType}\``, 'The event type, e.g. `payment.succeeded`.'],
-            [`\`${H.attempt}\``, 'Which attempt this is: `1` for the first, up to `8`. A resend starts again at `1`.'],
+            [
+              `\`${H.attempt}\``,
+              `Which attempt this is: \`1\` for the first, up to the attempts of the endpoint (${L.maxAttempts} unless you changed it). A resend starts again at \`1\`.`,
+            ],
             [
               `\`${H.signature}\``,
               '`t=<unix seconds>,v1=<hex>` (more `v1=` values while a secret is being rolled). See [Verify signatures](#webhooks-verify).',
@@ -542,7 +555,7 @@ header        = "t=" + t + ",v1=" + v1          // more ",v1=…" while a secret
         {
           t: 'ul',
           items: [
-            `A **\`2xx\` status within ${L.requestTimeoutSeconds} seconds**: delivered. We read at most a few kilobytes of your answer and ignore its content.`,
+            `A **\`2xx\` status within ${L.requestTimeoutSeconds} seconds**: delivered. We keep the first ${L.responseBodyMaxChars.toLocaleString('en-US')} characters of a **text** answer, with its status and content type, in your delivery log so you can see what your server said. Never put secrets or personal data in the body of your answers.`,
             'Anything else is a failure: `3xx` (**redirects are never followed**), `4xx`, `5xx`, a timeout, a connection or DNS error, a TLS or certificate error, or a blocked address.',
             'Answer `2xx` for events you do not care about: a `4xx` only makes us retry for days.',
           ],
@@ -558,13 +571,40 @@ header        = "t=" + t + ",v1=" + v1          // more ",v1=…" while a secret
           t: 'p',
           text: `A delivery gets **${L.maxAttempts} attempts** over roughly two days. Each wait has up to ±10% random jitter so retries do not arrive in lockstep. The body (and the event id) never changes between attempts; the timestamp in the signature does.`,
         },
+        { t: 'sub', id: 'retry-settings', title: 'Retry settings per endpoint' },
+        {
+          t: 'p',
+          text: `Each endpoint chooses how it is retried, in **Developers > Webhooks > Retry settings**, or when you add it (**Advanced: retries**). Two choices:`,
+        },
+        {
+          t: 'table',
+          caption: 'Retry settings',
+          head: ['Setting', 'Choices', 'Default'],
+          rows: [
+            ['Attempts', `${L.retry.minAttempts} (never retry) to ${L.maxAttempts}, the first attempt included`, `${L.maxAttempts}`],
+            [
+              'Wait between attempts',
+              `the progressive schedule above, or one fixed wait: ${L.retry.delayChoicesSeconds.map((x) => (x < 60 ? `${x} seconds` : human(x))).join(', ')}`,
+              'progressive',
+            ],
+          ],
+        },
+        {
+          t: 'ul',
+          items: [
+            `A fixed wait is exactly that long (for example: fails, try again after **30 seconds**, up to 3 attempts in total) and is never shorter than ${L.retry.minDelaySeconds} seconds. The progressive schedule keeps its small random jitter.`,
+            'A change applies to events sent from then on. **Lowering** the attempts also applies to deliveries that are still waiting; raising them does not extend deliveries that already exist.',
+            'Test events and samples are always a single attempt.',
+            'The API: `PATCH /api/developers/webhooks/:id` with `{ "retry": { "maxAttempts": 3, "delaySeconds": 30 } }` (`delaySeconds: null` = progressive).',
+          ],
+        },
         { t: 'sub', id: 'disabling', title: 'When an endpoint keeps failing' },
         {
           t: 'ul',
           items: [
             `After **${L.autoDisableAfter} deliveries in a row** failed for good (all attempts used), the endpoint is **disabled automatically** and queued deliveries are given up. The dashboard shows why.`,
             'One successful delivery resets the counter.',
-            'Fix your endpoint, press **Send test event**, then **Re-enable**. Events that happened while it was disabled are not replayed automatically: resend them from **Recent deliveries**.',
+            'Fix your endpoint, press **Send test event**, then **Re-enable**. Events that happened while it was disabled are not replayed automatically: resend them from the **Delivery log**.',
             'You can also disable an endpoint yourself at any time.',
           ],
         },
@@ -572,7 +612,7 @@ header        = "t=" + t + ",v1=" + v1          // more ",v1=…" while a secret
         {
           t: 'p',
           text:
-            'In **Recent deliveries**, **Resend** sends the same event again (same id, same body, a fresh signature) to that endpoint and gives it the full retry policy. Delivery log entries are kept for ' +
+            'In the **Delivery log**, **Resend** sends the same event again (same id, same body, a fresh signature) to that endpoint and gives it the full retry policy. Delivery log entries are kept for ' +
             `${L.retentionDays} days.`,
         },
         { t: 'sub', id: 'ordering', title: 'Ordering and duplicates' },
@@ -649,7 +689,30 @@ ON CONFLICT (id) DO NOTHING;
         { t: 'sub', id: 'test-event', title: 'Send test event' },
         {
           t: 'p',
-          text: 'On any endpoint press **Send test event**. Cash.ew sends a signed `webhook.test` right now, makes **one** attempt (no retries) and shows the result: the HTTP status and how long your server took. It works even while the endpoint is disabled, so you can check a fix before re-enabling it. Test events never count towards automatic disabling.',
+          text: 'On any endpoint press **Send test event** and choose what to send. Cash.ew signs it like a real event, sends it right now, makes **one** attempt (no retries) and opens the delivery so you see your server’s answer. It works even while the endpoint is disabled, so you can check a fix before re-enabling it. Test events never count towards automatic disabling.',
+        },
+        {
+          t: 'table',
+          caption: 'What you can send',
+          head: ['Choice', 'What it is', 'Where'],
+          rows: [
+            [
+              'Connection test',
+              'A short `webhook.test` message: can we reach your server, and does your signature check accept our request?',
+              'Test and live endpoints',
+            ],
+            [
+              '`payment.succeeded`, `payment.failed`, `payment.refunded`, `payout.paid`, `payout.failed`',
+              'A **sample** of that real event, with the same fields as the real one, so you can check that your code reads it and answers it.',
+              'Test endpoints only',
+            ],
+          ],
+        },
+        {
+          t: 'callout',
+          tone: 'warn',
+          title: 'Samples are marked, and live endpoints never get them',
+          text: 'A sample carries `"simulated": true`, its ids contain `sample`, and nothing was charged or paid out. Ignore samples in your books, and never ship an order on one. Live endpoints only accept the connection test, so a live system is never handed a “payment” that looks real.',
         },
         { t: 'sub', id: 'real-events', title: 'Trigger real test-mode events' },
         {
@@ -663,7 +726,20 @@ ON CONFLICT (id) DO NOTHING;
         { t: 'sub', id: 'replay', title: 'Replay an event' },
         {
           t: 'p',
-          text: 'Open **Recent deliveries**, press **View payload** to see the exact JSON, and **Resend** to deliver the same event again. Use it to test your idempotency (the second delivery must change nothing) and to catch up after an outage.',
+          text: 'Open the **Delivery log**, press the **eye** to see the exact JSON, and **Resend** to deliver the same event again. Use it to test your idempotency (the second delivery must change nothing) and to catch up after an outage.',
+        },
+        { t: 'sub', id: 'delivery-log', title: 'Read the delivery log' },
+        {
+          t: 'p',
+          text: `**Developers > Webhooks > Delivery log** lists every delivery of an endpoint (kept ${L.retentionDays} days). Filter by **status** (delivered, failed, retrying or waiting) and by **event type**. The **eye** on a row opens the delivery:`,
+        },
+        {
+          t: 'ul',
+          items: [
+            '**Request**: the method and URL, the headers we sent (the signature only as a shape, never its value) and the exact JSON body.',
+            '**Attempts**, oldest first: when, how long it took, the HTTP status or the reason there was none (timeout, DNS, TLS, refused connection…), and **the answer from your server**.',
+            `The answer is shown as **plain text**: its content type, the \`Location\` of a redirect, and the first ${L.responseBodyMaxChars.toLocaleString('en-US')} characters of a text body (marked *truncated* when there was more). A non-text answer shows only its type.`,
+          ],
         },
         { t: 'sub', id: 'local', title: 'Develop locally' },
         {
@@ -747,7 +823,7 @@ curl -i "$URL" -X POST -H 'Content-Type: application/json' \\
         { t: 'sub', id: 'delivery', title: 'Deliveries fail' },
         {
           t: 'table',
-          caption: 'Delivery problems (see Recent deliveries)',
+          caption: 'Delivery problems (see the Delivery log)',
           head: ['You see', 'Meaning', 'Fix'],
           rows: [
             [
@@ -780,8 +856,8 @@ curl -i "$URL" -X POST -H 'Content-Type: application/json' \\
         {
           t: 'ul',
           items: [
-            'The delivery list shows the HTTP status, how long your server took and which attempt it was. **View payload** shows exactly what was sent.',
-            'We never show or store your server’s response text.',
+            'The delivery log shows the HTTP status, how long your server took and which attempt it was. The **eye** shows exactly what was sent and what your server answered, attempt by attempt.',
+            `We keep the first ${L.responseBodyMaxChars.toLocaleString('en-US')} characters of a text answer (and its content type) for ${L.retentionDays} days, to help you debug. They are shown to you as plain text only.`,
           ],
         },
       ],

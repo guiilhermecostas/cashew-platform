@@ -40,6 +40,19 @@ export const WEBHOOK_LIMITS = {
   maxAttempts: 8,
   /** Wait after attempt n (1-based) fails, before attempt n+1. The server adds up to ±10% jitter. */
   retryDelaysSeconds: [60, 300, 1_800, 7_200, 21_600, 43_200, 86_400],
+  /**
+   * What an endpoint may choose for ITSELF (ADR-0027): the number of attempts per delivery (1 = never retry, up to `maxAttempts`) and, instead of the
+   * progressive schedule above, ONE fixed wait between attempts. The floor keeps a failing endpoint from being hammered.
+   */
+  retry: {
+    minAttempts: 1,
+    minDelaySeconds: 30,
+    maxDelaySeconds: 86_400,
+    /** The waits the dashboard offers (any value between the bounds is accepted by the API). */
+    delayChoicesSeconds: [30, 60, 300, 900, 3_600],
+  },
+  /** What is kept of the answer of the receiving server, per attempt (the rest is dropped before it is stored). */
+  responseBodyMaxChars: 2_000,
   requestTimeoutSeconds: 10,
   /** Consecutive deliveries that failed for good (all attempts used) before the endpoint is disabled. */
   autoDisableAfter: 20,
@@ -94,6 +107,8 @@ const envelope = <T extends WebhookEventType, O extends z.ZodTypeAny>(type: T, o
     apiVersion: z.literal(WEBHOOK_API_VERSION),
     mode: ModeSchema,
     createdAt: IsoDate,
+    /** Present (and `true`) only on events sent from "Send test event": they describe nothing that really happened. Never ship, fulfil or book on one. */
+    simulated: z.literal(true).optional(),
     data: z.object({ object }),
   });
 
@@ -150,6 +165,20 @@ export const WebhookDeliverySchema = z.object({
 export type WebhookDeliveryDto = z.infer<typeof WebhookDeliverySchema>;
 export const WebhookDeliveryPageSchema = paginated(WebhookDeliverySchema);
 
+/** How an endpoint retries a failed delivery. `delaySeconds: null` = the progressive schedule (1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h). */
+export const WebhookRetrySchema = z
+  .object({
+    maxAttempts: z.number().int().min(WEBHOOK_LIMITS.retry.minAttempts).max(WEBHOOK_LIMITS.maxAttempts),
+    delaySeconds: z.number().int().min(WEBHOOK_LIMITS.retry.minDelaySeconds).max(WEBHOOK_LIMITS.retry.maxDelaySeconds).nullable(),
+  })
+  .strict();
+export type WebhookRetry = z.infer<typeof WebhookRetrySchema>;
+export const DEFAULT_WEBHOOK_RETRY: WebhookRetry = { maxAttempts: WEBHOOK_LIMITS.maxAttempts, delaySeconds: null };
+
+/** The wait before the attempt that follows attempt `attempt` (1-based), in seconds, before the server's ±10% jitter (none for a fixed wait). */
+export const retryDelaySeconds = (retry: Pick<WebhookRetry, 'delaySeconds'>, attempt: number): number =>
+  retry.delaySeconds ?? WEBHOOK_LIMITS.retryDelaysSeconds[Math.min(Math.max(attempt, 1), WEBHOOK_LIMITS.retryDelaysSeconds.length) - 1]!;
+
 export const WEBHOOK_DISABLED_REASONS = ['consecutive_failures'] as const;
 export const WebhookSchema = z.object({
   id: z.string(),
@@ -160,6 +189,8 @@ export const WebhookSchema = z.object({
   /** Why the endpoint is disabled when WE disabled it. `null` for enabled endpoints and for ones you switched off yourself. */
   disabledReason: z.enum(WEBHOOK_DISABLED_REASONS).nullable(),
   consecutiveFailures: z.number().int(),
+  /** How this endpoint retries a failed delivery. */
+  retry: WebhookRetrySchema,
   /** While a rolled secret's predecessor still signs (alongside the new one). */
   previousSecretExpiresAt: IsoDate.nullable(),
   lastDelivery: z
@@ -176,12 +207,31 @@ export type WebhookDto = z.infer<typeof WebhookSchema>;
 
 export const ListWebhooksQuerySchema = z.object({ mode: ModeSchema.optional() }).strict();
 export const CreateWebhookRequestSchema = z
-  .object({ url: webhookUrlSchema, events: z.array(WebhookEventSchema).min(1), mode: ModeSchema.default('test') })
+  .object({
+    url: webhookUrlSchema,
+    events: z.array(WebhookEventSchema).min(1),
+    mode: ModeSchema.default('test'),
+    retry: WebhookRetrySchema.optional(),
+  })
   .strict();
-export const PatchWebhookRequestSchema = z.object({ enabled: z.boolean() }).strict();
+/** Switch an endpoint on or off and/or change how it retries; at least one of the two. */
+export const PatchWebhookRequestSchema = z
+  .object({ enabled: z.boolean().optional(), retry: WebhookRetrySchema.optional() })
+  .strict()
+  .refine((v) => v.enabled !== undefined || v.retry !== undefined, 'Nothing to change');
 export const ListDeliveriesQuerySchema = z
-  .object({ limit: z.coerce.number().int().min(1).max(100).default(25), cursor: z.string().max(200).optional() })
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    cursor: z.string().max(200).optional(),
+    /** The log's filters. */
+    status: WebhookDeliveryStatusSchema.optional(),
+    type: WebhookEventTypeSchema.optional(),
+  })
   .strict();
+
+/** "Send test event": which event to send. `webhook.test` checks that the endpoint is reachable and verifies the signature; the others are SAMPLES of the real events (test-mode endpoints only). */
+export const SendTestEventRequestSchema = z.object({ type: WebhookEventTypeSchema.default('webhook.test') }).strict();
+export type SendTestEventRequest = z.input<typeof SendTestEventRequestSchema>;
 
 /** `signingSecret` is returned exactly once (creation, rotation). Only an encrypted copy is stored. */
 export const CreateWebhookResponseSchema = z.object({ webhook: WebhookSchema, signingSecret: z.string() });
@@ -191,6 +241,45 @@ export const RotateWebhookSecretResponseSchema = z.object({
   previousSecretExpiresAt: IsoDate,
 });
 export const WebhookDeliveryResponseSchema = z.object({ delivery: WebhookDeliverySchema });
+
+/** What the receiving server answered on ONE attempt: untrusted text from a third party, shown as plain text only, cut to `responseBodyMaxChars`. */
+export const WebhookAttemptResponseSchema = z.object({
+  contentType: z.string().nullable(),
+  /** The `Location` header of a redirect (we never follow it), so a redirect from http to https is easy to spot. */
+  location: z.string().nullable(),
+  /** `null` when the answer had no body or was not text (a file, a compressed stream). */
+  body: z.string().nullable(),
+  truncated: z.boolean(),
+});
+export const WebhookAttemptSchema = z.object({
+  id: z.string(),
+  /** 1-based number of the attempt within its delivery. */
+  attempt: z.number().int(),
+  at: IsoDate,
+  /** HTTP status the receiver answered, or null when it did not answer (see `error`). */
+  responseStatus: z.number().int().nullable(),
+  durationMs: z.number().int().nullable(),
+  error: WebhookErrorCodeSchema.nullable(),
+  /** `null` when there was no answer (timeout, DNS, TLS, connection refused…). */
+  response: WebhookAttemptResponseSchema.nullable(),
+});
+export type WebhookAttemptDto = z.infer<typeof WebhookAttemptSchema>;
+
+/** The eye in the log: the delivery, the request that was (or will be) made, and every attempt with its answer. */
+export const WebhookDeliveryDetailSchema = z.object({
+  delivery: WebhookDeliverySchema,
+  request: z.object({
+    method: z.literal('POST'),
+    url: z.string(),
+    /** The headers we send, the signature shown as `t=…,v1=…` without its value (it is only meaningful with the exact body and the secret). */
+    headers: z.record(z.string()),
+    /** The event, verbatim. */
+    body: z.record(z.unknown()),
+  }),
+  /** Oldest first. */
+  attempts: z.array(WebhookAttemptSchema),
+});
+export type WebhookDeliveryDetailDto = z.infer<typeof WebhookDeliveryDetailSchema>;
 export const WebhookEventDetailSchema = z.object({
   id: z.string(),
   type: WebhookEventTypeSchema,

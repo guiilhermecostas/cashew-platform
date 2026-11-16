@@ -2,8 +2,8 @@ import type { PayoutNetwork } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
-import type { UserRow } from '../../lib/session.js';
 import { systemNotify } from '../notifications/system.js';
+import { accountRecipients } from '../team/access.js';
 
 /**
  * The review side of payout accounts. Approval is performed by Cash.ew staff in the staff console (modules/admin, ADR-0014), which calls
@@ -29,10 +29,7 @@ const load = async (ctx: Ctx, id: string): Promise<ReviewRow> => {
 
 async function mailOwners(ctx: Ctx, row: ReviewRow, decision: Parameters<typeof payoutAccountDecisionMail>[4]) {
   const origin = ctx.env.origins[0]!;
-  for (const u of await ctx.db.all<Pick<UserRow, 'email' | 'first_name'>>(
-    'SELECT email, first_name FROM users WHERE account_id = ?',
-    row.account_id,
-  )) {
+  for (const u of await accountRecipients(ctx.db, row.account_id, 'wallets:read')) {
     void ctx.mailer.send(payoutAccountDecisionMail(u.email, u.first_name, origin, { label: row.label }, decision)).catch(() => undefined); // mail problems never block a decision
   }
 }

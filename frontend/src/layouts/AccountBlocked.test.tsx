@@ -51,7 +51,7 @@ describe('the blocked-account notice', () => {
     api(true);
     renderApp('/payments');
     await screen.findByText('Your account is blocked');
-    await user.click(screen.getAllByRole('button', { name: 'Create payment' })[0]!);
+    await user.click((await screen.findAllByRole('button', { name: 'Create payment' }))[0]!); // it appears once the (empty) list has loaded
     const dialog = await screen.findByRole('dialog', { name: 'Create payment' });
     expect(within(dialog).getByText('Your account is blocked')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Create payment link' })).toBeDisabled();

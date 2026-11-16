@@ -21,5 +21,6 @@ export const newId = (
     | 'ntf'
     | 'cmp'
     | 'mbw'
-    | 'inv',
+    | 'inv'
+    | 'att',
 ): string => `${prefix}_${randomBytes(16).toString('base64url')}`;

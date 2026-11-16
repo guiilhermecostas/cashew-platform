@@ -11,6 +11,8 @@ import { m0011 } from './0011_db_integrity.js';
 import { m0012 } from './0012_http_hardening.js';
 import { m0013 } from './0013_crypto_audit_privacy.js';
 import { m0014 } from './0014_staff_invites.js';
+import { m0015 } from './0015_team.js';
+import { m0016 } from './0016_webhook_logs.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -27,4 +29,6 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0012_http_hardening', sql: m0012 },
   { id: '0013_crypto_audit_privacy', sql: m0013 },
   { id: '0014_staff_invites', sql: m0014 },
+  { id: '0015_team', sql: m0015 },
+  { id: '0016_webhook_logs', sql: m0016 },
 ];

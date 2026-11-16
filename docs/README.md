@@ -8,6 +8,7 @@
 | [environment.md](environment.md)                              | Every `.env` file and variable, dev vs production, rotation                                                                 |
 | [architecture.md](architecture.md)                            | Components, domain model, request lifecycle, deployment shape                                                               |
 | [admin.md](admin.md)                                          | **Staff console** (`/admin`): roles, creating the first administrator, daily review work, lost device                       |
+| [team.md](team.md)                                            | **Team access** (merchant dashboard): inviting people, permissions and presets, removing, security rules, developer notes   |
 | [security.md](security.md)                                    | Threat model, controls, key-rotation runbook, **what must be done before production**                                       |
 | [mbway.md](mbway.md)                                          | **MB WAY** (Portugal, EUR): flow, VAT, test simulator numbers, credentials, operations                                      |
 | [api.md](api.md)                                              | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                                          |

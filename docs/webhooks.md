@@ -16,12 +16,13 @@ engineers: architecture, the outbox, the signature, the retry policy and the sec
 | `payment.refunded`  | money was refunded (full or partial; each refund fires once)                    | refund (`id: ref_…`, `amount`, `totalRefunded`, `fullyRefunded`)                                             |
 | `payout.paid`       | a payout reached `paid`                                                         | payout (`object: "payout"` + the `/api/payouts` DTO)                                                         |
 | `payout.failed`     | a payout reached `failed` (ledger-only payouts do not fail yet)                 | payout                                                                                                       |
-| `webhook.test`      | only from "Send test event"; never subscribed                                   | `{ object: "webhook_test", message }`                                                                        |
+| `webhook.test`      | only from "Send test event" (the connection test); never subscribed             | `{ object: "webhook_test", message }`                                                                        |
 
 The data-model rule of ADR-0010 applies: a **payment** exists only once a card attempt has an outcome. An unpaid checkout link is a _session_
 (`open` / `expired`) and produces **no event**. The word "pending" never describes a payment; payouts legitimately have `pending`.
 
-Envelope (key order is part of the contract): `{ id: "evt_…", object: "event", type, apiVersion: "2026-11-01", mode, createdAt, data: { object } }`.
+Envelope (key order is part of the contract): `{ id: "evt_…", object: "event", type, apiVersion: "2026-11-01", mode, createdAt, [simulated: true,] data: { object } }`.
+`simulated: true` exists only on events sent from **Send test event** (see below); a real event never has the field.
 It is white-label like `/v1`: no processor names or ids, and signing secrets use Cash.ew's own `cwhs_` prefix. Secrets created before that prefix
 existed (`whsec_…`) keep working: the whole stored string is the HMAC key.
 
@@ -69,20 +70,47 @@ The timestamp changes on every attempt; the body (and event id) never does.
 
 ## Delivery and retry policy
 
-| Rule         | Value                                                                                                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Success      | any `2xx`. Everything else is a failure: `3xx` (redirects are **never** followed), `4xx`, `5xx`, timeout (10 s), DNS, TLS, blocked address                                                                                |
-| Attempts     | 8 in total. Wait after attempt n: 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h, each with ±10 % jitter                                                                                                                      |
-| Auto-disable | 20 deliveries in a row that failed for good → `enabled = 0`, `disabled_reason = consecutive_failures`, audit `webhook.auto_disabled`, queued deliveries are given up. A success resets the counter; re-enabling clears it |
-| Test event   | one attempt, no retries, does not touch the failure counter, works on a disabled endpoint                                                                                                                                 |
-| Resend       | same event (same id and body) as a new delivery with the full policy; refused (409) while the endpoint is disabled                                                                                                        |
-| Retention    | events and deliveries are deleted after 30 days (60 s sweep)                                                                                                                                                              |
-| Size         | payload ≤ 64 KB (practically ~1 KB); the response body is read up to 4 KB and discarded: it is never stored or logged                                                                                                     |
-| Limits       | 5 endpoints per account and mode                                                                                                                                                                                          |
+| Rule         | Value                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Success      | any `2xx`. Everything else is a failure: `3xx` (redirects are **never** followed), `4xx`, `5xx`, timeout (10 s), DNS, TLS, blocked address                                                                                                                                                                                                                                                                 |
+| Attempts     | **configurable per endpoint** (ADR-0027): 1 to 8 in total (1 = never retry; default 8). Wait after attempt n: the progressive schedule (default: 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, 24 h, each with ±10 % jitter) **or one fixed wait** the endpoint chose, 30 s to 24 h, exactly that long (e.g. 30 s). A change applies to events sent from then on; fewer attempts also end deliveries still waiting |
+| Auto-disable | 20 deliveries in a row that failed for good → `enabled = 0`, `disabled_reason = consecutive_failures`, audit `webhook.auto_disabled`, queued deliveries are given up. A success resets the counter; re-enabling clears it                                                                                                                                                                                  |
+| Test event   | one attempt, no retries, flagged `simulated`, does not touch the failure counter (a failing one never counts, a successful one never resets it), works on a disabled endpoint                                                                                                                                                                                                                              |
+| Resend       | same event (same id and body) as a new delivery with the endpoint's policy (a test event stays one attempt); refused (409) while the endpoint is disabled                                                                                                                                                                                                                                                  |
+| Retention    | events and deliveries are deleted after 30 days (60 s sweep)                                                                                                                                                                                                                                                                                                                                               |
+| Size         | payload ≤ 64 KB (practically ~1 KB); the response body is read up to 4 KB; of a TEXT answer the first 2 000 characters are kept in the attempt log (see below), never logged elsewhere                                                                                                                                                                                                                     |
+| Limits       | 5 endpoints per account and mode                                                                                                                                                                                                                                                                                                                                                                           |
 
 The result of an attempt is stored as `response_status`, `duration_ms` and a **short fixed error code** (`http_error`, `redirect_not_followed`,
 `timeout`, `connection_failed`, `dns_failed`, `tls_error`, `blocked_address`, `invalid_url`, `payload_too_large`, `endpoint_disabled`,
 `internal_error`), never raw text from the receiver.
+
+### Test events
+
+`POST /api/developers/webhooks/:id/test` with `{ type }` (default `webhook.test`):
+
+- **`webhook.test`**, the connection test: proves the endpoint is reachable and that its signature check works. Allowed on every endpoint, test or live.
+- **Samples** of `payment.succeeded`, `payment.failed`, `payment.refunded`, `payout.paid`, `payout.failed`: the real shape, field by field (the same schema as a
+  real event), so a merchant can check that their code parses, verifies and answers each one. **Test-mode endpoints only** (409 otherwise): a live endpoint
+  must never be handed a "payment" that someone might fulfil. Every sample is marked `simulated: true`, its ids contain `sample`, its description and
+  metadata say it is a test, and nothing is booked (no payment, no ledger entry). Single attempt, no retries, never counted as a failure.
+- The merchant's code should ignore (or only log) events with `simulated: true`: they describe nothing that happened.
+
+### The log (the eye) and what is stored of the answer
+
+Every attempt of a delivery is a row in `webhook_attempts` (migration `0016`): when, HTTP status, duration, error code and, when the server answered, its
+**content type**, the **`Location`** of a redirect and the **first 2 000 characters of a text body**. `GET /api/developers/webhooks/:id/deliveries/:deliveryId`
+returns the delivery with the request that was made (URL, headers with the signature shown only as `t=<timestamp>,v1=<signature>`, the exact event) and
+all its attempts; the list takes `status` and `type` filters. The rules for what is stored of the answer (`response.ts`) are the security core of the
+feature, because it is a third party's text:
+
+- cut by **characters** (a multi-byte character is never split), at 2 000; marked `truncated` when more existed;
+- **text only**: an answer declared as an image, a compressed stream or a PDF, or containing NUL bytes, keeps its content type and no body;
+- control characters, NUL and the bidirectional overrides (which can make text read differently from how it is stored) are removed; markup is **not**
+  altered, it is text, and the dashboard shows it as **plain text** (never HTML, never linkified);
+- the only headers kept are `Content-Type` and `Location`: no cookies, tokens or server banners;
+- the table is **append-only** for the application role (no UPDATE or DELETE privilege), bounded by CHECK constraints, and goes with its delivery, event and
+  endpoint (ON DELETE CASCADE), so the 30-day retention covers it. Reads are scoped to the account **and** the endpoint (foreign ids are 404).
 
 ## Security model
 
@@ -105,7 +133,7 @@ secret keeps signing for 24 h next to the new one (two `v1` values), then drops 
 
 **Dashboard API.** Session + CSRF + Origin like every `/api` route, `.strict()` Zod bodies, account-scoped statements (foreign ids → 404 on every
 route, including delivery and event ids of other endpoints), rate limited (create 20/h, rotate 10/h, test 30/h, resend 60/h), audited
-(`webhook.created | updated | deleted | secret_rotated | test_sent | resent | auto_disabled`). Live endpoints need approved KYC and a recent
+(`webhook.created | updated | deleted | secret_rotated | test_sent | resent | auto_disabled`; `updated` carries the new retry policy, `test_sent` the event type). Live endpoints need approved KYC and a recent
 password confirmation, like live API keys. Endpoints are per mode (`webhooks.mode`); a test payment can never reach a live endpoint.
 
 ## Known limits / follow-ups

@@ -4,6 +4,7 @@ import { Banner, Button, ConfirmDialog, CopyButton, Drawer, Skeleton, useToast }
 import { ErrorState } from '../../components/ui/ErrorState';
 import { isApiError } from '../../lib/api';
 import { formatDateTime, humanize, money } from '../../lib/format';
+import { useAccess } from '../../lib/access';
 import { usePayment, useRefundPayment } from './api';
 import { StatusBadge } from './meta';
 import { MethodCell } from './MethodLogo';
@@ -60,6 +61,7 @@ interface BodyProps {
 }
 
 function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyProps) {
+  const mayRefund = useAccess().can('payments:refund'); // seeing a payment is not the same as sending the money back
   const q = usePayment(id, preview);
   const refund = useRefundPayment();
   const { toast } = useToast();
@@ -162,7 +164,7 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         <Row label="Created">{formatDateTime(p.createdAt)}</Row>
       </dl>
 
-      {canRefund(p) && (
+      {mayRefund && canRefund(p) && (
         <div className="row">
           <Button variant="danger" onClick={() => setConfirming(true)}>
             Refund payment

@@ -1,9 +1,21 @@
 import { render } from '@testing-library/react';
 import { RouterProvider } from 'react-router-dom';
 import { vi } from 'vitest';
-import type { SessionDto } from '@cashew/shared';
+import { TEAM_PERMISSIONS, teamLabelFor, teamPermissionsFor, type SessionDto, type TeamPermission, type TeamRole } from '@cashew/shared';
 import { Providers } from '../app/providers';
 import { createTestRouter } from '../app/router';
+
+/** What the server sends for someone's place on the account: the owner holds everything, a member exactly the list. */
+export const ownerAccess = (): SessionDto['access'] => ({ role: 'owner', label: 'Owner', permissions: [...TEAM_PERMISSIONS] });
+export const memberAccess = (permissions: TeamPermission[], role: Exclude<TeamRole, 'owner'> = 'member'): SessionDto['access'] => {
+  const held = teamPermissionsFor(role, permissions);
+  return { role, label: teamLabelFor(role, held), permissions: held };
+};
+/** A session of a team member holding only these permissions. */
+export const memberSession = (permissions: TeamPermission[], over: Partial<SessionDto['user']> = {}): SessionDto => ({
+  ...session(over),
+  access: memberAccess(permissions),
+});
 
 export const session = (over: Partial<SessionDto['user']> = {}, account: Partial<SessionDto['account']> = {}): SessionDto => ({
   user: {
@@ -18,6 +30,7 @@ export const session = (over: Partial<SessionDto['user']> = {}, account: Partial
     ...over,
   },
   account: { id: 'acct_1', kycStatus: 'not_started', liveEnabled: false, blocked: false, ...account },
+  access: ownerAccess(),
   csrfToken: 'csrf-token-123',
   expiresAt: '2099-01-01T00:00:00.000Z',
 });

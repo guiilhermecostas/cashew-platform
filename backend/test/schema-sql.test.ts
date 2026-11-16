@@ -28,7 +28,7 @@ describe('database/schema.sql', () => {
 
     const expected = await catalog(viaMigrations.admin);
     expect(expected.columns.length).toBeGreaterThan(150);
-    expect(expected.rls.length).toBe(38); // 24 baseline + 3 staff console + fee_rules + the USDT payouts table + acquirer_credentials + the 6 notification / campaign tables + mbway_charges + staff_invites
+    expect(expected.rls.length).toBe(40); // 24 baseline + 3 staff console + fee_rules + the USDT payouts table + acquirer_credentials + the 6 notification / campaign tables + mbway_charges + staff_invites + team_invites + webhook_attempts
     expect(await catalog(viaFile.admin)).toEqual(expected);
   });
 

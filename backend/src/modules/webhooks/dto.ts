@@ -1,5 +1,5 @@
 import type { Db } from '../../db/client.js';
-import type { Mode, WebhookDeliveryDto, WebhookDto, WebhookErrorCode, WebhookEventType } from '@cashew/shared';
+import type { Mode, WebhookAttemptDto, WebhookDeliveryDto, WebhookDto, WebhookErrorCode, WebhookEventType } from '@cashew/shared';
 
 export interface HookRow {
   id: string;
@@ -13,10 +13,12 @@ export interface HookRow {
   mode: Mode;
   consecutive_failures: number;
   disabled_reason: 'consecutive_failures' | null;
+  retry_max_attempts: number;
+  retry_delay_seconds: number | null;
   created_at: string;
 }
 export const HOOK_COLUMNS =
-  'id, account_id, url, events, secret_enc, secret_enc_previous, previous_expires_at, enabled, mode, consecutive_failures, disabled_reason, created_at';
+  'id, account_id, url, events, secret_enc, secret_enc_previous, previous_expires_at, enabled, mode, consecutive_failures, disabled_reason, retry_max_attempts, retry_delay_seconds, created_at';
 
 export interface DeliveryRow {
   id: string;
@@ -70,6 +72,10 @@ export async function hookDto(db: Db, r: HookRow, now: Date = new Date()): Promi
     enabled: !!r.enabled,
     disabledReason: r.enabled ? null : r.disabled_reason,
     consecutiveFailures: Number(r.consecutive_failures),
+    retry: {
+      maxAttempts: Number(r.retry_max_attempts),
+      delaySeconds: r.retry_delay_seconds === null ? null : Number(r.retry_delay_seconds),
+    },
     previousSecretExpiresAt: prevActive ? r.previous_expires_at : null,
     lastDelivery: last
       ? {
@@ -82,3 +88,33 @@ export async function hookDto(db: Db, r: HookRow, now: Date = new Date()): Promi
     createdAt: r.created_at,
   };
 }
+
+export interface AttemptRow {
+  id: string;
+  delivery_id: string;
+  attempt: number;
+  at: string;
+  response_status: number | null;
+  duration_ms: number | null;
+  error: WebhookErrorCode | null;
+  response_content_type: string | null;
+  response_location: string | null;
+  response_body: string | null;
+  response_truncated: boolean;
+}
+export const ATTEMPT_COLUMNS =
+  'id, delivery_id, attempt, at, response_status, duration_ms, error, response_content_type, response_location, response_body, response_truncated';
+
+/** An attempt as the merchant sees it. `response` is null when the receiver never answered (the `error` says why). */
+export const attemptDto = (r: AttemptRow): WebhookAttemptDto => ({
+  id: r.id,
+  attempt: Number(r.attempt),
+  at: r.at,
+  responseStatus: r.response_status === null ? null : Number(r.response_status),
+  durationMs: r.duration_ms === null ? null : Number(r.duration_ms),
+  error: r.error,
+  response:
+    r.response_status === null
+      ? null
+      : { contentType: r.response_content_type, location: r.response_location, body: r.response_body, truncated: !!r.response_truncated },
+});

@@ -3,6 +3,7 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import { WEBHOOK_LIMITS, type WebhookErrorCode } from '@cashew/shared';
 import type { Env } from '../../config/env.js';
+import { MAX_RESPONSE_READ_BYTES, summariseResponse, type StoredResponse } from './response.js';
 import { policyFor, resolveTarget, TargetError, type Resolver, type UrlPolicy } from './ssrf.js';
 
 export interface WebhookSendRequest {
@@ -18,6 +19,8 @@ export interface WebhookSendResult {
   status: number | null;
   error?: Exclude<WebhookErrorCode, 'http_error' | 'redirect_not_followed' | 'payload_too_large' | 'endpoint_disabled'>;
   durationMs: number;
+  /** What the server answered (cleaned and cut: see response.ts). Absent when it did not answer at all. */
+  response?: StoredResponse;
 }
 
 /** The only place that touches the network. The app context holds one; tests inject a fake and never leave the process. */
@@ -28,7 +31,7 @@ export interface WebhookSender {
 export interface HttpSenderOptions {
   policy: UrlPolicy;
   timeoutMs: number;
-  /** Bytes of the response body that are read before the connection is dropped. The body is never stored or logged. */
+  /** Bytes of the response body that are read before the connection is dropped. What is kept of them is decided in response.ts. */
   maxResponseBytes?: number;
   /** Tests only: replaces DNS. */
   resolver?: Resolver;
@@ -41,7 +44,7 @@ export interface HttpSenderOptions {
  *    certificate check and the Host header keep using the original hostname; TLS >= 1.2, certificates always verified;
  *  - redirects are never followed (Node does not, and a 3xx is reported as a failure);
  *  - one connection per request (no pooling), one overall deadline covering DNS + connect + response;
- *  - at most `maxResponseBytes` of the response are read; the content is discarded.
+ *  - at most `maxResponseBytes` of the response are read; the first part of a TEXT answer is kept for the merchant's log (response.ts), the rest is dropped.
  */
 export class HttpWebhookSender implements WebhookSender {
   constructor(private readonly opts: HttpSenderOptions) {}
@@ -50,7 +53,7 @@ export class HttpWebhookSender implements WebhookSender {
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
     const { timeoutMs } = this.opts;
-    const cap = this.opts.maxResponseBytes ?? 4096;
+    const cap = this.opts.maxResponseBytes ?? MAX_RESPONSE_READ_BYTES;
 
     return new Promise<WebhookSendResult>((resolve) => {
       let settled = false;
@@ -86,13 +89,17 @@ export class HttpWebhookSender implements WebhookSender {
           });
           request.on('response', (res) => {
             const status = res.statusCode ?? 0;
+            const chunks: Buffer[] = [];
             let got = 0;
+            const done = (moreExists: boolean) =>
+              finish({ status, response: summariseResponse(res.headers, Buffer.concat(chunks).subarray(0, cap), moreExists) });
             res.on('data', (c: Buffer) => {
+              if (got < cap) chunks.push(c.subarray(0, cap - got));
               got += c.length;
-              if (got >= cap) finish({ status });
+              if (got >= cap) done(got > cap);
             });
-            res.on('end', () => finish({ status }));
-            res.on('error', () => finish({ status }));
+            res.on('end', () => done(false));
+            res.on('error', () => done(false));
           });
           request.on('error', (e: NodeJS.ErrnoException) => {
             const code = e.code ?? '';

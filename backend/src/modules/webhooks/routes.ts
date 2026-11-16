@@ -5,10 +5,14 @@ import {
   ListDeliveriesQuerySchema,
   ListWebhooksQuerySchema,
   PatchWebhookRequestSchema,
+  SendTestEventRequestSchema,
+  DEFAULT_WEBHOOK_RETRY,
   WEBHOOK_EVENTS,
+  WEBHOOK_HEADERS,
   WEBHOOK_LIMITS,
   type CreateWebhookResponseSchema,
   type RotateWebhookSecretResponseSchema,
+  type WebhookDeliveryDetailDto,
   type WebhookEventDetailDto,
 } from '@cashew/shared';
 import { Errors, parse } from '../../lib/errors.js';
@@ -17,7 +21,17 @@ import { actorOf, requireAuth, requireKycApproved, requireRecentAuth } from '../
 import { decodeCursor, pageOf } from '../payments/cursor.js';
 import type { WebhookDispatcher } from './dispatcher.js';
 import { disableEndpoint } from './dispatcher.js';
-import { DELIVERY_SELECT, HOOK_COLUMNS, deliveryDto, hookDto, type DeliveryRow, type HookRow } from './dto.js';
+import {
+  ATTEMPT_COLUMNS,
+  DELIVERY_SELECT,
+  HOOK_COLUMNS,
+  attemptDto,
+  deliveryDto,
+  hookDto,
+  type AttemptRow,
+  type DeliveryRow,
+  type HookRow,
+} from './dto.js';
 import { queueResend, queueTestEvent } from './events.js';
 import { newSigningSecret, sealPreviousSecret, sealSecret } from './secrets.js';
 import { assertSafeWebhookUrl, policyFor } from './ssrf.js';
@@ -78,7 +92,7 @@ export async function webhookRoutes(app: FastifyInstance, opts: { dispatcher: We
       if (Number(n) >= WEBHOOK_LIMITS.maxEndpointsPerMode)
         throw Errors.conflict(`You can have at most ${WEBHOOK_LIMITS.maxEndpointsPerMode} ${body.mode} webhook endpoints.`);
       await db.run(
-        'INSERT INTO webhooks (id, account_id, url, events, secret_enc, enabled, mode, created_at) VALUES (?,?,?,?,?,1,?,?)',
+        'INSERT INTO webhooks (id, account_id, url, events, secret_enc, enabled, mode, created_at, retry_max_attempts, retry_delay_seconds) VALUES (?,?,?,?,?,1,?,?,?,?)',
         id,
         accountId,
         url,
@@ -86,6 +100,8 @@ export async function webhookRoutes(app: FastifyInstance, opts: { dispatcher: We
         sealSecret(env, id, secret),
         body.mode,
         now,
+        (body.retry ?? DEFAULT_WEBHOOK_RETRY).maxAttempts,
+        (body.retry ?? DEFAULT_WEBHOOK_RETRY).delaySeconds,
       );
     });
     await audit.record('webhook.created', actorOf(req), { webhookId: id, mode: body.mode });
@@ -95,18 +111,31 @@ export async function webhookRoutes(app: FastifyInstance, opts: { dispatcher: We
 
   app.patch('/webhooks/:id', async (req) => {
     const id = param(req, 'id');
-    const { enabled } = parse(PatchWebhookRequestSchema, req.body);
+    const { enabled, retry } = parse(PatchWebhookRequestSchema, req.body);
     const accountId = req.auth!.account.id;
     await loadHook(accountId, id);
-    if (enabled)
+    if (retry)
+      // The retry policy of THIS endpoint (ADR-0027): bounds are enforced by the schema AND by CHECK constraints in the database.
+      await db.run(
+        'UPDATE webhooks SET retry_max_attempts = ?, retry_delay_seconds = ? WHERE id = ? AND account_id = ?',
+        retry.maxAttempts,
+        retry.delaySeconds,
+        id,
+        accountId,
+      );
+    if (enabled === true)
       // Re-enabling is a fresh start: the failure counter and the reason are cleared.
       await db.run(
         'UPDATE webhooks SET enabled = 1, disabled_reason = NULL, consecutive_failures = 0 WHERE id = ? AND account_id = ?',
         id,
         accountId,
       );
-    else await disableEndpoint(ctx, id, null);
-    await audit.record('webhook.updated', actorOf(req), { webhookId: id, enabled });
+    else if (enabled === false) await disableEndpoint(ctx, id, null);
+    await audit.record('webhook.updated', actorOf(req), {
+      webhookId: id,
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(retry ? { retry } : {}),
+    });
     return hookDto(db, await loadHook(accountId, id));
   });
 
@@ -150,20 +179,62 @@ export async function webhookRoutes(app: FastifyInstance, opts: { dispatcher: We
     },
   );
 
-  // ── deliveries ─────────────────────────────────────────────────────────────────────────────────────────────
+  // ── deliveries: the log of an endpoint ─────────────────────────────────────────────────────────────────────
   app.get('/webhooks/:id/deliveries', async (req) => {
     const id = param(req, 'id');
     const q = parse(ListDeliveriesQuerySchema, req.query);
     await loadHook(req.auth!.account.id, id);
     const cur = decodeCursor(q.cursor);
     const rows = await db.all<DeliveryRow>(
-      `${DELIVERY_SELECT} WHERE d.webhook_id = ?${cur ? ' AND (d.created_at < ? OR (d.created_at = ? AND d.id < ?))' : ''} ORDER BY d.created_at DESC, d.id DESC LIMIT ?`,
+      `${DELIVERY_SELECT} WHERE d.webhook_id = ?${q.status ? ' AND d.status = ?' : ''}${q.type ? ' AND e.type = ?' : ''}${cur ? ' AND (d.created_at < ? OR (d.created_at = ? AND d.id < ?))' : ''} ORDER BY d.created_at DESC, d.id DESC LIMIT ?`,
       id,
+      ...(q.status ? [q.status] : []),
+      ...(q.type ? [q.type] : []),
       ...(cur ? [cur.at, cur.at, cur.id] : []),
       q.limit + 1,
     );
     const { page, nextCursor } = pageOf(rows, q.limit);
     return { data: page.map(deliveryDto), nextCursor };
+  });
+
+  /**
+   * The eye: one delivery with the request that was made and EVERY attempt with what the receiving server answered. The answer is the merchant's own
+   * server's text (cut, cleaned, plain text only: response.ts); the signature is never shown, only its shape.
+   */
+  app.get('/webhooks/:id/deliveries/:deliveryId', async (req): Promise<WebhookDeliveryDetailDto> => {
+    const id = param(req, 'id');
+    const deliveryId = param(req, 'deliveryId');
+    const accountId = req.auth!.account.id;
+    const hook = await loadHook(accountId, id);
+    const d = await db.one<DeliveryRow>(`${DELIVERY_SELECT} WHERE d.id = ? AND d.webhook_id = ?`, deliveryId, id);
+    if (!d) throw Errors.notFound('Delivery not found.');
+    const ev = await db.one<{ payload: string }>(
+      'SELECT payload FROM webhook_events WHERE id = ? AND account_id = ?',
+      d.event_id,
+      accountId,
+    );
+    if (!ev) throw Errors.notFound('Delivery not found.');
+    const attempts = await db.all<AttemptRow>(
+      `SELECT ${ATTEMPT_COLUMNS} FROM webhook_attempts WHERE delivery_id = ? ORDER BY attempt ASC`,
+      deliveryId,
+    );
+    return {
+      delivery: deliveryDto(d),
+      request: {
+        method: 'POST',
+        url: hook.url,
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': WEBHOOK_HEADERS.userAgent,
+          [WEBHOOK_HEADERS.eventId]: d.event_id,
+          [WEBHOOK_HEADERS.eventType]: d.event_type,
+          [WEBHOOK_HEADERS.attempt]: String(Math.max(Number(d.attempt), 1)),
+          [WEBHOOK_HEADERS.signature]: 't=<timestamp>,v1=<signature>',
+        },
+        body: JSON.parse(ev.payload) as WebhookDeliveryDetailDto['request']['body'],
+      },
+      attempts: attempts.map(attemptDto),
+    };
   });
 
   app.get('/webhooks/:id/events/:eventId', async (req): Promise<WebhookEventDetailDto> => {
@@ -194,12 +265,18 @@ export async function webhookRoutes(app: FastifyInstance, opts: { dispatcher: We
     };
   });
 
+  /**
+   * "Send test event". `webhook.test` (the default) proves the endpoint is reachable and that its signature check works. Any other type is a SAMPLE of
+   * that real event, flagged `simulated`, and is sent to test-mode endpoints only: a live endpoint must never receive a "payment" somebody might act on.
+   */
   app.post('/webhooks/:id/test', { config: lim(30, '1 hour') }, async (req) => {
     const id = param(req, 'id');
-    parse(NoBody, req.body);
+    const { type } = parse(SendTestEventRequestSchema, req.body ?? {});
     const hook = await loadHook(req.auth!.account.id, id);
-    const { deliveryId } = await queueTestEvent(ctx, hook);
-    await audit.record('webhook.test_sent', actorOf(req), { webhookId: id });
+    if (type !== 'webhook.test' && hook.mode !== 'test')
+      throw Errors.conflict('Sample events can only be sent to test-mode endpoints. Use the connection test for a live endpoint.');
+    const { deliveryId } = await queueTestEvent(ctx, hook, type);
+    await audit.record('webhook.test_sent', actorOf(req), { webhookId: id, type });
     return { delivery: await dispatcher.deliverNow(deliveryId) };
   });
 

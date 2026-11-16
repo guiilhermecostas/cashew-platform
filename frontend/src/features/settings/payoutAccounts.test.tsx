@@ -148,7 +148,7 @@ describe('Settings > Payouts: the wallets', () => {
     fake();
     renderApp('/settings?tab=payouts');
     expect(await screen.findByRole('tab', { name: 'Payouts', selected: true })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'Security', 'Payouts', 'Pricing', 'Activity']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Profile', 'Security', 'Payouts', 'Team', 'Pricing', 'Activity']);
     const p = await panel();
     expect(await within(p).findByText('No payout wallet yet.')).toBeInTheDocument();
     expect(within(p).getByRole('button', { name: 'Add a wallet' })).toBeEnabled();

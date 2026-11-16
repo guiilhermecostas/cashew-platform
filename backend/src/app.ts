@@ -20,6 +20,8 @@ import type { Ctx } from './lib/context.js';
 import { SAFE_METHODS, authenticateRequest } from './plugins/guards.js';
 import { healthRoutes } from './plugins/health.js';
 import { registerBuildId } from './plugins/build-id.js';
+import { teamRoutes } from './modules/team/routes.js';
+import { registerTeamAccess } from './plugins/team-access.js';
 import { clientKey } from './lib/client-key.js';
 import { registerBodyGuards } from './plugins/body-guards.js';
 import { cspReportRoutes } from './plugins/csp-report.js';
@@ -188,6 +190,8 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
       });
   });
 
+  registerTeamAccess(app); // what each person on a merchant account may call: ONE table, fail closed (ADR-0026)
+
   // ── error handling: one envelope, no stack traces or internals leaked ───
   app.setErrorHandler((err: Error & { statusCode?: number; body?: ApiError; code?: string }, req, reply) => {
     const requestId = req.id;
@@ -220,6 +224,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(notificationRoutes, { prefix: '/api/notifications' });
   await app.register(consentRoutes);
   await app.register(accountRoutes, { prefix: '/api/account' });
+  await app.register(teamRoutes);
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });

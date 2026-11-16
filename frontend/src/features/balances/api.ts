@@ -14,8 +14,10 @@ import {
 import { get, post } from '../../lib/api';
 import { useInvalidateMoney } from '../payments/api';
 
-export function useBalances(mode: Mode) {
+/** `enabled` false = the person's role does not include balances: nothing is requested. */
+export function useBalances(mode: Mode, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['balances', mode],
     queryFn: () => get('/api/balances', { schema: BalancesResponseSchema, query: { mode } }),
     select: (r) => ({ settlementDays: r.settlementDays, balances: orderBalances(r.balances) }),
@@ -67,8 +69,9 @@ export function useCancelPayout() {
 
 export const withdrawalTermsKey = ['withdrawal-terms'] as const;
 /** What a withdrawal costs and needs for THIS merchant (fee, minimums, EUR rate, limits, pauses). The preview is computed from it with `quoteWithdrawal`. */
-export function useWithdrawalTerms() {
+export function useWithdrawalTerms(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: withdrawalTermsKey,
     queryFn: () => get('/api/payouts/terms', { schema: WithdrawalTermsSchema }),
     staleTime: 0,

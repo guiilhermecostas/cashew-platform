@@ -1,5 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CreateWebhookRequestSchema, WEBHOOK_EVENTS, type Mode, type WebhookDto, type WebhookEventName } from '@cashew/shared';
+import {
+  CreateWebhookRequestSchema,
+  DEFAULT_WEBHOOK_RETRY,
+  WEBHOOK_EVENTS,
+  type Mode,
+  type WebhookDto,
+  type WebhookEventName,
+  type WebhookRetry,
+} from '@cashew/shared';
 import { Banner, Button, Dialog, Input } from '../../components/ui';
 import { ReauthDialog } from '../../components/ui/ReauthDialog';
 import { isApiError } from '../../lib/api';
@@ -7,6 +15,8 @@ import { useSubmit } from '../../lib/hooks';
 import { validate } from '../auth/useZodForm';
 import { createWebhook } from './api';
 import { EventChips } from './EventChips';
+import { RetryFields } from './RetryFields';
+import { isDefaultRetry } from './retry';
 import './developers.css';
 
 export function urlProblem(raw: string): string {
@@ -33,6 +43,7 @@ export function CreateWebhookDialog({
 }) {
   const [url, setUrl] = useState('');
   const [events, setEvents] = useState<WebhookEventName[]>([...WEBHOOK_EVENTS]);
+  const [retry, setRetry] = useState<WebhookRetry>(DEFAULT_WEBHOOK_RETRY);
   const [errors, setErrors] = useState<{ url?: string; events?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [reauth, setReauth] = useState(false);
@@ -40,6 +51,7 @@ export function CreateWebhookDialog({
     if (open) {
       setUrl('');
       setEvents([...WEBHOOK_EVENTS]);
+      setRetry(DEFAULT_WEBHOOK_RETRY);
       setErrors({});
       setFormError(null);
       setReauth(false);
@@ -48,7 +60,7 @@ export function CreateWebhookDialog({
 
   const attempt = async () => {
     setFormError(null);
-    const parsed = validate(CreateWebhookRequestSchema, { url, events, mode });
+    const parsed = validate(CreateWebhookRequestSchema, { url, events, mode, ...(isDefaultRetry(retry) ? {} : { retry }) });
     if (parsed.errors) {
       setErrors({
         ...(parsed.errors.url ? { url: urlProblem(url) } : {}),
@@ -132,6 +144,10 @@ export function CreateWebhookDialog({
             }}
             error={errors.events}
           />
+          <details className="advanced">
+            <summary>Advanced: retries</summary>
+            <RetryFields value={retry} onChange={setRetry} />
+          </details>
           <p className="mode-note">
             {mode === 'live'
               ? 'This is a Live endpoint: it receives real events. We’ll ask you to confirm your password.'

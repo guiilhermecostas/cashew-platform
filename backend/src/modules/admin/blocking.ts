@@ -4,6 +4,7 @@ import { accountBlockedMail, accountUnblockedMail } from '../../lib/account-bloc
 import { Errors } from '../../lib/errors.js';
 import { ACCOUNT_ID } from './query.js';
 import { systemNotify } from '../notifications/system.js';
+import { accountRecipients } from '../team/access.js';
 
 interface Row {
   id: string;
@@ -27,10 +28,8 @@ async function stateOf(ctx: Ctx, r: Row): Promise<AdminBlockStateDto> {
 /** The merchant's users hear about it. Fire and forget, like the other decision mails: a mail problem never undoes or delays a decision. */
 async function mailOwners(ctx: Ctx, accountId: string, blocked: boolean): Promise<void> {
   const origin = ctx.env.origins[0]!;
-  for (const u of await ctx.db.all<{ email: string; first_name: string }>(
-    'SELECT email, first_name FROM users WHERE account_id = ?',
-    accountId,
-  ))
+  for (const u of await accountRecipients(ctx.db, accountId))
+    // everyone still on the team: a blocked account concerns all of them
     void ctx.mailer
       .send((blocked ? accountBlockedMail : accountUnblockedMail)(u.email, u.first_name, origin))
       .catch((e) => ctx.log.warn({ e }, 'account block mail failed'));

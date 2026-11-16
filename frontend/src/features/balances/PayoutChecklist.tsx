@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { PayoutReadinessDto } from '@cashew/shared';
 import { Button, Icon, LinkButton, Skeleton } from '../../components/ui';
+import { useAccess } from '../../lib/access';
 import { leadWallet, requirementFix, requirementLabel } from './payoutRequirements';
 
 export interface PayoutChecklistProps {
@@ -14,6 +15,7 @@ export interface PayoutChecklistProps {
 /** "Identity verified / Two-step verification is on / Approved wallet" for a LIVE withdrawal; every unmet line says exactly where to fix it. */
 export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutChecklistProps) {
   const base = useId();
+  const mayVerify = useAccess().can('verification:manage'); // the verification belongs to people whose role includes it: others see the line, not a dead link
   const titleId = `${base}-title`;
   const items = readiness?.requirements.filter((r) => r.required) ?? [];
   const allMet = items.length > 0 && items.every((r) => r.met);
@@ -57,7 +59,7 @@ export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutC
                     <span className="payout-req-reason">{lead.rejectionReason}</span>
                   )}
                 </span>
-                {!r.met && (
+                {!r.met && (fix.to !== '/onboarding' || mayVerify) && (
                   <LinkButton size="sm" to={fix.to} aria-describedby={textId}>
                     {fix.label}
                   </LinkButton>

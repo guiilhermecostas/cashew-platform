@@ -38,6 +38,8 @@ export async function authRoutes(app: FastifyInstance) {
   /** Creates the session, sets the cookie, records the login. Always a NEW session id (prevents fixation). */
   async function startSession(req: FastifyRequest, reply: FastifyReply, userId: string): Promise<LoginResponse> {
     if (req.auth) await sessions.revoke(req.auth.session.id);
+    const alive = await db.one<{ disabled_at: string | null }>('SELECT disabled_at FROM users WHERE id = ?', userId);
+    if (!alive || alive.disabled_at) throw new AppError('invalid_credentials', 'Incorrect email or password.', 401); // removed from the team
     const s = await sessions.create(userId, req.ip, (req.headers['user-agent'] as string | undefined) ?? null, { reauthed: true });
     await db.run('UPDATE users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), userId);
     setSessionCookie(reply, ctx, s.token, s.expiresAt);
@@ -80,8 +82,8 @@ export async function authRoutes(app: FastifyInstance) {
       await guard.release(claim); // "service busy": the guess was never evaluated, so it does not count
       throw e;
     }
-    if (!user || !ok) {
-      // a wrong password is already counted by the claim
+    if (!user || user.disabled_at || !ok) {
+      // a wrong password is already counted by the claim; a person removed from the team gets the very same answer
       await audit.record(
         'login.failed',
         { ...actorOf(req), userId: user?.id ?? null, accountId: user?.account_id ?? null },
@@ -243,7 +245,7 @@ export async function authRoutes(app: FastifyInstance) {
     // The SAME database work whether or not the address has an account (AUDIT-HTTP-02): the throttle, a token transaction (a decoy of the same shape
     // when nothing is issued) and one audit entry. How long the answer takes, and how much the database does, says nothing about who is registered.
     const allowed = await guard.throttle('forgot', email, 3, 3_600_000);
-    const send = !!u && allowed;
+    const send = !!u && !u.disabled_at && allowed;
     if (send)
       void mail(mailer.send(resetPasswordMail(u.email, u.first_name, link('/reset-password', await tokens.issue(u.id, 'reset_password')))));
     else

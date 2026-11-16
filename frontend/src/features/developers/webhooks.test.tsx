@@ -20,6 +20,7 @@ const hook = (over: Partial<WebhookDto> = {}): WebhookDto => ({
   enabled: true,
   disabledReason: null,
   consecutiveFailures: 0,
+  retry: { maxAttempts: 8, delaySeconds: null },
   previousSecretExpiresAt: null,
   lastDelivery: null,
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -250,7 +251,7 @@ describe('webhooks panel', () => {
     await waitFor(() => expect(m.calls.some((c) => c.method === 'DELETE' && c.url === `${W}/whk_1`)).toBe(true));
   });
 
-  it('sends a test event and shows the result right away', async () => {
+  it('sends a test event and shows the result right away (the banner and the answer of the server)', async () => {
     const user = userEvent.setup();
     let status = 200;
     mockApi((url, init) => {
@@ -267,27 +268,59 @@ describe('webhooks panel', () => {
             }),
           },
         };
+      if (url.startsWith(`${W}/whk_1/deliveries/dlv_1`))
+        return {
+          body: {
+            delivery: delivery({ eventType: 'webhook.test', maxAttempts: 1 }),
+            request: { method: 'POST', url: 'https://hooks.example.com/cashew', headers: {}, body: { type: 'webhook.test' } },
+            attempts: [],
+          },
+        };
       if (url.startsWith(W)) return { body: { data: [hook()] } };
       return undefined;
     });
     renderApp('/developers?tab=webhooks');
     await user.click(await screen.findByRole('button', { name: /Send test event to hooks\.example\.com/ }));
+    const chooser = await screen.findByRole('dialog', { name: 'Send a test event' });
+    await user.click(within(chooser).getByRole('button', { name: 'Send test event' }));
     expect(await screen.findByText('Test event delivered')).toBeInTheDocument();
     expect(screen.getByText(/HTTP 200 · 134 ms/)).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Delivery details' })).toBeInTheDocument(); // the answer, at once
+    await user.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
     status = 500;
-    const again = screen.getByRole('button', { name: /Send test event to hooks\.example\.com/ });
-    await waitFor(() => expect(again).not.toHaveAttribute('aria-busy', 'true')); // the first request is fully settled
-    await user.click(again);
+    await user.click(screen.getByRole('button', { name: /Send test event to hooks\.example\.com/ }));
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Send a test event' })).getByRole('button', { name: 'Send test event' }),
+    );
     expect(await screen.findByText('Test event failed')).toBeInTheDocument();
     expect(screen.getByText(/HTTP 500/)).toBeInTheDocument();
   });
 
-  it('shows recent deliveries with status, HTTP code, attempt and next retry; views the payload; resends', async () => {
+  it('shows the delivery log with status, HTTP code, attempt and next retry; the eye shows the payload; resends', async () => {
     const user = userEvent.setup();
     const next = new Date(Date.now() + 5 * 60_000).toISOString();
     const m = mockApi((url, init) => {
       if (url === '/api/auth/session') return { body: session() };
       if (url === `${W}/whk_1/deliveries/dlv_2/resend` && init.method === 'POST') return { body: { delivery: delivery({ id: 'dlv_3' }) } };
+      if (url === `${W}/whk_1/deliveries/dlv_2`)
+        return {
+          body: {
+            delivery: delivery({
+              id: 'dlv_2',
+              eventId: 'evt_bbbbbbbbbbbbbbbbbbbbbb',
+              status: 'scheduled',
+              attempt: 2,
+              nextAttemptAt: next,
+            }),
+            request: {
+              method: 'POST',
+              url: 'https://hooks.example.com/cashew',
+              headers: { 'Content-Type': 'application/json' },
+              body: eventPayload,
+            },
+            attempts: [],
+          },
+        };
       if (url.startsWith(`${W}/whk_1/deliveries`))
         return {
           body: {
@@ -316,21 +349,11 @@ describe('webhooks panel', () => {
             nextCursor: null,
           },
         };
-      if (url.startsWith(`${W}/whk_1/events/`))
-        return {
-          body: {
-            id: 'evt_bbbbbbbbbbbbbbbbbbbbbb',
-            type: 'payment.succeeded',
-            mode: 'test',
-            createdAt: eventPayload.createdAt,
-            payload: eventPayload,
-          },
-        };
       if (url.startsWith(W)) return { body: { data: [hook()] } };
       return undefined;
     });
     renderApp('/developers?tab=webhooks');
-    await user.click(await screen.findByRole('button', { name: 'Recent deliveries' }));
+    await user.click(await screen.findByRole('button', { name: 'Delivery log' }));
     const region = await screen.findByRole('group', { name: /Recent deliveries for/ });
     const items = await within(region).findAllByRole('listitem');
     expect(items).toHaveLength(3);
@@ -343,8 +366,8 @@ describe('webhooks panel', () => {
     expect(within(items[2]!).getByText('Failed')).toBeInTheDocument();
     expect(within(items[2]!).getByText('Timed out')).toBeInTheDocument();
 
-    await user.click(within(items[0]!).getByRole('button', { name: /View payload/ }));
-    const dlg = await screen.findByRole('dialog', { name: 'Event payload' });
+    await user.click(within(items[0]!).getByRole('button', { name: 'View request and response' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Delivery details' });
     const json = await within(dlg).findByLabelText('Event payload JSON');
     expect(JSON.parse(json.textContent!)).toEqual(eventPayload); // pretty-printed, verbatim
     expect(json.textContent).toContain('\n  "type": "payment.succeeded"');
@@ -368,7 +391,7 @@ describe('webhooks panel', () => {
       return undefined;
     });
     renderApp('/developers?tab=webhooks');
-    await user.click(await screen.findByRole('button', { name: 'Recent deliveries' }));
+    await user.click(await screen.findByRole('button', { name: 'Delivery log' }));
     expect(await screen.findByText('We couldn’t load the deliveries')).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));

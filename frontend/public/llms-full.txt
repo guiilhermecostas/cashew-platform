@@ -1654,7 +1654,7 @@ Register a public HTTPS URL, pick the events, and store the signing secret.
 1. **Choose the mode**: Switch Test / Live in the header. Endpoints are **per mode**: add a test endpoint first.
 2. **Add the endpoint**: Developers > Webhooks > **Add endpoint**. Enter the HTTPS URL of your server and tick the events you want. A live endpoint needs approved identity verification and asks for your password. (Open Webhooks in the dashboard)
 3. **Copy the signing secret**: It starts with `cwhs_` and is shown **once**. Put it in your server’s secret store (for example `CASHEW_WEBHOOK_SECRET`). If you lose it, roll it from the endpoint: you get a new one and the old one keeps working for 24 hours.
-4. **Send a test event**: Press **Send test event** on the endpoint. You see the result at once, and the request in **Recent deliveries**.
+4. **Send a test event**: Press **Send test event** on the endpoint and choose what to send: a connection test, or (on a test endpoint) a sample of a real event. You see your server’s answer at once, and the request in the **Delivery log**.
 
 ### What the URL must look like
 
@@ -1707,7 +1707,7 @@ Every event type, when it fires and which object it carries.
 | `payment.refunded` | A refund was booked, full or partial. One event per refund. | Refund |
 | `payout.paid` | A USDT withdrawal reached `paid`: it was sent, with its `txHash`. | Payout (`status: "paid"`) |
 | `payout.failed` | A withdrawal reached `failed`: the amount went back to the balance. | Payout (`status: "failed"`, with `failureReason`) |
-| `webhook.test` | Only when you press **Send test event**. You do not subscribe to it. | A short test message |
+| `webhook.test` | Only when you press **Send test event** and choose the connection test. You do not subscribe to it. | A short test message |
 
 ### Payments versus sessions
 
@@ -1742,6 +1742,7 @@ The request body is one JSON object. Its fields never change meaning within an `
 | `apiVersion` | `string` |  | Version of this envelope. Currently `"2026-11-01"`. |
 | `mode` | `string` |  | `"test"` or `"live"`. Test events only go to test endpoints, live events only to live endpoints. |
 | `createdAt` | `string` |  | When the event was created (ISO 8601, UTC). Not the time of delivery: retries keep it. |
+| `simulated` | `boolean` |  | Present, and `true`, **only** on events sent from **Send test event** (the connection test and the samples). They describe nothing that really happened: never ship, fulfil or book on one. Real events do not have this field. |
 | `data.object` | `object` |  | The object the event is about: a payment session, a refund or a payout (see the tables below). |
 
 ### payment.succeeded
@@ -1969,6 +1970,7 @@ webhook.test:
   "id": "evt_1Gk7Rt5VmC2xWq9BzN4LdY",
   "type": "webhook.test",
   "createdAt": "2026-11-12T14:00:00.000Z",
+  "simulated": true,
   "data": {
     "object": {
       "object": "webhook_test",
@@ -1978,7 +1980,7 @@ webhook.test:
 }
 ```
 
-The dashboard shows the exact JSON of every delivered event: **Recent deliveries > View payload**.
+The dashboard shows the exact JSON of every event, with the answer of your server: **Delivery log > the eye**. Events sent from **Send test event** carry `"simulated": true` (the samples use ids that contain `sample`).
 
 ## Request headers
 
@@ -1992,7 +1994,7 @@ What every webhook request carries besides the JSON body.
 | `User-Agent` | `Cash.ew-Webhooks/1.0` |
 | `Cash.ew-Event-Id` | The event id (`evt_…`), the same as `id` in the body. Handy for logs and deduplication. |
 | `Cash.ew-Event-Type` | The event type, e.g. `payment.succeeded`. |
-| `Cash.ew-Delivery-Attempt` | Which attempt this is: `1` for the first, up to `8`. A resend starts again at `1`. |
+| `Cash.ew-Delivery-Attempt` | Which attempt this is: `1` for the first, up to the attempts of the endpoint (8 unless you changed it). A resend starts again at `1`. |
 | `Cash.ew-Signature` | `t=<unix seconds>,v1=<hex>` (more `v1=` values while a secret is being rolled). See "Verify signatures". |
 
 A request, as your server receives it:
@@ -2329,7 +2331,7 @@ What counts as success, how often we retry, and what happens when your endpoint 
 
 ### What counts as success
 
-- A **`2xx` status within 10 seconds**: delivered. We read at most a few kilobytes of your answer and ignore its content.
+- A **`2xx` status within 10 seconds**: delivered. We keep the first 2,000 characters of a **text** answer, with its status and content type, in your delivery log so you can see what your server said. Never put secrets or personal data in the body of your answers.
 - Anything else is a failure: `3xx` (**redirects are never followed**), `4xx`, `5xx`, a timeout, a connection or DNS error, a TLS or certificate error, or a blocked address.
 - Answer `2xx` for events you do not care about: a `4xx` only makes us retry for days.
 
@@ -2350,16 +2352,32 @@ What counts as success, how often we retry, and what happens when your endpoint 
 
 A delivery gets **8 attempts** over roughly two days. Each wait has up to ±10% random jitter so retries do not arrive in lockstep. The body (and the event id) never changes between attempts; the timestamp in the signature does.
 
+### Retry settings per endpoint
+
+Each endpoint chooses how it is retried, in **Developers > Webhooks > Retry settings**, or when you add it (**Advanced: retries**). Two choices:
+
+**Retry settings**
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Attempts | 1 (never retry) to 8, the first attempt included | 8 |
+| Wait between attempts | the progressive schedule above, or one fixed wait: 30 seconds, 1 min, 5 min, 15 min, 1 h | progressive |
+
+- A fixed wait is exactly that long (for example: fails, try again after **30 seconds**, up to 3 attempts in total) and is never shorter than 30 seconds. The progressive schedule keeps its small random jitter.
+- A change applies to events sent from then on. **Lowering** the attempts also applies to deliveries that are still waiting; raising them does not extend deliveries that already exist.
+- Test events and samples are always a single attempt.
+- The API: `PATCH /api/developers/webhooks/:id` with `{ "retry": { "maxAttempts": 3, "delaySeconds": 30 } }` (`delaySeconds: null` = progressive).
+
 ### When an endpoint keeps failing
 
 - After **20 deliveries in a row** failed for good (all attempts used), the endpoint is **disabled automatically** and queued deliveries are given up. The dashboard shows why.
 - One successful delivery resets the counter.
-- Fix your endpoint, press **Send test event**, then **Re-enable**. Events that happened while it was disabled are not replayed automatically: resend them from **Recent deliveries**.
+- Fix your endpoint, press **Send test event**, then **Re-enable**. Events that happened while it was disabled are not replayed automatically: resend them from the **Delivery log**.
 - You can also disable an endpoint yourself at any time.
 
 ### Resend
 
-In **Recent deliveries**, **Resend** sends the same event again (same id, same body, a fresh signature) to that endpoint and gives it the full retry policy. Delivery log entries are kept for 30 days.
+In the **Delivery log**, **Resend** sends the same event again (same id, same body, a fresh signature) to that endpoint and gives it the full retry policy. Delivery log entries are kept for 30 days.
 
 ### Ordering and duplicates
 
@@ -2434,7 +2452,16 @@ Send test events, replay real ones and develop against your own machine.
 
 ### Send test event
 
-On any endpoint press **Send test event**. Cash.ew sends a signed `webhook.test` right now, makes **one** attempt (no retries) and shows the result: the HTTP status and how long your server took. It works even while the endpoint is disabled, so you can check a fix before re-enabling it. Test events never count towards automatic disabling.
+On any endpoint press **Send test event** and choose what to send. Cash.ew signs it like a real event, sends it right now, makes **one** attempt (no retries) and opens the delivery so you see your server’s answer. It works even while the endpoint is disabled, so you can check a fix before re-enabling it. Test events never count towards automatic disabling.
+
+**What you can send**
+
+| Choice | What it is | Where |
+| --- | --- | --- |
+| Connection test | A short `webhook.test` message: can we reach your server, and does your signature check accept our request? | Test and live endpoints |
+| `payment.succeeded`, `payment.failed`, `payment.refunded`, `payout.paid`, `payout.failed` | A **sample** of that real event, with the same fields as the real one, so you can check that your code reads it and answers it. | Test endpoints only |
+
+> **Samples are marked, and live endpoints never get them** A sample carries `"simulated": true`, its ids contain `sample`, and nothing was charged or paid out. Ignore samples in your books, and never ship an order on one. Live endpoints only accept the connection test, so a live system is never handed a “payment” that looks real.
 
 ### Trigger real test-mode events
 
@@ -2444,7 +2471,15 @@ On any endpoint press **Send test event**. Cash.ew sends a signed `webhook.test`
 
 ### Replay an event
 
-Open **Recent deliveries**, press **View payload** to see the exact JSON, and **Resend** to deliver the same event again. Use it to test your idempotency (the second delivery must change nothing) and to catch up after an outage.
+Open the **Delivery log**, press the **eye** to see the exact JSON, and **Resend** to deliver the same event again. Use it to test your idempotency (the second delivery must change nothing) and to catch up after an outage.
+
+### Read the delivery log
+
+**Developers > Webhooks > Delivery log** lists every delivery of an endpoint (kept 30 days). Filter by **status** (delivered, failed, retrying or waiting) and by **event type**. The **eye** on a row opens the delivery:
+
+- **Request**: the method and URL, the headers we sent (the signature only as a shape, never its value) and the exact JSON body.
+- **Attempts**, oldest first: when, how long it took, the HTTP status or the reason there was none (timeout, DNS, TLS, refused connection…), and **the answer from your server**.
+- The answer is shown as **plain text**: its content type, the `Location` of a redirect, and the first 2,000 characters of a text body (marked *truncated* when there was more). A non-text answer shows only its type.
 
 ### Develop locally
 
@@ -2490,7 +2525,7 @@ The most common reasons a signature does not verify, and why deliveries fail.
 
 ### Deliveries fail
 
-**Delivery problems (see Recent deliveries)**
+**Delivery problems (see the Delivery log)**
 
 | You see | Meaning | Fix |
 | --- | --- | --- |
@@ -2504,8 +2539,8 @@ The most common reasons a signature does not verify, and why deliveries fail.
 | Address not allowed | The URL points at a private or local address. | Use a public address (a tunnel for local development). |
 | Endpoint disabled | After 20 failed deliveries in a row. | Fix it, send a test event, re-enable. |
 
-- The delivery list shows the HTTP status, how long your server took and which attempt it was. **View payload** shows exactly what was sent.
-- We never show or store your server’s response text.
+- The delivery log shows the HTTP status, how long your server took and which attempt it was. The **eye** shows exactly what was sent and what your server answered, attempt by attempt.
+- We keep the first 2,000 characters of a text answer (and its content type) for 30 days, to help you debug. They are shown to you as plain text only.
 
 ## Security best practices
 

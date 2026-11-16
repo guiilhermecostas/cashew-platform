@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { PaymentDto } from '@cashew/shared';
 import { Button, DataTable, EmptyState, Icon, PageHeader, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { formatDateTime, money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
@@ -25,11 +26,12 @@ export function PaymentsPage() {
   useDocumentTitle('Payments');
   const { mode } = useMode();
   const [params, setParams] = useSearchParams();
+  const mayCreate = useAccess().can('payments:create'); // other roles see payments but are not offered to create one
   const filters = useMemo(() => readFilters(params), [params]);
   const { currency } = filters;
   const selectedId = params.get('payment');
   // /payments?create=1 (linked from the docs) opens the create-payment dialog straight away.
-  const [creating, setCreating] = useState(() => params.get('create') === '1');
+  const [creating, setCreating] = useState(() => mayCreate && params.get('create') === '1');
   useEffect(() => {
     if (params.get('create'))
       setParams(
@@ -134,9 +136,11 @@ export function PaymentsPage() {
       title="Live payments will appear here"
       description="Create a payment link or use the API. Once customers pay you in live mode, every payment shows up in this list."
       action={
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          Create payment
-        </Button>
+        mayCreate && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            Create payment
+          </Button>
+        )
       }
     />
   ) : (
@@ -145,9 +149,11 @@ export function PaymentsPage() {
       title="No payments yet"
       description="Create a payment, open its checkout link and pay with a test card to see how payments, fees and balances work."
       action={
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          Create payment
-        </Button>
+        mayCreate && (
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            Create payment
+          </Button>
+        )
       }
     />
   );
@@ -174,9 +180,11 @@ export function PaymentsPage() {
             >
               Export CSV
             </Button>
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              Create payment
-            </Button>
+            {mayCreate && (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                Create payment
+              </Button>
+            )}
           </>
         }
       />
@@ -237,7 +245,7 @@ export function PaymentsPage() {
       </div>
 
       <PaymentDrawer paymentId={selectedId} preview={rows.find((p) => p.id === selectedId)} onClose={() => setParam('payment', '')} />
-      <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency ?? 'USD'} />
+      {mayCreate && <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency ?? 'USD'} />}
       <ExportDialog
         open={exporting}
         onClose={() => setExporting(false)}

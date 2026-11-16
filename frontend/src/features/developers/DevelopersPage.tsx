@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader, Spinner, Tabs } from '../../components/ui';
+import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { DocsPanel } from './docs/DocsPanel';
 import { KeysPanel } from './KeysPanel';
@@ -15,39 +16,44 @@ type Tab = (typeof TABS)[number];
 
 export function DevelopersPage() {
   useDocumentTitle('Developers');
+  const { can } = useAccess();
   const [params, setParams] = useSearchParams();
+  // Keys and webhooks are only offered to roles that include them (the documentation is public text and stays for everyone who opens the page).
+  const available = TABS.filter((t) => (t === 'keys' ? can('api_keys:manage') : t === 'webhooks' ? can('webhooks:read') : true));
+  const first: Tab = available[0] ?? 'docs';
   const raw = params.get('tab');
-  const tab: Tab = TABS.includes(raw as Tab) ? (raw as Tab) : 'keys';
+  const tab: Tab = available.includes(raw as Tab) ? (raw as Tab) : first;
+  const items = [
+    {
+      id: 'keys',
+      label: 'API keys',
+      content: (
+        <div className="stack stack-3">
+          <KeysPanel />
+          <Quickstart />
+        </div>
+      ),
+    },
+    { id: 'webhooks', label: 'Webhooks', content: <WebhooksPanel /> },
+    { id: 'docs', label: 'Documentation', content: <DocsPanel /> },
+    {
+      id: 'example',
+      label: 'Example project',
+      content: (
+        <Suspense fallback={<Spinner label="Loading the example project" />}>
+          <ExamplePanel />
+        </Suspense>
+      ),
+    },
+  ].filter((i) => available.includes(i.id as Tab));
   return (
     <>
       <PageHeader title="Developers" subtitle="API keys, webhooks and documentation to connect Cash.ew to your product." />
       <Tabs
         label="Developer sections"
         value={tab}
-        onChange={(t) => setParams(t === 'keys' ? {} : { tab: t }, { replace: true })}
-        items={[
-          {
-            id: 'keys',
-            label: 'API keys',
-            content: (
-              <div className="stack stack-3">
-                <KeysPanel />
-                <Quickstart />
-              </div>
-            ),
-          },
-          { id: 'webhooks', label: 'Webhooks', content: <WebhooksPanel /> },
-          { id: 'docs', label: 'Documentation', content: <DocsPanel /> },
-          {
-            id: 'example',
-            label: 'Example project',
-            content: (
-              <Suspense fallback={<Spinner label="Loading the example project" />}>
-                <ExamplePanel />
-              </Suspense>
-            ),
-          },
-        ]}
+        onChange={(t) => setParams(t === first ? {} : { tab: t }, { replace: true })}
+        items={items}
       />
     </>
   );

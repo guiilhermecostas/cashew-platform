@@ -1,80 +1,33 @@
 import { useState } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { WebhookDeliveryDto, WebhookDto } from '@cashew/shared';
-import { Badge, Banner, Button, Dialog, Spinner, Switch, useToast } from '../../components/ui';
-import { CopyButton } from '../../components/ui';
+import { WEBHOOK_EVENT_TYPES } from '@cashew/shared';
+import { Badge, Banner, Button, Icon, Select, Switch, Tooltip, useToast } from '../../components/ui';
+import { useAccess } from '../../lib/access';
 import { isApiError } from '../../lib/api';
 import { formatDate, formatDateTime, formatRelative } from '../../lib/format';
-import { deliveriesKey, getWebhookEvent, listDeliveries, resendDelivery, sendTestEvent, setWebhookEnabled, webhooksKey } from './api';
+import { deliveriesKey, listDeliveries, resendDelivery, setWebhookEnabled, webhooksKey } from './api';
+import { DELIVERY_STATUS_FILTERS, deliveryLabel, deliveryTone, outcomeText } from './deliveryText';
+import { DeliveryDetailDialog } from './DeliveryDetailDialog';
+import { RetryDialog } from './RetryDialog';
+import { retryShort } from './retry';
+import { TestEventDialog } from './TestEventDialog';
 import './developers.css';
 
-const ERROR_TEXT: Record<NonNullable<WebhookDeliveryDto['error']>, string> = {
-  http_error: 'Your endpoint answered with an error',
-  redirect_not_followed: 'Redirect (we never follow redirects)',
-  timeout: 'Timed out',
-  connection_failed: 'Could not connect',
-  dns_failed: 'DNS lookup failed',
-  tls_error: 'TLS / certificate error',
-  blocked_address: 'Address not allowed',
-  invalid_url: 'URL not allowed',
-  payload_too_large: 'Payload too large',
-  endpoint_disabled: 'Endpoint was disabled',
-  internal_error: 'Internal error, will retry',
-};
-
-export const deliveryTone = (d: Pick<WebhookDeliveryDto, 'status' | 'attempt'>) =>
-  d.status === 'delivered' ? 'good' : d.status === 'failed' ? 'bad' : d.attempt > 0 ? 'warn' : 'info';
-export const deliveryLabel = (d: Pick<WebhookDeliveryDto, 'status' | 'attempt'>) =>
-  d.status === 'delivered' ? 'Delivered' : d.status === 'failed' ? 'Failed' : d.attempt > 0 ? 'Retrying' : 'Scheduled';
-
-/** "HTTP 500", "Timed out"… the one-line outcome of the last attempt. */
-export const outcomeText = (d: Pick<WebhookDeliveryDto, 'responseStatus' | 'error'>) =>
-  d.error && d.error !== 'http_error' && d.error !== 'redirect_not_followed'
-    ? ERROR_TEXT[d.error]
-    : d.responseStatus !== null
-      ? `HTTP ${d.responseStatus}${d.error === 'redirect_not_followed' ? ' (redirect not followed)' : ''}`
-      : null;
-
-function PayloadDialog({ webhookId, eventId, onClose }: { webhookId: string; eventId: string | null; onClose: () => void }) {
-  const q = useQuery({
-    queryKey: ['developers', 'webhooks', webhookId, 'event', eventId],
-    queryFn: () => getWebhookEvent(webhookId, eventId!),
-    enabled: !!eventId,
-  });
-  const text = q.data ? JSON.stringify(q.data.payload, null, 2) : '';
-  return (
-    <Dialog
-      open={!!eventId}
-      onClose={onClose}
-      wide
-      title="Event payload"
-      description={q.data ? `${q.data.type} · ${eventId}` : undefined}
-      footer={<Button onClick={onClose}>Close</Button>}
-    >
-      {q.isPending && <Spinner label="Loading the payload" />}
-      {q.isError && <Banner tone="bad">{q.error.message}</Banner>}
-      {q.data && (
-        <div className="payload">
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <span className="small muted">This is the exact JSON that is sent as the request body.</span>
-            <CopyButton value={text} label="Copy payload" variant="secondary" />
-          </div>
-          <pre className="payload-json" tabIndex={0} aria-label="Event payload JSON">
-            <code>{text}</code>
-          </pre>
-        </div>
-      )}
-    </Dialog>
-  );
-}
+export { deliveryLabel, deliveryTone, outcomeText } from './deliveryText';
 
 function Deliveries({ hook }: { hook: WebhookDto }) {
+  const mayManage = useAccess().can('webhooks:manage');
   const qc = useQueryClient();
   const { toast } = useToast();
   const [viewing, setViewing] = useState<string | null>(null);
+  // The log's filters. A new filter is a new query, so the pager starts again from the newest delivery.
+  const [status, setStatus] = useState('');
+  const [type, setType] = useState('');
+  const filtered = status !== '' || type !== '';
   const q = useInfiniteQuery({
-    queryKey: deliveriesKey(hook.id),
-    queryFn: ({ pageParam }) => listDeliveries(hook.id, pageParam),
+    queryKey: [...deliveriesKey(hook.id), { status, type }],
+    queryFn: ({ pageParam }) => listDeliveries(hook.id, { status, type }, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     // retries are scheduled in the background: keep the list fresh while it is open
@@ -97,7 +50,27 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
 
   return (
     <div className="deliveries" aria-label={`Recent deliveries for ${hook.url}`} role="group">
-      <h3 className="deliveries-title">Recent deliveries</h3>
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <h3 className="deliveries-title">Delivery log</h3>
+        <div className="delivery-filters">
+          <Select
+            label="Status"
+            hideLabel
+            name="delivery-status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            options={DELIVERY_STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
+          />
+          <Select
+            label="Event type"
+            hideLabel
+            name="delivery-type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            options={[{ value: '', label: 'All event types' }, ...WEBHOOK_EVENT_TYPES.map((t) => ({ value: t, label: t }))]}
+          />
+        </div>
+      </div>
       {q.isPending && <div className="skeleton" style={{ height: 40 }} aria-busy="true" />}
       {q.isError && (
         <Banner
@@ -114,7 +87,9 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
       )}
       {q.data && rows.length === 0 && (
         <p className="muted small" style={{ margin: 0 }}>
-          Nothing has been sent to this endpoint yet. Use “Send test event” to try it.
+          {filtered
+            ? 'No deliveries match these filters.'
+            : `Nothing has been sent to this endpoint yet.${mayManage ? ' Use “Send test event” to try it.' : ''}`}
         </p>
       )}
       {rows.length > 0 && (
@@ -141,23 +116,22 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
                   )}
                 </div>
                 <div className="delivery-actions">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setViewing(d.eventId)}
-                    aria-label={`View payload of ${d.eventType} ${d.eventId}`}
-                  >
-                    View payload
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!hook.enabled || resend.isPending}
-                    onClick={() => resend.mutate(d.id)}
-                    aria-label={`Resend ${d.eventType} ${d.eventId}`}
-                  >
-                    Resend
-                  </Button>
+                  <Tooltip content="View request and response">
+                    <button type="button" className="icon-btn" aria-label="View request and response" onClick={() => setViewing(d.id)}>
+                      <Icon name="eye" />
+                    </button>
+                  </Tooltip>
+                  {mayManage && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!hook.enabled || resend.isPending}
+                      onClick={() => resend.mutate(d.id)}
+                      aria-label={`Resend ${d.eventType} ${d.eventId}`}
+                    >
+                      Resend
+                    </Button>
+                  )}
                 </div>
               </li>
             );
@@ -169,7 +143,7 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
           Load more
         </Button>
       )}
-      <PayloadDialog webhookId={hook.id} eventId={viewing} onClose={() => setViewing(null)} />
+      <DeliveryDetailDialog webhookId={hook.id} deliveryId={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
@@ -183,10 +157,14 @@ export function WebhookEndpoint({
   onDelete: (h: WebhookDto) => void;
   onRoll: (h: WebhookDto) => void;
 }) {
+  const mayManage = useAccess().can('webhooks:manage');
   const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<WebhookDeliveryDto | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [editingRetry, setEditingRetry] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
   const host = (() => {
     try {
       return new URL(hook.url).host;
@@ -206,16 +184,6 @@ export function WebhookEndpoint({
     },
     onError: (e) => toast({ title: 'Could not update the endpoint', description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
   });
-  const test = useMutation({
-    mutationFn: () => sendTestEvent(hook.id),
-    onSuccess: async (r) => {
-      setResult(r.delivery);
-      setOpen(true);
-      await refresh();
-    },
-    onError: (e) => toast({ title: 'Could not send the test event', description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
-  });
-
   const last = hook.lastDelivery;
   const autoDisabled = !hook.enabled && hook.disabledReason === 'consecutive_failures';
   const bodyId = `hook-${hook.id}-deliveries`;
@@ -243,6 +211,7 @@ export function WebhookEndpoint({
           </ul>
           <div className="muted small hook-sub">
             <span>Added {formatDate(hook.createdAt)}</span>
+            <span>Retries: {retryShort(hook.retry)}</span>
             <span>
               {last
                 ? `Last delivery: ${deliveryLabel({ status: last.status, attempt: 1 }).toLowerCase()}${last.responseStatus !== null ? ` · HTTP ${last.responseStatus}` : ''} · ${formatRelative(last.at)}`
@@ -254,7 +223,7 @@ export function WebhookEndpoint({
         <div className="hook-controls">
           <Switch
             checked={hook.enabled}
-            disabled={toggle.isPending}
+            disabled={toggle.isPending || !mayManage}
             onChange={(v) => toggle.mutate(v)}
             label={
               <>
@@ -271,9 +240,11 @@ export function WebhookEndpoint({
           tone="warn"
           title="Disabled after repeated failures"
           actions={
-            <Button size="sm" variant="primary" loading={toggle.isPending} onClick={() => toggle.mutate(true)}>
-              Re-enable
-            </Button>
+            mayManage && (
+              <Button size="sm" variant="primary" loading={toggle.isPending} onClick={() => toggle.mutate(true)}>
+                Re-enable
+              </Button>
+            )
           }
         >
           {hook.consecutiveFailures} deliveries in a row failed after all retries, so we stopped sending. Fix your endpoint, send a test
@@ -292,21 +263,22 @@ export function WebhookEndpoint({
       )}
 
       <div className="hook-actions">
-        <Button
-          size="sm"
-          onClick={() => test.mutate()}
-          loading={test.isPending}
-          loadingLabel="Sending…"
-          aria-label={`Send test event to ${host}`}
-        >
-          Send test event
-        </Button>
-        <Button size="sm" onClick={() => onRoll(hook)} aria-label={`Roll signing secret of ${host}`}>
-          Roll secret
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => onDelete(hook)} aria-label={`Delete endpoint ${host}`}>
-          Delete
-        </Button>
+        {mayManage && (
+          <>
+            <Button size="sm" onClick={() => setTesting(true)} aria-label={`Send test event to ${host}`}>
+              Send test event
+            </Button>
+            <Button size="sm" onClick={() => setEditingRetry(true)} aria-label={`Retry settings of ${host}`}>
+              Retry settings
+            </Button>
+            <Button size="sm" onClick={() => onRoll(hook)} aria-label={`Roll signing secret of ${host}`}>
+              Roll secret
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => onDelete(hook)} aria-label={`Delete endpoint ${host}`}>
+              Delete
+            </Button>
+          </>
+        )}
         <Button
           size="sm"
           variant="ghost"
@@ -315,7 +287,7 @@ export function WebhookEndpoint({
           aria-controls={bodyId}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Hide deliveries' : 'Recent deliveries'}
+          {open ? 'Hide delivery log' : 'Delivery log'}
         </Button>
       </div>
       {open && (
@@ -323,6 +295,19 @@ export function WebhookEndpoint({
           <Deliveries hook={hook} />
         </div>
       )}
+      <TestEventDialog
+        hook={hook}
+        open={testing}
+        onClose={() => setTesting(false)}
+        onSent={(d) => {
+          setTesting(false);
+          setResult(d);
+          setDetail(d.id); // the answer of the server, at once
+          void refresh();
+        }}
+      />
+      <RetryDialog hook={hook} open={editingRetry} onClose={() => setEditingRetry(false)} />
+      <DeliveryDetailDialog webhookId={hook.id} deliveryId={detail} onClose={() => setDetail(null)} />
     </li>
   );
 }

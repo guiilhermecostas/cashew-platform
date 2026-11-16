@@ -20,6 +20,7 @@ import {
 } from '../components/ui';
 import { post, isApiError } from '../lib/api';
 import { useMediaQuery, usePersistentState } from '../lib/hooks';
+import { useAccess, type Need } from '../lib/access';
 import { useMode } from '../lib/mode';
 import { beginShellAnimation } from '../lib/shell';
 import { useAuthedSession } from '../lib/session';
@@ -27,17 +28,21 @@ import { useTheme } from '../lib/theme';
 import { NotificationsBell } from '../features/notifications/NotificationsBell';
 import { prefetchLikelyRoutes, prefetchRoute } from '../app/lazyRoutes';
 
-const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName }> }> = [
+/** `need`: what the person's role must include for the entry to be shown (the same rule guards the page itself: see app/router.tsx). */
+export const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName; need?: Need }> }> = [
   {
     label: 'Main menu',
     items: [
       { to: '/home', label: 'Dashboard', icon: 'home' },
-      { to: '/payments', label: 'Payments', icon: 'payments' },
-      { to: '/balances', label: 'Balances', icon: 'balances' },
-      { to: '/kpi', label: 'KPI', icon: 'kpi' },
+      { to: '/payments', label: 'Payments', icon: 'payments', need: 'payments:read' },
+      { to: '/balances', label: 'Balances', icon: 'balances', need: 'balances:read' },
+      { to: '/kpi', label: 'KPI', icon: 'kpi', need: 'reports:read' },
     ],
   },
-  { label: 'Integration', items: [{ to: '/developers', label: 'Developers', icon: 'developers' }] },
+  {
+    label: 'Integration',
+    items: [{ to: '/developers', label: 'Developers', icon: 'developers', need: ['api_keys:manage', 'webhooks:read'] }],
+  },
   { label: 'Others', items: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
 ];
 const TITLES: Array<[string, string]> = [
@@ -52,30 +57,33 @@ const TITLES: Array<[string, string]> = [
 const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? 'Cash.ew';
 
 function SideNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { can } = useAccess();
   return (
     <nav aria-label="Main" className="nav">
-      {NAV.map((g) => (
-        <div key={g.label} role="group" aria-label={g.label} className="nav-group">
-          <div className="nav-sec" aria-hidden="true">
-            {g.label}
+      {NAV.map((g) => ({ ...g, items: g.items.filter((n) => !n.need || can(n.need)) }))
+        .filter((g) => g.items.length > 0)
+        .map((g) => (
+          <div key={g.label} role="group" aria-label={g.label} className="nav-group">
+            <div className="nav-sec" aria-hidden="true">
+              {g.label}
+            </div>
+            {g.items.map((n) => (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                onClick={onNavigate}
+                // the page's code starts downloading before the click: the transition does not wait for the network
+                onPointerEnter={() => prefetchRoute(n.to)}
+                onFocus={() => prefetchRoute(n.to)}
+                onTouchStart={() => prefetchRoute(n.to)}
+                className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}
+              >
+                <Icon name={n.icon} size={18} />
+                <span>{n.label}</span>
+              </NavLink>
+            ))}
           </div>
-          {g.items.map((n) => (
-            <NavLink
-              key={n.to}
-              to={n.to}
-              onClick={onNavigate}
-              // the page's code starts downloading before the click: the transition does not wait for the network
-              onPointerEnter={() => prefetchRoute(n.to)}
-              onFocus={() => prefetchRoute(n.to)}
-              onTouchStart={() => prefetchRoute(n.to)}
-              className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}
-            >
-              <Icon name={n.icon} size={18} />
-              <span>{n.label}</span>
-            </NavLink>
-          ))}
-        </div>
-      ))}
+        ))}
     </nav>
   );
 }
@@ -116,7 +124,7 @@ function ModeSwitch() {
 
 /** Account menu (Settings, theme, sign out). `variant="card"` is the sidebar user card; "avatar" is the header avatar button. */
 function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
-  const { user, logout } = useAuthedSession();
+  const { user, logout, access } = useAuthedSession();
   const [theme, setTheme] = useTheme();
   const navigate = useNavigate();
   const name = `${user.firstName} ${user.lastName}`;
@@ -127,6 +135,7 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
         <span className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {user.email}
         </span>
+        {access.role !== 'owner' && <span className="muted small">{access.label} access</span>}
       </MenuHeader>
       <MenuItem to="/settings" icon={<Icon name="settings" />}>
         Settings
@@ -187,6 +196,7 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
 /** Global banners: email verification + KYC state. */
 function GlobalBanners() {
   const { user, account } = useAuthedSession();
+  const { can } = useAccess();
   const { toast } = useToast();
   const resend = useMutation({
     mutationFn: () => post('/api/auth/verify-email/resend'),
@@ -198,7 +208,8 @@ function GlobalBanners() {
         tone: 'bad',
       }),
   });
-  const kyc = account.kycStatus;
+  // Only the people who may do the verification are asked to: a developer or an analyst has nothing to do on that page.
+  const kyc = can('verification:manage') ? account.kycStatus : 'approved';
   return (
     <>
       {account.blocked && <AccountBlockedNotice />}

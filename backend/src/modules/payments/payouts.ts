@@ -29,6 +29,7 @@ import { decodeCursor, pageOf } from './cursor.js';
 import { withdrawalTermsFor } from './payout-settings.js';
 import { emitPayoutEvent } from '../webhooks/events.js';
 import { systemNotify } from '../notifications/system.js';
+import { accountRecipients } from '../team/access.js';
 
 /** Where a TEST withdrawal that names no wallet "goes". Test withdrawals are simulated: nothing is sent anywhere. */
 export const TEST_DESTINATION = 'Test wallet (simulated)';
@@ -104,10 +105,7 @@ function notifyOwners(ctx: Ctx, accountId: string, build: (to: string, name: str
   void (async () => {
     try {
       const origin = ctx.env.origins[0]!;
-      for (const u of await ctx.db.all<{ email: string; first_name: string }>(
-        'SELECT email, first_name FROM users WHERE account_id = ?',
-        accountId,
-      ))
+      for (const u of await accountRecipients(ctx.db, accountId, 'balances:read'))
         await ctx.mailer.send(build(u.email, u.first_name, origin)).catch(() => undefined);
     } catch {
       /* mail problems never block money */

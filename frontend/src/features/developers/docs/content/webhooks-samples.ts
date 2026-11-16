@@ -99,6 +99,7 @@ export function eventExample(type: WebhookEventType, apiBase: string): WebhookEv
         id: 'evt_1Gk7Rt5VmC2xWq9BzN4LdY',
         type,
         createdAt: '2026-11-12T14:00:00.000Z',
+        simulated: true,
         data: { object: { object: 'webhook_test', message: 'This is a test event from Cash.ew.' } },
       };
   }

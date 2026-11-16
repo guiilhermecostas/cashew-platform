@@ -723,6 +723,7 @@ describe('white-label guard: Webhooks tab', () => {
     enabled: true,
     disabledReason: null,
     consecutiveFailures: 0,
+    retry: { maxAttempts: 8, delaySeconds: null },
     previousSecretExpiresAt: '2026-11-13T10:00:00.000Z',
     lastDelivery: { status: 'delivered', eventType: 'payment.succeeded', responseStatus: 200, at: '2026-11-01T10:00:01.000Z' },
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -752,6 +753,29 @@ describe('white-label guard: Webhooks tab', () => {
       if (url === W && init.method === 'POST') return { status: 201, body: { webhook: hook, signingSecret: secret } };
       if (url === `${W}/whk_1/rotate-secret`)
         return { body: { webhook: hook, signingSecret: secret, previousSecretExpiresAt: hook.previousSecretExpiresAt } };
+      if (/\/whk_1\/deliveries\/[^/?]+$/.test(url))
+        return {
+          body: {
+            delivery: delivery(),
+            request: {
+              method: 'POST',
+              url: hook.url,
+              headers: { 'Content-Type': 'application/json', 'Cash.ew-Signature': 't=<timestamp>,v1=<signature>' },
+              body: { id: 'evt_aaaaaaaaaaaaaaaaaaaaaa', object: 'event', type: 'payment.succeeded' },
+            },
+            attempts: [
+              {
+                id: 'att_1',
+                attempt: 1,
+                at: '2026-11-01T10:00:01.000Z',
+                responseStatus: 200,
+                durationMs: 12,
+                error: null,
+                response: { contentType: 'application/json', location: null, body: '{"received":true}', truncated: false },
+              },
+            ],
+          },
+        };
       if (url.startsWith(`${W}/whk_1/deliveries`))
         return {
           body: {
@@ -791,21 +815,6 @@ describe('white-label guard: Webhooks tab', () => {
             nextCursor: null,
           },
         };
-      if (url.startsWith(`${W}/whk_1/events/`))
-        return {
-          body: {
-            id: 'evt_aaaaaaaaaaaaaaaaaaaaaa',
-            type: 'payment.succeeded',
-            mode: 'test',
-            createdAt: '2026-11-01T10:00:00.000Z',
-            payload: {
-              id: 'evt_aaaaaaaaaaaaaaaaaaaaaa',
-              object: 'event',
-              type: 'payment.succeeded',
-              data: { object: { id: 'pay_1', object: 'payment_session', status: 'succeeded' } },
-            },
-          },
-        };
       if (url.startsWith(W))
         return {
           body: {
@@ -829,15 +838,25 @@ describe('white-label guard: Webhooks tab', () => {
     await screen.findAllByTestId('webhook-endpoint');
     expectClean('Webhooks list', readable());
 
-    await user.click(screen.getAllByRole('button', { name: 'Recent deliveries' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Delivery log' })[0]!);
     await screen.findAllByRole('listitem');
     await waitFor(() => expect(screen.getAllByText(/TLS \/ certificate error/).length).toBeGreaterThan(0));
-    expectClean('Recent deliveries', readable());
+    expectClean('Delivery log', readable());
 
-    await user.click(screen.getAllByRole('button', { name: /View payload/ })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'View request and response' })[0]!);
     await screen.findByLabelText('Event payload JSON');
-    expectClean('Payload viewer', readable());
+    expectClean('Delivery details (request and response)', readable());
     await user.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    await user.click(screen.getAllByRole('button', { name: /Send test event to/ })[0]!);
+    await screen.findByRole('dialog', { name: 'Send a test event' });
+    expectClean('Send test event dialog', readable());
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+
+    await user.click(screen.getAllByRole('button', { name: /Retry settings of/ })[0]!);
+    await screen.findByRole('dialog', { name: 'Retry settings' });
+    expectClean('Retry settings dialog', readable());
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1)!);
 
     await user.click(screen.getAllByRole('button', { name: /Roll signing secret of/ })[0]!);
     expectClean('Roll secret confirmation', readable());

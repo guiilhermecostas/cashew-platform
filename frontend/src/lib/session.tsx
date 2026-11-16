@@ -16,6 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   LoginResponseSchema,
   SessionSchema,
+  type AccessDto,
   type AccountDto,
   type LoginRequest,
   type LoginResponse,
@@ -35,6 +36,8 @@ interface SessionContextValue {
   status: Status;
   user: UserDto | null;
   account: AccountDto | null;
+  /** What THIS person may do on the account (ADR-0026). Read from the server on every session refresh: the UI follows it, the server enforces it. */
+  access: AccessDto | null;
   expiresAt: string | null;
   /** True when a previously valid session was ended by the server (idle/absolute expiry, revoked elsewhere). */
   expired: boolean;
@@ -141,6 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       user: session?.user ?? null,
       account: session?.account ?? null,
+      access: session?.access ?? null,
       expiresAt: session?.expiresAt ?? null,
       expired,
       refresh,
@@ -176,6 +180,6 @@ export function useSession(): SessionContextValue {
 /** For pages inside the protected layout, where user/account are guaranteed. */
 export function useAuthedSession() {
   const s = useSession();
-  if (!s.user || !s.account) throw new Error('useAuthedSession used while signed out');
-  return { ...s, user: s.user, account: s.account };
+  if (!s.user || !s.account || !s.access) throw new Error('useAuthedSession used while signed out');
+  return { ...s, user: s.user, account: s.account, access: s.access };
 }

@@ -15,7 +15,7 @@ import type { Ctx } from '../../lib/context.js';
 import { decryptField, encryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { kycDecisionMail } from '../../lib/mail-templates.js';
-import type { AccountRow, UserRow } from '../../lib/session.js';
+import type { AccountRow } from '../../lib/session.js';
 import {
   ACCOUNT_COLUMNS,
   insertPayoutAccount,
@@ -26,6 +26,7 @@ import {
 import { approveWizardPayoutAccounts } from '../payout-accounts/review.js';
 import { checklistOf, DOC_COLUMNS, documentsComplete, rulesOf, slotsOf, toDocumentDto, type DocRow } from './requirements.js';
 import { systemNotify } from '../notifications/system.js';
+import { accountRecipients } from '../team/access.js';
 
 export const EDITABLE_STATUSES: readonly KycStatus[] = ['not_started', 'in_progress', 'rejected'];
 
@@ -204,10 +205,7 @@ export async function submitKyc(ctx: Ctx, accountId: string): Promise<void> {
 }
 
 async function notifyUsers(ctx: Ctx, accountId: string, approved: boolean, reason?: string | null): Promise<void> {
-  for (const u of await ctx.db.all<Pick<UserRow, 'email' | 'first_name'>>(
-    'SELECT email, first_name FROM users WHERE account_id = ?',
-    accountId,
-  )) {
+  for (const u of await accountRecipients(ctx.db, accountId, 'verification:manage')) {
     void ctx.mailer.send(kycDecisionMail(u.email, u.first_name, approved, reason)).catch(() => undefined); // email failures never block a review
   }
 }

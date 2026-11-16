@@ -11,6 +11,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { VerifyEmailPage } from '../features/auth/VerifyEmailPage';
 import { UnsubscribePage } from '../features/marketing/UnsubscribePage';
+import { RequirePermission } from '../components/NoAccess';
 import { HomePage } from '../features/home/HomePage';
 import { KpiIndexRedirect } from '../features/kpi/KpiTabs';
 import { GuestOnly, IndexRedirect, RequireAuth } from './guards';
@@ -19,6 +20,13 @@ import { BalancesPage, DevelopersPage, KpiPage, OnboardingPage, PaymentsPage, Se
 
 // Pages load on demand (app/lazyRoutes.tsx: payments, balances, developers, onboarding, settings, KPI). The phone-number metadata (libphonenumber)
 // is large, so the pages that need it load on demand too.
+// A page the person's role does not include shows the plain "no access" page instead of a stream of refused requests. The server enforces the same
+// rules on every request (backend/src/plugins/team-access.ts); this only shapes what is shown.
+const gated = (need: Parameters<typeof RequirePermission>[0]['need'], node: JSX.Element, what?: string) => (
+  <RequirePermission need={need} {...(what ? { what } : {})}>
+    {node}
+  </RequirePermission>
+);
 const SignupPage = lazy(() => import('../features/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
 // Each KPI sub-tab is its own chunk: the page shell is light, a tab loads when it is opened.
 const kpiTab = (load: () => Promise<{ default: ComponentType }>) => {
@@ -32,6 +40,7 @@ const CompletePage = lazy(() => import('../features/checkout/CompletePage'));
 const TermsPage = lazy(() => import('../features/legal/TermsPage'));
 const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
 // Staff console (/admin/*): its own chunk, its own session; merchants never download it (ADR-0014).
+const TeamInvitePage = lazy(() => import('../features/team/AcceptInvitePage'));
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
 
 /**
@@ -56,6 +65,8 @@ export const routes: RouteObject[] = [
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
       { path: '/unsubscribe', element: <UnsubscribePage /> },
+      // The link of an invitation to a team: works signed in or out (the person is usually new).
+      { path: '/invite', element: lazyPage(<TeamInvitePage />) },
     ],
   },
   {
@@ -90,11 +101,11 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { path: '/home', element: <HomePage /> },
-              { path: '/payments', element: lazyPage(<PaymentsPage />) },
-              { path: '/balances', element: lazyPage(<BalancesPage />) },
+              { path: '/payments', element: gated('payments:read', lazyPage(<PaymentsPage />), 'payments') },
+              { path: '/balances', element: gated('balances:read', lazyPage(<BalancesPage />), 'balances') },
               {
                 path: '/kpi',
-                element: lazyPage(<KpiPage />),
+                element: gated('reports:read', lazyPage(<KpiPage />), 'reports'),
                 children: [
                   { index: true, element: <KpiIndexRedirect /> },
                   {
@@ -129,9 +140,12 @@ export const routes: RouteObject[] = [
                   { path: '*', element: <KpiIndexRedirect /> },
                 ],
               },
-              { path: '/developers', element: lazyPage(<DevelopersPage />) },
+              {
+                path: '/developers',
+                element: gated(['api_keys:manage', 'webhooks:read'], lazyPage(<DevelopersPage />), 'the developer tools'),
+              },
               { path: '/settings', element: lazyPage(<SettingsPage />) },
-              { path: '/onboarding', element: lazyPage(<OnboardingPage />) },
+              { path: '/onboarding', element: gated('verification:manage', lazyPage(<OnboardingPage />), 'identity verification') },
             ],
           },
         ],

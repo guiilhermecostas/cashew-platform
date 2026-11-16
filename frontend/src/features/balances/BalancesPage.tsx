@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { formatDateTime, money } from '../../lib/format';
+import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMode } from '../../lib/mode';
 import { isFinalPayout, useBalances, usePayouts, useWithdrawalTerms } from './api';
@@ -28,7 +29,16 @@ import './balances.css';
 
 const CURRENCY_NAME: Record<Currency, string> = { USD: 'US dollars', EUR: 'Euros' };
 
-function BalanceCard({ balance, onPayout, minimum }: { balance: BalanceDto; onPayout: () => void; minimum: number }) {
+function BalanceCard({
+  balance,
+  onPayout,
+  minimum,
+}: {
+  balance: BalanceDto;
+  /** Undefined when the person's role cannot request withdrawals: the card then only shows the figures. */
+  onPayout: (() => void) | undefined;
+  minimum: number;
+}) {
   const { currency, available, pending } = balance;
   const canPayout = available >= minimum;
   return (
@@ -45,16 +55,20 @@ function BalanceCard({ balance, onPayout, minimum }: { balance: BalanceDto; onPa
             <dd className="balance-sub">{money(pending, currency)}</dd>
           </div>
         </dl>
-        <div className="row wrap balance-actions">
-          <Button variant="primary" onClick={onPayout} disabled={!canPayout}>
-            Withdraw
-          </Button>
-          {!canPayout && (
-            <span className="muted small">
-              {available < 0 ? 'Your balance is negative until pending funds settle.' : `Withdrawals start at ${money(minimum, currency)}.`}
-            </span>
-          )}
-        </div>
+        {onPayout && (
+          <div className="row wrap balance-actions">
+            <Button variant="primary" onClick={onPayout} disabled={!canPayout}>
+              Withdraw
+            </Button>
+            {!canPayout && (
+              <span className="muted small">
+                {available < 0
+                  ? 'Your balance is negative until pending funds settle.'
+                  : `Withdrawals start at ${money(minimum, currency)}.`}
+              </span>
+            )}
+          </div>
+        )}
       </CardBody>
     </Card>
   );
@@ -72,7 +86,7 @@ function BalanceSkeleton() {
   );
 }
 
-const makeColumns = (onCancel: (p: PayoutDto) => void): Array<Column<PayoutDto>> => [
+const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Column<PayoutDto>> => [
   {
     key: 'amount',
     header: 'Amount',
@@ -131,7 +145,7 @@ const makeColumns = (onCancel: (p: PayoutDto) => void): Array<Column<PayoutDto>>
     header: <span className="sr-only">Actions</span>,
     align: 'right',
     cell: (p) =>
-      p.status === 'pending' ? (
+      onCancel && p.status === 'pending' ? (
         <Button size="sm" variant="ghost" onClick={() => onCancel(p)} aria-label={`Cancel withdrawal of ${money(p.amount, p.currency)}`}>
           Cancel
         </Button>
@@ -148,10 +162,13 @@ export function BalancesPage() {
   const { mode } = useMode();
   const balances = useBalances(mode);
   const payouts = usePayouts(mode);
-  const termsQ = useWithdrawalTerms();
+  const { can } = useAccess();
+  const canSeeWallets = can('wallets:read');
+  const mayWithdraw = can('payouts:request'); // other roles see the balances and the history, and are not offered to move money
+  const termsQ = useWithdrawalTerms(mayWithdraw);
   const [payoutFor, setPayoutFor] = useState<Currency | null>(null);
   const [toCancel, setToCancel] = useState<PayoutDto | null>(null);
-  const columns = makeColumns(setToCancel);
+  const columns = makeColumns(mayWithdraw ? setToCancel : undefined);
   const rows = payouts.data?.pages.flatMap((p) => p.data) ?? [];
   const inFlight = rows.some((p) => !isFinalPayout(p));
   const settlement = balances.data?.settlementDays ?? 2;
@@ -185,7 +202,7 @@ export function BalancesPage() {
                   key={b.currency}
                   balance={b}
                   minimum={minimumOf(termsQ.data, b.currency)}
-                  onPayout={() => setPayoutFor(b.currency)}
+                  onPayout={mayWithdraw ? () => setPayoutFor(b.currency) : undefined}
                 />
               ))
             )}
@@ -202,8 +219,13 @@ export function BalancesPage() {
           <Banner tone="info" title={`How settlement works (T+${settlement})`}>
             The money from a successful payment first shows as <b>Pending</b> in your balance (not yet settled). After {settlement} days it
             moves to <b>Available</b>, and then you can withdraw it in USDT. A flat fee is deducted from each withdrawal. Refunds reduce
-            your available balance immediately. Live withdrawals need two-factor authentication and an approved wallet: manage them in{' '}
-            <Link to="/settings?tab=payouts">Settings &gt; Payouts</Link>.
+            your available balance immediately. Live withdrawals need two-factor authentication and an approved wallet
+            {canSeeWallets ? (
+              <>
+                : manage them in <Link to="/settings?tab=payouts">Settings &gt; Payouts</Link>
+              </>
+            ) : null}
+            .
           </Banner>
         )}
 
@@ -265,14 +287,18 @@ export function BalancesPage() {
         </section>
       </div>
 
-      <CancelWithdrawalDialog payout={toCancel} onClose={() => setToCancel(null)} />
-      <CreatePayoutDialog
-        open={!!target}
-        onClose={() => setPayoutFor(null)}
-        currency={payoutFor ?? 'USD'}
-        available={target?.available ?? 0}
-        mode={mode}
-      />
+      {mayWithdraw && (
+        <>
+          <CancelWithdrawalDialog payout={toCancel} onClose={() => setToCancel(null)} />
+          <CreatePayoutDialog
+            open={!!target}
+            onClose={() => setPayoutFor(null)}
+            currency={payoutFor ?? 'USD'}
+            available={target?.available ?? 0}
+            mode={mode}
+          />
+        </>
+      )}
     </>
   );
 }
