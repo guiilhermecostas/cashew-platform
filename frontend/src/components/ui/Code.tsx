@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { t } from '../../i18n';
 
 /** Copies `value` to the clipboard; announces "Copied" politely. */
 export function CopyButton({
   value,
-  label = 'Copy',
+  label = t('Copy'),
   size = 'sm',
   variant = 'ghost',
 }: {
@@ -43,7 +44,7 @@ export function CopyButton({
         <Icon name={done ? 'check' : 'copy'} />
       </Button>
       <span className="sr-only" role="status">
-        {done ? 'Copied to clipboard' : ''}
+        {done ? t('Copied to clipboard') : ''}
       </span>
     </>
   );
@@ -52,7 +53,7 @@ export function CopyButton({
 /** Monospace block with a copy button (API snippets, keys, webhook secrets). Rendered as text — never HTML. */
 export function CodeBlock({
   code,
-  label = 'Copy code',
+  label = t('Copy code'),
   children,
   preLabel,
 }: {

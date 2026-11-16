@@ -1,5 +1,6 @@
 import { SUPPORT_EMAIL } from '@cashew/shared';
 import { Banner } from './ui';
+import { rich, t } from '../i18n';
 
 /**
  * Shown on every page of the dashboard (and inside the dialogs that would be refused) while staff have blocked the account (ADR-0016).
@@ -8,9 +9,12 @@ import { Banner } from './ui';
  */
 export function AccountBlockedNotice() {
   return (
-    <Banner tone="bad" title="Your account is blocked">
-      You cannot create payments or request payouts, and the payments API is disabled for this account. If you have questions or need
-      support, contact <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+    <Banner tone="bad" title={t('Your account is blocked')}>
+      {rich(
+        'You cannot create payments or request payouts, and the payments API is disabled for this account. If you have questions or need support, contact <mail>{email}</mail>.',
+        { mail: (address) => <a href={`mailto:${SUPPORT_EMAIL}`}>{address}</a> },
+        { email: SUPPORT_EMAIL },
+      )}
     </Banner>
   );
 }

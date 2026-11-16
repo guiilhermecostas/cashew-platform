@@ -12,6 +12,7 @@ import indexHtml from './files/public/index.html?raw';
 import styleCss from './files/public/style.css?raw';
 import readme from './files/README.md?raw';
 import serverJs from './files/server.js?raw';
+import { msg } from '../../../i18n/runtime';
 import type { Language } from './highlight';
 import type { ZipEntry } from './zip';
 
@@ -35,17 +36,17 @@ const FILES: readonly ProjectFile[] = [
   {
     path: 'server.js',
     language: 'js',
-    purpose: 'Node.js server (no dependencies). Holds the secret key and talks to the Cash.ew API.',
+    purpose: msg('Node.js server (no dependencies). Holds the secret key and talks to the Cash.ew API.'),
     content: serverJs,
   },
-  { path: 'package.json', language: 'json', purpose: 'npm start runs the server. No dependencies to install.', content: packageJson },
-  { path: '.env.example', language: 'env', purpose: 'Copy to .env and add your TEST key. Never commit .env.', content: envExample },
-  { path: 'README.md', language: 'md', purpose: 'Setup, how it works and what to change before production.', content: readme },
-  { path: 'public/index.html', language: 'html', purpose: 'The shop page.', content: indexHtml },
-  { path: 'public/app.js', language: 'js', purpose: 'Lists products and sends the customer to the Cash.ew checkout.', content: appJs },
-  { path: 'public/complete.html', language: 'html', purpose: 'Where the customer lands after paying.', content: completeHtml },
-  { path: 'public/complete.js', language: 'js', purpose: 'Polls the server and shows the verified result.', content: completeJs },
-  { path: 'public/style.css', language: 'css', purpose: 'Styles: small, accessible, light and dark.', content: styleCss },
+  { path: 'package.json', language: 'json', purpose: msg('npm start runs the server. No dependencies to install.'), content: packageJson },
+  { path: '.env.example', language: 'env', purpose: msg('Copy to .env and add your TEST key. Never commit .env.'), content: envExample },
+  { path: 'README.md', language: 'md', purpose: msg('Setup, how it works and what to change before production.'), content: readme },
+  { path: 'public/index.html', language: 'html', purpose: msg('The shop page.'), content: indexHtml },
+  { path: 'public/app.js', language: 'js', purpose: msg('Lists products and sends the customer to the Cash.ew checkout.'), content: appJs },
+  { path: 'public/complete.html', language: 'html', purpose: msg('Where the customer lands after paying.'), content: completeHtml },
+  { path: 'public/complete.js', language: 'js', purpose: msg('Polls the server and shows the verified result.'), content: completeJs },
+  { path: 'public/style.css', language: 'css', purpose: msg('Styles: small, accessible, light and dark.'), content: styleCss },
 ];
 
 /**
@@ -65,14 +66,16 @@ export function zipEntries(base: string = SOURCE_BASE_URL): ZipEntry[] {
 
 /** The "How it works" flow (same style as the payment flow in the docs). */
 export const EXAMPLE_FLOW = [
-  { actor: 'Browser', action: 'POST /api/checkout' },
+  { actor: msg('Browser'), action: 'POST /api/checkout' },
   { actor: 'server.js', action: 'POST /v1/payment-sessions' },
-  { actor: 'Customer', action: 'pays on /pay/:id' },
-  { actor: 'Browser', action: 'GET /api/orders/:id' },
+  { actor: msg('Customer'), action: msg('pays on /pay/:id') },
+  { actor: msg('Browser'), action: 'GET /api/orders/:id' },
   { actor: 'server.js', action: 'GET /v1/payment-sessions/:id' },
 ] as const;
 
-export const EXAMPLE_FLOW_DESCRIPTION =
-  'The browser asks the example server to start a checkout. The server creates a payment session with the secret key and returns only the checkout address. The customer pays on the Cash.ew hosted page and comes back to the shop. The shop page asks the server for the order status every two seconds, and the server reads it from the Cash.ew API.';
-export const EXAMPLE_FLOW_NOTE =
-  'The secret key only exists in server.js. The browser never sees it, never sends an amount, and never decides whether an order was paid.';
+export const EXAMPLE_FLOW_DESCRIPTION = msg(
+  'The browser asks the example server to start a checkout. The server creates a payment session with the secret key and returns only the checkout address. The customer pays on the Cash.ew hosted page and comes back to the shop. The shop page asks the server for the order status every two seconds, and the server reads it from the Cash.ew API.',
+);
+export const EXAMPLE_FLOW_NOTE = msg(
+  'The secret key only exists in server.js. The browser never sees it, never sends an amount, and never decides whether an order was paid.',
+);

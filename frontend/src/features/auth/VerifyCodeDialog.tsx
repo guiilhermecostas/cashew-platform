@@ -9,6 +9,7 @@ import { useSession } from '../../lib/session';
 import { digitsOnly, groupCode, secondsUntil } from './codeInput';
 import { codeStepMessage } from './signupErrors';
 import './auth.css';
+import { rich, t, tn } from '../../i18n';
 
 export interface VerifyCodeDialogProps {
   /** The pending registration returned by /signup/start. The id and the code live in memory only. */
@@ -44,8 +45,8 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
   // After the expiry time the code is dead: hand over to the page, which asks the user to start again.
   useEffect(() => {
     const ms = Date.parse(registration.expiresAt) - Date.now();
-    const t = setTimeout(onExpired, Math.min(Math.max(0, ms), 2 ** 31 - 1));
-    return () => clearTimeout(t);
+    const timer = setTimeout(onExpired, Math.min(Math.max(0, ms), 2 ** 31 - 1));
+    return () => clearTimeout(timer);
   }, [registration.expiresAt, onExpired]);
 
   const [verify, verifying] = useSubmit(async (digits: string) => {
@@ -59,7 +60,7 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
         return;
       }
       setError(
-        isApiError(err) && err.code === 'code_invalid' ? "That code isn't right. Check the email and try again." : codeStepMessage(err),
+        isApiError(err) && err.code === 'code_invalid' ? t("That code isn't right. Check the email and try again.") : codeStepMessage(err),
       );
       setCode('');
       input.current?.focus();
@@ -73,7 +74,7 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
       const next = await resendSignup(registration.registrationId);
       setCode('');
       onResent(next);
-      setNotice('We sent a new code. The previous one no longer works.');
+      setNotice(t('We sent a new code. The previous one no longer works.'));
       input.current?.focus();
     } catch (err) {
       if (isApiError(err) && err.code === 'registration_expired') {
@@ -98,7 +99,7 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (code.length === SIGNUP_CODE_LENGTH) void verify(code);
-    else setError(`Enter the ${SIGNUP_CODE_LENGTH}-digit code.`);
+    else setError(t('Enter the {n}-digit code.', { n: SIGNUP_CODE_LENGTH }));
   };
 
   return (
@@ -106,13 +107,13 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
       open
       onClose={onClose}
       dismissable={false}
-      title="Verify your email"
-      description={`We sent a ${registration.codeLength}-digit code to ${registration.emailMasked}.`}
+      title={t('Verify your email')}
+      description={t('We sent a {n}-digit code to {email}.', { n: registration.codeLength, email: registration.emailMasked })}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="verify-code-form" variant="primary" loading={verifying} loadingLabel="Verifying…">
-            Verify and create account
+          <Button onClick={onClose}>{t('Cancel')}</Button>
+          <Button type="submit" form="verify-code-form" variant="primary" loading={verifying} loadingLabel={t('Verifying…')}>
+            {t('Verify and create account')}
           </Button>
         </>
       }
@@ -122,7 +123,7 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
           <Input
             ref={input}
             data-autofocus=""
-            label="Verification code"
+            label={t('Verification code')}
             name="otp"
             autoComplete="one-time-code"
             inputMode="numeric"
@@ -134,7 +135,7 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
             onPaste={onPaste}
             readOnly={verifying}
             error={error ?? undefined}
-            hint={`The code expires in ${expiresIn} minute${expiresIn === 1 ? '' : 's'}.`}
+            hint={tn(expiresIn, 'The code expires in {n} minute.', 'The code expires in {n} minutes.')}
           />
         </div>
         <div aria-live="polite" className="small muted">
@@ -150,18 +151,24 @@ export function VerifyCodeDialog({ registration, onClose, onExpired, onChangeEma
             >
               {resendLeft.left > 0 ? (
                 <>
-                  Resend code in <span className="num">{mmss(resendLeft.left)}</span>
+                  {rich(
+                    'Resend code in <num>{time}</num>',
+                    { num: (c) => <span className="num">{c}</span> },
+                    { time: mmss(resendLeft.left) },
+                  )}
                 </>
               ) : (
-                'Resend code'
+                t('Resend code')
               )}
             </button>
             <button type="button" className="link-btn" onClick={onChangeEmail}>
-              Use a different email
+              {t('Use a different email')}
             </button>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
-            Can&apos;t find it? Check your spam folder. Already have an account? <Link to="/login">Sign in</Link>
+            {rich("Can't find it? Check your spam folder. Already have an account? <link>Sign in</link>", {
+              link: (c) => <Link to="/login">{c}</Link>,
+            })}
           </p>
         </div>
       </form>

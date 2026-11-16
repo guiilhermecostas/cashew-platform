@@ -13,6 +13,7 @@ import { ReviewStep } from './ReviewStep';
 import { ApprovedView, PendingView } from './StatusViews';
 import { firstIncompleteStep, isEditableStatus, nextStep, prevStep, WIZARD_STEPS, type WizardStepId } from './steps';
 import './onboarding.css';
+import { t } from '../../i18n';
 
 /** The editable wizard. `kyc` only changes through server responses; the visible step is local state (memory only — nothing is persisted in the browser). */
 function Wizard({ kyc, onSaved }: { kyc: KycStateDto; onSaved: (k: KycStateDto) => void }) {
@@ -25,14 +26,18 @@ function Wizard({ kyc, onSaved }: { kyc: KycStateDto; onSaved: (k: KycStateDto) 
   const common = { kyc, onSaved };
   return (
     <div className="wizard">
-      <Stepper steps={WIZARD_STEPS.map((s) => ({ id: s.id, label: s.label }))} current={step} />
+      <Stepper steps={WIZARD_STEPS.map((s) => ({ id: s.id, label: t(s.label) }))} current={step} />
       {kyc.status === 'rejected' && step !== 'review' && (
-        <Banner tone="bad" title="Your last submission was not approved">
-          {kyc.rejectionReason ?? 'We could not verify the information you provided.'} Update your details and submit again.
+        <Banner tone="bad" title={t('Your last submission was not approved')}>
+          {kyc.rejectionReason ?? t('We could not verify the information you provided.')} {t('Update your details and submit again.')}
         </Banner>
       )}
       <div aria-live="polite" className="sr-only">
-        Step {WIZARD_STEPS.findIndex((s) => s.id === step) + 1} of {WIZARD_STEPS.length}: {WIZARD_STEPS.find((s) => s.id === step)?.label}
+        {t('Step {current} of {total}: {name}', {
+          current: WIZARD_STEPS.findIndex((s) => s.id === step) + 1,
+          total: WIZARD_STEPS.length,
+          name: t(WIZARD_STEPS.find((s) => s.id === step)?.label ?? ''),
+        })}
       </div>
       {step === 'business' && <BusinessStep key="b" {...common} onNext={() => go('details')} />}
       {step === 'details' && (
@@ -60,7 +65,7 @@ function FocusOnStep({ step, active }: { step: WizardStepId; active: boolean }) 
 }
 
 export function OnboardingPage() {
-  useDocumentTitle('Verify your identity');
+  useDocumentTitle(t('Verify your identity'));
   const qc = useQueryClient();
   const { account, refresh } = useSession();
   const q = useQuery({
@@ -80,19 +85,19 @@ export function OnboardingPage() {
   const save = (k: KycStateDto) => qc.setQueryData(kycKey, k);
 
   let body;
-  if (q.isPending) body = <PageSpinner label="Loading your verification…" />;
+  if (q.isPending) body = <PageSpinner label={t('Loading your verification…')} />;
   else if (q.isError || !kyc)
     body = (
       <Banner
         tone="bad"
-        title="We couldn’t load your verification"
+        title={t('We couldn’t load your verification')}
         actions={
           <Button size="sm" onClick={() => void q.refetch()}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       >
-        {q.error?.message ?? 'Please try again.'}
+        {q.error?.message ?? t('Please try again.')}
       </Banner>
     );
   else if (kyc.status === 'pending_review') body = <PendingView kyc={kyc} />;
@@ -102,8 +107,8 @@ export function OnboardingPage() {
   return (
     <>
       <PageHeader
-        title="Verify your identity"
-        subtitle="Confirm who you are to unlock live payments and payouts. Test mode works without it."
+        title={t('Verify your identity')}
+        subtitle={t('Confirm who you are to unlock live payments and payouts. Test mode works without it.')}
       />
       {body}
     </>

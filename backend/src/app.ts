@@ -21,6 +21,7 @@ import { SAFE_METHODS, authenticateRequest } from './plugins/guards.js';
 import { healthRoutes } from './plugins/health.js';
 import { registerBuildId } from './plugins/build-id.js';
 import { teamRoutes } from './modules/team/routes.js';
+import { chargebackRoutes } from './modules/chargebacks/routes.js';
 import { registerTeamAccess } from './plugins/team-access.js';
 import { clientKey } from './lib/client-key.js';
 import { registerBodyGuards } from './plugins/body-guards.js';
@@ -225,6 +226,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(consentRoutes);
   await app.register(accountRoutes, { prefix: '/api/account' });
   await app.register(teamRoutes);
+  await app.register(chargebackRoutes);
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });

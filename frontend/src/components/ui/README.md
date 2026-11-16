@@ -137,3 +137,9 @@ Do not hardcode px sizes or colours in feature CSS; use these tokens (and `--pan
 - `features/developers/docs/` is the Documentation tab: content is typed data (`data.ts`, `snippets.ts`) plus small section components (`sections/`). Every code sample
   is a `Sample` (cURL / Node.js / Python) rendered by `CodeTabs` (shared language choice); samples must use the `YOUR_SECRET_KEY` placeholder. Keep facts in sync with
   `backend/src/modules/checkout/*` and `docs/api.md`. See `features/developers/docs/README.md` (single source of truth, the LLM kit and `npm run docs:llm`).
+
+## Texts and languages
+
+Every default text in these components goes through `t()` (see `src/i18n/README.md`), and so must the texts you pass in: `title={t('Create API key')}`, `label={t('Copy key')}`.
+`Field`/`Checkbox` errors are looked up with `tServer`, so a message that comes from the API or from `@cashew/shared` is shown in the language of the screen. Dates and
+amounts: `dateFormatter()`, `numberFormatter()`, `money()` from `lib/format`; country names: `countryName()` from `lib/countries`.

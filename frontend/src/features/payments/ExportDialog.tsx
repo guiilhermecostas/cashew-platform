@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Mode } from '@cashew/shared';
 import { Banner, Button, Dialog, Icon, useToast } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { t, tn } from '../../i18n';
 import { formatNumber } from '../../lib/format';
 import { PAYMENTS_EXPORT_MAX, fetchPaymentsForExport } from './api';
 import { downloadCsv, paymentsToCsv } from './csv';
@@ -53,10 +54,10 @@ export function ExportDialog({ open, onClose, mode, filters, total, totalCapped 
         paymentsToCsv(rows),
       );
       toast({
-        title: 'CSV downloaded',
+        title: t('CSV downloaded'),
         description: capped
-          ? `The newest ${formatNumber(rows.length)} payments were exported; narrow the filters to export the rest.`
-          : `${formatNumber(rows.length)} payment${rows.length === 1 ? '' : 's'} exported.`,
+          ? t('The newest {n} payments were exported; narrow the filters to export the rest.', { n: formatNumber(rows.length) })
+          : tn(rows.length, '{n} payment exported.', '{n} payments exported.'),
         tone: 'good',
       });
       onClose();
@@ -74,8 +75,16 @@ export function ExportDialog({ open, onClose, mode, filters, total, totalCapped 
         abort.current?.abort();
         onClose();
       }}
-      title="Export payments to CSV"
-      description={`${mode === 'live' ? 'Live' : 'Test'} payments, newest first. Amounts are in major units (12.34) and cells that spreadsheets could run as formulas are neutralised.`}
+      title={t('Export payments to CSV')}
+      description={
+        mode === 'live'
+          ? t(
+              'Live payments, newest first. Amounts are in major units (12.34) and cells that spreadsheets could run as formulas are neutralised.',
+            )
+          : t(
+              'Test payments, newest first. Amounts are in major units (12.34) and cells that spreadsheets could run as formulas are neutralised.',
+            )
+      }
       footer={
         <>
           <Button
@@ -84,27 +93,27 @@ export function ExportDialog({ open, onClose, mode, filters, total, totalCapped 
               onClose();
             }}
           >
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button
             variant="primary"
             onClick={() => void run()}
             loading={busy}
-            loadingLabel="Preparing your file"
+            loadingLabel={t('Preparing your file')}
             leftIcon={<Icon name="download" size={14} />}
           >
-            {busy ? `Preparing… ${formatNumber(progress)}` : 'Download CSV'}
+            {busy ? t('Preparing… {n}', { n: formatNumber(progress) }) : t('Download CSV')}
           </Button>
         </>
       }
     >
       <div className="stack stack-3">
         <div>
-          <div className="field-label">What is exported</div>
+          <div className="field-label">{t('What is exported')}</div>
           {chips.length === 0 ? (
-            <p className="muted">All payments, no filters.</p>
+            <p className="muted">{t('All payments, no filters.')}</p>
           ) : (
-            <ul className="export-filters" aria-label="Filters applied to the export">
+            <ul className="export-filters" aria-label={t('Filters applied to the export')}>
               {chips.map((c) => (
                 <li key={c.clears.join()}>{c.label}</li>
               ))}
@@ -112,17 +121,20 @@ export function ExportDialog({ open, onClose, mode, filters, total, totalCapped 
           )}
           {total !== undefined && (
             <p className="muted small" data-testid="export-count">
-              {formatNumber(total)}
-              {totalCapped ? '+' : ''} matching payment{total === 1 && !totalCapped ? '' : 's'}.
+              {tn(totalCapped ? 2 : total, '{count} matching payment.', '{count} matching payments.', {
+                count: formatNumber(total) + (totalCapped ? '+' : ''),
+              })}
             </p>
           )}
         </div>
         {willCut && (
-          <Banner tone="warn" title={`Only the newest ${formatNumber(PAYMENTS_EXPORT_MAX)} payments are exported`}>
-            Your filters match more. Narrow them, for example with a date range, and export again to get the rest.
+          <Banner tone="warn" title={t('Only the newest {n} payments are exported', { n: formatNumber(PAYMENTS_EXPORT_MAX) })}>
+            {t('Your filters match more. Narrow them, for example with a date range, and export again to get the rest.')}
           </Banner>
         )}
-        {error != null && <ErrorState error={error} onRetry={() => void run()} retrying={busy} title="We could not prepare the export" />}
+        {error != null && (
+          <ErrorState error={error} onRetry={() => void run()} retrying={busy} title={t('We could not prepare the export')} />
+        )}
       </div>
     </Dialog>
   );

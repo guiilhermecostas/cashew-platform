@@ -7,6 +7,8 @@ import {
   type CountryCode,
 } from 'libphonenumber-js/max';
 import examples from 'libphonenumber-js/examples.mobile.json';
+import { currentLocale } from '../i18n/runtime';
+import { localeInfo } from '../i18n/locales';
 
 export type { CountryCode };
 
@@ -17,16 +19,21 @@ export interface PhoneCountry {
   dial: string;
 }
 
-const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
-let cache: PhoneCountry[] | null = null;
+const cache = new Map<string, PhoneCountry[]>();
 
-/** Every country the numbering-plan metadata knows, alphabetical by English name. */
+/** Every country the numbering-plan metadata knows, named and sorted in the language of the screen (English by default). */
 export function phoneCountries(): PhoneCountry[] {
-  cache ??= getCountries()
-    .map((code) => ({ code, name: regionNames.of(code) ?? code, dial: getCountryCallingCode(code) }))
-    .filter((c) => c.name !== c.code) // drop territories without a display name
-    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
-  return cache;
+  const lang = currentLocale() === 'en' ? 'en' : localeInfo(currentLocale()).date;
+  let list = cache.get(lang);
+  if (!list) {
+    const regionNames = new Intl.DisplayNames([lang], { type: 'region' });
+    list = getCountries()
+      .map((code) => ({ code, name: regionNames.of(code) ?? code, dial: getCountryCallingCode(code) }))
+      .filter((c) => c.name !== c.code) // drop territories without a display name
+      .sort((a, b) => a.name.localeCompare(b.name, lang));
+    cache.set(lang, list);
+  }
+  return list;
 }
 
 /** Best-guess default from the browser's language list (e.g. "de-DE" → DE); falls back to the US. */

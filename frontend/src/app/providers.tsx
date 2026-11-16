@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StaleBuildNotice } from '../components/StaleBuildNotice';
 import { ToastProvider } from '../components/ui';
+import { I18nProvider, type LocaleCode } from '../i18n';
 import { isApiError } from '../lib/api';
 import { SessionProvider } from '../lib/session';
 
@@ -19,14 +20,21 @@ export function makeQueryClient() {
   });
 }
 
-/** QueryClient → Toasts → Session. (ModeProvider lives inside RequireAuth.) Router goes inside. */
-export function Providers({ children, client }: { children: ReactNode; client?: QueryClient }) {
+/**
+ * QueryClient → Toasts → Session → Language. (ModeProvider lives inside RequireAuth.) Router goes inside.
+ * The language is the innermost provider on purpose: changing it re-creates only what is below, so the data cache, the session and the address stay.
+ */
+export function Providers({ children, client, language }: { children: ReactNode; client?: QueryClient; language?: LocaleCode }) {
   const [qc] = useState(() => client ?? makeQueryClient());
   return (
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <SessionProvider>{children}</SessionProvider>
-        <StaleBuildNotice />
+        <SessionProvider>
+          <I18nProvider {...(language ? { initial: language } : {})}>
+            {children}
+            <StaleBuildNotice />
+          </I18nProvider>
+        </SessionProvider>
       </ToastProvider>
     </QueryClientProvider>
   );

@@ -1,8 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
+import { activate } from '../i18n/runtime';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // Every test starts in English, whatever a previous one chose (the language is saved in the browser and held by the runtime).
+  if (typeof window !== 'undefined') window.localStorage.removeItem('cw_lang');
+  activate('en', []);
+});
 
 // jsdom lacks these. (Files marked `@vitest-environment node` have no window at all: skip the DOM shims there.)
 const hasDom = typeof window !== 'undefined';

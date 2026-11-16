@@ -23,6 +23,7 @@ import {
   type RangePreset,
 } from './filters';
 import { useKpiFilters } from './useKpiFilters';
+import { t } from '../../i18n';
 
 /** Amount typed in major units: the filter is applied when the field loses focus or Enter is pressed (not on every keystroke). */
 function AmountField({ label, value, onCommit }: { label: string; value: string | undefined; onCommit: (v: string | undefined) => void }) {
@@ -41,7 +42,7 @@ function AmountField({ label, value, onCommit }: { label: string; value: string 
       inputMode="decimal"
       autoComplete="off"
       placeholder="0.00"
-      error={bad ? 'Use a number such as 25 or 25.50' : undefined}
+      error={bad ? t('Use a number such as 25 or 25.50') : undefined}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && commit()}
@@ -60,16 +61,16 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
   const set = (patch: Partial<{ [K in keyof KpiFilters]: KpiFilters[K] | undefined }>) => update(patch);
 
   return (
-    <section className="card kpi-filters" aria-label="Report filters">
+    <section className="card kpi-filters" aria-label={t('Report filters')}>
       <div className="kpi-filter-row">
         <Segmented
-          label="Period"
+          label={t('Period')}
           value={f.range}
           onChange={(v: RangePreset) => set({ range: v })}
           options={RANGE_PRESETS.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
         />
         <Segmented
-          label="Currency"
+          label={t('Currency')}
           value={f.currency}
           onChange={(v) => set({ currency: v })}
           options={CURRENCIES.map((c) => ({ value: c, label: c }))}
@@ -80,14 +81,14 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
         <div className="kpi-filter-row">
           <Input
             type="date"
-            label="From"
+            label={t('From')}
             value={f.from ?? ''}
             min={KPI_MIN_DAY}
             onChange={(e) => set({ from: e.target.value || undefined })}
           />
           <Input
             type="date"
-            label="To"
+            label={t('To')}
             value={f.to ?? ''}
             min={f.from ?? KPI_MIN_DAY}
             onChange={(e) => set({ to: e.target.value || undefined })}
@@ -96,13 +97,13 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
       )}
       {!period.valid && (
         <p className="kpi-filter-error" role="alert">
-          {period.error} Showing the last 30 days.
+          {period.error} {t('Showing the last 30 days.')}
         </p>
       )}
 
       <div className="kpi-filter-row">
         <Select
-          label="Compare with"
+          label={t('Compare with')}
           value={f.compare}
           onChange={(e) => set({ compare: e.target.value as KpiFilters['compare'] })}
           options={KPI_COMPARE_MODES.map((m) => ({ value: m, label: COMPARE_LABEL[m] }))}
@@ -111,14 +112,14 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
           <>
             <Input
               type="date"
-              label="Compare from"
+              label={t('Compare from')}
               value={f.compareFrom ?? ''}
               min={KPI_MIN_DAY}
               onChange={(e) => set({ compareFrom: e.target.value || undefined })}
             />
             <Input
               type="date"
-              label="Compare to"
+              label={t('Compare to')}
               value={f.compareTo ?? ''}
               min={f.compareFrom ?? KPI_MIN_DAY}
               onChange={(e) => set({ compareTo: e.target.value || undefined })}
@@ -126,61 +127,70 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
           </>
         )}
         <Select
-          label="Group by"
+          label={t('Group by')}
           value={f.granularity}
           onChange={(e) => set({ granularity: e.target.value as KpiFilters['granularity'] })}
           options={KPI_GRANULARITIES.map((g) => ({ value: g, label: GRANULARITY_LABEL[g] }))}
         />
         <Button size="sm" aria-expanded={more} aria-controls="kpi-more-filters" onClick={() => setMore((v) => !v)}>
-          {more ? 'Fewer filters' : chips.length ? `More filters (${chips.length})` : 'More filters'}
+          {more ? t('Fewer filters') : chips.length ? t('More filters ({n})', { n: chips.length }) : t('More filters')}
         </Button>
       </div>
       {comparison.error && (
         <p className="kpi-filter-error" role="alert">
-          {comparison.error} Comparing with the previous period.
+          {comparison.error} {t('Comparing with the previous period.')}
         </p>
       )}
 
       {more && (
         <div id="kpi-more-filters" className="kpi-filter-row">
           <Select
-            label="Payment method"
+            label={t('Payment method')}
             value={f.method ?? ''}
             onChange={(e) => set({ method: (e.target.value || undefined) as KpiFilters['method'] })}
-            placeholder="All methods"
+            placeholder={t('All methods')}
             options={SUPPORTED_PAYMENT_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))}
           />
           <Select
-            label="Card network"
+            label={t('Card network')}
             value={f.brand ?? ''}
             onChange={(e) => set({ brand: (e.target.value || undefined) as KpiFilters['brand'] })}
-            placeholder="All networks"
+            placeholder={t('All networks')}
             options={KPI_BRANDS.map((b) => ({ value: b, label: BRAND_LABEL[b] }))}
           />
           <Select
-            label="Status"
+            label={t('Status')}
             value={f.status ?? ''}
             onChange={(e) => set({ status: (e.target.value || undefined) as KpiFilters['status'] })}
-            placeholder="Any status"
+            placeholder={t('Any status')}
             options={KPI_STATUS_FILTERS.map((s) => ({ value: s, label: STATUS_FILTER_LABEL[s] }))}
           />
-          <AmountField label={`Smallest amount (${f.currency})`} value={f.min} onCommit={(v) => set({ min: v })} />
-          <AmountField label={`Largest amount (${f.currency})`} value={f.max} onCommit={(v) => set({ max: v })} />
+          <AmountField
+            label={t('Smallest amount ({currency})', { currency: f.currency })}
+            value={f.min}
+            onCommit={(v) => set({ min: v })}
+          />
+          <AmountField label={t('Largest amount ({currency})', { currency: f.currency })} value={f.max} onCommit={(v) => set({ max: v })} />
         </div>
       )}
 
       {
-        <div className="kpi-chips" aria-label="Active filters">
+        <div className="kpi-chips" aria-label={t('Active filters')}>
           {chips.map((c) => (
             <span key={c.id} className="kpi-chip">
               {c.label}
-              <button type="button" className="kpi-chip-x" aria-label={`Remove filter: ${c.label}`} onClick={() => set(c.clear)}>
+              <button
+                type="button"
+                className="kpi-chip-x"
+                aria-label={t('Remove filter: {label}', { label: c.label })}
+                onClick={() => set(c.clear)}
+              >
                 ×
               </button>
             </span>
           ))}
           <button type="button" className="link-btn" onClick={reset}>
-            Reset filters
+            {t('Reset filters')}
           </button>
         </div>
       }

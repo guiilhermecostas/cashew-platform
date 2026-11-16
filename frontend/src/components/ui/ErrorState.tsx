@@ -1,12 +1,13 @@
 import { Banner, type BannerProps } from './Feedback';
 import { Button } from './Button';
 import { isApiError } from '../../lib/api';
+import { t } from '../../i18n';
 
 /** Friendly message for a failed query, with a retry button. Announced to screen readers (role="alert"). */
 export function ErrorState({
   error,
   onRetry,
-  title = 'We could not load this',
+  title = t('We could not load this'),
   retrying,
   tone = 'bad',
 }: {
@@ -16,7 +17,7 @@ export function ErrorState({
   retrying?: boolean;
   tone?: BannerProps['tone'];
 }) {
-  const message = isApiError(error) ? error.message : 'Something went wrong. Please try again.';
+  const message = isApiError(error) ? error.message : t('Something went wrong. Please try again.');
   return (
     <Banner
       tone={tone}
@@ -24,7 +25,7 @@ export function ErrorState({
       actions={
         onRetry ? (
           <Button size="sm" onClick={onRetry} loading={retrying}>
-            Try again
+            {t('Try again')}
           </Button>
         ) : undefined
       }

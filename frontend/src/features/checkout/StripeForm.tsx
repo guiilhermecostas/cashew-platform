@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { formatMoney, type Currency } from '@cashew/shared';
+import type { Currency } from '@cashew/shared';
 import { Banner, Button } from '../../components/ui';
+import { currentLocale, t } from '../../i18n';
+import { money } from '../../lib/format';
 import { getStripe, stripeAppearance } from './stripe';
 
 export interface StripeFormProps {
@@ -20,7 +22,15 @@ const isDark = () => typeof document !== 'undefined' && document.documentElement
  */
 export function StripeForm(props: StripeFormProps) {
   const stripe = useMemo(() => getStripe(props.publishableKey), [props.publishableKey]);
-  const options = useMemo(() => ({ clientSecret: props.clientSecret, appearance: stripeAppearance(isDark()) }), [props.clientSecret]);
+  // Stripe's own fields and messages follow the language of the page too.
+  const options = useMemo(
+    () => ({
+      clientSecret: props.clientSecret,
+      appearance: stripeAppearance(isDark()),
+      locale: currentLocale() === 'pt-BR' ? ('pt-BR' as const) : ('en' as const),
+    }),
+    [props.clientSecret],
+  );
   const [failed, setFailed] = useState(false);
   // Stripe.js can fail to load (offline, content blocker): say so instead of leaving a dead, disabled button.
   useEffect(() => {
@@ -37,14 +47,14 @@ export function StripeForm(props: StripeFormProps) {
     return (
       <Banner
         tone="bad"
-        title="The secure payment form could not be loaded"
+        title={t('The secure payment form could not be loaded')}
         actions={
           <Button size="sm" onClick={() => window.location.reload()}>
-            Reload
+            {t('Reload')}
           </Button>
         }
       >
-        Check your connection or disable content blockers for this page, then reload.
+        {t('Check your connection or disable content blockers for this page, then reload.')}
       </Banner>
     );
   return (
@@ -74,9 +84,9 @@ function PayForm({ id, amount, currency }: StripeFormProps) {
         confirmParams: { return_url: `${window.location.origin}/pay/${encodeURIComponent(id)}/complete` },
       });
       // Only reached on an immediate error (validation, decline): on success Stripe redirects to return_url.
-      if (err) setError(err.message ?? 'The payment could not be completed. Please try again.');
+      if (err) setError(err.message ?? t('The payment could not be completed. Please try again.'));
     } catch {
-      setError('We could not reach the payment service. Check your connection and try again.');
+      setError(t('We could not reach the payment service. Check your connection and try again.'));
     } finally {
       busy.current = false;
       setSubmitting(false);
@@ -103,9 +113,9 @@ function PayForm({ id, amount, currency }: StripeFormProps) {
         type="submit"
         disabled={!stripe || !elements || !ready}
         loading={submitting}
-        loadingLabel="Processing payment"
+        loadingLabel={t('Processing payment')}
       >
-        Pay {formatMoney(amount, currency)}
+        {t('Pay {amount}', { amount: money(amount, currency) })}
       </Button>
     </form>
   );

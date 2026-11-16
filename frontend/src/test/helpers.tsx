@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom';
 import { vi } from 'vitest';
 import { TEAM_PERMISSIONS, teamLabelFor, teamPermissionsFor, type SessionDto, type TeamPermission, type TeamRole } from '@cashew/shared';
 import { Providers } from '../app/providers';
+import { setActiveLocale, type LocaleCode } from '../i18n';
 import { createTestRouter } from '../app/router';
 
 /** What the server sends for someone's place on the account: the owner holds everything, a member exactly the list. */
@@ -56,6 +57,18 @@ export function mockApi(handler: Handler) {
 }
 
 export const unauthorized = { status: 401, body: { error: { code: 'unauthorized', message: 'Please sign in.' } } };
+
+/** The same, in another language: loads its catalogue first (as the real app does), so the first render is already in that language. */
+export async function renderAppIn(path: string, language: LocaleCode) {
+  await setActiveLocale(language);
+  const router = createTestRouter([path]);
+  const utils = render(
+    <Providers language={language}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  return { router, ...utils };
+}
 
 export function renderApp(path: string) {
   const router = createTestRouter([path]);

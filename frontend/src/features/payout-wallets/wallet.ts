@@ -1,4 +1,6 @@
 import { PAYOUT_NETWORK_META, normalizeAddress, type PayoutNetwork } from '@cashew/shared';
+import { t } from '../../i18n';
+import { networkAddressHint } from './sharedTexts';
 
 export type FieldCheck = { state: 'empty' | 'incomplete' | 'valid' | 'invalid'; message?: string };
 
@@ -14,11 +16,17 @@ export function checkAddress(network: PayoutNetwork, value: string): FieldCheck 
   // EVM: 42 characters, Tron: 34, Solana: 32 to 44. Shorter than that is still being typed.
   const complete = network === 'tron' ? 34 : network === 'solana' ? 32 : 42;
   if (v.length < complete) return { state: 'incomplete' };
-  return { state: 'invalid', message: `This is not a valid ${meta.name} address. ${meta.addressHint} Check it for typos.` };
+  return {
+    state: 'invalid',
+    message: t('This is not a valid {network} address. {hint} Check it for typos.', {
+      network: meta.name,
+      hint: networkAddressHint(network),
+    }),
+  };
 }
 
 /** The legal name entered in verification, as the suggested wallet name ("Ada Lovelace" → "Ada's wallet"). */
 export const suggestedWalletName = (d: Record<string, string> | null): string => {
   const first = d?.legalFirstName || d?.representativeFirstName;
-  return first ? `${first}’s wallet` : 'Main wallet';
+  return first ? t('{name}’s wallet', { name: first }) : t('Main wallet');
 };

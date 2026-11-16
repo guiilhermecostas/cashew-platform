@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { Field } from './Field';
 import { Icon } from './Icon';
+import { t } from '../../i18n';
 
 interface Fieldish {
   label: ReactNode;
@@ -62,7 +63,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(fu
               className="btn btn-ghost btn-sm btn-icon"
               onClick={() => setShown((s) => !s)}
               aria-pressed={shown}
-              aria-label={shown ? 'Hide password' : 'Show password'}
+              aria-label={shown ? t('Hide password') : t('Show password')}
             >
               <Icon name={shown ? 'eye-off' : 'eye'} />
             </button>

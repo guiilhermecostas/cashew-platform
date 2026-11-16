@@ -9,6 +9,7 @@ import {
   type WebhookRetry,
 } from '@cashew/shared';
 import { Banner, Button, Dialog, Input } from '../../components/ui';
+import { t } from '../../i18n';
 import { ReauthDialog } from '../../components/ui/ReauthDialog';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
@@ -16,14 +17,15 @@ import { validate } from '../auth/useZodForm';
 import { createWebhook } from './api';
 import { EventChips } from './EventChips';
 import { RetryFields } from './RetryFields';
+import { modeInSentence } from './modeText';
 import { isDefaultRetry } from './retry';
 import './developers.css';
 
 export function urlProblem(raw: string): string {
   const v = raw.trim();
-  if (!v) return 'Enter your endpoint URL';
-  if (v.toLowerCase().startsWith('http://')) return 'The URL must start with https://';
-  return 'Enter a full URL starting with https://, e.g. https://example.com/webhooks';
+  if (!v) return t('Enter your endpoint URL');
+  if (v.toLowerCase().startsWith('http://')) return t('The URL must start with https://');
+  return t('Enter a full URL starting with https://, e.g. https://example.com/webhooks');
 }
 
 /**
@@ -64,7 +66,7 @@ export function CreateWebhookDialog({
     if (parsed.errors) {
       setErrors({
         ...(parsed.errors.url ? { url: urlProblem(url) } : {}),
-        ...(parsed.errors.events ? { events: 'Select at least one event' } : {}),
+        ...(parsed.errors.events ? { events: t('Select at least one event') } : {}),
       });
       return;
     }
@@ -82,9 +84,9 @@ export function CreateWebhookDialog({
       setFormError(
         isApiError(e)
           ? e.code === 'kyc_required'
-            ? 'Verify your identity before adding a live endpoint.'
+            ? t('Verify your identity before adding a live endpoint.')
             : e.message
-          : 'Something went wrong. Please try again.',
+          : t('Something went wrong. Please try again.'),
       );
     }
   };
@@ -96,13 +98,13 @@ export function CreateWebhookDialog({
         open={open && !reauth}
         onClose={onClose}
         dismissable={false}
-        title="Add webhook endpoint"
-        description={`We’ll send ${mode === 'live' ? 'Live' : 'Test'} mode events to this HTTPS URL as they happen.`}
+        title={t('Add webhook endpoint')}
+        description={t('We’ll send {mode} mode events to this HTTPS URL as they happen.', { mode: modeInSentence(mode) })}
         footer={
           <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" type="submit" form="create-webhook-form" loading={pending} loadingLabel="Adding…">
-              Add endpoint
+            <Button onClick={onClose}>{t('Cancel')}</Button>
+            <Button variant="primary" type="submit" form="create-webhook-form" loading={pending} loadingLabel={t('Adding…')}>
+              {t('Add endpoint')}
             </Button>
           </>
         }
@@ -119,7 +121,7 @@ export function CreateWebhookDialog({
           {formError && !errors.url && !errors.events && <Banner tone="bad">{formError}</Banner>}
           <Input
             data-autofocus=""
-            label="Endpoint URL"
+            label={t('Endpoint URL')}
             name="webhook-url"
             type="url"
             inputMode="url"
@@ -133,7 +135,9 @@ export function CreateWebhookDialog({
               setErrors((x) => ({ ...x, url: undefined }));
             }}
             error={errors.url}
-            hint="Must be a public https:// address. Private network addresses are blocked. Building locally? See Documentation → Webhooks."
+            hint={t(
+              'Must be a public https:// address. Private network addresses are blocked. Building locally? See Documentation → Webhooks.',
+            )}
             required
           />
           <EventChips
@@ -145,20 +149,20 @@ export function CreateWebhookDialog({
             error={errors.events}
           />
           <details className="advanced">
-            <summary>Advanced: retries</summary>
+            <summary>{t('Advanced: retries')}</summary>
             <RetryFields value={retry} onChange={setRetry} />
           </details>
           <p className="mode-note">
             {mode === 'live'
-              ? 'This is a Live endpoint: it receives real events. We’ll ask you to confirm your password.'
-              : 'This is a Test endpoint. To add a Live endpoint, switch to Live in the header.'}
+              ? t('This is a Live endpoint: it receives real events. We’ll ask you to confirm your password.')
+              : t('This is a Test endpoint. To add a Live endpoint, switch to Live in the header.')}
           </p>
         </form>
       </Dialog>
       <ReauthDialog
         open={open && reauth}
         onClose={() => setReauth(false)}
-        description="Adding a live endpoint is a sensitive action. Confirm your password to continue."
+        description={t('Adding a live endpoint is a sensitive action. Confirm your password to continue.')}
         onSuccess={async () => {
           setReauth(false);
           await attempt();

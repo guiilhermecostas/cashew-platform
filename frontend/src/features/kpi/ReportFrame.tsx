@@ -5,12 +5,13 @@ import { Icon, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { dayLong } from './format';
 import { csvHref, type ReportOf } from './reportApi';
+import { msg, t } from '../../i18n';
 
-const FILTER_NAME = { method: 'Payment method', brand: 'Card network', status: 'Status', amount: 'Amount' } as const;
+const FILTER_NAME = { method: msg('Payment method'), brand: msg('Card network'), status: msg('Status'), amount: msg('Amount') } as const;
 
 function Loading() {
   return (
-    <div className="kpi-body" aria-busy="true" aria-label="Loading the report">
+    <div className="kpi-body" aria-busy="true" aria-label={t('Loading the report')}>
       <div className="kpi-tiles">
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="kpi-tile">
@@ -50,7 +51,9 @@ export function ReportFrame<T extends KpiReportTopic>({
 }) {
   const r = q.data;
   if (q.isError && !r)
-    return <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load this report" />;
+    return (
+      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load this report')} />
+    );
   if (!r) return <Loading />;
   const meta = (r as { meta: KpiReportMeta }).meta;
   const stale = q.isPlaceholderData || (q.isFetching && !!r);
@@ -58,21 +61,23 @@ export function ReportFrame<T extends KpiReportTopic>({
     <div className={`kpi-body${stale ? ' is-stale' : ''}`} aria-busy={stale || undefined}>
       <div className="kpi-report-head">
         <p className="muted kpi-sub">
-          {dayLong(meta.period.from)} – {dayLong(meta.period.to)}
-          {meta.comparison ? (
-            <>
-              , compared with {dayLong(meta.comparison.period.from)} – {dayLong(meta.comparison.period.to)}
-            </>
-          ) : null}
-          . Times in {meta.timeZone}.
+          {meta.comparison
+            ? t('{from} – {to}, compared with {cfrom} – {cto}. Times in {zone}.', {
+                from: dayLong(meta.period.from),
+                to: dayLong(meta.period.to),
+                cfrom: dayLong(meta.comparison.period.from),
+                cto: dayLong(meta.comparison.period.to),
+                zone: meta.timeZone,
+              })
+            : t('{from} – {to}. Times in {zone}.', { from: dayLong(meta.period.from), to: dayLong(meta.period.to), zone: meta.timeZone })}
         </p>
         <a className="btn btn-sm" href={csvHref(topic, query)} download>
-          <Icon name="download" size={14} /> Download CSV
+          <Icon name="download" size={14} /> {t('Download CSV')}
         </a>
       </div>
       {meta.ignored.length > 0 && (
         <p className="kpi-note" role="note">
-          This report does not use: {meta.ignored.map((i) => FILTER_NAME[i]).join(', ')}.
+          {t('This report does not use: {filters}.', { filters: meta.ignored.map((i) => t(FILTER_NAME[i])).join(', ') })}
         </p>
       )}
       {q.isError && (
@@ -80,7 +85,7 @@ export function ReportFrame<T extends KpiReportTopic>({
           error={q.error}
           onRetry={() => void q.refetch()}
           retrying={q.isFetching}
-          title="Showing the last numbers we loaded"
+          title={t('Showing the last numbers we loaded')}
           tone="warn"
         />
       )}

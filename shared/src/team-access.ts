@@ -19,7 +19,7 @@ const isSubset = (a: Iterable<string>, b: Iterable<string>): boolean => {
 
 // ── the catalogue ───────────────────────────────────────────────────────────
 export const TEAM_AREAS = [
-  { id: 'payments', label: 'Payments', description: 'Seeing, creating and refunding payments.' },
+  { id: 'payments', label: 'Payments', description: 'Seeing, creating and refunding payments, and answering chargebacks.' },
   { id: 'money', label: 'Balances and withdrawals', description: 'The money in the account and how it leaves.' },
   { id: 'reports', label: 'Reports', description: 'Analytics about sales and customers.' },
   { id: 'developers', label: 'Developers', description: 'API keys and webhooks.' },
@@ -59,6 +59,21 @@ export const TEAM_PERMISSION_META: Record<TeamPermission, TeamPermissionMeta> = 
     label: 'Refund payments',
     description: 'Send a customer’s money back.',
     implies: ['payments:read'],
+    sensitive: true,
+  },
+  'chargebacks:read': {
+    area: 'payments',
+    label: 'View chargebacks',
+    description: 'See the payments customers disputed, their deadlines and the answers given.',
+    implies: [],
+    sensitive: false,
+  },
+  'chargebacks:respond': {
+    area: 'payments',
+    label: 'Answer chargebacks',
+    description:
+      'Contest or accept a chargeback, with the explanation that staff will read. Every chargeback must be answered before its deadline.',
+    implies: ['chargebacks:read', 'payments:read'],
     sensitive: true,
   },
   'balances:read': {
@@ -183,14 +198,14 @@ export const TEAM_PRESETS: readonly TeamPreset[] = [
   {
     id: 'analyst',
     label: 'Analyst',
-    description: 'Look at payments, balances and reports; change nothing.',
-    permissions: closeTeamPermissions(['payments:read', 'balances:read', 'reports:read']),
+    description: 'Look at payments, chargebacks, balances and reports; change nothing.',
+    permissions: closeTeamPermissions(['payments:read', 'chargebacks:read', 'balances:read', 'reports:read']),
   },
   {
     id: 'support',
     label: 'Support',
-    description: 'Look up payments and refund them.',
-    permissions: closeTeamPermissions(['payments:read', 'payments:refund']),
+    description: 'Look up payments and chargebacks, and refund payments.',
+    permissions: closeTeamPermissions(['payments:read', 'payments:refund', 'chargebacks:read']),
   },
   {
     id: 'developer',
@@ -201,8 +216,8 @@ export const TEAM_PRESETS: readonly TeamPreset[] = [
   {
     id: 'finance',
     label: 'Finance',
-    description: 'Payments, refunds, balances, wallets, withdrawals and reports.',
-    permissions: closeTeamPermissions(['payments:refund', 'payouts:request', 'wallets:manage', 'reports:read']),
+    description: 'Payments, refunds, chargebacks, balances, wallets, withdrawals and reports.',
+    permissions: closeTeamPermissions(['payments:refund', 'chargebacks:respond', 'payouts:request', 'wallets:manage', 'reports:read']),
   },
   {
     id: 'full',

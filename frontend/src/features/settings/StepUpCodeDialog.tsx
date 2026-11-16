@@ -4,6 +4,7 @@ import { Banner, Button, Dialog, Input, PasswordInput } from '../../components/u
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { reauth } from './api';
+import { t } from '../../i18n';
 
 export interface StepUpCodeDialogProps {
   open: boolean;
@@ -35,8 +36,8 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
     setFormError(null);
     const cleaned = code.replace(/\s/g, '');
     const local: typeof errors = {};
-    if (!password) local.password = 'Enter your password';
-    if (!mfaCodeSchema.safeParse(cleaned).success) local.code = 'Enter a 6-digit code or a backup code';
+    if (!password) local.password = t('Enter your password');
+    if (!mfaCodeSchema.safeParse(cleaned).success) local.code = t('Enter a 6-digit code or a backup code');
     if (local.password || local.code) {
       setErrors(local);
       return;
@@ -45,8 +46,8 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
     try {
       await reauth(password);
     } catch (e) {
-      if (isApiError(e) && e.code === 'invalid_credentials') setErrors({ password: 'That password is not correct.' });
-      else setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      if (isApiError(e) && e.code === 'invalid_credentials') setErrors({ password: t('That password is not correct.') });
+      else setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
       return;
     }
     try {
@@ -54,8 +55,8 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
       setPassword('');
       setCode('');
     } catch (e) {
-      if (isApiError(e) && (e.code === 'mfa_invalid' || e.fields?.code)) setErrors({ code: 'That code is not valid. Try again.' });
-      else setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      if (isApiError(e) && (e.code === 'mfa_invalid' || e.fields?.code)) setErrors({ code: t('That code is not valid. Try again.') });
+      else setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -68,8 +69,8 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
       dismissable={false}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant={danger ? 'danger' : 'primary'} type="submit" form="stepup-form" loading={pending} loadingLabel="Working…">
+          <Button onClick={onClose}>{t('Cancel')}</Button>
+          <Button variant={danger ? 'danger' : 'primary'} type="submit" form="stepup-form" loading={pending} loadingLabel={t('Working…')}>
             {confirmLabel}
           </Button>
         </>
@@ -87,7 +88,7 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
         {formError && <Banner tone="bad">{formError}</Banner>}
         <PasswordInput
           data-autofocus=""
-          label="Password"
+          label={t('Password')}
           name="stepup-password"
           autoComplete="current-password"
           value={password}
@@ -99,7 +100,7 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
           required
         />
         <Input
-          label="Authentication code"
+          label={t('Authentication code')}
           name="stepup-code"
           autoComplete="one-time-code"
           inputMode="numeric"
@@ -112,7 +113,7 @@ export function StepUpCodeDialog({ open, onClose, title, description, confirmLab
             setErrors((x) => ({ ...x, code: undefined }));
           }}
           error={errors.code}
-          hint="The 6-digit code from your authenticator app, or one of your backup codes."
+          hint={t('The 6-digit code from your authenticator app, or one of your backup codes.')}
           required
         />
       </form>

@@ -1,14 +1,15 @@
 import './auth-showcase.css';
+import { msg, t } from '../i18n';
 
 /**
  * Only claims the platform really implements (see docs/security.md). No certification badges, no customer logos, no numbers
  * that are not measured: a payments company earns trust by being precise.
  */
 const ASSURANCES: Array<{ title: string; text: string }> = [
-  { title: 'Card data stays off your servers', text: 'Customers pay in Cash.ew’s hosted, encrypted card fields.' },
-  { title: 'Two-step verification', text: 'Authenticator-app codes protect sign-in and every payout change.' },
-  { title: 'Signed webhooks', text: 'Every event carries an HMAC-SHA256 signature you can verify.' },
-  { title: 'Complete audit trail', text: 'Sensitive actions are recorded in a tamper-evident log.' },
+  { title: msg('Card data stays off your servers'), text: msg('Customers pay in Cash.ew’s hosted, encrypted card fields.') },
+  { title: msg('Two-step verification'), text: msg('Authenticator-app codes protect sign-in and every payout change.') },
+  { title: msg('Signed webhooks'), text: msg('Every event carries an HMAC-SHA256 signature you can verify.') },
+  { title: msg('Complete audit trail'), text: msg('Sensitive actions are recorded in a tamper-evident log.') },
 ];
 
 /** A static, illustrative product preview. Purely decorative: hidden from assistive technology. */
@@ -18,13 +19,13 @@ function ProductPreview() {
       <div className="sc-card">
         <div className="sc-card-head">
           <span className="sc-dot" />
-          <span>Payment succeeded</span>
-          <span className="sc-pill">Test mode</span>
+          <span>{t('Payment succeeded')}</span>
+          <span className="sc-pill">{t('Test mode')}</span>
         </div>
         <div className="sc-amount">
           $2,500.00 <small>USD</small>
         </div>
-        <div className="sc-meta">Visa •••• 4821 · Order #1042</div>
+        <div className="sc-meta">{t('Visa •••• 4821 · Order #1042')}</div>
         <svg className="sc-chart" viewBox="0 0 260 64" preserveAspectRatio="none" focusable="false">
           <defs>
             <linearGradient id="sc-fill" x1="0" x2="0" y1="0" y2="1">
@@ -46,14 +47,14 @@ function ProductPreview() {
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        <div className="sc-caption">Volume, last 30 days</div>
+        <div className="sc-caption">{t('Volume, last 30 days')}</div>
       </div>
       <div className="sc-chip sc-chip-a">
-        <span>Signature verified</span>
+        <span>{t('Signature verified')}</span>
         <code>HMAC-SHA256</code>
       </div>
       <div className="sc-chip sc-chip-b">
-        <span>Two-step verification on</span>
+        <span>{t('Two-step verification on')}</span>
       </div>
     </div>
   );
@@ -64,10 +65,10 @@ export function AuthShowcase() {
   return (
     <section className="auth-showcase" aria-labelledby="sc-title">
       <div className="sc-top">
-        <p className="sc-eyebrow">Secure payments infrastructure</p>
-        <h2 id="sc-title">Accept card payments with the controls your finance team expects.</h2>
+        <p className="sc-eyebrow">{t('Secure payments infrastructure')}</p>
+        <h2 id="sc-title">{t('Accept card payments with the controls your finance team expects.')}</h2>
         <p className="sc-lead">
-          Verified accounts, encrypted data and a complete audit trail, from your first test payment to live payouts.
+          {t('Verified accounts, encrypted data and a complete audit trail, from your first test payment to live payouts.')}
         </p>
       </div>
       <ProductPreview />
@@ -75,13 +76,13 @@ export function AuthShowcase() {
         {ASSURANCES.map((a) => (
           <li key={a.title}>
             <div>
-              <b>{a.title}</b>
-              <span>{a.text}</span>
+              <b>{t(a.title)}</b>
+              <span>{t(a.text)}</span>
             </div>
           </li>
         ))}
       </ul>
-      <p className="sc-foot">Sensitive data is encrypted in transit and at rest.</p>
+      <p className="sc-foot">{t('Sensitive data is encrypted in transit and at rest.')}</p>
     </section>
   );
 }

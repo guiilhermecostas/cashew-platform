@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import type { PayoutDto } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, useToast } from '../../components/ui';
+import { t } from '../../i18n';
 import { money } from '../../lib/format';
 import { useCancelPayout } from './api';
 import { classifyPayoutError } from './payoutErrors';
 import { usdt } from './payoutFormat';
+import { payoutDestination } from './serverTexts';
 import { ReauthDialog } from './ReauthDialog';
 
 const SIX = /^\d{6}$/;
@@ -33,8 +35,8 @@ function CancelFlow({ payout, onClose }: { payout: PayoutDto; onClose: () => voi
       {
         onSuccess: () => {
           toast({
-            title: 'Withdrawal canceled',
-            description: `${money(payout.amount, payout.currency)} is back in your balance.`,
+            title: t('Withdrawal canceled'),
+            description: t('{amount} is back in your balance.', { amount: money(payout.amount, payout.currency) }),
             tone: 'good',
           });
           onClose();
@@ -54,7 +56,7 @@ function CancelFlow({ payout, onClose }: { payout: PayoutDto; onClose: () => voi
     e.preventDefault();
     if (cancel.isPending) return;
     if (live && !SIX.test(code)) {
-      setError('Enter the 6-digit code from your authenticator app.');
+      setError(t('Enter the 6-digit code from your authenticator app.'));
       return;
     }
     setError(undefined);
@@ -67,13 +69,17 @@ function CancelFlow({ payout, onClose }: { payout: PayoutDto; onClose: () => voi
         open={step === 'form'}
         onClose={onClose}
         dismissable={false}
-        title="Cancel this withdrawal?"
-        description={`${money(payout.amount, payout.currency)} · ${usdt(payout.usdtAmount)} to ${payout.destination}`}
+        title={t('Cancel this withdrawal?')}
+        description={t('{amount} · {usdt} to {destination}', {
+          amount: money(payout.amount, payout.currency),
+          usdt: usdt(payout.usdtAmount),
+          destination: payoutDestination(payout.destination),
+        })}
         footer={
           <>
-            <Button onClick={onClose}>Keep it</Button>
-            <Button variant="danger" type="submit" form="cancel-withdrawal-form" loading={cancel.isPending} loadingLabel="Canceling">
-              Cancel withdrawal
+            <Button onClick={onClose}>{t('Keep it')}</Button>
+            <Button variant="danger" type="submit" form="cancel-withdrawal-form" loading={cancel.isPending} loadingLabel={t('Canceling')}>
+              {t('Cancel withdrawal')}
             </Button>
           </>
         }
@@ -81,13 +87,14 @@ function CancelFlow({ payout, onClose }: { payout: PayoutDto; onClose: () => voi
         <form id="cancel-withdrawal-form" className="stack" onSubmit={submit} noValidate autoComplete="off">
           {banner && <Banner tone="bad">{banner}</Banner>}
           <p className="muted" style={{ margin: 0 }}>
-            The whole amount, fee included, goes back to your available balance. You can only cancel while the withdrawal is pending: once
-            our team starts it, it cannot be stopped.
+            {t(
+              'The whole amount, fee included, goes back to your available balance. You can only cancel while the withdrawal is pending: once our team starts it, it cannot be stopped.',
+            )}
           </p>
           {live && (
             <Input
               data-autofocus=""
-              label="Authenticator code"
+              label={t('Authenticator code')}
               name="totpCode"
               className="control-code mono"
               autoComplete="one-time-code"
@@ -101,7 +108,7 @@ function CancelFlow({ payout, onClose }: { payout: PayoutDto; onClose: () => voi
                 setError(undefined);
               }}
               error={error}
-              hint="The 6-digit code your authenticator app shows right now."
+              hint={t('The 6-digit code your authenticator app shows right now.')}
               required
             />
           )}

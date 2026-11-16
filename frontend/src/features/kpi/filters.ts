@@ -22,7 +22,9 @@ import {
   type KpiStatusFilter,
   type PaymentMethod,
 } from '@cashew/shared';
+import { t, tc } from '../../i18n';
 import { METHOD_LABEL } from '../payments/meta';
+import { lazyLabels } from './lazyLabels';
 
 /**
  * The state of the KPI filter bar, kept in the URL so a report can be shared and survives a reload. Everything read from the URL is validated:
@@ -31,24 +33,38 @@ import { METHOD_LABEL } from '../payments/meta';
  */
 export const RANGE_PRESETS = ['7d', '30d', '90d', '12m', 'this_month', 'last_month', 'custom'] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
-export const RANGE_LABEL: Record<RangePreset, string> = {
-  '7d': '7 days',
-  '30d': '30 days',
-  '90d': '90 days',
-  '12m': '12 months',
-  this_month: 'This month',
-  last_month: 'Last month',
-  custom: 'Custom',
-};
-export const COMPARE_LABEL: Record<KpiCompareMode, string> = {
-  previous: 'Previous period',
-  year: 'Same period last year',
-  custom: 'Custom period',
-  none: 'No comparison',
-};
-export const GRANULARITY_LABEL: Record<KpiGranularityParam, string> = { auto: 'Automatic', day: 'Day', week: 'Week', month: 'Month' };
-export const STATUS_FILTER_LABEL: Record<KpiStatusFilter, string> = { approved: 'Approved', rejected: 'Rejected', refunded: 'Refunded' };
-export const BRAND_LABEL: Record<KpiBrand, string> = { visa: 'Visa', mastercard: 'Mastercard', other: 'Other methods' };
+export const RANGE_LABEL: Record<RangePreset, string> = lazyLabels({
+  '7d': () => t('7 days'),
+  '30d': () => t('30 days'),
+  '90d': () => t('90 days'),
+  '12m': () => t('12 months'),
+  this_month: () => t('This month'),
+  last_month: () => t('Last month'),
+  custom: () => t('Custom'),
+});
+export const COMPARE_LABEL: Record<KpiCompareMode, string> = lazyLabels({
+  previous: () => t('Previous period'),
+  year: () => t('Same period last year'),
+  custom: () => t('Custom period'),
+  none: () => t('No comparison'),
+});
+export const GRANULARITY_LABEL: Record<KpiGranularityParam, string> = lazyLabels({
+  auto: () => t('Automatic'),
+  day: () => t('Day'),
+  week: () => t('Week'),
+  month: () => t('Month'),
+});
+/** The status of a payment in the filter (contexts: "aprovado" / "recusado" / "reembolsado", like the payments list). */
+export const STATUS_FILTER_LABEL: Record<KpiStatusFilter, string> = lazyLabels({
+  approved: () => tc('payment', 'Approved'),
+  rejected: () => tc('payment', 'Rejected'),
+  refunded: () => tc('payment', 'Refunded'),
+});
+export const BRAND_LABEL: Record<KpiBrand, string> = lazyLabels({
+  visa: () => 'Visa',
+  mastercard: () => 'Mastercard',
+  other: () => t('Other methods'),
+});
 
 export interface KpiFilters {
   range: RangePreset;
@@ -210,10 +226,10 @@ export function resolvePeriod(f: Pick<KpiFilters, 'range' | 'from' | 'to'>, toda
     }
     case 'custom': {
       const fallback = back(30);
-      if (!f.from || !f.to) return { ...fallback, valid: false, error: 'Choose the first and the last day of the period.' };
-      if (f.to < f.from) return { ...fallback, valid: false, error: 'The last day must not be before the first day.' };
+      if (!f.from || !f.to) return { ...fallback, valid: false, error: t('Choose the first and the last day of the period.') };
+      if (f.to < f.from) return { ...fallback, valid: false, error: t('The last day must not be before the first day.') };
       if (windowDays(f.from, f.to) > KPI_MAX_REPORT_DAYS)
-        return { ...fallback, valid: false, error: `A report covers at most ${KPI_MAX_REPORT_DAYS} days.` };
+        return { ...fallback, valid: false, error: t('A report covers at most {n} days.', { n: KPI_MAX_REPORT_DAYS }) };
       return { from: f.from, to: f.to, valid: true };
     }
   }
@@ -227,10 +243,10 @@ export function resolveCompare(f: Pick<KpiFilters, 'compare' | 'compareFrom' | '
   error?: string;
 } {
   if (f.compare !== 'custom') return { mode: f.compare };
-  if (!f.compareFrom || !f.compareTo) return { mode: 'previous', error: 'Choose the first and the last day of the comparison period.' };
-  if (f.compareTo < f.compareFrom) return { mode: 'previous', error: 'The comparison must not end before it starts.' };
+  if (!f.compareFrom || !f.compareTo) return { mode: 'previous', error: t('Choose the first and the last day of the comparison period.') };
+  if (f.compareTo < f.compareFrom) return { mode: 'previous', error: t('The comparison must not end before it starts.') };
   if (windowDays(f.compareFrom, f.compareTo) > KPI_MAX_REPORT_DAYS)
-    return { mode: 'previous', error: `A comparison covers at most ${KPI_MAX_REPORT_DAYS} days.` };
+    return { mode: 'previous', error: t('A comparison covers at most {n} days.', { n: KPI_MAX_REPORT_DAYS }) };
   return { mode: 'custom', from: f.compareFrom, to: f.compareTo };
 }
 
@@ -276,22 +292,31 @@ export interface Chip {
   /** What to change to remove this filter. */
   clear: Partial<{ [K in keyof KpiFilters]: KpiFilters[K] | undefined }>;
 }
+/** "By day" / "By week" / "By month": the bucket size, as a whole phrase of its own. */
+const granularityChip = (g: Exclude<KpiGranularityParam, 'auto'>): string =>
+  g === 'day' ? t('By day') : g === 'week' ? t('By week') : t('By month');
 /** One chip per filter that is not at its default, for the "active filters" line. The range, currency and comparison have their own controls. */
 export function activeChips(f: KpiFilters): Chip[] {
   const chips: Chip[] = [];
-  if (f.method) chips.push({ id: 'method', label: `Method: ${METHOD_LABEL[f.method]}`, clear: { method: undefined } });
-  if (f.brand) chips.push({ id: 'brand', label: `Card: ${BRAND_LABEL[f.brand]}`, clear: { brand: undefined } });
-  if (f.status) chips.push({ id: 'status', label: `Status: ${STATUS_FILTER_LABEL[f.status]}`, clear: { status: undefined } });
+  if (f.method)
+    chips.push({ id: 'method', label: t('Method: {method}', { method: METHOD_LABEL[f.method] }), clear: { method: undefined } });
+  if (f.brand) chips.push({ id: 'brand', label: t('Card: {brand}', { brand: BRAND_LABEL[f.brand] }), clear: { brand: undefined } });
+  if (f.status)
+    chips.push({ id: 'status', label: t('Status: {status}', { status: STATUS_FILTER_LABEL[f.status] }), clear: { status: undefined } });
   const lo = majorToMinor(f.min) !== null ? f.min : undefined;
   const hi = majorToMinor(f.max) !== null ? f.max : undefined;
   if (lo || hi)
     chips.push({
       id: 'amount',
-      label: lo && hi ? `Amount: ${lo} to ${hi}` : lo ? `Amount: from ${lo}` : `Amount: up to ${hi}`,
+      label:
+        lo && hi
+          ? t('Amount: {from} to {to}', { from: lo, to: hi })
+          : lo
+            ? t('Amount: from {from}', { from: lo })
+            : t('Amount: up to {to}', { to: hi! }),
       clear: { min: undefined, max: undefined },
     });
-  if (f.granularity !== 'auto')
-    chips.push({ id: 'granularity', label: `By ${GRANULARITY_LABEL[f.granularity].toLowerCase()}`, clear: { granularity: 'auto' } });
+  if (f.granularity !== 'auto') chips.push({ id: 'granularity', label: granularityChip(f.granularity), clear: { granularity: 'auto' } });
   return chips;
 }
 

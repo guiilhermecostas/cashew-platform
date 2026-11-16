@@ -22,6 +22,22 @@ export interface BuilderDef {
   build: (v: Values) => BuildResult;
 }
 
+/**
+ * Every message a request builder can show next to a field. They are the English the form validates with; the screen translates them where it shows them
+ * (`tServer`), and `content/i18n.ts` lists them for the Portuguese catalogue.
+ */
+export const BUILDER_MESSAGES = {
+  amountMissing: 'Enter an amount.',
+  amountFormat: 'Use numbers only, with at most 2 decimals (e.g. 25.00).',
+  amountMin: 'The minimum is 0.50.',
+  amountMax: 'The maximum is 999,999.99.',
+  idempotencyKey: 'Use 1 to 64 characters: letters, numbers, "_" or "-".',
+  metadata: 'Metadata keys must be unique and not empty.',
+  limit: 'Use a whole number from 1 to 100.',
+  refundAmount: 'Use numbers only, with at most 2 decimals (e.g. 10.00).',
+  paymentId: 'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".',
+} as const;
+
 export const EXAMPLE_ID = 'pay_8Zq2xT1mK9aB4cD6eF8gHj';
 export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
 export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -31,11 +47,11 @@ const pairs = (v: Values, k: string) => (Array.isArray(v[k]) ? (v[k] as MetaPair
 
 /** Converts "12.34" to 1234 with the shared helper and checks the range the API enforces. */
 export function amountToMinor(input: string): { ok: true; minor: number } | { ok: false; message: string } {
-  if (!input.trim()) return { ok: false, message: 'Enter an amount.' };
+  if (!input.trim()) return { ok: false, message: BUILDER_MESSAGES.amountMissing };
   const minor = parseMajorToMinor(input);
-  if (minor === null) return { ok: false, message: 'Use numbers only, with at most 2 decimals (e.g. 25.00).' };
-  if (minor < MIN_CHARGE) return { ok: false, message: 'The minimum is 0.50.' };
-  if (minor > MAX_CHARGE) return { ok: false, message: 'The maximum is 999,999.99.' };
+  if (minor === null) return { ok: false, message: BUILDER_MESSAGES.amountFormat };
+  if (minor < MIN_CHARGE) return { ok: false, message: BUILDER_MESSAGES.amountMin };
+  if (minor > MAX_CHARGE) return { ok: false, message: BUILDER_MESSAGES.amountMax };
   return { ok: true, minor };
 }
 
@@ -94,12 +110,11 @@ const createBuilder: BuilderDef = {
     const a = amountToMinor(str(v, 'amount'));
     if (!a.ok) errors.amount = a.message;
     const idem = str(v, 'idempotencyKey');
-    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = 'Use 1 to 64 characters: letters, numbers, "_" or "-".';
+    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = BUILDER_MESSAGES.idempotencyKey;
     const metadata: Record<string, string> = {};
     const rows = pairs(v, 'metadata').filter((p) => p.k.trim() || p.v.trim());
     for (const p of rows) metadata[p.k.trim()] = p.v;
-    if (rows.length && Object.keys(metadata).length !== rows.length && !errors.metadata)
-      errors.metadata = 'Metadata keys must be unique and not empty.';
+    if (rows.length && Object.keys(metadata).length !== rows.length && !errors.metadata) errors.metadata = BUILDER_MESSAGES.metadata;
     const body = {
       amount: a.ok ? a.minor : 0,
       currency: (str(v, 'currency') || 'usd').toLowerCase(),
@@ -130,7 +145,7 @@ const idField: FieldDef = {
   hint: 'The id returned when you created the session (pay_ + 22 characters).',
   mono: true,
 };
-const idError = (id: string) => (PAYMENT_ID_RE.test(id) ? undefined : 'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".');
+const idError = (id: string) => (PAYMENT_ID_RE.test(id) ? undefined : BUILDER_MESSAGES.paymentId);
 
 const retrieveBuilder: BuilderDef = {
   id: 'retrieve',
@@ -180,7 +195,7 @@ const listBuilder: BuilderDef = {
   build(v) {
     const errors: Record<string, string> = {};
     const limit = str(v, 'limit');
-    if (limit && !(/^\d{1,3}$/.test(limit) && +limit >= 1 && +limit <= 100)) errors.limit = 'Use a whole number from 1 to 100.';
+    if (limit && !(/^\d{1,3}$/.test(limit) && +limit >= 1 && +limit <= 100)) errors.limit = BUILDER_MESSAGES.limit;
     if (Object.keys(errors).length) return { ok: false, errors };
     const query: Record<string, string | number> = {};
     if (limit) query.limit = +limit;
@@ -209,7 +224,7 @@ const refundBuilder: BuilderDef = {
     let minor: number | null = null;
     if (amount) {
       minor = parseMajorToMinor(amount);
-      if (minor === null || minor < 1) errors.amount = 'Use numbers only, with at most 2 decimals (e.g. 10.00).';
+      if (minor === null || minor < 1) errors.amount = BUILDER_MESSAGES.refundAmount;
     }
     if (Object.keys(errors).length) return { ok: false, errors };
     return { ok: true, req: { method: 'POST', path: `/v1/payment-sessions/${id}/refunds`, body: minor === null ? {} : { amount: minor } } };
@@ -277,7 +292,7 @@ const createMbwayBuilder: BuilderDef = {
     const a = amountToMinor(str(v, 'amount'));
     if (!a.ok) errors.amount = a.message;
     const idem = str(v, 'idempotencyKey');
-    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = 'Use 1 to 64 characters: letters, numbers, "_" or "-".';
+    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = BUILDER_MESSAGES.idempotencyKey;
     const body = {
       amount: a.ok ? a.minor : 0,
       currency: 'eur',

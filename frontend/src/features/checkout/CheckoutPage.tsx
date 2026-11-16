@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { formatMoney, type CheckoutPublicDto } from '@cashew/shared';
+import type { CheckoutPublicDto } from '@cashew/shared';
 import { Banner, Button, Icon, Segmented, Skeleton } from '../../components/ui';
 import { CheckoutCard, Notice, Summary } from './parts';
 import { isApiError } from '../../lib/api';
+import { money } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { checkoutState, failureMessage, safeReturnUrl, useCheckout } from './api';
 import { MbwayPanel } from './MbwayPanel';
 import { SandboxForm } from './SandboxForm';
 import { StripeForm } from './StripeForm';
 import { TestCardsPanel } from './TestCardsPanel';
+import { t } from '../../i18n';
 
 /** Public hosted checkout page: /pay/:id. */
 export default function CheckoutPage() {
   const { id = '' } = useParams();
   const q = useCheckout(id);
-  useDocumentTitle(q.data ? `Pay ${q.data.merchantName}` : 'Checkout');
+  useDocumentTitle(q.data ? t('Pay {merchant}', { merchant: q.data.merchantName }) : t('Checkout'));
 
   if (q.isPending)
     return (
       <CheckoutCard>
-        <div className="stack" aria-busy="true" aria-label="Loading checkout">
+        <div className="stack" aria-busy="true" aria-label={t('Loading checkout')}>
           <Skeleton width="40%" height={14} />
           <Skeleton width="60%" height={34} />
           <Skeleton height={120} />
@@ -33,17 +35,17 @@ export default function CheckoutPage() {
     return missing ? (
       <Notice
         icon="alert"
-        title="Payment not found"
-        body="This payment link is not valid. Check the link you were given or contact the merchant."
+        title={t('Payment not found')}
+        body={t('This payment link is not valid. Check the link you were given or contact the merchant.')}
       />
     ) : (
       <Notice
         icon="alert"
-        title="We could not load this payment"
-        body="Check your connection and try again."
+        title={t('We could not load this payment')}
+        body={t('Check your connection and try again.')}
         action={
           <Button variant="primary" onClick={() => void q.refetch()} loading={q.isFetching}>
-            Try again
+            {t('Try again')}
           </Button>
         }
       />
@@ -56,7 +58,7 @@ function Secure() {
   return (
     <p className="checkout-secure">
       <Icon name="lock" size={14} />
-      <span>Secure, encrypted card payment · Cash.ew</span>
+      <span>{t('Secure, encrypted card payment · Cash.ew')}</span>
     </p>
   );
 }
@@ -76,16 +78,15 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
     return (
       <Notice
         icon="success"
-        title="Payment received"
-        body={
-          <>
-            {formatMoney(c.amount, c.currency)} paid to {c.merchantName}. This payment has already been completed.
-          </>
-        }
+        title={t('Payment received')}
+        body={t('{amount} paid to {merchant}. This payment has already been completed.', {
+          amount: money(c.amount, c.currency),
+          merchant: c.merchantName,
+        })}
         action={
           back ? (
             <a className="btn btn-primary" href={back} rel="noopener noreferrer">
-              Return to merchant
+              {t('Return to merchant')}
             </a>
           ) : undefined
         }
@@ -93,21 +94,27 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
     );
   }
   if (state === 'expired')
-    return <Notice icon="alert" title="This payment link has expired" body={`Ask ${c.merchantName} for a new payment link.`} />;
+    return (
+      <Notice
+        icon="alert"
+        title={t('This payment link has expired')}
+        body={t('Ask {merchant} for a new payment link.', { merchant: c.merchantName })}
+      />
+    );
   if (state === 'closed')
     return (
-      <Notice icon="info" title="This payment is closed" body={`It can no longer be paid. Contact ${c.merchantName} if you need help.`} />
+      <Notice
+        icon="info"
+        title={t('This payment is closed')}
+        body={t('It can no longer be paid. Contact {merchant} if you need help.', { merchant: c.merchantName })}
+      />
     );
   if (state === 'failed')
     return (
       <Notice
         icon="alert"
-        title="Payment failed"
-        body={
-          <>
-            {failureMessage(c.failureCode)} Ask {c.merchantName} for a new payment link.
-          </>
-        }
+        title={t('Payment failed')}
+        body={t('{reason} Ask {merchant} for a new payment link.', { reason: failureMessage(c.failureCode), merchant: c.merchantName })}
       />
     );
 
@@ -118,11 +125,11 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
       <Summary c={c} />
       {both && !waitingMbway && (
         <Segmented
-          label="Payment method"
+          label={t('Payment method')}
           value={method}
           onChange={setChosen}
           options={[
-            { value: 'card', label: 'Card' },
+            { value: 'card', label: t('Card') },
             { value: 'mbway', label: 'MB WAY' },
           ]}
         />
@@ -132,13 +139,13 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
           <MbwayPanel c={c} onPaid={complete} />
           <p className="checkout-secure">
             <Icon name="lock" size={14} />
-            <span>Secure payment with MB WAY · Cash.ew</span>
+            <span>{t('Secure payment with MB WAY · Cash.ew')}</span>
           </p>
         </>
       ) : (
         <>
           {state === 'retry' && (
-            <Banner tone="bad" title="Your last attempt failed">
+            <Banner tone="bad" title={t('Your last attempt failed')}>
               {failureMessage(c.failureCode)}
             </Banner>
           )}

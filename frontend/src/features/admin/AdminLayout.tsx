@@ -23,6 +23,7 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { to: '/admin/merchants', label: 'Merchants', icon: 'wallet', permission: 'merchants:read' },
       { to: '/admin/payments', label: 'Payments', icon: 'payments', permission: 'payments:read' },
+      { to: '/admin/chargebacks', label: 'Chargebacks', icon: 'alert', permission: 'chargebacks:read' },
     ],
   },
   {
@@ -55,6 +56,7 @@ const TITLES: Array<[string, string]> = [
   ['/admin/overview', 'Overview'],
   ['/admin/merchants', 'Merchants'],
   ['/admin/payments', 'Payments'],
+  ['/admin/chargebacks', 'Chargebacks'],
   ['/admin/verifications', 'Verifications'],
   ['/admin/withdrawals', 'Withdrawals'],
   ['/admin/payout-accounts', 'Payout wallets'],

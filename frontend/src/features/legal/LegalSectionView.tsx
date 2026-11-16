@@ -1,6 +1,7 @@
 import { CopyButton } from '../../components/ui';
 import { Inline } from './Inline';
 import type { LegalSection } from './types';
+import { t } from '../../i18n';
 
 /** One numbered section: heading with an anchor + copy-link button, numbered clauses (1.1, 1.2…), and lists. */
 export function LegalSectionView({ section, number, path }: { section: LegalSection; number: number; path: string }) {
@@ -12,7 +13,10 @@ export function LegalSectionView({ section, number, path }: { section: LegalSect
           <span className="legal-num">{number}.</span> {section.title}
         </a>
         <span className="legal-copy">
-          <CopyButton value={`${window.location.origin}${path}#${section.id}`} label={`Copy link to section ${number}, ${section.title}`} />
+          <CopyButton
+            value={`${window.location.origin}${path}#${section.id}`}
+            label={t('Copy link to section {number}, {title}', { number, title: section.title })}
+          />
         </span>
       </h2>
       {section.blocks.map((b, i) => {

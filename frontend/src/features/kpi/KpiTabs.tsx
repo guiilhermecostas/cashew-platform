@@ -1,16 +1,17 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { msg, t } from '../../i18n';
 
 /** The sub-tabs of the KPI page. `id` is the last part of the path: /kpi/<id>. */
 export const KPI_TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'sales', label: 'Sales' },
-  { id: 'payments', label: 'Payments' },
-  { id: 'refunds', label: 'Refunds' },
-  { id: 'customers', label: 'Customers' },
-  { id: 'payouts', label: 'Payouts' },
-  { id: 'fees', label: 'Fees' },
-  { id: 'compare', label: 'Compare' },
+  { id: 'overview', label: msg('Overview') },
+  { id: 'sales', label: msg('Sales') },
+  { id: 'payments', label: msg('Payments') },
+  { id: 'refunds', label: msg('Refunds') },
+  { id: 'customers', label: msg('Customers') },
+  { id: 'payouts', label: msg('Payouts') },
+  { id: 'fees', label: msg('Fees') },
+  { id: 'compare', label: msg('Compare') },
 ] as const;
 export type KpiTabId = (typeof KPI_TABS)[number]['id'];
 export const isKpiTab = (v: string | undefined): v is KpiTabId => KPI_TABS.some((t) => t.id === v);
@@ -37,22 +38,22 @@ export function KpiTabs({ active }: { active: KpiTabId }) {
     refs.current[next]?.focus();
   };
   return (
-    <div className="tabs kpi-tabs" role="tablist" aria-label="KPI sections" data-keep-focus onKeyDown={onKey}>
-      {KPI_TABS.map((t) => (
+    <div className="tabs kpi-tabs" role="tablist" aria-label={t('KPI sections')} data-keep-focus onKeyDown={onKey}>
+      {KPI_TABS.map((tab) => (
         <Link
-          key={t.id}
+          key={tab.id}
           ref={(el) => {
-            refs.current[t.id] = el;
+            refs.current[tab.id] = el;
           }}
-          id={`kpi-tab-${t.id}`}
+          id={`kpi-tab-${tab.id}`}
           role="tab"
           className="tab"
-          to={{ pathname: `/kpi/${t.id}`, search }}
-          aria-selected={t.id === active}
+          to={{ pathname: `/kpi/${tab.id}`, search }}
+          aria-selected={tab.id === active}
           aria-controls="kpi-panel"
-          tabIndex={t.id === active ? 0 : -1}
+          tabIndex={tab.id === active ? 0 : -1}
         >
-          {t.label}
+          {t(tab.label)}
         </Link>
       ))}
     </div>

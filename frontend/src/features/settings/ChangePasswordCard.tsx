@@ -9,6 +9,7 @@ import { PasswordStrength } from '../auth/PasswordStrength';
 import { validate } from '../auth/useZodForm';
 import { useQueryClient } from '@tanstack/react-query';
 import { changePassword, sessionsKey } from './api';
+import { t } from '../../i18n';
 
 export function ChangePasswordCard() {
   const { user, refresh } = useAuthedSession();
@@ -25,11 +26,11 @@ export function ChangePasswordCard() {
     const local: Record<string, string> = {};
     const parsed = validate(ChangePasswordRequestSchema, { currentPassword: cur, newPassword: next });
     if (parsed.errors) Object.assign(local, parsed.errors);
-    if (!cur) local.currentPassword = 'Enter your current password';
+    if (!cur) local.currentPassword = t('Enter your current password');
     const fb = passwordFeedback(next, user);
     if (!local.newPassword && fb.problem) local.newPassword = fb.problem;
-    if (!local.newPassword && next === cur) local.newPassword = 'Choose a password you have not used before';
-    if (!local.confirm && confirm !== next) local.confirm = 'The passwords do not match';
+    if (!local.newPassword && next === cur) local.newPassword = t('Choose a password you have not used before');
+    if (!local.confirm && confirm !== next) local.confirm = t('The passwords do not match');
     if (Object.keys(local).length || !parsed.data) {
       setErrors(local);
       return;
@@ -43,13 +44,13 @@ export function ChangePasswordCard() {
       setCur('');
       setNext('');
       setConfirm('');
-      toast({ title: 'Password changed', description: 'Other devices were signed out.', tone: 'good' });
+      toast({ title: t('Password changed'), description: t('Other devices were signed out.'), tone: 'good' });
     } catch (e) {
       if (!isApiError(e)) {
-        setFormError('Something went wrong. Please try again.');
+        setFormError(t('Something went wrong. Please try again.'));
         return;
       }
-      if (e.code === 'invalid_credentials') setErrors({ currentPassword: 'That password is not correct.' });
+      if (e.code === 'invalid_credentials') setErrors({ currentPassword: t('That password is not correct.') });
       else if (e.fields && Object.keys(e.fields).length) {
         setErrors(e.fields);
         if (e.code === 'rate_limited' || e.code === 'account_locked') setFormError(e.message);
@@ -59,7 +60,7 @@ export function ChangePasswordCard() {
 
   return (
     <Card>
-      <CardHeader title="Password" subtitle="Changing your password signs you out everywhere else." />
+      <CardHeader title={t('Password')} subtitle={t('Changing your password signs you out everywhere else.')} />
       <CardBody>
         <form
           className="stack"
@@ -71,7 +72,7 @@ export function ChangePasswordCard() {
         >
           {formError && <Banner tone="bad">{formError}</Banner>}
           <PasswordInput
-            label="Current password"
+            label={t('Current password')}
             name="currentPassword"
             autoComplete="current-password"
             value={cur}
@@ -84,7 +85,7 @@ export function ChangePasswordCard() {
           />
           <div className="stack stack-2">
             <PasswordInput
-              label="New password"
+              label={t('New password')}
               name="newPassword"
               autoComplete="new-password"
               value={next}
@@ -98,7 +99,7 @@ export function ChangePasswordCard() {
             <PasswordStrength password={next} email={user.email} firstName={user.firstName} lastName={user.lastName} />
           </div>
           <PasswordInput
-            label="Confirm new password"
+            label={t('Confirm new password')}
             name="confirmPassword"
             autoComplete="new-password"
             value={confirm}
@@ -110,8 +111,8 @@ export function ChangePasswordCard() {
             required
           />
           <div>
-            <Button type="submit" variant="primary" loading={pending} loadingLabel="Changing…">
-              Change password
+            <Button type="submit" variant="primary" loading={pending} loadingLabel={t('Changing…')}>
+              {t('Change password')}
             </Button>
           </div>
         </form>

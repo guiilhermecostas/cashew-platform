@@ -8,9 +8,11 @@ import {
   type PayoutNetwork,
 } from '@cashew/shared';
 import { Banner, Button, Icon, Input, Select } from '../../components/ui';
+import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { validate } from '../auth/useZodForm';
+import { networkAddressHint, networkPlaceholder } from './sharedTexts';
 import { checkAddress } from './wallet';
 import './payout-wallets.css';
 
@@ -32,7 +34,7 @@ export interface WalletFormProps {
  * The payout wallet form shared by the verification wizard and Settings > Payouts: the network, the address, a name. It checks the address with the
  * very same function as the API (`normalizeAddress`) and says plainly that a wrong network loses the funds. Withdrawals are paid in USDT.
  */
-export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit, onCancel, submitLabel = 'Add wallet' }: WalletFormProps) {
+export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit, onCancel, submitLabel }: WalletFormProps) {
   const [network, setNetwork] = useState<PayoutNetwork>(defaultNetwork);
   const [name, setName] = useState(defaultName);
   const [address, setAddress] = useState('');
@@ -55,14 +57,14 @@ export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit
       setAddress('');
     } catch (e) {
       if (isApiError(e) && e.fields) setErrors(e.fields);
-      setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
   return (
     <form
       className="stack wallet-form"
-      aria-label="Add a payout wallet"
+      aria-label={t('Add a payout wallet')}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         void submit();
@@ -72,7 +74,7 @@ export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit
     >
       {formError && <Banner tone="bad">{formError}</Banner>}
       <Select
-        label="Network"
+        label={t('Network')}
         name="network"
         value={network}
         onChange={(e) => {
@@ -80,17 +82,17 @@ export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit
           setErrors((x) => ({ ...x, network: '', address: '' }));
         }}
         options={PAYOUT_NETWORKS.map((n) => ({ value: n, label: PAYOUT_NETWORK_META[n].label }))}
-        hint="Withdrawals are paid in USDT on the network you choose."
+        hint={t('Withdrawals are paid in USDT on the network you choose.')}
         required
       />
       <Input
-        label="Wallet address"
+        label={t('Wallet address')}
         name="address"
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
         className="mono"
-        placeholder={meta.placeholder}
+        placeholder={networkPlaceholder(network)}
         value={address}
         onChange={(e) => {
           setAddress(e.target.value);
@@ -100,13 +102,13 @@ export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit
         hint={
           <span className={check.state === 'valid' ? 'check-ok' : undefined}>
             {check.state === 'valid' && <Icon name="success" size={14} />}
-            {check.state === 'valid' ? `Looks like a valid ${meta.name} address.` : meta.addressHint}
+            {check.state === 'valid' ? t('Looks like a valid {network} address.', { network: meta.name }) : networkAddressHint(network)}
           </span>
         }
         required
       />
       <Input
-        label="Wallet name"
+        label={t('Wallet name')}
         name="name"
         autoComplete="off"
         value={name}
@@ -115,18 +117,19 @@ export function WalletForm({ defaultName = '', defaultNetwork = 'tron', onSubmit
           setErrors((x) => ({ ...x, name: '' }));
         }}
         error={errors.name || undefined}
-        hint="Only for you, to recognise it. For example “Main wallet”."
+        hint={t('Only for you, to recognise it. For example “Main wallet”.')}
         required
       />
-      <Banner tone="warn" title="Check the network before you save">
-        Send and receive USDT on the same network. A wallet on another network cannot be recovered: funds sent to the wrong network are
-        lost.
+      <Banner tone="warn" title={t('Check the network before you save')}>
+        {t(
+          'Send and receive USDT on the same network. A wallet on another network cannot be recovered: funds sent to the wrong network are lost.',
+        )}
       </Banner>
       <div className="row" style={{ gap: 8 }}>
-        <Button type="submit" variant="primary" loading={pending} loadingLabel="Saving…">
-          {submitLabel}
+        <Button type="submit" variant="primary" loading={pending} loadingLabel={t('Saving…')}>
+          {submitLabel ?? t('Add wallet')}
         </Button>
-        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        {onCancel && <Button onClick={onCancel}>{t('Cancel')}</Button>}
       </div>
     </form>
   );

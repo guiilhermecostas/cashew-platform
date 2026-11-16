@@ -154,12 +154,16 @@ describe('creating an invitation', () => {
 describe('accepting an invitation', () => {
   it('start shows who invited you, the access and ONE authenticator enrolment that stays the same; accept creates a verified member with two-step verification on', async () => {
     const o = await teamOwner(t);
-    const { email } = await invite(t, o, ['payments:read', 'payments:refund']);
+    const { email } = await invite(t, o, ['payments:read', 'payments:refund', 'chargebacks:read']); // exactly the Support preset
     const token = await tokenOfInvite(t, email);
     const a = await anon(t).post('/api/auth/team-invite/start', { token });
     const b = await anon(t).post('/api/auth/team-invite/start', { token });
     expect(a.status).toBe(200);
-    expect(a.body).toMatchObject({ email: email.toLowerCase(), label: 'Support', permissions: ['payments:read', 'payments:refund'] });
+    expect(a.body).toMatchObject({
+      email: email.toLowerCase(),
+      label: 'Support',
+      permissions: ['payments:read', 'payments:refund', 'chargebacks:read'],
+    });
     expect(a.body.invitedBy.length).toBeGreaterThan(1);
     expect(b.body.enrolment.secret).toBe(a.body.enrolment.secret);
     expect(a.body.enrolment.otpauthUri).toContain('otpauth://totp/');
@@ -179,7 +183,7 @@ describe('accepting an invitation', () => {
       )
     )[0]!;
     expect(u).toMatchObject({ account_id: o.accountId, team_role: 'member', disabled_at: null, invited_by: o.userId });
-    expect(JSON.parse(u.team_permissions)).toEqual(['payments:read', 'payments:refund']);
+    expect(JSON.parse(u.team_permissions)).toEqual(['payments:read', 'payments:refund', 'chargebacks:read']);
     expect(u.email_verified_at).toBeTruthy();
     expect(u.mfa_enabled_at).toBeTruthy();
     expect(u.terms_version).toBeTruthy();

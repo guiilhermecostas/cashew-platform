@@ -1,5 +1,6 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { tServer } from '../../i18n';
 
 export interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: ReactNode;
@@ -25,7 +26,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
       {error && (
         <div id={`${cid}-err`} role="alert" className="field-error">
           <Icon name="alert" />
-          <span>{error}</span>
+          <span>{tServer(error)}</span>
         </div>
       )}
     </div>

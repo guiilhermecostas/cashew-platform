@@ -4,10 +4,11 @@ import { PageSpinner } from '../components/ui';
 import { safeNext } from '../lib/nav';
 import { ModeProvider } from '../lib/mode';
 import { useSession } from '../lib/session';
+import { t } from '../i18n';
 
 const FullScreenSpinner = () => (
   <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-    <PageSpinner label="Loading Cash.ew…" />
+    <PageSpinner label={t('Loading Cash.ew…')} />
   </div>
 );
 

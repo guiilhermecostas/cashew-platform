@@ -7,6 +7,7 @@ import { LegalSectionView } from './LegalSectionView';
 import { LegalToc } from './LegalToc';
 import type { LegalDoc } from './types';
 import './legal.css';
+import { currentLocale, rich, t } from '../../i18n';
 
 /** A complete legal document: title, "last updated", table of contents and the numbered sections. */
 export function LegalDocument({ doc }: { doc: LegalDoc }) {
@@ -14,7 +15,7 @@ export function LegalDocument({ doc }: { doc: LegalDoc }) {
   const { hash } = useLocation();
   const path = LEGAL_PATHS[doc.id];
   const other =
-    doc.id === 'terms' ? { to: LEGAL_PATHS.privacy, label: 'Privacy Policy' } : { to: LEGAL_PATHS.terms, label: 'Terms of Service' };
+    doc.id === 'terms' ? { to: LEGAL_PATHS.privacy, label: t('Privacy Policy') } : { to: LEGAL_PATHS.terms, label: t('Terms of Service') };
 
   // The page is lazy-loaded, so the browser has already tried (and failed) to scroll to the fragment.
   useEffect(() => {
@@ -27,8 +28,13 @@ export function LegalDocument({ doc }: { doc: LegalDoc }) {
       <article className="legal-doc">
         <header className="legal-head">
           <h1>{doc.title}</h1>
+          {currentLocale() !== 'en' && <p className="legal-updated">{t('The legal documents are available in English.')}</p>}
           <p className="legal-updated">
-            Last updated: <time dateTime={doc.version}>{formatVersion(doc.version)}</time>
+            {rich(
+              'Last updated: <time>{date}</time>',
+              { time: (date) => <time dateTime={doc.version}>{date}</time> },
+              { date: formatVersion(doc.version) },
+            )}
           </p>
           <p className="legal-summary">{doc.summary}</p>
         </header>
@@ -36,7 +42,7 @@ export function LegalDocument({ doc }: { doc: LegalDoc }) {
           <LegalSectionView key={s.id} section={s} number={i + 1} path={path} />
         ))}
         <p className="legal-also">
-          See also our <Link to={other.to}>{other.label}</Link>.
+          {rich('See also our <link>{name}</link>.', { link: (name) => <Link to={other.to}>{name}</Link> }, { name: other.label })}
         </p>
       </article>
     </div>

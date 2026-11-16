@@ -1,11 +1,12 @@
 import type { BusinessType, DocumentType, KycStateDto, KycStatus } from '@cashew/shared';
+import { msg, t } from '../../i18n';
 
 export const WIZARD_STEPS = [
-  { id: 'business', label: 'Business' },
-  { id: 'details', label: 'Details' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'payout', label: 'Payout' },
-  { id: 'review', label: 'Review' },
+  { id: 'business', label: msg('Business') },
+  { id: 'details', label: msg('Details') },
+  { id: 'documents', label: msg('Documents') },
+  { id: 'payout', label: msg('Payout') },
+  { id: 'review', label: msg('Review') },
 ] as const;
 export type WizardStepId = (typeof WIZARD_STEPS)[number]['id'];
 
@@ -31,11 +32,20 @@ export function prevStep(id: WizardStepId): WizardStepId {
 }
 
 export const DOCUMENT_LABELS: Record<DocumentType, { title: string; help: string }> = {
-  identity_document: { title: 'Government-issued ID', help: 'Passport, national ID card or driving licence. Both sides if it has two.' },
-  proof_of_address: { title: 'Proof of address', help: 'A utility bill or bank statement from the last 3 months.' },
-  company_registration: { title: 'Company registration', help: 'Certificate of incorporation or an extract from the business register.' },
-  company_tax_registration: { title: 'Tax registration', help: 'The document that shows the company’s tax registration number.' },
+  identity_document: {
+    title: msg('Government-issued ID'),
+    help: msg('Passport, national ID card or driving licence. Both sides if it has two.'),
+  },
+  proof_of_address: { title: msg('Proof of address'), help: msg('A utility bill or bank statement from the last 3 months.') },
+  company_registration: {
+    title: msg('Company registration'),
+    help: msg('Certificate of incorporation or an extract from the business register.'),
+  },
+  company_tax_registration: {
+    title: msg('Tax registration'),
+    help: msg('The document that shows the company’s tax registration number.'),
+  },
 };
 
-export const businessTypeLabel = (t: BusinessType | null) =>
-  t === 'company' ? 'Company' : t === 'individual' ? 'Individual / sole trader' : '—';
+export const businessTypeLabel = (type: BusinessType | null) =>
+  type === 'company' ? t('Company') : type === 'individual' ? t('Individual / sole trader') : '—';

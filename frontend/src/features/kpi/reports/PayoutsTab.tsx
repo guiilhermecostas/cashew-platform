@@ -18,81 +18,87 @@ import {
 import { ReportFrame } from '../ReportFrame';
 import { useKpiReport } from '../reportApi';
 import { useKpiFilters } from '../useKpiFilters';
+import { t } from '../../../i18n';
 
-const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+const isoDay = (tot: number) => new Date(tot).toISOString().slice(0, 10);
 
 function PayoutsView({ r }: { r: KpiPayoutsReport }) {
   const cur = r.meta.currency;
-  const t = r.totals.current;
+  const tot = r.totals.current;
   const p = r.totals.previous;
   const against = againstText(r.meta);
-  const empty = t.count === 0 && r.byStatus.every((s) => s.count === 0) ? 'No withdrawals in this period.' : null;
+  const empty = tot.count === 0 && r.byStatus.every((s) => s.count === 0) ? t('No withdrawals in this period.') : null;
   const networks: BreakdownRow[] = r.byNetwork.map((n) => ({
     key: n.network,
     label: networkName(n.network),
     value: n.gross,
-    display: `${money(n.gross, cur)} · ${share(n.gross, t.gross)}`,
+    display: `${money(n.gross, cur)} · ${share(n.gross, tot.gross)}`,
     cells: [formatNumber(n.count), money(n.gross, cur), money(n.fee, 'USD'), usdt(n.usdt)],
   }));
   const bal = r.balance.series;
   const balSeries = [
-    { name: 'Available', values: bal.map((b) => b.available), area: true },
-    { name: 'Still settling', values: bal.map((b) => b.pending), dashed: true },
+    { name: t('Available'), values: bal.map((b) => b.available), area: true },
+    { name: t('Still settling'), values: bal.map((b) => b.pending), dashed: true },
   ];
   return (
     <>
       <div className="kpi-tiles">
         <Tile
-          label="Withdrawn"
-          value={money(t.gross, cur)}
-          delta={p ? percentDelta(t.gross, p.gross, 'none', against) : undefined}
-          caption="Taken from your balance"
+          label={t('Withdrawn')}
+          value={money(tot.gross, cur)}
+          delta={p ? percentDelta(tot.gross, p.gross, 'none', against) : undefined}
+          caption={t('Taken from your balance')}
         />
-        <Tile label="USDT sent" value={usdt(t.paidUsdt)} caption="Paid out in the period" />
+        <Tile label={t('USDT sent')} value={usdt(tot.paidUsdt)} caption={t('Paid out in the period')} />
         <Tile
-          label="Withdrawal fees"
-          value={money(t.fee, 'USD')}
-          delta={p ? percentDelta(t.fee, p.fee, 'down', against) : undefined}
-          caption="Charged in US dollars"
+          label={t('Withdrawal fees')}
+          value={money(tot.fee, 'USD')}
+          delta={p ? percentDelta(tot.fee, p.fee, 'down', against) : undefined}
+          caption={t('Charged in US dollars')}
         />
-        <Tile label="Waiting" value={money(t.pendingGross, cur)} caption="Pending or on its way" />
-        <Tile label="Time to paid" value={formatDuration(t.averageHoursToPaid)} caption="Average, once paid" />
+        <Tile label={t('Waiting')} value={money(tot.pendingGross, cur)} caption={t('Pending or on its way')} />
+        <Tile label={t('Time to paid')} value={formatDuration(tot.averageHoursToPaid)} caption={t('Average, once paid')} />
       </div>
       <SectionCard
         id="kpi-out-trend"
-        title="Withdrawals over time"
-        help="Requested withdrawals per bucket. Failed and canceled ones came back to your balance and are not counted."
+        title={t('Withdrawals over time')}
+        help={t('Requested withdrawals per bucket. Failed and canceled ones came back to your balance and are not counted.')}
         empty={empty}
       >
         <TrendBlock
-          title="Withdrawn"
-          caption="Withdrawals over time"
+          title={t('Withdrawn')}
+          caption={t('Withdrawals over time')}
           meta={r.meta}
           current={r.series}
           compare={r.compareSeries}
-          metric={{ name: 'Withdrawn', get: (x) => x.gross, format: axisMoney(cur) }}
+          metric={{ name: t('Withdrawn'), get: (x) => x.gross, format: axisMoney(cur) }}
           extra={[
-            { header: 'Withdrawals', get: (x) => formatNumber(x.count) },
-            { header: 'USDT', get: (x) => usdt(x.usdt) },
+            { header: t('Withdrawals'), get: (x) => formatNumber(x.count) },
+            { header: t('USDT'), get: (x) => usdt(x.usdt) },
           ]}
           height={190}
         />
       </SectionCard>
-      <SectionCard id="kpi-out-status" title="By status" help="Every withdrawal of the period, with the status it has now." empty={empty}>
+      <SectionCard
+        id="kpi-out-status"
+        title={t('By status')}
+        help={t('Every withdrawal of the period, with the status it has now.')}
+        empty={empty}
+      >
         <div className="table-wrap">
           <table className="table kpi-table">
-            <caption className="sr-only">Withdrawals by status</caption>
+            <caption className="sr-only">{t('Withdrawals by status')}</caption>
             <thead>
               <tr>
-                <th scope="col">Status</th>
+                <th scope="col">{t('Status')}</th>
                 <th scope="col" className="right">
-                  Withdrawals
+                  {t('Withdrawals')}
                 </th>
                 <th scope="col" className="right">
-                  Amount
+                  {t('Amount')}
                 </th>
                 <th scope="col" className="right">
-                  USDT
+                  {t('USDT')}
                 </th>
               </tr>
             </thead>
@@ -116,34 +122,41 @@ function PayoutsView({ r }: { r: KpiPayoutsReport }) {
       </SectionCard>
       <SectionCard
         id="kpi-out-network"
-        title="By network"
-        help="Where the USDT was (or will be) sent."
-        empty={networks.length === 0 ? 'No withdrawals in this period.' : null}
+        title={t('By network')}
+        help={t('Where the USDT was (or will be) sent.')}
+        empty={networks.length === 0 ? t('No withdrawals in this period.') : null}
       >
         <BreakdownBlock
-          title="Network"
-          caption="Withdrawals by network"
+          title={t('Network')}
+          caption={t('Withdrawals by network')}
           first="Network"
           columns={[
-            { header: 'Withdrawals', align: 'right' },
-            { header: 'Amount', align: 'right' },
-            { header: 'Fees (USD)', align: 'right' },
-            { header: 'USDT', align: 'right' },
+            { header: t('Withdrawals'), align: 'right' },
+            { header: t('Amount'), align: 'right' },
+            { header: t('Fees (USD)'), align: 'right' },
+            { header: t('USDT'), align: 'right' },
           ]}
           rows={networks}
         />
       </SectionCard>
       <SectionCard
         id="kpi-out-balance"
-        title="Balance over time"
-        help={`Your ${cur} balance at the end of each bucket: what you could withdraw, and what was still settling. Now: ${money(r.balance.available, cur)} available, ${money(r.balance.pending, cur)} settling.`}
+        title={t('Balance over time')}
+        help={t(
+          'Your {cur} balance at the end of each bucket: what you could withdraw, and what was still settling. Now: {available} available, {pending} settling.',
+          {
+            cur,
+            available: money(r.balance.available, cur),
+            pending: money(r.balance.pending, cur),
+          },
+        )}
       >
         <ChartBlock
-          caption="Balance over time"
+          caption={t('Balance over time')}
           columns={[
-            { header: r.meta.bucket === 'day' ? 'Day' : r.meta.bucket === 'week' ? 'Week starting' : 'Month' },
-            { header: 'Available', align: 'right' },
-            { header: 'Still settling', align: 'right' },
+            { header: r.meta.bucket === 'day' ? t('Day') : r.meta.bucket === 'week' ? t('Week starting') : t('Month') },
+            { header: t('Available'), align: 'right' },
+            { header: t('Still settling'), align: 'right' },
           ]}
           rows={bal.map((b) => [bucketTitle(r.meta.bucket, b.date), money(b.available, cur), money(b.pending, cur)])}
         >
@@ -154,7 +167,7 @@ function PayoutsView({ r }: { r: KpiPayoutsReport }) {
             formatY={axisMoney(cur)}
             formatX={(x) => bucketLabel(r.meta.bucket, isoDay(x))}
             formatTitle={(x) => dayLong(isoDay(x))}
-            ariaLabel={`Balance in ${cur} over time. Available now ${money(r.balance.available, cur)}.`}
+            ariaLabel={t('Balance in {cur} over time. Available now {available}.', { cur, available: money(r.balance.available, cur) })}
           />
           <ChartLegend series={balSeries} />
         </ChartBlock>

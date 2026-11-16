@@ -171,7 +171,30 @@ export class StripeGateway implements PaymentGateway {
   }
 }
 
-const NONE = { providerRef: null, amount: 0, currency: '', brand: null, failureCode: null, refundedAmount: 0, paymentId: null, mode: null };
+const NONE = {
+  providerRef: null,
+  amount: 0,
+  currency: '',
+  brand: null,
+  failureCode: null,
+  refundedAmount: 0,
+  disputeId: null,
+  disputeReason: null,
+  disputeOutcome: null,
+  paymentId: null,
+  mode: null,
+};
+
+/** The provider's dispute reasons in our neutral vocabulary (anything unknown is `general`: the merchant is asked to answer all the same). */
+const DISPUTE_REASONS: Record<string, string> = {
+  fraudulent: 'fraudulent',
+  unrecognized: 'unrecognized',
+  product_not_received: 'product_not_received',
+  product_unacceptable: 'product_unacceptable',
+  duplicate: 'duplicate',
+  subscription_canceled: 'subscription_canceled',
+  credit_not_processed: 'credit_not_processed',
+};
 
 export function normalizeEvent(event: Stripe.Event): GatewayEvent {
   const base = (type: GatewayEventType) => ({ id: event.id, type, rawType: event.type, ...NONE });
@@ -221,6 +244,22 @@ export function normalizeEvent(event: Stripe.Event): GatewayEvent {
         refundedAmount: Number(c.amount_refunded),
         paymentId: c.metadata?.cashew_payment_id ?? null,
         mode: c.metadata?.cashew_mode ?? null,
+      };
+    }
+    case 'charge.dispute.created':
+    case 'charge.dispute.closed': {
+      const d = event.data.object;
+      const closed = event.type === 'charge.dispute.closed';
+      // A dispute closed in a way that is neither a win nor a loss (a warning, a refund) changes nothing for us.
+      if (closed && d.status !== 'won' && d.status !== 'lost') return base('ignored');
+      return {
+        ...base(closed ? 'dispute_closed' : 'dispute_opened'),
+        providerRef: refId(d.payment_intent),
+        amount: Number(d.amount),
+        currency: String(d.currency).toUpperCase(),
+        disputeId: typeof d.id === 'string' ? d.id : null,
+        disputeReason: DISPUTE_REASONS[String(d.reason)] ?? 'general',
+        disputeOutcome: closed ? (d.status === 'won' ? 'won' : 'lost') : null,
       };
     }
     default:

@@ -4,6 +4,8 @@ import { Brand } from '../components/Brand';
 import { SkipLink } from '../components/SkipLink';
 import { Icon } from '../components/ui';
 import '../features/legal/legal.css';
+import { LanguageSelect } from '../components/LanguageSelect';
+import { t } from '../i18n';
 
 /** Public shell for the legal pages (reachable signed in or out): logo → home, Back, and a readable column. */
 export function LegalLayout() {
@@ -18,16 +20,17 @@ export function LegalLayout() {
           <Brand to="/" size={28} />
           <span className="spacer" />
           <button type="button" className="link-btn legal-back" onClick={back}>
-            <Icon name="arrow" size={16} className="legal-back-icon" /> Back
+            <Icon name="arrow" size={16} className="legal-back-icon" /> {t('Back')}
           </button>
+          <LanguageSelect />
         </div>
       </header>
       <main id="main" className="legal-main" tabIndex={-1}>
         <Outlet />
       </main>
       <footer className="legal-foot">
-        <Link to={LEGAL_PATHS.terms}>Terms of Service</Link>
-        <Link to={LEGAL_PATHS.privacy}>Privacy Policy</Link>
+        <Link to={LEGAL_PATHS.terms}>{t('Terms of Service')}</Link>
+        <Link to={LEGAL_PATHS.privacy}>{t('Privacy Policy')}</Link>
       </footer>
     </div>
   );

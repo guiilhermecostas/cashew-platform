@@ -6,6 +6,7 @@ import { isApiError } from '../../lib/api';
 import { mmss } from '../../lib/format';
 import { useCountdown, useSubmit } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
+import { rich, t } from '../../i18n';
 
 /** Second step of sign-in: 6-digit authenticator code, or a backup code. */
 export function MfaStep({ challenge, onBack }: { challenge: { id: string; expiresAt: string }; onBack: (message?: string) => void }) {
@@ -22,22 +23,22 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
   // The challenge is only valid for a few minutes.
   useEffect(() => {
     const ms = Date.parse(challenge.expiresAt) - Date.now();
-    const t = setTimeout(() => onBack('That sign-in attempt expired. Please start again.'), Math.max(0, ms));
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => onBack(t('That sign-in attempt expired. Please start again.')), Math.max(0, ms));
+    return () => clearTimeout(timer);
   }, [challenge.expiresAt, onBack]);
 
   const [submit, pending] = useSubmit(async () => {
     setError(null);
     const parsed = mfaCodeSchema.safeParse(backup ? code : code.replace(/\s/g, ''));
     if (!parsed.success || (!backup && !/^\d{6}$/.test(parsed.data))) {
-      setError(backup ? 'Enter a valid backup code.' : 'Enter the 6-digit code.');
+      setError(backup ? t('Enter a valid backup code.') : t('Enter the 6-digit code.'));
       return;
     }
     try {
       await loginMfa({ challengeId: challenge.id, code: parsed.data });
     } catch (err) {
       if (!isApiError(err)) {
-        setError('Something went wrong. Please try again.');
+        setError(t('Something went wrong. Please try again.'));
         return;
       }
       if (err.code === 'token_invalid') {
@@ -58,17 +59,17 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
   return (
     <AuthCard
       icon="shield"
-      title="Two-step verification"
-      subtitle={backup ? 'Enter one of your single-use backup codes.' : 'Open your authenticator app and enter the 6-digit code.'}
+      title={t('Two-step verification')}
+      subtitle={backup ? t('Enter one of your single-use backup codes.') : t('Open your authenticator app and enter the 6-digit code.')}
       footer={
         <button type="button" className="link-btn" onClick={() => onBack()}>
-          ← Back to sign in
+          {t('← Back to sign in')}
         </button>
       }
     >
       {locked && (
-        <Banner tone="warn" title="Too many failed attempts">
-          Try again in <b className="num">{mmss(lock.left)}</b>.
+        <Banner tone="warn" title={t('Too many failed attempts')}>
+          {rich('Try again in <b>{time}</b>.', { b: (c) => <b className="num">{c}</b> }, { time: mmss(lock.left) })}
         </Banner>
       )}
       <form
@@ -82,7 +83,7 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
         {backup ? (
           <Input
             ref={ref}
-            label="Backup code"
+            label={t('Backup code')}
             name="backup-code"
             autoComplete="off"
             autoCapitalize="none"
@@ -91,12 +92,12 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
             value={code}
             onChange={(e) => setCode(e.target.value)}
             error={error ?? undefined}
-            hint="Looks like a1b2c-d3e4f. Each code works once."
+            hint={t('Looks like a1b2c-d3e4f. Each code works once.')}
           />
         ) : (
           <Input
             ref={ref}
-            label="Authentication code"
+            label={t('Authentication code')}
             name="otp"
             className="control-code"
             autoComplete="one-time-code"
@@ -109,8 +110,8 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
             error={error ?? undefined}
           />
         )}
-        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Verifying…" disabled={locked}>
-          Verify and sign in
+        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel={t('Verifying…')} disabled={locked}>
+          {t('Verify and sign in')}
         </Button>
         <button
           type="button"
@@ -122,7 +123,7 @@ export function MfaStep({ challenge, onBack }: { challenge: { id: string; expire
             setError(null);
           }}
         >
-          {backup ? 'Use your authenticator app instead' : 'Use a backup code'}
+          {backup ? t('Use your authenticator app instead') : t('Use a backup code')}
         </button>
       </form>
     </AuthCard>

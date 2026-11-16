@@ -8,6 +8,7 @@ import { mmss } from '../../lib/format';
 import { useCountdown, useDocumentTitle, useSubmit } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
 import { MfaStep } from './MfaStep';
+import { rich, t } from '../../i18n';
 
 interface Challenge {
   id: string;
@@ -15,7 +16,7 @@ interface Challenge {
 }
 
 export function LoginPage() {
-  useDocumentTitle('Sign in');
+  useDocumentTitle(t('Sign in'));
   const { login, expired } = useSession();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -35,8 +36,8 @@ export function LoginPage() {
     setFormError(null);
     const e = emailSchema.safeParse(email);
     const next: typeof errors = {};
-    if (!e.success) next.email = email.trim() ? 'Enter a valid email address' : 'Enter your email address';
-    if (!password) next.password = 'Enter your password';
+    if (!e.success) next.email = email.trim() ? t('Enter a valid email address') : t('Enter your email address');
+    if (!password) next.password = t('Enter your password');
     setErrors(next);
     if (next.email || next.password || !e.success) return;
     try {
@@ -51,7 +52,7 @@ export function LoginPage() {
         setFormError(null);
         return;
       }
-      setFormError(isApiError(err) ? err.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(err) ? err.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -75,34 +76,34 @@ export function LoginPage() {
 
   return (
     <AuthCard
-      title="Sign in to Cash.ew"
-      subtitle="Welcome back. Enter your details to continue."
-      footer={
-        <span>
-          New to Cash.ew? <Link to="/signup">Create an account</Link>
-        </span>
-      }
+      title={t('Sign in to Cash.ew')}
+      subtitle={t('Welcome back. Enter your details to continue.')}
+      footer={<span>{rich('New to Cash.ew? <link>Create an account</link>', { link: (c) => <Link to="/signup">{c}</Link> })}</span>}
     >
       {expired && (
-        <Banner tone="info" title="You were signed out">
-          For your security your session ended. Sign in again to continue.
+        <Banner tone="info" title={t('You were signed out')}>
+          {t('For your security your session ended. Sign in again to continue.')}
         </Banner>
       )}
       {loggedOut && !expired && (
-        <Banner tone="good" title="Signed out">
-          See you soon.
+        <Banner tone="good" title={t('Signed out')}>
+          {t('See you soon.')}
         </Banner>
       )}
       {locked && (
-        <Banner tone="warn" title="Too many failed attempts">
-          Sign-in is paused for this account. Try again in <b className="num">{mmss(lock.left)}</b>.
+        <Banner tone="warn" title={t('Too many failed attempts')}>
+          {rich(
+            'Sign-in is paused for this account. Try again in <b>{time}</b>.',
+            { b: (c) => <b className="num">{c}</b> },
+            { time: mmss(lock.left) },
+          )}
         </Banner>
       )}
       {formError && <Banner tone="bad">{formError}</Banner>}
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         <Input
           ref={emailRef}
-          label="Email"
+          label={t('Email')}
           type="email"
           name="email"
           autoComplete="username"
@@ -116,7 +117,7 @@ export function LoginPage() {
           required
         />
         <PasswordInput
-          label="Password"
+          label={t('Password')}
           name="password"
           autoComplete="current-password"
           value={password}
@@ -126,10 +127,10 @@ export function LoginPage() {
         />
         <div className="auth-row">
           <span />
-          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/forgot-password">{t('Forgot password?')}</Link>
         </div>
-        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Signing in…" disabled={locked}>
-          Sign in
+        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel={t('Signing in…')} disabled={locked}>
+          {t('Sign in')}
         </Button>
       </form>
     </AuthCard>

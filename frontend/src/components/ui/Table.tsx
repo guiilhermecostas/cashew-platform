@@ -1,6 +1,7 @@
 import type { ReactNode, TableHTMLAttributes } from 'react';
 import { EmptyState } from './Feedback';
 import { Skeleton } from './Spinner';
+import { t } from '../../i18n';
 
 /** Scroll-safe wrapper around a plain <table>: write thead/tbody yourself. */
 export function Table({ children, caption, className, ...rest }: TableHTMLAttributes<HTMLTableElement> & { caption: string }) {
@@ -37,7 +38,7 @@ export interface DataTableProps<T> {
 
 /** Declarative table with loading skeleton + empty state. */
 export function DataTable<T>({ columns, rows, rowKey, caption, loading, onRowClick, empty }: DataTableProps<T>) {
-  if (!loading && rows && rows.length === 0) return <div className="card">{empty ?? <EmptyState title="Nothing here yet" />}</div>;
+  if (!loading && rows && rows.length === 0) return <div className="card">{empty ?? <EmptyState title={t('Nothing here yet')} />}</div>;
   return (
     <Table caption={caption}>
       <thead>

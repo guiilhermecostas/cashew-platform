@@ -5,6 +5,7 @@ import { plain } from './content/text';
 import { useDocs, type PanelSelection } from './context';
 import { Highlighted, highlightLang } from './highlight';
 import { MethodBadge } from './MethodBadge';
+import { t, tr } from './tr';
 import { TerminalDots, isShell } from './Terminal';
 
 /** The languages a sample has, in the documented order. */
@@ -78,7 +79,7 @@ function Choose({
     <select className="dcp-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       {entries.map((e) => (
         <option key={e.id} value={e.id}>
-          {plain(e.caption)}
+          {plain(tr(e.caption))}
         </option>
       ))}
     </select>
@@ -120,27 +121,37 @@ export function CodePanel({
   }
 
   return (
-    <aside className="docs-codepanel" aria-label="Code examples">
+    <aside className="docs-codepanel" aria-label={t('Code examples')}>
       {req && (
-        <section className="dcp-card term" aria-label="Request example">
+        <section className="dcp-card term" aria-label={t('Request example')}>
           <div className="dcp-head">
             <TerminalDots />
             {req.kind === 'request' && req.method && <MethodBadge method={req.method} />}
             {requests.length > 1 ? (
-              <Choose label="Request example" entries={requests} value={req.id} onChange={(v) => onSelect('request', v)} />
+              <Choose label={t('Request example')} entries={requests} value={req.id} onChange={(v) => onSelect('request', v)} />
             ) : (
-              <span className="dcp-title">{plain(req.caption)}</span>
+              <span className="dcp-title">{plain(tr(req.caption))}</span>
             )}
           </div>
           <div className="dcp-bar">
             {req.kind === 'request' ? (
-              <LangTabs label={`${plain(req.caption)}: language`} langs={langs} active={active} onPick={setLang} panelId={`${id}-req`} />
+              <LangTabs
+                label={t('{label}: language', { label: plain(tr(req.caption)) })}
+                langs={langs}
+                active={active}
+                onPick={setLang}
+                panelId={`${id}-req`}
+              />
             ) : (
-              <span className="dcp-lang">{req.language ? req.language : 'Script'}</span>
+              <span className="dcp-lang">{req.language ? req.language : t('Script')}</span>
             )}
             <CopyButton
               value={reqCode}
-              label={req.kind === 'request' ? `Copy ${LANG_LABEL[active]} example` : `Copy ${plain(req.caption).toLowerCase()}`}
+              label={
+                req.kind === 'request'
+                  ? t('Copy {language} example', { language: LANG_LABEL[active] })
+                  : t('Copy {name}', { name: plain(tr(req.caption)).toLowerCase() })
+              }
             />
           </div>
           <pre
@@ -149,7 +160,7 @@ export function CodePanel({
             data-prompt={isShell(reqLang) ? 'sh' : undefined}
             role={req.kind === 'request' ? 'tabpanel' : undefined}
             aria-labelledby={req.kind === 'request' ? `${id}-req-tab-${active}` : undefined}
-            aria-label={req.kind === 'request' ? undefined : plain(req.caption)}
+            aria-label={req.kind === 'request' ? undefined : plain(tr(req.caption))}
             tabIndex={0}
           >
             <code>
@@ -159,18 +170,18 @@ export function CodePanel({
         </section>
       )}
       {res && (
-        <section className="dcp-card dcp-response term" aria-label="Response example">
+        <section className="dcp-card dcp-response term" aria-label={t('Response example')}>
           <div className="dcp-bar">
             <TerminalDots />
-            <span className="dcp-label">{requests.length > 0 ? 'Response' : 'Example'}</span>
+            <span className="dcp-label">{requests.length > 0 ? t('Response') : t('Example')}</span>
             {responses.length > 1 ? (
-              <Choose label="Response example" entries={responses} value={res.id} onChange={(v) => onSelect('response', v)} />
+              <Choose label={t('Response example')} entries={responses} value={res.id} onChange={(v) => onSelect('response', v)} />
             ) : (
-              <span className="dcp-title">{plain(res.caption)}</span>
+              <span className="dcp-title">{plain(tr(res.caption))}</span>
             )}
-            <CopyButton value={res.code} label={`Copy ${plain(res.caption).toLowerCase()}`} />
+            <CopyButton value={res.code} label={t('Copy {name}', { name: plain(tr(res.caption)).toLowerCase() })} />
           </div>
-          <pre className="dcp-code" aria-label={plain(res.caption)} tabIndex={0}>
+          <pre className="dcp-code" aria-label={plain(tr(res.caption))} tabIndex={0}>
             <code>
               <Highlighted code={res.code} lang="json" />
             </code>

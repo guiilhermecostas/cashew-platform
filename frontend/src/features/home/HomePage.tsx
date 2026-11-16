@@ -4,7 +4,7 @@ import { CURRENCIES, type Currency, type OverviewCurrencyDto, type OverviewDto }
 import { ChartLegend, LineChart, Sparkline } from '../../components/charts';
 import { Button, Card, EmptyState, Icon, Menu, MenuItem, Segmented, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { formatDate, formatNumber, formatRelative, money } from '../../lib/format';
+import { dateFormatter, formatDate, formatNumber, formatRelative, money, numberFormatter } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
@@ -17,19 +17,21 @@ import { useOverview, type Days } from './api';
 import { countLabel, defaultCurrency, isOverviewEmpty, methodRows, percentChange, trimZeros } from './metrics';
 import { MASK, useHideAmounts } from './privacy';
 import './home.css';
+import { t } from '../../i18n';
 
 const DAY_OPTIONS: Days[] = [7, 30, 90];
-const periodLabel = (d: Days) => `Last ${d} days`;
-const utcDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const utcLong = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const periodLabel = (d: Days) => t('Last {days} days', { days: d });
+const utcDay = () => dateFormatter({ day: 'numeric', month: 'short', timeZone: 'UTC' });
+const utcLong = () => dateFormatter({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const percent2 = (n: number) => numberFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
 type Chip = { tone: 'up' | 'down' | 'flat'; text: string };
 /** Delta vs the previous period as a chip; "— 0.00%" when there is nothing to compare. */
 function deltaChip(delta: number | null, hasVolume: boolean): Chip {
-  if (delta === null) return hasVolume ? { tone: 'flat', text: 'New' } : { tone: 'flat', text: '— 0.00%' };
+  if (delta === null) return hasVolume ? { tone: 'flat', text: t('New') } : { tone: 'flat', text: `— ${percent2(0)}%` };
   const r = Math.round(delta * 100) / 100;
-  if (r === 0) return { tone: 'flat', text: '— 0.00%' };
-  return { tone: r > 0 ? 'up' : 'down', text: `${r > 0 ? '+' : '−'}${Math.abs(r).toFixed(2)}%` };
+  if (r === 0) return { tone: 'flat', text: `— ${percent2(0)}%` };
+  return { tone: r > 0 ? 'up' : 'down', text: `${r > 0 ? '+' : '−'}${percent2(Math.abs(r))}%` };
 }
 
 function KpiCard({
@@ -87,7 +89,7 @@ function Kpis({
     <div className="home-stats">
       {showApproved && (
         <KpiCard
-          label="Approved"
+          label={t('Approved')}
           loading={loading}
           chip={c ? deltaChip(percentChange(c.gross, c.previousGross), c.gross > 0) : undefined}
           value={c ? m(c.gross) : ''}
@@ -96,11 +98,11 @@ function Kpis({
       )}
       {showBalance && (
         <KpiCard
-          label="Available balance"
+          label={t('Available balance')}
           loading={balanceState === 'loading'}
           chip={currency}
           value={balanceState === 'ok' && balance !== undefined ? m(balance) : '—'}
-          caption={balanceState === 'error' ? 'Could not load balance' : 'Current balance'}
+          caption={balanceState === 'error' ? t('Could not load balance') : t('Current balance')}
         />
       )}
     </div>
@@ -137,16 +139,18 @@ function TransactionsCard({
         {mode === 'test' ? (
           <EmptyState
             icon={null}
-            title="Welcome to Cash.ew"
+            title={t('Welcome to Cash.ew')}
             description={
               onCreate
-                ? 'You have no payments yet. Create a payment, open its checkout link and pay with a test card to see volume, fees and balances come to life. It is a sandbox, so no real money moves.'
-                : 'There are no payments yet. Test payments are a sandbox, so no real money moves.'
+                ? t(
+                    'You have no payments yet. Create a payment, open its checkout link and pay with a test card to see volume, fees and balances come to life. It is a sandbox, so no real money moves.',
+                  )
+                : t('There are no payments yet. Test payments are a sandbox, so no real money moves.')
             }
             action={
               onCreate && (
                 <Button variant="primary" onClick={onCreate}>
-                  Create payment
+                  {t('Create payment')}
                 </Button>
               )
             }
@@ -154,16 +158,18 @@ function TransactionsCard({
         ) : (
           <EmptyState
             icon={null}
-            title="Live payments will appear here"
+            title={t('Live payments will appear here')}
             description={
               onCreate
-                ? 'Create a payment link or use the API. When customers pay you in live mode, your volume and recent payments show up on this page.'
-                : 'When customers pay you in live mode, your volume and recent payments show up on this page.'
+                ? t(
+                    'Create a payment link or use the API. When customers pay you in live mode, your volume and recent payments show up on this page.',
+                  )
+                : t('When customers pay you in live mode, your volume and recent payments show up on this page.')
             }
             action={
               onCreate && (
                 <Button variant="primary" onClick={onCreate}>
-                  Create payment
+                  {t('Create payment')}
                 </Button>
               )
             }
@@ -174,8 +180,8 @@ function TransactionsCard({
   } else {
     const x = c.series.map((s) => Date.parse(`${s.date.slice(0, 10)}T00:00:00Z`));
     const series = [
-      { name: 'This period', values: c.series.map((s) => s.gross), area: true },
-      { name: 'Previous period', values: c.series.map((s) => s.previousGross), dashed: true },
+      { name: t('This period'), values: c.series.map((s) => s.gross), area: true },
+      { name: t('Previous period'), values: c.series.map((s) => s.previousGross), dashed: true },
     ];
     body = (
       <div className="tx-body">
@@ -183,9 +189,9 @@ function TransactionsCard({
           x={x}
           series={series}
           height={220}
-          ariaLabel={`Approved volume per day in ${c.currency}, last ${days} days.${hidden ? '' : ` Total ${money(c.gross, c.currency)}; previous period ${money(c.previousGross, c.currency)}.`}`}
-          formatX={(t) => utcDay.format(t)}
-          formatTitle={(t) => utcLong.format(t)}
+          ariaLabel={`${t('Approved volume per day in {currency}, last {days} days.', { currency: c.currency, days })}${hidden ? '' : ` ${t('Total {total}; previous period {previous}.', { total: money(c.gross, c.currency), previous: money(c.previousGross, c.currency) })}`}`}
+          formatX={(x) => utcDay().format(x)}
+          formatTitle={(x) => utcLong().format(x)}
           formatY={(v) => (hidden ? MASK : trimZeros(money(Math.round(v), c.currency, { compact: true })))}
           formatValue={(v) => (hidden ? MASK : money(Math.round(v), c.currency))}
           minimal
@@ -198,8 +204,8 @@ function TransactionsCard({
     <Card as="section" aria-labelledby="tx-title" className="tx-card">
       <div className="tx-head">
         <div>
-          <h2 id="tx-title">Transactions</h2>
-          <p className="card-sub">Data refreshed periodically.</p>
+          <h2 id="tx-title">{t('Transactions')}</h2>
+          <p className="card-sub">{t('Data refreshed periodically.')}</p>
         </div>
         {legend}
       </div>
@@ -211,9 +217,9 @@ function TransactionsCard({
 function MethodCards({ c, currency, hidden }: { c: OverviewCurrencyDto | undefined; currency: Currency; hidden: boolean }) {
   const rows = methodRows(c);
   return (
-    <section className="methods" aria-label="Payment methods">
+    <section className="methods" aria-label={t('Payment methods')}>
       {rows.map((m) => (
-        <article key={m.key} className="card method" aria-label={`${methodName(m.method, m.brand)} approval rate`}>
+        <article key={m.key} className="card method" aria-label={t('{method} approval rate', { method: methodName(m.method, m.brand) })}>
           <div className="method-top">
             <MethodLogo method={m.method} brand={m.brand} size="sm" bare />
             <h3>{methodName(m.method, m.brand)}</h3>
@@ -243,23 +249,23 @@ function RecentPayments({ data, hidden }: { data: OverviewDto; hidden: boolean }
     <Card as="section" aria-labelledby="recent-title">
       <div className="tx-head">
         <div>
-          <h2 id="recent-title">Recent payments</h2>
-          <p className="card-sub">Your latest payments in all currencies.</p>
+          <h2 id="recent-title">{t('Recent payments')}</h2>
+          <p className="card-sub">{t('Your latest payments in all currencies.')}</p>
         </div>
         <Link to="/payments" className="btn btn-sm">
-          View all
+          {t('View all')}
         </Link>
       </div>
       {data.recent.length === 0 ? (
-        <p className="muted recent-empty">No payments yet.</p>
+        <p className="muted recent-empty">{t('No payments yet.')}</p>
       ) : (
-        <ul className="recent" aria-label="Recent payments">
+        <ul className="recent" aria-label={t('Recent payments')}>
           {data.recent.slice(0, 5).map((p) => (
             <li key={p.id}>
               <Link to={`/payments?payment=${encodeURIComponent(p.id)}`}>
                 <span className="amt num">{hidden ? MASK : money(p.amount, p.currency)}</span>
                 <MethodLogo method={p.method} brand={p.cardBrand} size="sm" />
-                <span className="meta">{p.customerEmail ?? p.description ?? METHOD_LABEL[p.method]}</span>
+                <span className="meta">{p.customerEmail ?? p.description ?? t(METHOD_LABEL[p.method])}</span>
                 <StatusBadge status={p.status} />
                 <time className="meta when" dateTime={p.createdAt} title={formatDate(p.createdAt)}>
                   {formatRelative(p.createdAt)}
@@ -274,7 +280,7 @@ function RecentPayments({ data, hidden }: { data: OverviewDto; hidden: boolean }
 }
 
 export function HomePage() {
-  useDocumentTitle('Dashboard');
+  useDocumentTitle(t('Dashboard'));
   const { mode } = useMode();
   const { user } = useAuthedSession();
   // What the person's role includes decides what is requested at all: no refused call, and no payment data fetched for someone who may not see it.
@@ -302,25 +308,30 @@ export function HomePage() {
         <div className="home-hello">
           <div className="greet-row">
             <h1 className="greet">
-              <span>Hello,</span> <b>{user.firstName}</b>
+              <span>{t('Hello,')}</span> <b>{user.firstName}</b>
             </h1>
             <button
               type="button"
               className="icon-btn eye-btn"
               aria-pressed={hidden}
-              aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
-              title={hidden ? 'Show amounts' : 'Hide amounts'}
+              aria-label={hidden ? t('Show amounts') : t('Hide amounts')}
+              title={hidden ? t('Show amounts') : t('Hide amounts')}
               onClick={toggleHidden}
             >
               <Icon name={hidden ? 'eye-off' : 'eye'} />
             </button>
           </div>
-          <p className="muted">Track the statistics of your payments.</p>
+          <p className="muted">{t('Track the statistics of your payments.')}</p>
         </div>
         <div className="home-controls">
-          <Segmented label="Currency" value={currency} onChange={setPicked} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+          <Segmented
+            label={t('Currency')}
+            value={currency}
+            onChange={setPicked}
+            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+          />
           <Menu
-            label={`Time range: ${periodLabel(days)}`}
+            label={t('Time range: {period}', { period: periodLabel(days) })}
             triggerClassName="period-btn"
             trigger={
               <>
@@ -343,12 +354,12 @@ export function HomePage() {
         <Card as="section">
           <EmptyState
             icon={null}
-            title="Welcome"
-            description="Your role does not include payment figures or balances. Use the menu to open the pages you have access to."
+            title={t('Welcome')}
+            description={t('Your role does not include payment figures or balances. Use the menu to open the pages you have access to.')}
           />
         </Card>
       ) : failed ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load your overview" />
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load your overview')} />
       ) : (
         <div className="home-body" aria-busy={q.isFetching || undefined}>
           <Kpis

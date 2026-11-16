@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import { tServer } from '../../i18n/runtime';
 
 /** Runs a Zod schema and returns `{ data }` or `{ errors }` keyed by the first path segment (first message wins). */
 export function validate<T>(
@@ -10,7 +11,7 @@ export function validate<T>(
   const errors: Record<string, string> = {};
   for (const i of r.error.issues) {
     const k = String(i.path[0] ?? '_');
-    errors[k] ??= i.message;
+    errors[k] ??= tServer(i.message); // the schemas live in shared (English): shown in the language of the screen
   }
   return { errors };
 }

@@ -6,6 +6,7 @@ import { useSubmit } from '../../lib/hooks';
 import { accessBody, emptyAccessForm, explainAccessError, validateAccessForm, type AccessErrors, type AccessForm } from './accessForm';
 import { teamKey, updateMember } from './api';
 import { PermissionPicker, accessSummary } from './PermissionPicker';
+import { rich, t } from '../../i18n';
 
 /**
  * Changes what a member may do. It applies at once, even to a session that is already open. The same picker as the invitation, the same rules
@@ -47,7 +48,7 @@ export function EditAccessDialog({
     try {
       await updateMember(member.id, accessBody(form));
       await qc.invalidateQueries({ queryKey: teamKey });
-      toast({ title: 'Access updated', description: `${member.name} has the new access right away.`, tone: 'good' });
+      toast({ title: t('Access updated'), description: t('{name} has the new access right away.', { name: member.name }), tone: 'good' });
       onClose();
     } catch (e) {
       const x = explainAccessError(e);
@@ -62,23 +63,23 @@ export function EditAccessDialog({
       open={open && !!member}
       wide
       onClose={pending ? () => undefined : onClose}
-      title={member ? `Edit access for ${member.name}` : 'Edit access'}
-      description="The change applies immediately, even if they are signed in right now."
+      title={member ? t('Edit access for {name}', { name: member.name }) : t('Edit access')}
+      description={t('The change applies immediately, even if they are signed in right now.')}
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="team-access-form" loading={pending} loadingLabel="Saving…">
-            Save access
+          <Button variant="primary" type="submit" form="team-access-form" loading={pending} loadingLabel={t('Saving…')}>
+            {t('Save access')}
           </Button>
         </>
       }
     >
       <form id="team-access-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
         {failure && (
-          <Banner tone="bad" title="The access was not changed">
+          <Banner tone="bad" title={t('The access was not changed')}>
             {failure}
           </Banner>
         )}
@@ -92,11 +93,15 @@ export function EditAccessDialog({
           error={errors.permissions}
         />
         <div className="tm-summary" aria-live="polite">
-          <b>{member?.name ?? 'This person'}</b> will be able to: <span>{accessSummary(form.permissions)}</span>
+          {rich(
+            '<b>{who}</b> will be able to: <span>{summary}</span>',
+            { b: (c) => <b>{c}</b>, span: (c) => <span>{c}</span> },
+            { who: member?.name ?? t('This person'), summary: accessSummary(form.permissions) },
+          )}
         </div>
         {full && (
           <Input
-            label={`Type ${FULL_ACCESS_CONFIRMATION} to confirm`}
+            label={t('Type {word} to confirm', { word: FULL_ACCESS_CONFIRMATION })}
             value={form.confirm}
             onChange={(e) => setForm((f) => ({ ...f, confirm: e.target.value }))}
             error={errors.confirm}
@@ -105,8 +110,8 @@ export function EditAccessDialog({
           />
         )}
         <Input
-          label="Your authenticator code"
-          hint="A fresh 6-digit code from your own authenticator app confirms this change."
+          label={t('Your authenticator code')}
+          hint={t('A fresh 6-digit code from your own authenticator app confirms this change.')}
           value={form.code}
           onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
           error={errors.code}

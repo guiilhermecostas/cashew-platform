@@ -3,8 +3,10 @@ import type { PaymentDto } from '@cashew/shared';
 import { Banner, Button, ConfirmDialog, CopyButton, Drawer, Skeleton, useToast } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { isApiError } from '../../lib/api';
-import { formatDateTime, humanize, money } from '../../lib/format';
+import { t } from '../../i18n';
+import { formatDateTime, money } from '../../lib/format';
 import { useAccess } from '../../lib/access';
+import { SimulateChargebackDialog } from '../chargebacks/SimulateChargebackDialog';
 import { usePayment, useRefundPayment } from './api';
 import { StatusBadge } from './meta';
 import { MethodCell } from './MethodLogo';
@@ -28,7 +30,7 @@ export function PaymentDrawer({ paymentId, preview, onClose }: PaymentDrawerProp
     if (!confirming) onClose();
   };
   return (
-    <Drawer open={open} onClose={close} title="Payment details">
+    <Drawer open={open} onClose={close} title={t('Payment details')}>
       {paymentId && (
         <DrawerBody
           key={paymentId}
@@ -61,7 +63,10 @@ interface BodyProps {
 }
 
 function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyProps) {
-  const mayRefund = useAccess().can('payments:refund'); // seeing a payment is not the same as sending the money back
+  const { can } = useAccess();
+  const mayRefund = can('payments:refund'); // seeing a payment is not the same as sending the money back
+  const maySimulate = can('chargebacks:respond'); // a test chargeback, to try answering one
+  const [simulating, setSimulating] = useState(false);
   const q = usePayment(id, preview);
   const refund = useRefundPayment();
   const { toast } = useToast();
@@ -73,13 +78,18 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
     return (
       <div className="stack">
         {missing ? (
-          <Banner tone="warn" title="Payment not found">
-            It may belong to a different environment. Check the Test / Live switch.
+          <Banner tone="warn" title={t('Payment not found')}>
+            {t('It may belong to a different environment. Check the Test / Live switch.')}
           </Banner>
         ) : (
-          <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load this payment" />
+          <ErrorState
+            error={q.error}
+            onRetry={() => void q.refetch()}
+            retrying={q.isFetching}
+            title={t('We could not load this payment')}
+          />
         )}
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>{t('Close')}</Button>
       </div>
     );
   }
@@ -98,11 +108,15 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
     refund.mutate(p.id, {
       onSuccess: () => {
         setConfirming(false);
-        toast({ title: 'Payment refunded', description: `${money(p.amount, p.currency)} returned to the customer.`, tone: 'good' });
+        toast({
+          title: t('Payment refunded'),
+          description: t('{amount} returned to the customer.', { amount: money(p.amount, p.currency) }),
+          tone: 'good',
+        });
       },
       onError: (e) => {
         setConfirming(false);
-        setRefundError(isApiError(e) ? e.message : 'The refund failed. Please try again.');
+        setRefundError(isApiError(e) ? e.message : t('The refund failed. Please try again.'));
       },
     });
   };
@@ -119,59 +133,67 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
 
       <div aria-live="polite">
         {refundError && (
-          <Banner tone="bad" title="Refund not completed">
+          <Banner tone="bad" title={t('Refund not completed')}>
             {refundError}
           </Banner>
         )}
         {p.method === 'mbway' && p.status === 'succeeded' && (
           <Banner tone="info">
-            MB WAY payments cannot be refunded here. The amount above is what you receive, before fees; the VAT is not part of it.
+            {t('MB WAY payments cannot be refunded here. The amount above is what you receive, before fees; the VAT is not part of it.')}
           </Banner>
         )}
         {p.status === 'refunded' && !refundError && (
-          <Banner tone="info">This payment was refunded. The processing fee is not returned.</Banner>
+          <Banner tone="info">{t('This payment was refunded. The processing fee is not returned.')}</Banner>
         )}
       </div>
 
       <dl className="dl">
-        <Row label="Payment ID">
+        <Row label={t('Payment ID')}>
           <span className="row">
             <code className="mono">{p.id}</code>
-            <CopyButton value={p.id} label="Copy ID" />
+            <CopyButton value={p.id} label={t('Copy ID')} />
           </span>
         </Row>
-        <Row label="Amount">{money(p.amount, p.currency)}</Row>
+        <Row label={t('Amount')}>{money(p.amount, p.currency)}</Row>
         {p.customerTotal !== undefined && (
           <>
-            <Row label="VAT paid by the customer">{money(p.vatAmount ?? 0, p.currency)}</Row>
-            <Row label="Customer paid">{money(p.customerTotal, p.currency)}</Row>
+            <Row label={t('VAT paid by the customer')}>{money(p.vatAmount ?? 0, p.currency)}</Row>
+            <Row label={t('Customer paid')}>{money(p.customerTotal, p.currency)}</Row>
           </>
         )}
-        <Row label="Fee">{money(p.fee, p.currency)}</Row>
-        <Row label="Net">{money(p.net, p.currency)}</Row>
-        <Row label="Currency">{p.currency}</Row>
-        <Row label="Method">
+        <Row label={t('Fee')}>{money(p.fee, p.currency)}</Row>
+        <Row label={t('Net')}>{money(p.net, p.currency)}</Row>
+        <Row label={t('Currency')}>{p.currency}</Row>
+        <Row label={t('Method')}>
           <MethodCell method={p.method} brand={p.cardBrand} />
         </Row>
-        <Row label="Customer">{p.customerEmail ?? <span className="muted">—</span>}</Row>
-        <Row label="Description">{p.description ?? <span className="muted">—</span>}</Row>
-        <Row label="Environment">{humanize(p.mode)}</Row>
+        <Row label={t('Customer')}>{p.customerEmail ?? <span className="muted">—</span>}</Row>
+        <Row label={t('Description')}>{p.description ?? <span className="muted">—</span>}</Row>
+        <Row label={t('Environment')}>{p.mode === 'live' ? t('Live') : t('Test')}</Row>
         {p.failureCode && (
-          <Row label="Failure code">
+          <Row label={t('Failure code')}>
             <code className="mono">{p.failureCode}</code>
           </Row>
         )}
-        <Row label="Created">{formatDateTime(p.createdAt)}</Row>
+        <Row label={t('Created')}>{formatDateTime(p.createdAt)}</Row>
       </dl>
 
       {mayRefund && canRefund(p) && (
         <div className="row">
           <Button variant="danger" onClick={() => setConfirming(true)}>
-            Refund payment
+            {t('Refund payment')}
           </Button>
-          <span className="muted small">Test payments only.</span>
+          <span className="muted small">{t('Test payments only.')}</span>
         </div>
       )}
+
+      {maySimulate && p.mode === 'test' && p.status === 'succeeded' && (
+        <div className="row">
+          <Button onClick={() => setSimulating(true)}>{t('Simulate a chargeback')}</Button>
+          <span className="muted small">{t('Test payments only.')}</span>
+        </div>
+      )}
+      {maySimulate && <SimulateChargebackDialog payment={p} open={simulating} onClose={() => setSimulating(false)} />}
 
       <ConfirmDialog
         open={confirming}
@@ -179,9 +201,12 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         onConfirm={doRefund}
         loading={refund.isPending}
         danger
-        confirmLabel={`Refund ${money(p.amount, p.currency)}`}
-        title="Refund this payment?"
-        description={`The full ${money(p.amount, p.currency)} will be returned to the customer. The ${money(p.fee, p.currency)} processing fee is not refunded. This cannot be undone.`}
+        confirmLabel={t('Refund {amount}', { amount: money(p.amount, p.currency) })}
+        title={t('Refund this payment?')}
+        description={t(
+          'The full {amount} will be returned to the customer. The {fee} processing fee is not refunded. This cannot be undone.',
+          { amount: money(p.amount, p.currency), fee: money(p.fee, p.currency) },
+        )}
       />
     </div>
   );

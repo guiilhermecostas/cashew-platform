@@ -9,6 +9,7 @@ import {
 } from '@cashew/shared';
 import { AccountBlockedNotice } from '../../components/AccountBlockedNotice';
 import { Banner, Button, Dialog, Input, Segmented, Select, useToast, CopyButton } from '../../components/ui';
+import { t, tServer } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
@@ -19,17 +20,17 @@ import { validatePaymentAmount } from './validation';
 
 /** How the link can be paid. MB WAY (EUR only) adds 23% VAT on top of the amount, paid by the customer. */
 type Methods = 'card' | 'mbway' | 'both';
-const METHOD_OPTIONS: Array<{ value: Methods; label: string }> = [
-  { value: 'card', label: 'Card' },
-  { value: 'mbway', label: 'MB WAY' },
-  { value: 'both', label: 'Card and MB WAY' },
+const methodOptions = (): Array<{ value: Methods; label: string }> => [
+  { value: 'card', label: t('Card') },
+  { value: 'mbway', label: t('MB WAY') },
+  { value: 'both', label: t('Card and MB WAY') },
 ];
 
 type Outcome = CreateTestPaymentRequest['outcome'];
-const OUTCOMES: Array<{ value: Outcome; label: string }> = [
-  { value: 'succeeded', label: 'Succeeds' },
-  { value: 'failed', label: 'Fails' },
-  { value: 'random', label: 'Random (90% succeed)' },
+const outcomes = (): Array<{ value: Outcome; label: string }> => [
+  { value: 'succeeded', label: t('Succeeds') },
+  { value: 'failed', label: t('Fails') },
+  { value: 'random', label: t('Random (90% succeed)') },
 ];
 
 export interface CreatePaymentDialogProps {
@@ -84,7 +85,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
     if (withEmail && email.trim()) {
       const r = emailSchema.safeParse(email);
       emailOk = r.success;
-      setEmailError(r.success ? undefined : (r.error.issues[0]?.message ?? 'Enter a valid email address'));
+      setEmailError(r.success ? undefined : tServer(r.error.issues[0]?.message ?? t('Enter a valid email address')));
     } else setEmailError(undefined);
     return v.ok && emailOk ? v.minor : null;
   };
@@ -92,7 +93,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
   const onError = (err: unknown) => {
     if (isApiError(err) && err.fields?.amount) setAmountError(err.fields.amount);
     else if (isApiError(err) && err.fields?.customerEmail) setEmailError(err.fields.customerEmail);
-    else setFormError(isApiError(err) ? err.message : 'Could not create the payment.');
+    else setFormError(isApiError(err) ? err.message : t('Could not create the payment.'));
   };
 
   const submit = (e: FormEvent) => {
@@ -128,7 +129,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
       {
         onSuccess: (p) => {
           toast({
-            title: p.status === 'failed' ? 'Simulated payment added (failed)' : 'Simulated payment added',
+            title: p.status === 'failed' ? t('Simulated payment added (failed)') : t('Simulated payment added'),
             description: `${money(p.amount, p.currency)} · ${p.id}`,
             tone: 'good',
           });
@@ -146,24 +147,24 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
     <Dialog
       open
       onClose={onClose}
-      title="Create payment"
+      title={t('Create payment')}
       description={
         test
-          ? 'Creates a checkout link your customer can pay. Test mode: no real money moves.'
-          : 'Creates a checkout link your customer can pay with a card. Live mode: real money moves.'
+          ? t('Creates a checkout link your customer can pay. Test mode: no real money moves.')
+          : t('Creates a checkout link your customer can pay with a card. Live mode: real money moves.')
       }
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('Cancel')}</Button>
           <Button
             variant="primary"
             type="submit"
             form="create-payment-form"
             loading={createSession.isPending}
-            loadingLabel="Creating payment"
+            loadingLabel={t('Creating payment')}
             disabled={blocked}
           >
-            Create payment link
+            {t('Create payment link')}
           </Button>
         </>
       }
@@ -173,45 +174,51 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
         {formError && <Banner tone="bad">{formError}</Banner>}
         <div className="form-row form-row-seg">
           <Input
-            label="Amount"
+            label={t('Amount')}
             name="amount"
             inputMode="decimal"
             autoComplete="off"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             error={amountError}
-            hint="In major units, e.g. 25.00 (minimum 0.50)"
+            hint={t('In major units, e.g. 25.00 (minimum 0.50)')}
             required
             data-autofocus
           />
           <div className="field">
-            <span className="field-label">Currency</span>
-            <Segmented label="Currency" value={currency} onChange={setCurrency} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+            <span className="field-label">{t('Currency')}</span>
+            <Segmented
+              label={t('Currency')}
+              value={currency}
+              onChange={setCurrency}
+              options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+            />
           </div>
         </div>
         {currency === 'EUR' && (
           <div className="field">
-            <span className="field-label">Payment methods</span>
-            <Segmented label="Payment methods" value={methods} onChange={setMethods} options={METHOD_OPTIONS} />
+            <span className="field-label">{t('Payment methods')}</span>
+            <Segmented label={t('Payment methods')} value={methods} onChange={setMethods} options={methodOptions()} />
             {offersMbway && (
               <span className="field-hint">
-                MB WAY (Portugal) adds 23% VAT on top of the amount; the customer pays it and you receive the amount you entered, before
-                fees.
+                {t(
+                  'MB WAY (Portugal) adds 23% VAT on top of the amount; the customer pays it and you receive the amount you entered, before fees.',
+                )}
               </span>
             )}
           </div>
         )}
         <Input
-          label="Description"
+          label={t('Description')}
           name="description"
           autoComplete="off"
           maxLength={200}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          hint="Optional. Shown to the customer at checkout."
+          hint={t('Optional. Shown to the customer at checkout.')}
         />
         <Input
-          label="Customer email"
+          label={t('Customer email')}
           name="customerEmail"
           type="email"
           autoComplete="off"
@@ -219,25 +226,27 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={emailError}
-          hint="Optional"
+          hint={t('Optional')}
         />
         {test && (
           <details className="simulate">
-            <summary>Add a simulated payment instantly (no checkout)</summary>
+            <summary>{t('Add a simulated payment instantly (no checkout)')}</summary>
             <div className="stack stack-3">
               <p className="muted small">
-                Skips the checkout page and records a payment right away, using the amount, currency and description above. Test mode only.
+                {t(
+                  'Skips the checkout page and records a payment right away, using the amount, currency and description above. Test mode only.',
+                )}
               </p>
               <div className="row wrap" style={{ alignItems: 'flex-end' }}>
                 <Select
-                  label="Outcome"
+                  label={t('Outcome')}
                   name="outcome"
                   value={outcome}
                   onChange={(e) => setOutcome(e.target.value as Outcome)}
-                  options={OUTCOMES}
+                  options={outcomes()}
                 />
-                <Button onClick={addSimulated} loading={simulate.isPending} loadingLabel="Adding simulated payment" disabled={blocked}>
-                  Add simulated payment
+                <Button onClick={addSimulated} loading={simulate.isPending} loadingLabel={t('Adding simulated payment')} disabled={blocked}>
+                  {t('Add simulated payment')}
                 </Button>
               </div>
             </div>
@@ -264,39 +273,43 @@ function Created({
     <Dialog
       open
       onClose={onClose}
-      title="Payment link ready"
-      description={`${money(session.amount, session.currency)} · ${test ? 'Test mode' : 'Live mode'}. Share the link or open the checkout yourself.`}
+      title={t('Payment link ready')}
+      description={
+        test
+          ? t('{amount} · Test mode. Share the link or open the checkout yourself.', { amount: money(session.amount, session.currency) })
+          : t('{amount} · Live mode. Share the link or open the checkout yourself.', { amount: money(session.amount, session.currency) })
+      }
       footer={
         <>
-          <Button onClick={onAnother}>Create another</Button>
+          <Button onClick={onAnother}>{t('Create another')}</Button>
           <Button variant="primary" onClick={onClose} data-autofocus>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
     >
       <div className="stack">
         <div className="field">
-          <span className="field-label">Checkout link</span>
+          <span className="field-label">{t('Checkout link')}</span>
           <div className="row copyable-row">
-            <code className="mono copy-url" aria-label="Checkout link">
+            <code className="mono copy-url" aria-label={t('Checkout link')}>
               {session.checkoutUrl}
             </code>
-            <CopyButton value={href ?? session.checkoutUrl} label="Copy checkout link" variant="secondary" />
+            <CopyButton value={href ?? session.checkoutUrl} label={t('Copy checkout link')} variant="secondary" />
           </div>
         </div>
         {href && (
           <a className="btn btn-primary" href={href} target="_blank" rel="noopener noreferrer">
-            Open checkout
+            {t('Open checkout')}
           </a>
         )}
         <p className="muted small">
-          The payment appears in Payments once the customer has paid (or the card is declined). Until then it is only a link.
+          {t('The payment appears in Payments once the customer has paid (or the card is declined). Until then it is only a link.')}
         </p>
         {test && (
           <>
-            <Banner tone="warn" title="Test mode — no real money moves">
-              Use a test card on the checkout page:
+            <Banner tone="warn" title={t('Test mode — no real money moves')}>
+              {t('Use a test card on the checkout page:')}
             </Banner>
             <TestCardsPanel limit={3} headingLevel={3} />
           </>

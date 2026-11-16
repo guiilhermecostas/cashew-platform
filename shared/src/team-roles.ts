@@ -8,6 +8,8 @@ export const TEAM_PERMISSIONS = [
   'payments:read',
   'payments:create',
   'payments:refund',
+  'chargebacks:read',
+  'chargebacks:respond',
   'balances:read',
   'payouts:request',
   'wallets:read',

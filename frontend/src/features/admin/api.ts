@@ -2,6 +2,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import type { z } from 'zod';
 import {
   AcquirerSaveResultSchema,
+  AdminChargebackDetailSchema,
+  AdminChargebackPageSchema,
   MbwayAcquirerSaveResultSchema,
   MbwayAcquirerStatusSchema,
   AcquirerStatusSchema,
@@ -28,7 +30,10 @@ import {
   type MbwayAcquirerKeysRequest,
   type AcquirerProvider,
   type AcquirerRemoveRequest,
+  type AdminChargebackDecision,
+  type AdminChargebackRegister,
   type AdminFeePreviewQuery,
+  type AdminListChargebacksQuery,
   type AdminFeeRuleUpsert,
   type AdminListAuditQuery,
   type AdminListMerchantsQuery,
@@ -245,3 +250,22 @@ export const verifyMbwayCredentials = (body: MbwayAcquirerKeysRequest) =>
   adminPost('/acquirer/mbway/verify', body, { schema: MbwayAcquirerSaveResultSchema, expect401: true });
 export const removeMbwayCredentials = (body: AcquirerRemoveRequest) =>
   api(`${ADMIN_BASE}/acquirer/mbway`, { method: 'DELETE', body, realm: 'admin', expect401: true });
+
+// ── chargebacks (ADR-0029) ──────────────────────────────────────────────────
+export const useChargebacks = (q: Omit<AdminListChargebacksQuery, 'cursor'>) =>
+  usePagedList(['chargebacks'], '/chargebacks', AdminChargebackPageSchema, { ...q }, { sensitive: true });
+
+export const useChargeback = (id: string) =>
+  useQuery({
+    queryKey: [ADMIN_KEY, 'chargeback', id],
+    queryFn: ({ signal }) => adminGet(`/chargebacks/${enc(id)}`, { schema: AdminChargebackDetailSchema, signal }),
+    ...SENSITIVE,
+  });
+
+// Each one needs the step-up (a recent authenticator code, see StaffActionDialog). The merchant's answer is never sent from here.
+export const registerChargeback = (body: AdminChargebackRegister) =>
+  adminPost('/chargebacks', body, { schema: AdminChargebackDetailSchema });
+export const decideChargeback = (id: string, body: AdminChargebackDecision) =>
+  adminPost(`/chargebacks/${enc(id)}/decision`, body, { schema: AdminChargebackDetailSchema });
+export const addChargebackNote = (id: string, text: string) =>
+  adminPost(`/chargebacks/${enc(id)}/notes`, { text }, { schema: AdminChargebackDetailSchema });

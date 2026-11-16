@@ -8,6 +8,8 @@ import {
   type OverviewDto,
   type PaymentMethod,
 } from '@cashew/shared';
+import { numberFormatter } from '../../lib/format';
+import { tn } from '../../i18n';
 
 /** Percentage change vs the previous period, or null when there is no previous volume to compare with. Integer inputs (minor units). */
 export function percentChange(current: number, previous: number): number | null {
@@ -33,7 +35,7 @@ export function defaultCurrency(o: OverviewDto): Currency {
 /** "—" when nothing was processed, otherwise e.g. "96.7%". successRate is a 0..1 fraction. */
 export function formatSuccessRate(c: Pick<OverviewCurrencyDto, 'successRate' | 'failedCount' | 'succeededCount'>): string {
   if (c.successRate === 0 && c.failedCount === 0 && c.succeededCount === 0) return '—';
-  return `${(c.successRate * 100).toFixed(1)}%`;
+  return `${numberFormatter({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(c.successRate * 100)}%`;
 }
 
 /** Axis label without ".00" noise: "$1,200.00" -> "$1,200". */
@@ -79,4 +81,4 @@ export function methodRows(c: Pick<OverviewCurrencyDto, 'cardBrands' | 'methods'
 }
 
 /** "1 transaction" / "12 transactions". */
-export const countLabel = (n: number, noun = 'transaction') => `${n} ${noun}${n === 1 ? '' : 's'}`;
+export const countLabel = (n: number) => tn(n, '{n} transaction', '{n} transactions');

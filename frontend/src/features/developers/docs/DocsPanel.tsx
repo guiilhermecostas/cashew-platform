@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../../../components/ui';
+import { loadDocs, rich, useLocale } from '../../../i18n';
 import { useMediaQuery, usePersistentState } from '../../../lib/hooks';
 import { useMode } from '../../../lib/mode';
 import { LANGS, buildDocTree, buildPanel, resolveTopicId, type Lang } from './content';
@@ -10,6 +11,7 @@ import { DocsNav } from './DocsNav';
 import { TopicView } from './Render';
 import { SearchResults } from './SearchResults';
 import { Toc } from './Toc';
+import { t, tr } from './tr';
 import { useScrollSpy } from './useScrollSpy';
 import './docs.css';
 
@@ -31,8 +33,8 @@ function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string };
         onGo(topic.id);
       }}
     >
-      <span className="muted small">{dir === 'prev' ? 'Previous' : 'Next'}</span>
-      <b>{topic.title}</b>
+      <span className="muted small">{dir === 'prev' ? t('Previous') : t('Next')}</span>
+      <b>{tr(topic.title)}</b>
     </a>
   );
 }
@@ -45,6 +47,19 @@ function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string };
  */
 export function DocsPanel() {
   const { mode } = useMode();
+  // The prose of the documentation is its own catalogue (a separate chunk): it is fetched when this tab opens, and the text waits for it, so nothing flashes in English.
+  const { locale } = useLocale();
+  const [textsReady, setTextsReady] = useState(locale === 'en');
+  useEffect(() => {
+    if (textsReady) return;
+    let live = true;
+    void loadDocs(locale)
+      .catch(() => undefined) // offline or a stale build: the documentation is shown in English
+      .finally(() => live && setTextsReady(true));
+    return () => {
+      live = false;
+    };
+  }, [locale, textsReady]);
   // The preferred language is a harmless UI preference: it may be remembered in this browser.
   const [lang, setLang] = usePersistentState<Lang>('cw.docs.lang', 'curl', LANGS);
   const base = useMemo(() => window.location.origin, []);
@@ -156,6 +171,8 @@ export function DocsPanel() {
   const ctx = useMemo(() => ({ lang, setLang, mode, base, goto, hrefFor, panel }), [lang, setLang, mode, base, goto, hrefFor, panel]);
   const nav = <DocsNav tree={tree} topicId={topicId} onNavigate={() => setBrowse(false)} />;
 
+  if (!textsReady) return <div className="skeleton" style={{ height: 240 }} aria-busy="true" />;
+
   return (
     <DocsContext.Provider value={ctx}>
       <div className={`docs${showPanel ? ' docs-3' : ''}`} ref={root}>
@@ -166,8 +183,8 @@ export function DocsPanel() {
               ref={search}
               type="search"
               className="control"
-              aria-label="Search the documentation"
-              placeholder="Search topics, endpoints, error codes…  (press / )"
+              aria-label={t('Search the documentation')}
+              placeholder={t('Search topics, endpoints, error codes…  (press / )')}
               autoComplete="off"
               spellCheck={false}
               value={raw}
@@ -188,8 +205,12 @@ export function DocsPanel() {
             </kbd>
           </div>
           <p className="docs-mode muted small">
-            Snippets are for <b>{mode === 'test' ? 'Test' : 'Live'} mode</b>: use an{' '}
-            <code className="mono">{mode === 'test' ? 'sk_test_' : 'sk_live_'}</code> key.
+            {rich(
+              mode === 'test'
+                ? 'Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key.'
+                : 'Snippets are for <b>Live mode</b>: use an <code>sk_live_</code> key.',
+              { b: (c) => <b>{c}</b>, code: (c) => <code className="mono">{c}</code> },
+            )}
           </p>
         </div>
 
@@ -205,9 +226,9 @@ export function DocsPanel() {
               onClick={() => setBrowse((v) => !v)}
             >
               <span>
-                <span className="muted small">Browse topics</span>
+                <span className="muted small">{t('Browse topics')}</span>
                 <b>
-                  {group.title} › {topic.title}
+                  {tr(group.title)} › {tr(topic.title)}
                 </b>
               </span>
               <Icon name="chevron" size={16} />
@@ -221,7 +242,7 @@ export function DocsPanel() {
             <SearchResults tree={tree} query={query} onClear={clear} onOpen={() => setRaw('')} />
           ) : (
             <>
-              <article className={`docs-article${showPanel ? ' has-panel' : ''}`} aria-label="API documentation">
+              <article className={`docs-article${showPanel ? ' has-panel' : ''}`} aria-label={t('API documentation')}>
                 <div className="docs-main">
                   <TopicView
                     key={topic.id}
@@ -232,14 +253,14 @@ export function DocsPanel() {
                 </div>
                 {showPanel && <CodePanel requests={model.requests} responses={model.responses} selection={selection} onSelect={select} />}
               </article>
-              <nav className="docs-pager" aria-label="Previous and next topics">
+              <nav className="docs-pager" aria-label={t('Previous and next topics')}>
                 {prev ? <PagerLink topic={prev} dir="prev" onGo={goto} /> : <span />}
                 {next && <PagerLink topic={next} dir="next" onGo={goto} />}
               </nav>
             </>
           )}
           <p className="sr-only" role="status" aria-live="polite">
-            {query ? 'Search results shown' : ''}
+            {query ? t('Search results shown') : ''}
           </p>
         </div>
       </div>

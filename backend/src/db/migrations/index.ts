@@ -13,6 +13,7 @@ import { m0013 } from './0013_crypto_audit_privacy.js';
 import { m0014 } from './0014_staff_invites.js';
 import { m0015 } from './0015_team.js';
 import { m0016 } from './0016_webhook_logs.js';
+import { m0017 } from './0017_chargebacks.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -31,4 +32,5 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0014_staff_invites', sql: m0014 },
   { id: '0015_team', sql: m0015 },
   { id: '0016_webhook_logs', sql: m0016 },
+  { id: '0017_chargebacks', sql: m0017 },
 ];

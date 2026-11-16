@@ -1,4 +1,4 @@
-import { KPI_DECLINE_LABELS, safeRatio, type KpiPaymentsReport } from '@cashew/shared';
+import { safeRatio, type KpiPaymentsReport } from '@cashew/shared';
 import { formatNumber } from '../../../lib/format';
 import { formatRate, percentDelta, pointsDelta } from '../format';
 import { SectionCard, Tile, share } from '../parts';
@@ -6,15 +6,17 @@ import { BreakdownBlock, TrendBlock, againstText, brandName, methodName, type Br
 import { ReportFrame } from '../ReportFrame';
 import { useKpiReport } from '../reportApi';
 import { useKpiFilters } from '../useKpiFilters';
+import { t, tc } from '../../../i18n';
+import { declineLabel } from '../sharedTexts';
 
 const rate = (a: number, r: number) => safeRatio(a, a + r);
 
 function PaymentsView({ r }: { r: KpiPaymentsReport }) {
-  const t = r.totals.current;
+  const tot = r.totals.current;
   const p = r.totals.previous;
   const against = againstText(r.meta);
   const f = r.funnel;
-  const attempts = t.approved + t.rejected;
+  const attempts = tot.approved + tot.rejected;
   const split = (list: KpiPaymentsReport['byMethod'], name: (k: string) => string): BreakdownRow[] =>
     list.map((m) => ({
       key: m.key,
@@ -29,62 +31,62 @@ function PaymentsView({ r }: { r: KpiPaymentsReport }) {
       ],
     }));
   const cols = [
-    { header: 'Approved', align: 'right' as const },
-    { header: 'Rejected', align: 'right' as const },
-    { header: 'Approval rate', align: 'right' as const },
-    { header: 'vs comparison', align: 'right' as const },
+    { header: tc('count', 'Approved'), align: 'right' as const },
+    { header: tc('count', 'Rejected'), align: 'right' as const },
+    { header: t('Approval rate'), align: 'right' as const },
+    { header: t('vs comparison'), align: 'right' as const },
   ];
   const reasons: BreakdownRow[] = r.reasons.map((x) => ({
     key: x.reason,
-    label: KPI_DECLINE_LABELS[x.reason],
+    label: declineLabel(x.reason),
     value: x.count,
-    display: `${formatNumber(x.count)} · ${share(x.count, t.rejected)}`,
-    cells: [formatNumber(x.count), share(x.count, t.rejected), x.previousCount === null ? '—' : formatNumber(x.previousCount)],
+    display: `${formatNumber(x.count)} · ${share(x.count, tot.rejected)}`,
+    cells: [formatNumber(x.count), share(x.count, tot.rejected), x.previousCount === null ? '—' : formatNumber(x.previousCount)],
   }));
   return (
     <>
       <div className="kpi-tiles">
         <Tile
-          label="Approval rate"
-          value={formatRate(rate(t.approved, t.rejected))}
-          delta={p ? pointsDelta(rate(t.approved, t.rejected), rate(p.approved, p.rejected), 'up', against) : undefined}
-          caption="Approved of all attempts"
+          label={t('Approval rate')}
+          value={formatRate(rate(tot.approved, tot.rejected))}
+          delta={p ? pointsDelta(rate(tot.approved, tot.rejected), rate(p.approved, p.rejected), 'up', against) : undefined}
+          caption={t('Approved of all attempts')}
         />
         <Tile
-          label="Approved payments"
-          value={formatNumber(t.approved)}
-          delta={p ? percentDelta(t.approved, p.approved, 'up', against) : undefined}
+          label={t('Approved payments')}
+          value={formatNumber(tot.approved)}
+          delta={p ? percentDelta(tot.approved, p.approved, 'up', against) : undefined}
         />
         <Tile
-          label="Rejected payments"
-          value={formatNumber(t.rejected)}
-          delta={p ? percentDelta(t.rejected, p.rejected, 'down', against) : undefined}
+          label={t('Rejected payments')}
+          value={formatNumber(tot.rejected)}
+          delta={p ? percentDelta(tot.rejected, p.rejected, 'down', against) : undefined}
         />
         <Tile
-          label="Checkout links created"
+          label={t('Checkout links created')}
           value={formatNumber(f.created)}
           delta={f.previous ? percentDelta(f.created, f.previous.created, 'up', against) : undefined}
         />
         <Tile
-          label="Link conversion"
+          label={t('Link conversion')}
           value={formatRate(safeRatio(f.approved, f.created))}
-          caption="Links that ended in an approved payment"
+          caption={t('Links that ended in an approved payment')}
         />
       </div>
       <SectionCard
         id="kpi-pay-trend"
-        title="Approval rate over time"
-        help="Buckets without any attempt are left blank."
-        empty={attempts === 0 ? 'No payment attempts match these filters in this period.' : null}
+        title={t('Approval rate over time')}
+        help={t('Buckets without any attempt are left blank.')}
+        empty={attempts === 0 ? t('No payment attempts match these filters in this period.') : null}
       >
         <TrendBlock
-          title="Approval rate"
-          caption="Approval rate over time"
+          title={t('Approval rate')}
+          caption={t('Approval rate over time')}
           meta={r.meta}
           current={r.series}
           compare={r.compareSeries}
           metric={{
-            name: 'Approval rate',
+            name: t('Approval rate'),
             get: (x) => {
               const v = rate(x.approved, x.rejected);
               return v === null ? null : Math.round(v * 1000) / 10;
@@ -92,46 +94,46 @@ function PaymentsView({ r }: { r: KpiPaymentsReport }) {
             format: (v) => `${Math.round(v)}%`,
           }}
           extra={[
-            { header: 'Approved', get: (x) => formatNumber(x.approved) },
-            { header: 'Rejected', get: (x) => formatNumber(x.rejected) },
+            { header: tc('count', 'Approved'), get: (x) => formatNumber(x.approved) },
+            { header: tc('count', 'Rejected'), get: (x) => formatNumber(x.rejected) },
           ]}
           height={190}
         />
       </SectionCard>
       <SectionCard
         id="kpi-pay-reasons"
-        title="Why payments were rejected"
-        help="Neutral reasons, never raw issuer codes."
-        empty={t.rejected === 0 && (p?.rejected ?? 0) === 0 ? 'No rejected payments in this period.' : null}
+        title={t('Why payments were rejected')}
+        help={t('Neutral reasons, never raw issuer codes.')}
+        empty={tot.rejected === 0 && (p?.rejected ?? 0) === 0 ? t('No rejected payments in this period.') : null}
       >
         <BreakdownBlock
-          title="Decline reasons"
-          caption="Rejected payments by reason"
+          title={t('Decline reasons')}
+          caption={t('Rejected payments by reason')}
           first="Reason"
           columns={[
-            { header: 'Rejected', align: 'right' },
-            { header: 'Share', align: 'right' },
-            { header: 'Comparison', align: 'right' },
+            { header: tc('count', 'Rejected'), align: 'right' },
+            { header: t('Share'), align: 'right' },
+            { header: t('Comparison'), align: 'right' },
           ]}
           rows={reasons}
         />
       </SectionCard>
       <SectionCard
         id="kpi-pay-split"
-        title="Approval by method and card network"
-        help="Which payment types are approved most often."
-        empty={attempts === 0 ? 'Nothing to split yet.' : null}
+        title={t('Approval by method and card network')}
+        help={t('Which payment types are approved most often.')}
+        empty={attempts === 0 ? t('Nothing to split yet.') : null}
       >
         <BreakdownBlock
-          title="Payment method"
-          caption="Approval by payment method"
+          title={t('Payment method')}
+          caption={t('Approval by payment method')}
           first="Method"
           columns={cols}
           rows={split(r.byMethod, methodName)}
         />
         <BreakdownBlock
-          title="Card network"
-          caption="Approval by card network"
+          title={t('Card network')}
+          caption={t('Approval by card network')}
           first="Network"
           columns={cols}
           rows={split(r.byBrand, brandName)}
@@ -139,18 +141,18 @@ function PaymentsView({ r }: { r: KpiPaymentsReport }) {
       </SectionCard>
       <SectionCard
         id="kpi-pay-funnel"
-        title="Checkout links"
-        help="What became of the links created in this period. Only the amount filter applies here."
-        empty={f.created === 0 ? 'No checkout links were created in this period.' : null}
+        title={t('Checkout links')}
+        help={t('What became of the links created in this period. Only the amount filter applies here.')}
+        empty={f.created === 0 ? t('No checkout links were created in this period.') : null}
       >
         <dl className="kpi-funnel">
           {[
-            ['Created', f.created],
-            ['Still open', f.open],
-            ['Expired unpaid', f.expired],
-            ['Reached a payment attempt', f.attempted],
-            ['Approved', f.approved],
-            ['Declined', f.rejected],
+            [tc('links', 'Created'), f.created],
+            [t('Still open'), f.open],
+            [t('Expired unpaid'), f.expired],
+            [t('Reached a payment attempt'), f.attempted],
+            [tc('links', 'Approved'), f.approved],
+            [tc('links', 'Declined'), f.rejected],
           ].map(([k, v]) => (
             <div key={k as string}>
               <dt>{k}</dt>

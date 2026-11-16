@@ -106,6 +106,7 @@ describe('navigation per role', () => {
       'Overview',
       'Merchants',
       'Payments',
+      'Chargebacks',
       'Verifications',
       'Withdrawals',
       'Payout wallets',

@@ -25,7 +25,14 @@ export interface GatewayRefund {
 
 /** What a gateway webhook means for us, independent of the provider's wire format. */
 export type GatewayEventType =
-  'payment_succeeded' | 'payment_failed' | 'payment_canceled' | 'payment_refunded' | 'card_details' | 'ignored';
+  | 'payment_succeeded'
+  | 'payment_failed'
+  | 'payment_canceled'
+  | 'payment_refunded'
+  | 'card_details'
+  | 'dispute_opened'
+  | 'dispute_closed'
+  | 'ignored';
 export interface GatewayEvent {
   /** Provider event id (dedupe key). */
   id: string;
@@ -41,6 +48,10 @@ export interface GatewayEvent {
   failureCode: string | null;
   /** payment_refunded: total refunded so far on the payment (minor units). */
   refundedAmount: number;
+  /** dispute_opened / dispute_closed: the provider's own id of the dispute (our dedupe key), the neutral reason, and how it ended. */
+  disputeId: string | null;
+  disputeReason: string | null;
+  disputeOutcome: 'won' | 'lost' | null;
   /** Our own references echoed back by the provider (cashew_payment_id / cashew_mode), if present. */
   paymentId: string | null;
   mode: string | null;

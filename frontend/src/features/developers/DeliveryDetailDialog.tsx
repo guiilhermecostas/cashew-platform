@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { WebhookAttemptDto } from '@cashew/shared';
 import { Badge, Banner, Button, CopyButton, Dialog, Spinner } from '../../components/ui';
+import { t, tc } from '../../i18n';
 import { formatDateTime, formatRelative } from '../../lib/format';
 import { deliveryKey, getDeliveryDetail } from './api';
 import { ERROR_TEXT, attemptSucceeded, deliveryLabel, deliveryTone, noAnswerText, noBodyText, outcomeText } from './deliveryText';
@@ -11,7 +12,7 @@ function Answer({ a }: { a: WebhookAttemptDto }) {
   const r = a.response;
   return (
     <div className="attempt-answer">
-      <div className="small muted">Answer from your server (shown as plain text)</div>
+      <div className="small muted">{t('Answer from your server (shown as plain text)')}</div>
       {(r.contentType || r.location) && (
         <dl className="kv small">
           {r.contentType && (
@@ -30,10 +31,10 @@ function Answer({ a }: { a: WebhookAttemptDto }) {
       )}
       {r.body !== null ? (
         <>
-          <pre className="response-body" tabIndex={0} aria-label={`Response body of attempt ${a.attempt}`}>
+          <pre className="response-body" tabIndex={0} aria-label={t('Response body of attempt {attempt}', { attempt: a.attempt })}>
             {r.body}
           </pre>
-          {r.truncated && <p className="small muted">(truncated)</p>}
+          {r.truncated && <p className="small muted">{t('(truncated)')}</p>}
         </>
       ) : (
         <p className="small muted">{noBodyText(r.contentType)}</p>
@@ -47,17 +48,17 @@ function Attempt({ a }: { a: WebhookAttemptDto }) {
   return (
     <li className="attempt">
       <div className="attempt-head">
-        <strong>Attempt {a.attempt}</strong>
-        <Badge tone={ok ? 'good' : 'bad'}>{ok ? 'Succeeded' : 'Failed'}</Badge>
+        <strong>{t('Attempt {attempt}', { attempt: a.attempt })}</strong>
+        <Badge tone={ok ? 'good' : 'bad'}>{ok ? tc('delivery attempt', 'Succeeded') : tc('delivery attempt', 'Failed')}</Badge>
         <span className="small muted">
           <time dateTime={a.at}>{formatDateTime(a.at)}</time>
           {a.durationMs !== null && ` · ${a.durationMs} ms`}
         </span>
       </div>
       <div className="small">
-        {[a.responseStatus !== null ? `HTTP ${a.responseStatus}` : null, a.error ? ERROR_TEXT[a.error] : null]
+        {[a.responseStatus !== null ? `HTTP ${a.responseStatus}` : null, a.error ? t(ERROR_TEXT[a.error]) : null]
           .filter(Boolean)
-          .join(' · ') || 'Accepted'}
+          .join(' · ') || tc('delivery attempt', 'Accepted')}
       </div>
       <Answer a={a} />
     </li>
@@ -88,36 +89,38 @@ export function DeliveryDetailDialog({
       open={!!deliveryId}
       onClose={onClose}
       wide
-      title="Delivery details"
+      title={t('Delivery details')}
       description={d ? `${d.eventType} · ${d.eventId}` : undefined}
-      footer={<Button onClick={onClose}>Close</Button>}
+      footer={<Button onClick={onClose}>{t('Close')}</Button>}
     >
-      {q.isPending && <Spinner label="Loading the delivery" />}
+      {q.isPending && <Spinner label={t('Loading the delivery')} />}
       {q.isError && <Banner tone="bad">{q.error.message}</Banner>}
       {q.data && d && (
         <div className="stack delivery-detail">
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <Badge tone={deliveryTone(d)}>{deliveryLabel(d)}</Badge>
-            <span className="small muted">{[outcomeText(d), `Attempt ${d.attempt} of ${d.maxAttempts}`].filter(Boolean).join(' · ')}</span>
+            <span className="small muted">
+              {[outcomeText(d), t('Attempt {attempt} of {max}', { attempt: d.attempt, max: d.maxAttempts })].filter(Boolean).join(' · ')}
+            </span>
             {d.status === 'scheduled' && d.nextAttemptAt && (
               <span className="small delivery-next" title={formatDateTime(d.nextAttemptAt)}>
-                Next attempt {formatRelative(d.nextAttemptAt)}
+                {t('Next attempt {when}', { when: formatRelative(d.nextAttemptAt) })}
               </span>
             )}
           </div>
 
           <section aria-labelledby="dd-attempts">
             <h3 id="dd-attempts" className="deliveries-title">
-              Attempts
+              {t('Attempts')}
             </h3>
             {q.data.attempts.length === 0 ? (
               <p className="small muted" style={{ margin: '4px 0 0' }}>
                 {d.status === 'scheduled'
-                  ? 'Waiting to be sent: no attempt has been made yet.'
-                  : 'No attempt was recorded for this delivery.'}
+                  ? t('Waiting to be sent: no attempt has been made yet.')
+                  : t('No attempt was recorded for this delivery.')}
               </p>
             ) : (
-              <ol className="attempt-list" aria-label="Attempts">
+              <ol className="attempt-list" aria-label={t('Attempts')}>
                 {q.data.attempts.map((a) => (
                   <Attempt key={a.id} a={a} />
                 ))}
@@ -126,12 +129,12 @@ export function DeliveryDetailDialog({
           </section>
           <section aria-labelledby="dd-request">
             <h3 id="dd-request" className="deliveries-title">
-              Request
+              {t('Request')}
             </h3>
             <p className="small" style={{ margin: '4px 0' }}>
               <strong>{q.data.request.method}</strong> <span className="mono">{q.data.request.url}</span>
             </p>
-            <dl className="kv small" aria-label="Request headers">
+            <dl className="kv small" aria-label={t('Request headers')}>
               {Object.entries(q.data.request.headers).map(([k, v]) => (
                 <div key={k} className="kv-row">
                   <dt>{k}</dt>
@@ -140,10 +143,10 @@ export function DeliveryDetailDialog({
               ))}
             </dl>
             <div className="row between" style={{ margin: '8px 0 6px' }}>
-              <span className="small muted">This is the exact JSON that is sent as the request body.</span>
-              <CopyButton value={body} label="Copy payload" variant="secondary" />
+              <span className="small muted">{t('This is the exact JSON that is sent as the request body.')}</span>
+              <CopyButton value={body} label={t('Copy payload')} variant="secondary" />
             </div>
-            <pre className="payload-json" tabIndex={0} aria-label="Event payload JSON">
+            <pre className="payload-json" tabIndex={0} aria-label={t('Event payload JSON')}>
               <code>{body}</code>
             </pre>
           </section>

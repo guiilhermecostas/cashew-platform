@@ -4,10 +4,11 @@ import type { WebhookDeliveryDto, WebhookDto } from '@cashew/shared';
 import { WEBHOOK_EVENT_TYPES } from '@cashew/shared';
 import { Badge, Banner, Button, Icon, Select, Switch, Tooltip, useToast } from '../../components/ui';
 import { useAccess } from '../../lib/access';
+import { t, tc, tn } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { formatDate, formatDateTime, formatRelative } from '../../lib/format';
 import { deliveriesKey, listDeliveries, resendDelivery, setWebhookEnabled, webhooksKey } from './api';
-import { DELIVERY_STATUS_FILTERS, deliveryLabel, deliveryTone, outcomeText } from './deliveryText';
+import { deliveryLabel, deliveryStatusFilters, deliveryTone, outcomeText } from './deliveryText';
 import { DeliveryDetailDialog } from './DeliveryDetailDialog';
 import { RetryDialog } from './RetryDialog';
 import { retryShort } from './retry';
@@ -39,35 +40,35 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
       await qc.invalidateQueries({ queryKey: deliveriesKey(hook.id) });
       await qc.invalidateQueries({ queryKey: webhooksKey });
       toast({
-        title: r.delivery.status === 'delivered' ? 'Event resent and delivered' : 'Event resent, your endpoint did not accept it',
+        title: r.delivery.status === 'delivered' ? t('Event resent and delivered') : t('Event resent, your endpoint did not accept it'),
         ...(outcomeText(r.delivery) ? { description: outcomeText(r.delivery)! } : {}),
         tone: r.delivery.status === 'delivered' ? 'good' : 'bad',
       });
     },
-    onError: (e) => toast({ title: 'Could not resend the event', description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
+    onError: (e) => toast({ title: t('Could not resend the event'), description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
   });
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
-    <div className="deliveries" aria-label={`Recent deliveries for ${hook.url}`} role="group">
+    <div className="deliveries" aria-label={t('Recent deliveries for {url}', { url: hook.url })} role="group">
       <div className="row between wrap" style={{ gap: 8 }}>
-        <h3 className="deliveries-title">Delivery log</h3>
+        <h3 className="deliveries-title">{t('Delivery log')}</h3>
         <div className="delivery-filters">
           <Select
-            label="Status"
+            label={t('Status')}
             hideLabel
             name="delivery-status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            options={DELIVERY_STATUS_FILTERS.map((f) => ({ value: f.value, label: f.label }))}
+            options={deliveryStatusFilters()}
           />
           <Select
-            label="Event type"
+            label={t('Event type')}
             hideLabel
             name="delivery-type"
             value={type}
             onChange={(e) => setType(e.target.value)}
-            options={[{ value: '', label: 'All event types' }, ...WEBHOOK_EVENT_TYPES.map((t) => ({ value: t, label: t }))]}
+            options={[{ value: '', label: t('All event types') }, ...WEBHOOK_EVENT_TYPES.map((t) => ({ value: t, label: t }))]}
           />
         </div>
       </div>
@@ -75,10 +76,10 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
       {q.isError && (
         <Banner
           tone="bad"
-          title="We couldn’t load the deliveries"
+          title={t('We couldn’t load the deliveries')}
           actions={
             <Button size="sm" onClick={() => void q.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
@@ -88,8 +89,8 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
       {q.data && rows.length === 0 && (
         <p className="muted small" style={{ margin: 0 }}>
           {filtered
-            ? 'No deliveries match these filters.'
-            : `Nothing has been sent to this endpoint yet.${mayManage ? ' Use “Send test event” to try it.' : ''}`}
+            ? t('No deliveries match these filters.')
+            : `${t('Nothing has been sent to this endpoint yet.')}${mayManage ? ` ${t('Use “Send test event” to try it.')}` : ''}`}
         </p>
       )}
       {rows.length > 0 && (
@@ -105,19 +106,17 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
                 <div className="delivery-meta small muted">
                   {outcome && <span>{outcome}</span>}
                   {d.durationMs !== null && <span>{d.durationMs} ms</span>}
-                  <span>
-                    Attempt {d.attempt} of {d.maxAttempts}
-                  </span>
+                  <span>{t('Attempt {attempt} of {max}', { attempt: d.attempt, max: d.maxAttempts })}</span>
                   <span title={formatDateTime(d.lastAttemptAt ?? d.createdAt)}>{formatRelative(d.lastAttemptAt ?? d.createdAt)}</span>
                   {d.status === 'scheduled' && d.nextAttemptAt && (
                     <span className="delivery-next" title={formatDateTime(d.nextAttemptAt)}>
-                      {d.attempt > 0 ? `Next attempt ${formatRelative(d.nextAttemptAt)}` : 'Waiting to be sent'}
+                      {d.attempt > 0 ? t('Next attempt {when}', { when: formatRelative(d.nextAttemptAt) }) : t('Waiting to be sent')}
                     </span>
                   )}
                 </div>
                 <div className="delivery-actions">
-                  <Tooltip content="View request and response">
-                    <button type="button" className="icon-btn" aria-label="View request and response" onClick={() => setViewing(d.id)}>
+                  <Tooltip content={t('View request and response')}>
+                    <button type="button" className="icon-btn" aria-label={t('View request and response')} onClick={() => setViewing(d.id)}>
                       <Icon name="eye" />
                     </button>
                   </Tooltip>
@@ -127,9 +126,9 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
                       variant="ghost"
                       disabled={!hook.enabled || resend.isPending}
                       onClick={() => resend.mutate(d.id)}
-                      aria-label={`Resend ${d.eventType} ${d.eventId}`}
+                      aria-label={t('Resend {type} {id}', { type: d.eventType, id: d.eventId })}
                     >
-                      Resend
+                      {t('Resend')}
                     </Button>
                   )}
                 </div>
@@ -140,7 +139,7 @@ function Deliveries({ hook }: { hook: WebhookDto }) {
       )}
       {q.hasNextPage && (
         <Button size="sm" onClick={() => void q.fetchNextPage()} loading={q.isFetchingNextPage}>
-          Load more
+          {t('Load more')}
         </Button>
       )}
       <DeliveryDetailDialog webhookId={hook.id} deliveryId={viewing} onClose={() => setViewing(null)} />
@@ -180,9 +179,9 @@ export function WebhookEndpoint({
     mutationFn: (enabled: boolean) => setWebhookEnabled(hook.id, enabled),
     onSuccess: async (w) => {
       await refresh();
-      toast({ title: w.enabled ? 'Endpoint enabled' : 'Endpoint disabled', tone: 'good' });
+      toast({ title: w.enabled ? t('Endpoint enabled') : t('Endpoint disabled'), tone: 'good' });
     },
-    onError: (e) => toast({ title: 'Could not update the endpoint', description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
+    onError: (e) => toast({ title: t('Could not update the endpoint'), description: isApiError(e) ? e.message : undefined, tone: 'bad' }),
   });
   const last = hook.lastDelivery;
   const autoDisabled = !hook.enabled && hook.disabledReason === 'consecutive_failures';
@@ -196,13 +195,13 @@ export function WebhookEndpoint({
             <span className="hook-url">{hook.url}</span>
             {hook.enabled ? (
               <Badge tone="good" dot>
-                Active
+                {tc('endpoint', 'Active')}
               </Badge>
             ) : (
-              <Badge tone={autoDisabled ? 'bad' : 'neutral'}>{autoDisabled ? 'Disabled (failing)' : 'Disabled'}</Badge>
+              <Badge tone={autoDisabled ? 'bad' : 'neutral'}>{autoDisabled ? t('Disabled (failing)') : tc('endpoint', 'Disabled')}</Badge>
             )}
           </div>
-          <ul className="chip-flow hook-events" aria-label="Subscribed events">
+          <ul className="chip-flow hook-events" aria-label={t('Subscribed events')}>
             {hook.events.map((e) => (
               <li key={e} className="chip">
                 {e}
@@ -210,14 +209,19 @@ export function WebhookEndpoint({
             ))}
           </ul>
           <div className="muted small hook-sub">
-            <span>Added {formatDate(hook.createdAt)}</span>
-            <span>Retries: {retryShort(hook.retry)}</span>
+            <span>{t('Added {date}', { date: formatDate(hook.createdAt) })}</span>
+            <span>{t('Retries: {policy}', { policy: retryShort(hook.retry) })}</span>
             <span>
               {last
-                ? `Last delivery: ${deliveryLabel({ status: last.status, attempt: 1 }).toLowerCase()}${last.responseStatus !== null ? ` · HTTP ${last.responseStatus}` : ''} · ${formatRelative(last.at)}`
-                : 'No deliveries yet'}
+                ? t('Last delivery: {state} · {when}', {
+                    state: `${deliveryLabel({ status: last.status, attempt: 1 }).toLowerCase()}${last.responseStatus !== null ? ` · HTTP ${last.responseStatus}` : ''}`,
+                    when: formatRelative(last.at),
+                  })
+                : t('No deliveries yet')}
             </span>
-            {hook.previousSecretExpiresAt && <span>Previous secret still valid until {formatDateTime(hook.previousSecretExpiresAt)}</span>}
+            {hook.previousSecretExpiresAt && (
+              <span>{t('Previous secret still valid until {date}', { date: formatDateTime(hook.previousSecretExpiresAt) })}</span>
+            )}
           </div>
         </div>
         <div className="hook-controls">
@@ -227,8 +231,8 @@ export function WebhookEndpoint({
             onChange={(v) => toggle.mutate(v)}
             label={
               <>
-                {hook.enabled ? 'Enabled' : 'Disabled'}
-                <span className="sr-only"> for {host}</span>
+                {hook.enabled ? tc('endpoint', 'Enabled') : tc('endpoint', 'Disabled')}
+                <span className="sr-only"> {t('for {host}', { host })}</span>
               </>
             }
           />
@@ -238,44 +242,47 @@ export function WebhookEndpoint({
       {autoDisabled && (
         <Banner
           tone="warn"
-          title="Disabled after repeated failures"
+          title={t('Disabled after repeated failures')}
           actions={
             mayManage && (
               <Button size="sm" variant="primary" loading={toggle.isPending} onClick={() => toggle.mutate(true)}>
-                Re-enable
+                {t('Re-enable')}
               </Button>
             )
           }
         >
-          {hook.consecutiveFailures} deliveries in a row failed after all retries, so we stopped sending. Fix your endpoint, send a test
-          event, then re-enable it.
+          {tn(
+            hook.consecutiveFailures,
+            '{n} delivery in a row failed after all retries, so we stopped sending. Fix your endpoint, send a test event, then re-enable it.',
+            '{n} deliveries in a row failed after all retries, so we stopped sending. Fix your endpoint, send a test event, then re-enable it.',
+          )}
         </Banner>
       )}
       {result && (
         <Banner
           tone={result.status === 'delivered' ? 'good' : 'bad'}
-          title={result.status === 'delivered' ? 'Test event delivered' : 'Test event failed'}
+          title={result.status === 'delivered' ? t('Test event delivered') : t('Test event failed')}
           onDismiss={() => setResult(null)}
         >
           {[outcomeText(result), result.durationMs !== null ? `${result.durationMs} ms` : null].filter(Boolean).join(' · ') ||
-            'Your endpoint accepted the request.'}
+            t('Your endpoint accepted the request.')}
         </Banner>
       )}
 
       <div className="hook-actions">
         {mayManage && (
           <>
-            <Button size="sm" onClick={() => setTesting(true)} aria-label={`Send test event to ${host}`}>
-              Send test event
+            <Button size="sm" onClick={() => setTesting(true)} aria-label={t('Send test event to {host}', { host })}>
+              {t('Send test event')}
             </Button>
-            <Button size="sm" onClick={() => setEditingRetry(true)} aria-label={`Retry settings of ${host}`}>
-              Retry settings
+            <Button size="sm" onClick={() => setEditingRetry(true)} aria-label={t('Retry settings of {host}', { host })}>
+              {t('Retry settings')}
             </Button>
-            <Button size="sm" onClick={() => onRoll(hook)} aria-label={`Roll signing secret of ${host}`}>
-              Roll secret
+            <Button size="sm" onClick={() => onRoll(hook)} aria-label={t('Roll signing secret of {host}', { host })}>
+              {t('Roll secret')}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => onDelete(hook)} aria-label={`Delete endpoint ${host}`}>
-              Delete
+            <Button size="sm" variant="ghost" onClick={() => onDelete(hook)} aria-label={t('Delete endpoint {host}', { host })}>
+              {t('Delete')}
             </Button>
           </>
         )}
@@ -287,7 +294,7 @@ export function WebhookEndpoint({
           aria-controls={bodyId}
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? 'Hide delivery log' : 'Delivery log'}
+          {open ? t('Hide delivery log') : t('Delivery log')}
         </Button>
       </div>
       {open && (

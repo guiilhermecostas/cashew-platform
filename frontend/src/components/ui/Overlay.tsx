@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { t } from '../../i18n';
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -104,7 +105,7 @@ function OverlayBase({
               </p>
             )}
           </div>
-          <Button variant="ghost" size="sm" iconOnly onClick={onClose} aria-label="Close">
+          <Button variant="ghost" size="sm" iconOnly onClick={onClose} aria-label={t('Close')}>
             <Icon name="close" />
           </Button>
         </div>
@@ -141,7 +142,7 @@ export function ConfirmDialog({
   onConfirm,
   title,
   description,
-  confirmLabel = 'Confirm',
+  confirmLabel = t('Confirm'),
   danger,
   loading,
 }: ConfirmDialogProps) {
@@ -153,7 +154,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button onClick={onClose} data-autofocus={danger ? '' : undefined}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={() => void onConfirm()}>
             {confirmLabel}

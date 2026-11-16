@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { PAYMENT_SEARCH_MAX_LENGTH, PAYMENT_STATUSES, PaymentSearchSchema, hasControlChars } from '@cashew/shared';
 import { Button, Field, Icon, Input, Select } from '../../components/ui';
+import { t, tServer } from '../../i18n';
 import { useDebouncedCallback } from '../../lib/hooks';
 import {
   RANGE_PRESETS,
@@ -18,9 +19,12 @@ import { STATUS_LABEL } from './meta';
 const SEARCH_DEBOUNCE_MS = 300;
 const DATE_DEBOUNCE_MS = 400;
 
-const statusOptions = [{ value: '', label: 'All statuses' }, ...PAYMENT_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL(s) }))];
-const currencyOptions = [
-  { value: '', label: 'All currencies' },
+const statusOptions = () => [
+  { value: '', label: t('All statuses') },
+  ...PAYMENT_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL(s) })),
+];
+const currencyOptions = () => [
+  { value: '', label: t('All currencies') },
   { value: 'USD', label: 'USD' },
   { value: 'EUR', label: 'EUR' },
 ];
@@ -34,7 +38,7 @@ export function normalizeSearch(raw: string): { value?: string; error?: string }
   clean = clean.trim();
   if (!clean) return {};
   const r = PaymentSearchSchema.safeParse(clean);
-  return r.success ? { value: r.data } : { error: r.error.issues[0]?.message ?? 'This search cannot be used' };
+  return r.success ? { value: r.data } : { error: tServer(r.error.issues[0]?.message ?? t('This search cannot be used')) };
 }
 
 /** `/` focuses the search box, like most dashboards; it is ignored while typing somewhere or while a dialog is open. */
@@ -92,7 +96,7 @@ function SearchBox({
     inputRef.current?.focus();
   };
   return (
-    <Field label="Search payments" className="pay-search" error={error}>
+    <Field label={t('Search payments')} className="pay-search" error={error}>
       {(p) => (
         <div className="input-wrap">
           <input
@@ -100,7 +104,7 @@ function SearchBox({
             ref={inputRef}
             type="search"
             className="control"
-            placeholder="Search by email, description, amount or ID"
+            placeholder={t('Search by email, description, amount or ID')}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
@@ -125,7 +129,7 @@ function SearchBox({
           />
           <span className="input-adorn">
             {text ? (
-              <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Clear search" onClick={clear}>
+              <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={t('Clear search')} onClick={clear}>
                 <Icon name="close" size={14} />
               </button>
             ) : (
@@ -177,11 +181,11 @@ function DateRange({
     <>
       <div className="pay-range" role="group" aria-labelledby="pay-range-label">
         <span id="pay-range-label" className="field-label">
-          Created
+          {t('Created')}
         </span>
         <div className="pay-range-dates">
           <Input
-            label="From"
+            label={t('From')}
             hideLabel
             type="date"
             value={draft.from}
@@ -194,7 +198,7 @@ function DateRange({
             –
           </span>
           <Input
-            label="To"
+            label={t('To')}
             hideLabel
             type="date"
             value={draft.to}
@@ -205,7 +209,7 @@ function DateRange({
           />
         </div>
       </div>
-      <div className="pay-presets" role="group" aria-label="Quick ranges">
+      <div className="pay-presets" role="group" aria-label={t('Quick ranges')}>
         {RANGE_PRESETS.map((p) => (
           <Button
             key={p.id}
@@ -217,11 +221,11 @@ function DateRange({
               apply(r.from, r.to);
             }}
           >
-            {p.label}
+            {t(p.label)}
           </Button>
         ))}
         <Button size="sm" variant="ghost" disabled={!draft.from && !draft.to} onClick={() => apply('', '')}>
-          Clear
+          {t('Clear')}
         </Button>
       </div>
       {error && (
@@ -247,31 +251,31 @@ export function PaymentFilterBar({ filters, onChange, onClear }: PaymentFilterBa
   useSlashToFocus(searchRef);
   const chips = filterChips(filters);
   return (
-    <form role="search" aria-label="Filter payments" className="pay-filters" onSubmit={(e) => e.preventDefault()}>
+    <form role="search" aria-label={t('Filter payments')} className="pay-filters" onSubmit={(e) => e.preventDefault()}>
       <div className="toolbar">
         <SearchBox value={filters.q ?? ''} onCommit={(q) => onChange({ q })} inputRef={searchRef} />
         <Select
-          label="Status"
+          label={t('Status')}
           value={filters.status ?? ''}
-          options={statusOptions}
+          options={statusOptions()}
           onChange={(e) => onChange({ status: e.target.value })}
         />
         <Select
-          label="Currency"
+          label={t('Currency')}
           value={filters.currency ?? ''}
-          options={currencyOptions}
+          options={currencyOptions()}
           onChange={(e) => onChange({ currency: e.target.value })}
         />
         <Select
-          label="Method"
+          label={t('Method')}
           value={filters.method ?? ''}
-          options={methodFilterOptions}
+          options={methodFilterOptions()}
           onChange={(e) => onChange({ method: e.target.value })}
         />
         <DateRange from={filters.from} to={filters.to} onCommit={(from, to) => onChange({ from, to })} />
       </div>
       {hasActiveFilters(filters) && (
-        <ul className="pay-chips" aria-label="Active filters">
+        <ul className="pay-chips" aria-label={t('Active filters')}>
           {chips.map((c) => (
             <li key={c.clears.join()}>
               <span className="pay-chip">
@@ -279,7 +283,7 @@ export function PaymentFilterBar({ filters, onChange, onClear }: PaymentFilterBa
                 <button
                   type="button"
                   className="pay-chip-x"
-                  aria-label={`Remove filter ${c.label}`}
+                  aria-label={t('Remove filter {label}', { label: c.label })}
                   onClick={() => onChange(Object.fromEntries(c.clears.map((k) => [k, undefined])))}
                 >
                   <Icon name="close" size={12} />
@@ -289,7 +293,7 @@ export function PaymentFilterBar({ filters, onChange, onClear }: PaymentFilterBa
           ))}
           <li>
             <Button variant="ghost" size="sm" onClick={onClear}>
-              Clear filters
+              {t('Clear filters')}
             </Button>
           </li>
         </ul>

@@ -4,6 +4,26 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Languages: English and Brazilian Portuguese ([ADR-0028](docs/adr/0028-languages.md), [`frontend/src/i18n/README.md`](frontend/src/i18n/README.md))
+
+- **A language chip beside the person in the account menu** ("EN"; it opens English / Português (Brasil)), and a compact picker on the pages without that menu (sign-in, sign-up, invitations, the hosted checkout, legal pages). The choice is saved in the browser and used from the first paint; the first visit follows the browser's language (any Portuguese → pt-BR).
+- **Every screen of the dashboard, sign-in, onboarding, checkout, Settings, Team, Developers (keys, webhooks, logs) and the Documentation** is translated. The documentation translates **prose only**: endpoints, JSON fields, headers, event names, error codes, enum values and code never change (a test compares every code span of the Portuguese with the English). Server error messages are translated where the API error is created (283 entries, with patterns for messages that carry values).
+- **Dates, numbers and money follow the language** (`US$ 1.234,56`, `16 de nov. de 2026`, `há 2 horas`, country names); English keeps its formats.
+- **Not heavier**: English loads nothing extra; Portuguese is one on-demand chunk (≈50 kB compressed, fetched on the first switch or visit, warmed when the menu is hovered) plus one for the documentation; the runtime is ≈1.4 kB; switching loads first and then re-creates the screen in one render (no mix of languages). The entry chunk stays within its budget.
+- **Guards in CI**: `npm run i18n:check` (every text of the code has its translation; `{placeholders}`, `<tags>` and plural forms match; no text built at run time) and `npm run i18n:check-server` (every message the API or `shared` can produce has its translation).
+- **Not translated**: the staff console (internal, always English), the legal documents' body (needs legal review; a notice says so), the e-mails the server sends (next step: they need the person's language stored), `llms.txt`.
+
+### Chargebacks: a tab for merchants, a desk for staff ([ADR-0029](docs/adr/0029-chargebacks.md), [`docs/chargebacks.md`](docs/chargebacks.md))
+
+- **Chargebacks tab** in the dashboard: only the disputed payments, with filters (search by customer e-mail or id, status, reason, currency, dates, amount), a summary strip and a banner while something needs an answer. Test mode can simulate one.
+- **Every chargeback must be answered**: contest it with an explanation, or accept it, before its deadline (7 days); late answers are taken and marked; the answer can be improved until it is decided; notifications and e-mails go to the owner and to the people who may answer.
+- **The money follows**: opening a chargeback debits the balance by the disputed amount at once, winning it credits it back (two new ledger types, enforced by the database); a payment with a chargeback cannot be refunded meanwhile.
+- **Staff desk** (`/admin` › Chargebacks): every merchant's chargebacks with filters, the merchant's answer, the full history with internal notes, fraud signals (the merchant's chargeback rate, the same customer across the platform), registering a chargeback, recording the provider's decision (step-up), notes.
+- **Sources**: the card provider's `charge.dispute.created` / `closed` webhooks (subscribe the endpoint to them), staff registration, and the test-mode simulation.
+- **Team and staff permissions**: `chargebacks:read` / `chargebacks:respond` (merchant) and `chargebacks:read` / `chargebacks:manage` (staff).
+- **New**: migration `0017_chargebacks` (tables `chargebacks` and `chargeback_events`, ledger types, guards), `GET /api/chargebacks`, `…/summary`, `…/:id`, `POST …/:id/respond`, `POST /api/payments/:id/simulate-chargeback`, staff `GET|POST /api/admin/chargebacks…`.
+- **Production**: apply migration `0017` before deploying; subscribe the provider webhook to the two dispute events.
+
 ### Webhooks: logs with the server's answer, retry policy, sample events ([ADR-0027](docs/adr/0027-webhook-logs-and-retry-policy.md), [`docs/webhooks.md`](docs/webhooks.md))
 
 - **Logs with an eye.** Every delivery attempt is logged with what the merchant's server answered (status, content type, a redirect's `Location`, the first 2 000 characters of a text body), shown as plain text; the log has status and event-type filters. The signature and the secret never appear.

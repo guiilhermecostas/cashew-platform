@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Badge, Button, Icon, Input, Select } from '../../../components/ui';
+import { rich } from '../../../i18n';
 import { CodeTabs } from './blocks';
 import { BUILDERS, renderAll, type FieldDef, type MetaPair, type Values } from './content';
 import { useDocs } from './context';
+import { t, tr, trMessage } from './tr';
 
 const MAX_PAIRS = 10;
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -25,17 +27,19 @@ export function Builder({ id }: { id: string }) {
   const set = (key: string, v: string | MetaPair[]) => setValues((s) => ({ ...s, [key]: v }));
 
   return (
-    <section className="docs-builder" aria-label={`Request builder: ${def.title}`}>
+    <section className="docs-builder" aria-label={t('Request builder: {title}', { title: tr(def.title) })}>
       <div className="docs-builder-head">
-        <h4>Request builder</h4>
-        <Badge tone={mode === 'test' ? 'brand' : 'warn'}>{mode === 'test' ? 'Test mode: sk_test_ key' : 'Live mode: sk_live_ key'}</Badge>
+        <h4>{t('Request builder')}</h4>
+        <Badge tone={mode === 'test' ? 'brand' : 'warn'}>
+          {mode === 'test' ? t('Test mode: sk_test_ key') : t('Live mode: sk_live_ key')}
+        </Badge>
         {def.fields.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setValues(clone(def.defaults))}>
-            Reset
+            {t('Reset')}
           </Button>
         )}
       </div>
-      <p className="muted small">{def.intro}</p>
+      <p className="muted small">{tr(def.intro)}</p>
       {def.fields.length > 0 && (
         <div className="docs-builder-form">
           {def.fields.map((f) => (
@@ -46,8 +50,10 @@ export function Builder({ id }: { id: string }) {
       <p className="docs-builder-safe">
         <Icon name="lock" size={14} />
         <span>
-          This form only writes code. Secret keys are never typed here and nothing is sent from this page: the snippets use the placeholder{' '}
-          <code className="mono">YOUR_SECRET_KEY</code>. Keep your real key on your server.
+          {rich(
+            'This form only writes code. Secret keys are never typed here and nothing is sent from this page: the snippets use the placeholder <code>YOUR_SECRET_KEY</code>. Keep your real key on your server.',
+            { code: (c) => <code className="mono">{c}</code> },
+          )}
         </span>
       </p>
       <div aria-live="polite">
@@ -55,7 +61,7 @@ export function Builder({ id }: { id: string }) {
           <CodeTabs label={def.title} sample={renderAll(result.req, base, modeNote(mode))} />
         ) : (
           <p className="docs-builder-invalid" role="status">
-            Fix the highlighted fields to see the code.
+            {t('Fix the highlighted fields to see the code.')}
           </p>
         )}
       </div>
@@ -77,9 +83,9 @@ function FieldView({
   if (f.kind === 'text')
     return (
       <Input
-        label={f.label}
-        hint={f.hint}
-        error={error}
+        label={tr(f.label)}
+        hint={f.hint && tr(f.hint)}
+        error={error && trMessage(error)}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => onChange(e.target.value)}
         autoComplete="off"
@@ -91,35 +97,35 @@ function FieldView({
   if (f.kind === 'select')
     return (
       <Select
-        label={f.label}
-        hint={f.hint}
+        label={tr(f.label)}
+        hint={f.hint && tr(f.hint)}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => onChange(e.target.value)}
-        options={f.options.map(([v, l]) => ({ value: v, label: l }))}
+        options={f.options.map(([v, l]) => ({ value: v, label: tr(l) }))}
       />
     );
   const rows = Array.isArray(value) ? value : [];
   const upd = (i: number, p: Partial<MetaPair>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <fieldset className="docs-meta">
-      <legend className="field-label">{f.label}</legend>
+      <legend className="field-label">{tr(f.label)}</legend>
       {rows.map((r, i) => (
         <div key={i} className="docs-meta-row">
           <Input
-            label={`Key ${i + 1}`}
+            label={t('Key {n}', { n: i + 1 })}
             hideLabel
             value={r.k}
-            placeholder="key"
+            placeholder={t('key')}
             maxLength={40}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => upd(i, { k: e.target.value })}
           />
           <Input
-            label={`Value ${i + 1}`}
+            label={t('Value {n}', { n: i + 1 })}
             hideLabel
             value={r.v}
-            placeholder="value"
+            placeholder={t('value')}
             maxLength={200}
             autoComplete="off"
             spellCheck={false}
@@ -129,7 +135,7 @@ function FieldView({
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label={`Remove metadata pair ${i + 1}`}
+            aria-label={t('Remove metadata pair {n}', { n: i + 1 })}
             onClick={() => onChange(rows.filter((_, j) => j !== i))}
           >
             <Icon name="close" size={14} />
@@ -138,14 +144,14 @@ function FieldView({
       ))}
       {rows.length < MAX_PAIRS && (
         <Button size="sm" onClick={() => onChange([...rows, { k: '', v: '' }])} leftIcon={<Icon name="plus" size={13} />}>
-          Add metadata
+          {t('Add metadata')}
         </Button>
       )}
-      {f.hint && <div className="field-hint">{f.hint}</div>}
+      {f.hint && <div className="field-hint">{tr(f.hint)}</div>}
       {error && (
         <div role="alert" className="field-error">
           <Icon name="alert" />
-          <span>{error}</span>
+          <span>{trMessage(error)}</span>
         </div>
       )}
     </fieldset>

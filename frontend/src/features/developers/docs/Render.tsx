@@ -10,6 +10,7 @@ import { MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './con
 import { FlowDiagram } from './FlowDiagram';
 import { Inline } from './Inline';
 import { SignatureCalculator } from './SignatureCalculator';
+import { t, tr } from './tr';
 import { UseWithAi } from './UseWithAi';
 
 function Checklist({ steps }: { steps: Extract<Block, { t: 'checklist' }>['steps'] }) {
@@ -20,20 +21,24 @@ function Checklist({ steps }: { steps: Extract<Block, { t: 'checklist' }>['steps
       <ol>
         {steps.map((s, i) => (
           <li key={s.title} className={done[i] ? 'is-done' : undefined}>
-            <Checkbox label={<b>{s.title}</b>} checked={!!done[i]} onChange={(e) => setDone((d) => ({ ...d, [i]: e.target.checked }))} />
+            <Checkbox
+              label={<b>{tr(s.title)}</b>}
+              checked={!!done[i]}
+              onChange={(e) => setDone((d) => ({ ...d, [i]: e.target.checked }))}
+            />
             <p>
               <Inline text={s.text} />
             </p>
             {s.link && (
               <LinkButton to={s.link.to} size="sm">
-                {s.link.label}
+                {tr(s.link.label)}
               </LinkButton>
             )}
           </li>
         ))}
       </ol>
       <p className="muted small" role="status">
-        {count} of {steps.length} done
+        {t('{count} of {total} done', { count, total: steps.length })}
       </p>
     </div>
   );
@@ -42,12 +47,12 @@ function Checklist({ steps }: { steps: Extract<Block, { t: 'checklist' }>['steps
 function TestCards() {
   return (
     <>
-      <Table caption="Cash.ew test cards" className="docs-table">
+      <Table caption={t('Cash.ew test cards')} className="docs-table">
         <thead>
           <tr>
-            <th scope="col">Card number</th>
-            <th scope="col">Brand</th>
-            <th scope="col">Result</th>
+            <th scope="col">{t('Card number')}</th>
+            <th scope="col">{t('Brand')}</th>
+            <th scope="col">{t('Result')}</th>
           </tr>
         </thead>
         <tbody>
@@ -56,27 +61,27 @@ function TestCards() {
               <th scope="row">
                 <span className="row">
                   <code className="mono">{c.number}</code>
-                  <CopyButton value={digitsOnly(c.number)} label={`Copy test card ${c.number}`} />
+                  <CopyButton value={digitsOnly(c.number)} label={t('Copy test card {number}', { number: c.number })} />
                 </span>
               </th>
               <td>{c.brand}</td>
-              <td>{c.outcome}</td>
+              <td>{tr(c.outcome)}</td>
             </tr>
           ))}
         </tbody>
       </Table>
       <dl className="docs-defs">
         <div>
-          <dt>Expiry</dt>
-          <dd>{TEST_CARD_HELP.expiry}</dd>
+          <dt>{t('Expiry')}</dt>
+          <dd>{tr(TEST_CARD_HELP.expiry)}</dd>
         </div>
         <div>
           <dt>CVC</dt>
-          <dd>{TEST_CARD_HELP.cvc}</dd>
+          <dd>{tr(TEST_CARD_HELP.cvc)}</dd>
         </div>
         <div>
-          <dt>ZIP / postal code</dt>
-          <dd>{TEST_CARD_HELP.postalCode}</dd>
+          <dt>{t('ZIP / postal code')}</dt>
+          <dd>{tr(TEST_CARD_HELP.postalCode)}</dd>
         </div>
       </dl>
     </>
@@ -171,14 +176,14 @@ export function BlockView({ b }: { b: Block }) {
     case 'request':
       return (
         <div className="docs-req-block">
-          <p className="docs-req-caption">{b.caption}</p>
+          <p className="docs-req-caption">{tr(b.caption)}</p>
           <CodeTabs label={b.caption} sample={b.sample(base)} />
         </div>
       );
     case 'samples':
       return (
         <div className="docs-req-block">
-          <p className="docs-req-caption">{b.caption}</p>
+          <p className="docs-req-caption">{tr(b.caption)}</p>
           <CodeTabs label={b.caption} sample={b.sample} />
         </div>
       );
@@ -205,7 +210,7 @@ export function BlockView({ b }: { b: Block }) {
             <Inline text={b.text} />
           </p>
           <LinkButton to={b.link.to} variant="primary" size="sm">
-            {b.link.label}
+            {tr(b.link.label)}
           </LinkButton>
         </div>
       );
@@ -224,10 +229,10 @@ export function TopicView({ topic, eyebrow, toc }: { topic: DocTopic; eyebrow: s
   const { intro, subs } = splitTopic(topic.blocks);
   return (
     <section className="docs-section" aria-labelledby="docs-topic-h">
-      <p className="docs-eyebrow">{eyebrow}</p>
+      <p className="docs-eyebrow">{tr(eyebrow)}</p>
       <div className="docs-h2">
         <h2 id="docs-topic-h" tabIndex={-1}>
-          {topic.title}
+          {tr(topic.title)}
         </h2>
         <CopyLink topic={topic.id} title={topic.title} />
       </div>
@@ -242,7 +247,7 @@ export function TopicView({ topic, eyebrow, toc }: { topic: DocTopic; eyebrow: s
         <section key={sub.id} className="docs-sub" id={`docs-sub-${sub.id}`} aria-labelledby={`docs-sub-${sub.id}-h`}>
           <div className="docs-h3-row">
             <h3 id={`docs-sub-${sub.id}-h`} tabIndex={-1}>
-              {sub.title}
+              {tr(sub.title)}
             </h3>
             <CopyLink topic={topic.id} sub={sub.id} title={sub.title} />
           </div>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRouteError } from 'react-router-dom';
 import { Button, EmptyState, LinkButton } from '../components/ui';
+import { t } from '../i18n';
 
 const CHUNK_ERROR =
   /importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module|loading (css )?chunk \S+ failed/i;
@@ -34,19 +35,19 @@ export function RouteError() {
     <div role="alert" style={{ minHeight: '50vh', display: 'grid', placeItems: 'center', padding: 16 }}>
       <EmptyState
         icon="alert"
-        title={stale ? 'This page needs a refresh' : 'Something went wrong'}
+        title={stale ? t('This page needs a refresh') : t('Something went wrong')}
         description={
           stale
-            ? 'Cash.ew was updated while this tab was open. Reload to get the latest version.'
-            : 'We could not show this page. Reloading usually fixes it; if it keeps happening, contact support.'
+            ? t('Cash.ew was updated while this tab was open. Reload to get the latest version.')
+            : t('We could not show this page. Reloading usually fixes it; if it keeps happening, contact support.')
         }
         action={
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
             <Button variant="primary" onClick={() => window.location.reload()}>
-              Reload page
+              {t('Reload page')}
             </Button>
             <LinkButton to="/" variant="secondary">
-              Back to Cash.ew
+              {t('Back to Cash.ew')}
             </LinkButton>
           </div>
         }

@@ -15,6 +15,7 @@ import {
 } from '@cashew/shared';
 import { assertAccountActive } from '../../lib/account-block.js';
 import type { Ctx } from '../../lib/context.js';
+import { blocksRefund } from '../chargebacks/service.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { feeForPayment } from '../fees/resolve.js';
@@ -189,6 +190,7 @@ export function refundPayment(ctx: Ctx, accountId: string, id: string, at: Date 
     const p = await ctx.db.one<PaymentRow>('SELECT * FROM payments WHERE id = ? AND account_id = ?', id, accountId);
     if (!p) throw Errors.notFound('Payment not found.');
     if (p.mode !== 'test') throw Errors.conflict('Only test payments can be refunded here.');
+    if (await blocksRefund(ctx, id)) throw Errors.conflict('This payment has a chargeback, so it cannot be refunded.');
     const r = await ctx.db.run(
       "UPDATE payments SET status = 'refunded', net = 0 WHERE id = ? AND account_id = ? AND status = 'succeeded'",
       id,

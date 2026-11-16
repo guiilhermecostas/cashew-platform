@@ -1,9 +1,14 @@
 import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderApp, session } from '../../test/helpers';
 import { describeEvent, describeUserAgent } from './describe';
 import { groupSecret } from './EnableMfaDialog';
+
+// The page is a lazy chunk with many modules (it pulls in the phone-number library): load it once up front so no test pays for it on a busy machine.
+beforeAll(async () => {
+  await import('./SettingsPage');
+}, 180_000);
 
 vi.setConfig({ testTimeout: 20000 });
 configure({ asyncUtilTimeout: 6000 });

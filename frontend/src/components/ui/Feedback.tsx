@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
+import { t } from '../../i18n';
 
 export function EmptyState({
   icon = 'inbox',
@@ -54,7 +55,7 @@ export function Banner({ tone = 'info', title, children, actions, onDismiss, rol
         <div className="banner-actions">
           {actions}
           {onDismiss && (
-            <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Dismiss" onClick={onDismiss}>
+            <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label={t('Dismiss')} onClick={onDismiss}>
               <Icon name="close" />
             </button>
           )}

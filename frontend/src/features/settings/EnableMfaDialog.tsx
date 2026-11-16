@@ -5,6 +5,7 @@ import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { mfaEnable, mfaSetup, reauth } from './api';
 import './settings.css';
+import { t, tServer } from '../../i18n';
 
 interface Setup {
   secret: string;
@@ -45,7 +46,7 @@ export function EnableMfaDialog({
   const [confirmPassword, confirming] = useSubmit(async () => {
     setFormError(null);
     if (!password) {
-      setErrors({ password: 'Enter your password' });
+      setErrors({ password: t('Enter your password') });
       return;
     }
     setErrors({});
@@ -54,8 +55,8 @@ export function EnableMfaDialog({
       setPassword('');
       setSetup(await mfaSetup());
     } catch (e) {
-      if (isApiError(e) && e.code === 'invalid_credentials') setErrors({ password: 'That password is not correct.' });
-      else setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      if (isApiError(e) && e.code === 'invalid_credentials') setErrors({ password: t('That password is not correct.') });
+      else setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -63,7 +64,7 @@ export function EnableMfaDialog({
     setFormError(null);
     const parsed = totpCodeSchema.safeParse(code.replace(/\s/g, ''));
     if (!parsed.success) {
-      setErrors({ code: 'Enter the 6-digit code from your app' });
+      setErrors({ code: t('Enter the 6-digit code from your app') });
       return;
     }
     setErrors({});
@@ -75,20 +76,20 @@ export function EnableMfaDialog({
     } catch (e) {
       if (isApiError(e) && e.code === 'recent_auth_required') {
         setSetup(null);
-        setFormError('Your password confirmation expired. Please confirm it again.');
+        setFormError(t('Your password confirmation expired. Please confirm it again.'));
         return;
       }
       if (isApiError(e) && (e.code === 'mfa_invalid' || e.fields?.code)) {
-        if (e.message.toLowerCase().includes('start the setup')) {
+        if (e.message.toLowerCase().includes('start the setup') || e.message === tServer('Start the setup again to get a new QR code.')) {
           setSetup(null);
           setFormError(e.message);
           return;
         }
-        setErrors({ code: 'That code is not valid. Check your app and try again.' });
+        setErrors({ code: t('That code is not valid. Check your app and try again.') });
         setCode('');
         return;
       }
-      setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -98,22 +99,22 @@ export function EnableMfaDialog({
       open={open}
       onClose={onClose}
       dismissable={false}
-      title={step2 ? 'Set up your authenticator app' : 'Turn on two-factor authentication'}
+      title={step2 ? t('Set up your authenticator app') : t('Turn on two-factor authentication')}
       description={
         step2
-          ? 'Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator.'
-          : 'First, confirm your password.'
+          ? t('Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator.')
+          : t('First, confirm your password.')
       }
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('Cancel')}</Button>
           {step2 ? (
-            <Button variant="primary" type="submit" form="mfa-enable-form" loading={enabling} loadingLabel="Verifying…">
-              Turn on
+            <Button variant="primary" type="submit" form="mfa-enable-form" loading={enabling} loadingLabel={t('Verifying…')}>
+              {t('Turn on')}
             </Button>
           ) : (
-            <Button variant="primary" type="submit" form="mfa-password-form" loading={confirming} loadingLabel="Checking…">
-              Continue
+            <Button variant="primary" type="submit" form="mfa-password-form" loading={confirming} loadingLabel={t('Checking…')}>
+              {t('Continue')}
             </Button>
           )}
         </>
@@ -135,7 +136,7 @@ export function EnableMfaDialog({
         >
           <PasswordInput
             data-autofocus=""
-            label="Password"
+            label={t('Password')}
             name="mfa-password"
             autoComplete="current-password"
             value={password}
@@ -158,18 +159,18 @@ export function EnableMfaDialog({
           noValidate
         >
           <div className="qr-wrap">
-            <img className="qr" src={setup.qrDataUrl} width={192} height={192} alt="QR code for your authenticator app" />
+            <img className="qr" src={setup.qrDataUrl} width={192} height={192} alt={t('QR code for your authenticator app')} />
             <div className="stack stack-2" style={{ justifyItems: 'center', textAlign: 'center' }}>
-              <span className="small muted">Can’t scan? Enter this key manually:</span>
-              <div className="manual-key" role="group" aria-label="Setup key">
+              <span className="small muted">{t('Can’t scan? Enter this key manually:')}</span>
+              <div className="manual-key" role="group" aria-label={t('Setup key')}>
                 <code>{groupSecret(setup.secret)}</code>
-                <CopyButton value={setup.secret} label="Copy setup key" />
+                <CopyButton value={setup.secret} label={t('Copy setup key')} />
               </div>
             </div>
           </div>
           <Input
             data-autofocus=""
-            label="6-digit code"
+            label={t('6-digit code')}
             name="otp"
             className="control-code"
             autoComplete="one-time-code"
@@ -183,7 +184,7 @@ export function EnableMfaDialog({
               setErrors({});
             }}
             error={errors.code}
-            hint="Enter the code your app shows to finish setup."
+            hint={t('Enter the code your app shows to finish setup.')}
             required
           />
         </form>

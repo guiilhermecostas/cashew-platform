@@ -6,6 +6,7 @@ import { CopyButton } from './Code';
 import { Icon } from './Icon';
 import { Dialog } from './Overlay';
 import './security-ui.css';
+import { t } from '../../i18n';
 
 export interface SecretDialogProps {
   open: boolean;
@@ -41,7 +42,7 @@ export function SecretDialog({
   valueLabel,
   downloadName,
   ackLabel,
-  doneLabel = 'Done',
+  doneLabel = t('Done'),
 }: SecretDialogProps) {
   const [acked, setAcked] = useState(false);
   const [nudge, setNudge] = useState(false);
@@ -107,8 +108,12 @@ export function SecretDialog({
           )}
           <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
             <span className="row" style={{ gap: 2 }}>
-              <CopyButton value={copyValue} label={values ? 'Copy all codes' : `Copy ${valueLabel.toLowerCase()}`} variant="secondary" />
-              <span className="small muted">Copy</span>
+              <CopyButton
+                value={copyValue}
+                label={values ? t('Copy all codes') : t('Copy {what}', { what: valueLabel.toLowerCase() })}
+                variant="secondary"
+              />
+              <span className="small muted">{t('Copy')}</span>
             </span>
             {downloadName && (
               <Button
@@ -117,7 +122,7 @@ export function SecretDialog({
                 leftIcon={<Icon name="arrow" style={{ transform: 'rotate(90deg)' }} />}
                 onClick={download}
               >
-                Download as .txt
+                {t('Download as .txt')}
               </Button>
             )}
           </div>
@@ -130,7 +135,7 @@ export function SecretDialog({
               setAcked(e.target.checked);
               setNudge(false);
             }}
-            error={nudge ? 'Confirm that you saved this before closing.' : undefined}
+            error={nudge ? t('Confirm that you saved this before closing.') : undefined}
           />
         )}
       </div>

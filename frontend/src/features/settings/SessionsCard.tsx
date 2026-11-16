@@ -7,6 +7,7 @@ import { formatDateTime, formatRelative } from '../../lib/format';
 import { listSessions, revokeOtherSessions, revokeSession, sessionsKey } from './api';
 import { describeUserAgent } from './describe';
 import './settings.css';
+import { t } from '../../i18n';
 
 export function SessionsCard() {
   const qc = useQueryClient();
@@ -21,11 +22,11 @@ export function SessionsCard() {
     mutationFn: (id: string) => revokeSession(id),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: sessionsKey });
-      toast({ title: 'Device signed out', tone: 'good' });
+      toast({ title: t('Device signed out'), tone: 'good' });
       setTarget(null);
     },
     onError: (e) => {
-      onError('Could not sign out that device')(e);
+      onError(t('Could not sign out that device'))(e);
       setTarget(null);
     },
   });
@@ -33,11 +34,11 @@ export function SessionsCard() {
     mutationFn: revokeOtherSessions,
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: sessionsKey });
-      toast({ title: 'Signed out of all other devices', tone: 'good' });
+      toast({ title: t('Signed out of all other devices'), tone: 'good' });
       setConfirmOthers(false);
     },
     onError: (e) => {
-      onError('Could not sign out other devices')(e);
+      onError(t('Could not sign out other devices'))(e);
       setConfirmOthers(false);
     },
   });
@@ -45,11 +46,11 @@ export function SessionsCard() {
   return (
     <Card>
       <CardHeader
-        title="Active sessions"
-        subtitle="Devices where you’re signed in."
+        title={t('Active sessions')}
+        subtitle={t('Devices where you’re signed in.')}
         actions={
           <Button size="sm" disabled={others.length === 0} onClick={() => setConfirmOthers(true)}>
-            Sign out other devices
+            {t('Sign out other devices')}
           </Button>
         }
       />
@@ -63,10 +64,10 @@ export function SessionsCard() {
         <div className="card-body">
           <Banner
             tone="bad"
-            title="We couldn’t load your sessions"
+            title={t('We couldn’t load your sessions')}
             actions={
               <Button size="sm" onClick={() => void q.refetch()}>
-                Try again
+                {t('Try again')}
               </Button>
             }
           >
@@ -74,9 +75,9 @@ export function SessionsCard() {
           </Banner>
         </div>
       )}
-      {q.data && q.data.length === 0 && <EmptyState title="No active sessions" />}
+      {q.data && q.data.length === 0 && <EmptyState title={t('No active sessions')} />}
       {q.data && q.data.length > 0 && (
-        <ul className="sessions" aria-label="Active sessions">
+        <ul className="sessions" aria-label={t('Active sessions')}>
           {q.data.map((s) => (
             <li key={s.id} className="session">
               <div>
@@ -84,12 +85,16 @@ export function SessionsCard() {
                   {describeUserAgent(s.userAgent)}{' '}
                   {s.current && (
                     <Badge tone="good" dot>
-                      This device
+                      {t('This device')}
                     </Badge>
                   )}
                 </b>
                 <span>
-                  {s.ip ?? 'Unknown IP'} · Active {formatRelative(s.lastSeenAt)} · Signed in {formatDateTime(s.createdAt)}
+                  {t('{ip} · Active {active} · Signed in {signedIn}', {
+                    ip: s.ip ?? t('Unknown IP'),
+                    active: formatRelative(s.lastSeenAt),
+                    signedIn: formatDateTime(s.createdAt),
+                  })}
                 </span>
               </div>
               {!s.current && (
@@ -97,9 +102,9 @@ export function SessionsCard() {
                   size="sm"
                   variant="ghost"
                   onClick={() => setTarget(s)}
-                  aria-label={`Sign out ${describeUserAgent(s.userAgent)} (${s.ip ?? 'unknown IP'})`}
+                  aria-label={t('Sign out {device} ({ip})', { device: describeUserAgent(s.userAgent), ip: s.ip ?? t('unknown IP') })}
                 >
-                  Sign out
+                  {t('Sign out')}
                 </Button>
               )}
             </li>
@@ -111,22 +116,22 @@ export function SessionsCard() {
         onClose={() => setTarget(null)}
         danger
         loading={revoke.isPending}
-        confirmLabel="Sign out device"
+        confirmLabel={t('Sign out device')}
         onConfirm={() => {
           if (target) revoke.mutate(target.id);
         }}
-        title="Sign out this device?"
-        description={target ? `${describeUserAgent(target.userAgent)} will need to sign in again.` : undefined}
+        title={t('Sign out this device?')}
+        description={target ? t('{device} will need to sign in again.', { device: describeUserAgent(target.userAgent) }) : undefined}
       />
       <ConfirmDialog
         open={confirmOthers}
         onClose={() => setConfirmOthers(false)}
         danger
         loading={revokeOthers.isPending}
-        confirmLabel="Sign out other devices"
+        confirmLabel={t('Sign out other devices')}
         onConfirm={() => revokeOthers.mutate()}
-        title="Sign out all other devices?"
-        description="You’ll stay signed in here. Every other device will need to sign in again."
+        title={t('Sign out all other devices?')}
+        description={t('You’ll stay signed in here. Every other device will need to sign in again.')}
       />
     </Card>
   );

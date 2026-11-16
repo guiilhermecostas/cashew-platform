@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Card, CardBody, CardHeader, CodeBlock } from '../../components/ui';
+import { rich, t } from '../../i18n';
 
 export const quickstartSnippet = (origin: string) => `# Your API base URL
 export CASHEW_API=${origin}
@@ -18,14 +19,19 @@ curl -X POST "$CASHEW_API/v1/payment-sessions" \\
 export function Quickstart() {
   return (
     <Card>
-      <CardHeader title="Quickstart" subtitle="Create your first payment in under a minute." />
+      <CardHeader title={t('Quickstart')} subtitle={t('Create your first payment in under a minute.')} />
       <CardBody>
         <div className="stack">
-          <CodeBlock code={quickstartSnippet(window.location.origin)} label="Copy quickstart" />
+          <CodeBlock code={quickstartSnippet(window.location.origin)} label={t('Copy quickstart')} />
           <p className="muted small" style={{ margin: 0 }}>
-            Create a key above and use a <b>test</b> key while you build: no real money moves. Key authentication works on the{' '}
-            <code className="mono">/v1</code> endpoints. See the <Link to="/developers?tab=docs">Documentation tab</Link> for every
-            endpoint, test cards and the going-live checklist.
+            {rich(
+              'Create a key above and use a <b>test</b> key while you build: no real money moves. Key authentication works on the <code>/v1</code> endpoints. See the <docs>Documentation tab</docs> for every endpoint, test cards and the going-live checklist.',
+              {
+                b: (c) => <b>{c}</b>,
+                code: (c) => <code className="mono">{c}</code>,
+                docs: (c) => <Link to="/developers?tab=docs">{c}</Link>,
+              },
+            )}
           </p>
         </div>
       </CardBody>

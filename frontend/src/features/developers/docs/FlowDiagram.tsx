@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { tr } from './tr';
 import { FLOW_DESCRIPTION, FLOW_NOTE, FLOW_STEPS } from './content/flow';
 
 export interface FlowStep {
@@ -36,8 +37,8 @@ export function FlowDiagram({
         className="flow-svg"
         style={{ minWidth: Math.round(width * 0.74) }}
       >
-        <title id={`${uid}-title`}>{title}</title>
-        <desc id={`${uid}-desc`}>{description}</desc>
+        <title id={`${uid}-title`}>{tr(title)}</title>
+        <desc id={`${uid}-desc`}>{tr(description)}</desc>
         <defs>
           <marker id={`${uid}-head`} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto">
             <path d="M1 1l6 3-6 3z" className="flow-head" />
@@ -49,17 +50,17 @@ export function FlowDiagram({
             <g key={i}>
               <rect x={x} y={14} width={W} height={60} rx={10} className="flow-box" />
               <text x={x + W / 2} y={40} textAnchor="middle" className="flow-title">
-                {`${i + 1}. ${s.actor}`}
+                {`${i + 1}. ${tr(s.actor)}`}
               </text>
               <text x={x + W / 2} y={58} textAnchor="middle" className="flow-sub">
-                {s.action}
+                {tr(s.action)}
               </text>
               {i < steps.length - 1 && <path d={`M${x + W + 5} 44h${GAP - 10}`} className="flow-arrow" markerEnd={`url(#${uid}-head)`} />}
             </g>
           );
         })}
       </svg>
-      <figcaption>{note}</figcaption>
+      <figcaption>{tr(note)}</figcaption>
     </figure>
   );
 }

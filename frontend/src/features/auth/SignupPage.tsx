@@ -12,11 +12,12 @@ import { PasswordStrength } from './PasswordStrength';
 import { GENERIC_ERROR, codeStepMessage } from './signupErrors';
 import { VerifyCodeDialog } from './VerifyCodeDialog';
 import { validate } from './useZodForm';
+import { rich, t } from '../../i18n';
 
 type Errors = Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'password' | 'acceptTerms', string>>;
 
 export function SignupPage() {
-  useDocumentTitle('Create your account');
+  useDocumentTitle(t('Create your account'));
   const { startSignup } = useSession();
   const [v, setV] = useState({ firstName: '', lastName: '', email: '', phone: '', password: '' });
   const [terms, setTerms] = useState(false);
@@ -38,7 +39,7 @@ export function SignupPage() {
     const local: Errors = {};
     const parsed = validate(SignupRequestSchema, { ...v, acceptTerms: terms, marketingOptIn: marketing });
     if (parsed.errors) Object.assign(local, parsed.errors);
-    if (local.email) local.email = v.email.trim() ? 'Enter a valid email address' : 'Enter your email address';
+    if (local.email) local.email = v.email.trim() ? t('Enter a valid email address') : t('Enter your email address');
     const fb = passwordFeedback(v.password, v);
     if (!local.password && fb.problem) local.password = fb.problem;
     if (Object.keys(local).length || !parsed.data) {
@@ -50,7 +51,7 @@ export function SignupPage() {
       setRegistration(await startSignup(parsed.data)); // opens the "Verify your email" dialog
     } catch (err) {
       if (!isApiError(err)) {
-        setFormError(GENERIC_ERROR);
+        setFormError(t(GENERIC_ERROR));
         return;
       }
       if (err.fields && Object.keys(err.fields).length) {
@@ -72,17 +73,13 @@ export function SignupPage() {
 
   return (
     <AuthCard
-      title="Create your account"
-      subtitle="Start in test mode in minutes. No card needed."
-      footer={
-        <span>
-          Already have an account? <Link to="/login">Sign in</Link>
-        </span>
-      }
+      title={t('Create your account')}
+      subtitle={t('Start in test mode in minutes. No card needed.')}
+      footer={<span>{rich('Already have an account? <link>Sign in</link>', { link: (c) => <Link to="/login">{c}</Link> })}</span>}
     >
       {expired && (
         <Banner tone="warn" role="alert" onDismiss={() => setExpired(false)}>
-          Your verification expired. Please submit the form again.
+          {t('Your verification expired. Please submit the form again.')}
         </Banner>
       )}
       {formError && <Banner tone="bad">{formError}</Banner>}
@@ -96,7 +93,7 @@ export function SignupPage() {
       >
         <div className="grid cols-2" style={{ gap: 12 }}>
           <Input
-            label="First name"
+            label={t('First name')}
             name="firstName"
             autoComplete="given-name"
             value={v.firstName}
@@ -105,7 +102,7 @@ export function SignupPage() {
             required
           />
           <Input
-            label="Last name"
+            label={t('Last name')}
             name="lastName"
             autoComplete="family-name"
             value={v.lastName}
@@ -116,7 +113,7 @@ export function SignupPage() {
         </div>
         <Input
           ref={emailRef}
-          label="Work email"
+          label={t('Work email')}
           type="email"
           name="email"
           autoComplete="username"
@@ -130,7 +127,7 @@ export function SignupPage() {
           required
         />
         <PhoneInput
-          label="Phone"
+          label={t('Phone')}
           name="phone"
           value={v.phone}
           onChange={(phone) => {
@@ -142,7 +139,7 @@ export function SignupPage() {
         />
         <div className="stack stack-2">
           <PasswordInput
-            label="Password"
+            label={t('Password')}
             name="password"
             autoComplete="new-password"
             value={v.password}
@@ -160,28 +157,27 @@ export function SignupPage() {
             setErrors((x) => ({ ...x, acceptTerms: undefined }));
           }}
           error={errors.acceptTerms}
-          label={
-            <>
-              I agree to the{' '}
+          label={rich('I agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.', {
+            terms: (c) => (
               <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer">
-                Terms of Service
-              </a>{' '}
-              and{' '}
-              <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
-                Privacy Policy
+                {c}
               </a>
-              .
-            </>
-          }
+            ),
+            privacy: (c) => (
+              <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
+                {c}
+              </a>
+            ),
+          })}
         />
         <Checkbox
           name="marketingOptIn"
           checked={marketing}
           onChange={(e) => setMarketing(e.target.checked)}
-          label="Send me product updates and offers (optional)"
+          label={t('Send me product updates and offers (optional)')}
         />
-        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Creating your account…">
-          Create account
+        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel={t('Creating your account…')}>
+          {t('Create account')}
         </Button>
       </form>
       {registration && (

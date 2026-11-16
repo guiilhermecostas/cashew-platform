@@ -1,13 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  isFullTeamAccess,
-  isSubset,
-  TEAM_PERMISSION_META,
-  type TeamInviteDto,
-  type TeamInviteStatus,
-  type TeamMemberDto,
-} from '@cashew/shared';
+import { isFullTeamAccess, isSubset, type TeamInviteDto, type TeamInviteStatus, type TeamMemberDto } from '@cashew/shared';
 import {
   Badge,
   Banner,
@@ -32,26 +25,28 @@ import { EditAccessDialog } from './EditAccessDialog';
 import { InviteDialog } from './InviteDialog';
 import { RemoveMemberDialog } from './RemoveMemberDialog';
 import './team.css';
+import { msg, t } from '../../i18n';
+import { accessLabel, permissionLabel } from './sharedTexts';
 
 const SHOWN_CHIPS = 3;
 const STATUS: Record<TeamInviteStatus, { label: string; tone: 'good' | 'warn' | 'neutral' | 'bad' }> = {
-  pending: { label: 'Pending', tone: 'warn' },
-  accepted: { label: 'Accepted', tone: 'good' },
-  expired: { label: 'Expired', tone: 'neutral' },
-  revoked: { label: 'Revoked', tone: 'bad' },
+  pending: { label: msg('Pending'), tone: 'warn' },
+  accepted: { label: msg('Accepted'), tone: 'good' },
+  expired: { label: msg('Expired'), tone: 'neutral' },
+  revoked: { label: msg('Revoked'), tone: 'bad' },
 };
 
 /** What someone may do: "Full access", or the first few permissions and a count (the whole list is in Edit access). */
 export function AccessChips({ permissions }: { permissions: TeamMemberDto['permissions'] }) {
-  if (isFullTeamAccess(permissions)) return <Badge tone="brand">Full access</Badge>;
+  if (isFullTeamAccess(permissions)) return <Badge tone="brand">{t('Full access')}</Badge>;
   const shown = permissions.slice(0, SHOWN_CHIPS);
   const rest = permissions.length - shown.length;
   return (
-    <div className="tm-chips" title={permissions.map((p) => TEAM_PERMISSION_META[p].label).join(', ')}>
+    <div className="tm-chips" title={permissions.map((p) => permissionLabel(p)).join(', ')}>
       {shown.map((p) => (
-        <Badge key={p}>{TEAM_PERMISSION_META[p].label}</Badge>
+        <Badge key={p}>{permissionLabel(p)}</Badge>
       ))}
-      {rest > 0 && <Badge>+{rest} more</Badge>}
+      {rest > 0 && <Badge>{t('+{n} more', { n: rest })}</Badge>}
     </div>
   );
 }
@@ -99,47 +94,55 @@ export function TeamPanel() {
   const memberColumns: Array<Column<TeamMemberDto>> = [
     {
       key: 'person',
-      header: 'Person',
+      header: t('Person'),
       cell: (m) => (
         <div className="tm-person">
           <span className="trunc">
             {m.name}
-            {m.you && <span className="muted"> (you)</span>}
+            {m.you && <span className="muted"> {t('(you)')}</span>}
           </span>
           <span className="muted small trunc">{m.email}</span>
         </div>
       ),
     },
-    { key: 'role', header: 'Role', cell: (m) => <Badge tone={m.role === 'owner' ? 'brand' : 'neutral'}>{m.label}</Badge> },
+    { key: 'role', header: t('Role'), cell: (m) => <Badge tone={m.role === 'owner' ? 'brand' : 'neutral'}>{accessLabel(m.label)}</Badge> },
     {
       key: 'access',
-      header: 'Access',
-      cell: (m) => (m.role === 'owner' ? <span className="muted small">Everything</span> : <AccessChips permissions={m.permissions} />),
+      header: t('Access'),
+      cell: (m) =>
+        m.role === 'owner' ? <span className="muted small">{t('Everything')}</span> : <AccessChips permissions={m.permissions} />,
     },
     {
       key: 'twostep',
-      header: 'Two-step',
-      cell: (m) => <Badge tone={m.mfaEnabled ? 'good' : 'warn'}>{m.mfaEnabled ? 'On' : 'Off'}</Badge>,
+      header: t('Two-step'),
+      cell: (m) => <Badge tone={m.mfaEnabled ? 'good' : 'warn'}>{m.mfaEnabled ? t('On') : t('Off')}</Badge>,
     },
     {
       key: 'last',
-      header: 'Last sign-in',
-      cell: (m) => (m.lastLoginAt ? <span className="nowrap">{formatDateTime(m.lastLoginAt)}</span> : <span className="muted">Never</span>),
+      header: t('Last sign-in'),
+      cell: (m) =>
+        m.lastLoginAt ? <span className="nowrap">{formatDateTime(m.lastLoginAt)}</span> : <span className="muted">{t('Never')}</span>,
     },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{t('Actions')}</span>,
       align: 'right',
       cell: (m) =>
         m.you || m.role === 'owner' ? null : !within(m.permissions) ? (
-          <span className="muted small">Higher access</span>
+          <span className="muted small">{t('Higher access')}</span>
         ) : (
           <div className="tm-actions">
-            <Button size="sm" disabled={locked} onClick={() => setEditing(m)} aria-label={`Edit access of ${m.name}`}>
-              Edit access
+            <Button size="sm" disabled={locked} onClick={() => setEditing(m)} aria-label={t('Edit access of {name}', { name: m.name })}>
+              {t('Edit access')}
             </Button>
-            <Button size="sm" variant="danger" disabled={locked} onClick={() => setRemoving(m)} aria-label={`Remove ${m.name}`}>
-              Remove
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={locked}
+              onClick={() => setRemoving(m)}
+              aria-label={t('Remove {name}', { name: m.name })}
+            >
+              {t('Remove')}
             </Button>
           </div>
         ),
@@ -147,29 +150,34 @@ export function TeamPanel() {
   ];
 
   const inviteColumns: Array<Column<TeamInviteDto>> = [
-    { key: 'email', header: 'E-mail', cell: (i) => <span className="trunc">{i.email}</span> },
-    { key: 'access', header: 'Access', cell: (i) => <AccessChips permissions={i.permissions} /> },
-    { key: 'status', header: 'Status', cell: (i) => <Badge tone={STATUS[i.status].tone}>{STATUS[i.status].label}</Badge> },
-    { key: 'by', header: 'Invited by', cell: (i) => <span className="trunc">{i.invitedBy}</span> },
-    { key: 'expires', header: 'Expires', cell: (i) => <span className="nowrap">{formatDateTime(i.expiresAt)}</span> },
+    { key: 'email', header: t('E-mail'), cell: (i) => <span className="trunc">{i.email}</span> },
+    { key: 'access', header: t('Access'), cell: (i) => <AccessChips permissions={i.permissions} /> },
+    { key: 'status', header: t('Status'), cell: (i) => <Badge tone={STATUS[i.status].tone}>{t(STATUS[i.status].label)}</Badge> },
+    { key: 'by', header: t('Invited by'), cell: (i) => <span className="trunc">{i.invitedBy}</span> },
+    { key: 'expires', header: t('Expires'), cell: (i) => <span className="nowrap">{formatDateTime(i.expiresAt)}</span> },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{t('Actions')}</span>,
       align: 'right',
       cell: (i) =>
         (i.status === 'pending' || i.status === 'expired') && within(i.permissions) ? (
           <div className="tm-actions">
-            <Button size="sm" disabled={blocked} onClick={() => setResend(i)} aria-label={`Resend the invitation to ${i.email}`}>
-              Resend
+            <Button
+              size="sm"
+              disabled={blocked}
+              onClick={() => setResend(i)}
+              aria-label={t('Resend the invitation to {email}', { email: i.email })}
+            >
+              {t('Resend')}
             </Button>
             <Button
               size="sm"
               variant="danger"
               disabled={blocked}
               onClick={() => setRevoke(i)}
-              aria-label={`Revoke the invitation to ${i.email}`}
+              aria-label={t('Revoke the invitation to {email}', { email: i.email })}
             >
-              Revoke
+              {t('Revoke')}
             </Button>
           </div>
         ) : null,
@@ -181,43 +189,51 @@ export function TeamPanel() {
       {!twoStep && (
         <Banner
           tone="warn"
-          title="Turn on two-step verification first"
+          title={t('Turn on two-step verification first')}
           actions={
             <LinkButton size="sm" to="/settings?tab=security">
-              Turn on two-step verification
+              {t('Turn on two-step verification')}
             </LinkButton>
           }
         >
-          Inviting people and changing what they can do needs a code from your own authenticator app, so nobody can hand out access with a
-          password alone.
+          {t(
+            'Inviting people and changing what they can do needs a code from your own authenticator app, so nobody can hand out access with a password alone.',
+          )}
         </Banner>
       )}
       <Card className="tm-card">
         <CardHeader
-          title="People with access"
+          title={t('People with access')}
           subtitle={
             limits
-              ? `Each person signs in with their own e-mail, password and authenticator, and can do only what you allow. Up to ${limits.maxMembers} people.`
-              : 'Each person signs in with their own e-mail, password and authenticator, and can do only what you allow.'
+              ? t(
+                  'Each person signs in with their own e-mail, password and authenticator, and can do only what you allow. Up to {n} people.',
+                  { n: limits.maxMembers },
+                )
+              : t('Each person signs in with their own e-mail, password and authenticator, and can do only what you allow.')
           }
           actions={
             <Button variant="primary" disabled={locked} onClick={() => setInviting(true)}>
-              Invite a person
+              {t('Invite a person')}
             </Button>
           }
         />
         <CardBody>
           {q.isError ? (
-            <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load your team" />
+            <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load your team')} />
           ) : (
             <DataTable
-              caption="People with access"
+              caption={t('People with access')}
               columns={memberColumns}
               rows={q.data?.members}
               loading={q.isPending}
               rowKey={(m) => m.id}
               empty={
-                <EmptyState icon={null} title="Only you so far" description="Invite a colleague and choose exactly what they can do." />
+                <EmptyState
+                  icon={null}
+                  title={t('Only you so far')}
+                  description={t('Invite a colleague and choose exactly what they can do.')}
+                />
               }
             />
           )}
@@ -226,9 +242,12 @@ export function TeamPanel() {
 
       {q.data && q.data.invites.length > 0 && (
         <Card>
-          <CardHeader title="Invitations" subtitle="A link works once and expires after 72 hours. Resending replaces the earlier link." />
+          <CardHeader
+            title={t('Invitations')}
+            subtitle={t('A link works once and expires after 72 hours. Resending replaces the earlier link.')}
+          />
           <CardBody>
-            <DataTable caption="Invitations" columns={inviteColumns} rows={q.data.invites} rowKey={(i) => i.id} />
+            <DataTable caption={t('Invitations')} columns={inviteColumns} rows={q.data.invites} rowKey={(i) => i.id} />
           </CardBody>
         </Card>
       )}
@@ -240,9 +259,11 @@ export function TeamPanel() {
       <ConfirmDialog
         open={!!resend}
         onClose={() => !working && setResend(null)}
-        title="Resend this invitation?"
-        description={resend ? `${resend.email} gets a new link and a fresh 72 hours. The earlier link stops working.` : ''}
-        confirmLabel="Resend invitation"
+        title={t('Resend this invitation?')}
+        description={
+          resend ? t('{email} gets a new link and a fresh 72 hours. The earlier link stops working.', { email: resend.email }) : ''
+        }
+        confirmLabel={t('Resend invitation')}
         loading={working}
         onConfirm={async () => {
           setWorking(true);
@@ -251,15 +272,15 @@ export function TeamPanel() {
             await refresh();
             toast(
               r.emailSent
-                ? { title: 'Invitation sent again', tone: 'good' }
+                ? { title: t('Invitation sent again'), tone: 'good' }
                 : {
-                    title: 'The new link was created, but the e-mail could not be sent',
-                    description: 'Try Resend again in a minute.',
+                    title: t('The new link was created, but the e-mail could not be sent'),
+                    description: t('Try Resend again in a minute.'),
                     tone: 'bad',
                   },
             );
           } catch (e) {
-            toast({ title: 'The invitation could not be re-sent', ...(isApiError(e) ? { description: e.message } : {}), tone: 'bad' });
+            toast({ title: t('The invitation could not be re-sent'), ...(isApiError(e) ? { description: e.message } : {}), tone: 'bad' });
           } finally {
             setWorking(false);
             setResend(null);
@@ -269,16 +290,18 @@ export function TeamPanel() {
       <ConfirmDialog
         open={!!revoke}
         onClose={() => !working && setRevoke(null)}
-        title="Revoke this invitation?"
-        description={revoke ? `The link sent to ${revoke.email} stops working at once. You can invite them again later.` : ''}
-        confirmLabel="Revoke invitation"
+        title={t('Revoke this invitation?')}
+        description={
+          revoke ? t('The link sent to {email} stops working at once. You can invite them again later.', { email: revoke.email }) : ''
+        }
+        confirmLabel={t('Revoke invitation')}
         danger
         loading={working}
         onConfirm={() =>
           act(
             () => revokeInvite(revoke!.id),
-            'Invitation revoked',
-            'The invitation could not be revoked',
+            t('Invitation revoked'),
+            t('The invitation could not be revoked'),
             () => setRevoke(null),
           )
         }

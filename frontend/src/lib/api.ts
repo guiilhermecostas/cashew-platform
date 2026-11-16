@@ -1,5 +1,6 @@
 import type { ErrorCode } from '@cashew/shared';
 import type { ZodType, ZodTypeDef } from 'zod';
+import { tServer } from '../i18n/runtime';
 import { noteServerBuild } from './build';
 
 /**
@@ -10,17 +11,21 @@ import { noteServerBuild } from './build';
  * - A 401 on a normal call means the session ended: the registered handler clears the session and routes to /login.
  */
 export class ApiError extends Error {
+  /** The message exactly as the server sent it (English): for code that decides by its content; `message` is what the person reads. */
+  readonly sourceMessage: string;
   constructor(
     public readonly status: number,
     public readonly code: ErrorCode | 'network_error' | 'unknown',
     message: string,
-    public readonly fields?: Record<string, string>,
+    public readonly fields?: Record<string, string> | undefined,
     /** Seconds, from the Retry-After header (429 account_locked / rate_limited). */
     public readonly retryAfter?: number,
     public readonly requestId?: string,
   ) {
-    super(message);
+    super(tServer(message)); // what the server says is English; the person reads their language (an unknown text stays as it is)
     this.name = 'ApiError';
+    this.sourceMessage = message;
+    if (fields) this.fields = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, tServer(v)]));
   }
   is(...codes: Array<ErrorCode | 'network_error' | 'unknown'>) {
     return codes.includes(this.code);

@@ -53,6 +53,8 @@ export const STAFF_PERMISSIONS = [
   'acquirer:manage', // add, replace or remove them: always with a fresh authenticator code
   'notifications:manage', // compose and send in-app notifications to merchants (ADR-0020)
   'marketing:manage', // e-mail campaigns and their sending limits (ADR-0021)
+  'chargebacks:read', // see every merchant's chargebacks, their answers and the signals around them (ADR-0029)
+  'chargebacks:manage', // register a chargeback, record the provider's decision (moves money), write internal notes
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
 export type StaffPermission = z.infer<typeof StaffPermissionSchema>;

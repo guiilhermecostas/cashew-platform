@@ -6,6 +6,7 @@ import { MBWAY_GRANTS } from './0010_mbway.js';
 import { CRYPTO_GRANTS } from './0013_crypto_audit_privacy.js';
 import { STAFF_INVITE_GRANTS } from './0014_staff_invites.js';
 import { TEAM_GRANTS } from './0015_team.js';
+import { CHARGEBACK_GRANTS } from './0017_chargebacks.js';
 import { WEBHOOK_LOG_GRANTS } from './0016_webhook_logs.js';
 import { USDT_GRANTS } from './0005_usdt_payouts.js';
 import { APP_GRANTS as BASELINE_GRANTS } from './0001_init.js';
@@ -23,4 +24,5 @@ export const ALL_APP_GRANTS: Record<string, string> = {
   ...STAFF_INVITE_GRANTS,
   ...TEAM_GRANTS,
   ...WEBHOOK_LOG_GRANTS,
+  ...CHARGEBACK_GRANTS,
 };

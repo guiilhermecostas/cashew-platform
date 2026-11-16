@@ -28,6 +28,22 @@ Search on top; then **navigation | text | code panel**.
 - Code is coloured by `highlight.tsx`, a tiny tokenizer that only splits text: every token is a React text node (never HTML) and the tokens always join back to the exact input, so what is
   copied is what is shown (a vitest checks this for every sample of every topic).
 
+## Languages (English and Brazilian Portuguese, ADR-0028)
+
+The content stays English, typed data. Only its PROSE is translated, **at render time**, by its English text:
+
+- `tr.ts`: `tr(prose)` for the typed data and `t('literal')` for the interface of the tab. Both ask the documentation catalogue first (`src/i18n/pt-BR/docs/`), then the
+  app's, so generic words ("Response", "Description", "Get started") keep the documentation's own wording. `Inline` is the translation point of every paragraph, list item, table cell and note.
+- `content/i18n.ts`: `collectDocsText()` lists every prose string of the content, the request builders (and their validation messages), the flow diagrams and the test cards;
+  `isProse()` decides what is prose. **Code, paths, headers, parameter names, event names, error codes, enum values and anything in a `code span` are never prose.**
+- `src/i18n/pt-BR/docs/content.ts` holds the translations (keys = the English text, in reading order), `chrome.ts` the interface of the tab. `DocsPanel` loads them with
+  `loadDocs()` when the tab opens (a chunk of its own; English loads nothing) and waits for them, so nothing flashes in English.
+- `docs.i18n.test.tsx` keeps it honest: every prose string has an entry; none is left over; **no translation can change a code span, a link target, a `{placeholder}`, a number or a bold mark of its English**;
+  every topic is rendered in Portuguese and its code, endpoints, headers, links and anchors are compared with the English render; search finds Portuguese words and API terms; the AI export stays English.
+- **Adding or changing English text** in `content/`: its entry in `pt-BR/docs/content.ts` must change with it (the test names what is missing or unused). Anchors (`#parameters`) and `?doc=` ids never depend on the language.
+- Search looks at what the reader sees AND at the English text, so an API term or an English word still finds the topic in Portuguese.
+- `llms.txt`, `llms-full.txt` and the "Download as Markdown" export are always English.
+
 ## LLM files
 
 `/llms.txt` (short index, [llms.txt convention](https://llmstxt.org)) and `/llms-full.txt` (the full guide, the same document the tab downloads as `cashew-llm.md`) are

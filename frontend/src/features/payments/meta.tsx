@@ -1,22 +1,44 @@
 import type { PaymentMethod, PaymentStatus } from '@cashew/shared';
 import { Badge, type Tone } from '../../components/ui';
+import { t, tc } from '../../i18n';
 
-export const METHOD_LABEL: Record<PaymentMethod, string> = {
-  card: 'Card',
-  apple_pay: 'Apple Pay',
-  google_pay: 'Google Pay',
-  sepa_debit: 'SEPA Direct Debit',
-  ideal: 'iDEAL',
-  bank_transfer: 'Bank transfer',
-  mbway: 'MB WAY',
-};
+/** The name of each payment method in the language of the screen. Getters, so every read is translated NOW (the table is shared with other pages). */
+export const METHOD_LABEL = {
+  get card() {
+    return t('Card');
+  },
+  get apple_pay() {
+    return t('Apple Pay');
+  },
+  get google_pay() {
+    return t('Google Pay');
+  },
+  get sepa_debit() {
+    return t('SEPA Direct Debit');
+  },
+  get ideal() {
+    return t('iDEAL');
+  },
+  get bank_transfer() {
+    return t('Bank transfer');
+  },
+  get mbway() {
+    return t('MB WAY');
+  },
+} as Record<PaymentMethod, string>;
 
-const STATUS: Record<PaymentStatus, { label: string; tone: Tone; path: string }> = {
-  succeeded: { label: 'Succeeded', tone: 'good', path: 'M5 12.5l4.5 4.5L19 7.5' },
-  failed: { label: 'Failed', tone: 'bad', path: 'M6 6l12 12M18 6L6 18' },
-  refunded: { label: 'Refunded', tone: 'neutral', path: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3' },
+const STATUS: Record<PaymentStatus, { tone: Tone; path: string }> = {
+  succeeded: { tone: 'good', path: 'M5 12.5l4.5 4.5L19 7.5' },
+  failed: { tone: 'bad', path: 'M6 6l12 12M18 6L6 18' },
+  refunded: { tone: 'neutral', path: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3' },
 };
-export const STATUS_LABEL = (s: PaymentStatus) => STATUS[s].label;
+/** The status of a PAYMENT in words (a context: a failed payment is "recusado", a failed withdrawal "falhou"). */
+export const STATUS_LABEL = (s: PaymentStatus): string =>
+  ({
+    succeeded: tc('payment status', 'Succeeded'),
+    failed: tc('payment status', 'Failed'),
+    refunded: tc('payment status', 'Refunded'),
+  })[s];
 
 /** Status badge: icon + text (colour is never the only signal). */
 export function StatusBadge({ status }: { status: PaymentStatus }) {
@@ -37,7 +59,7 @@ export function StatusBadge({ status }: { status: PaymentStatus }) {
       >
         <path d={m.path} />
       </svg>
-      {m.label}
+      {STATUS_LABEL(status)}
     </Badge>
   );
 }

@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Icon, Skeleton, Tooltip } from '../../components/ui';
 import type { DeltaView } from './format';
+import { t } from '../../i18n';
 
 /** Card with a title, a one-line "what this means" and (optionally) an empty state that replaces the content. */
 export function SectionCard({
@@ -75,7 +76,7 @@ export function ChartBlock({
             aria-controls={`${uid}-table`}
             onClick={() => setAsTable((v) => !v)}
           >
-            {asTable ? 'Show chart' : 'View as table'}
+            {asTable ? t('Show chart') : t('View as table')}
           </button>
         </div>
       </div>
@@ -118,7 +119,7 @@ export function ChartBlock({
 export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Tooltip content={children} placement="top">
-      <button type="button" className="kpi-info" aria-label={`About ${label}`}>
+      <button type="button" className="kpi-info" aria-label={t('About {label}', { label })}>
         <Icon name="info" size={13} />
       </button>
     </Tooltip>

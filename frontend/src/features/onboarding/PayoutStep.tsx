@@ -7,6 +7,7 @@ import { WalletList } from '../payout-wallets/WalletList';
 import { suggestedWalletName } from '../payout-wallets/wallet';
 import { addPayoutAccount, deletePayoutAccount } from './api';
 import { StepShell } from './StepShell';
+import { t } from '../../i18n';
 
 export function PayoutStep({
   kyc,
@@ -33,7 +34,7 @@ export function PayoutStep({
       setToRemove(null);
       if (kyc.payoutAccounts.length <= 1) setAdding(true);
     } catch (e) {
-      setFormError(isApiError(e) ? e.message : 'Could not remove the wallet.');
+      setFormError(isApiError(e) ? e.message : t('Could not remove the wallet.'));
       setToRemove(null);
     } finally {
       setRemoving(false);
@@ -42,8 +43,10 @@ export function PayoutStep({
 
   return (
     <StepShell
-      title="Where should we send your money?"
-      description="Withdrawals are paid in USDT to a wallet you choose. Add the wallet and its network; the address is encrypted and only ever shown masked."
+      title={t('Where should we send your money?')}
+      description={t(
+        'Withdrawals are paid in USDT to a wallet you choose. Add the wallet and its network; the address is encrypted and only ever shown masked.',
+      )}
     >
       {kyc.payoutAccounts.length > 0 && <WalletList accounts={kyc.payoutAccounts} onRemove={setToRemove} />}
       {formError && (
@@ -65,21 +68,21 @@ export function PayoutStep({
       ) : (
         <div className="row">
           <Button onClick={() => setAdding(true)} disabled={full}>
-            Add another wallet
+            {t('Add another wallet')}
           </Button>
-          {full && <span className="muted small">You can save up to {MAX_ACTIVE_PAYOUT_ACCOUNTS} wallets.</span>}
+          {full && <span className="muted small">{t('You can save up to {max} wallets.', { max: MAX_ACTIVE_PAYOUT_ACCOUNTS })}</span>}
         </div>
       )}
       <p className="muted small" style={{ marginTop: 16 }}>
-        You can add or change wallets later in Settings. A new wallet is reviewed before it can receive live withdrawals.
+        {t('You can add or change wallets later in Settings. A new wallet is reviewed before it can receive live withdrawals.')}
       </p>
 
       <div className="step-actions">
-        <Button onClick={onBack}>Back</Button>
+        <Button onClick={onBack}>{t('Back')}</Button>
         <div className="row">
-          {!kyc.steps.payout && <span className="muted small">Add a wallet to continue.</span>}
+          {!kyc.steps.payout && <span className="muted small">{t('Add a wallet to continue.')}</span>}
           <Button variant="primary" disabled={!kyc.steps.payout} onClick={onNext}>
-            Continue to review
+            {t('Continue to review')}
           </Button>
         </div>
       </div>
@@ -89,9 +92,13 @@ export function PayoutStep({
         onConfirm={remove}
         loading={removing}
         danger
-        confirmLabel="Remove wallet"
-        title="Remove this wallet?"
-        description={toRemove ? `${toRemove.name} (${toRemove.label}) will no longer be used for withdrawals.` : undefined}
+        confirmLabel={t('Remove wallet')}
+        title={t('Remove this wallet?')}
+        description={
+          toRemove
+            ? t('{name} ({label}) will no longer be used for withdrawals.', { name: toRemove.name, label: toRemove.label })
+            : undefined
+        }
       />
     </StepShell>
   );

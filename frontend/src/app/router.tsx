@@ -16,7 +16,8 @@ import { HomePage } from '../features/home/HomePage';
 import { KpiIndexRedirect } from '../features/kpi/KpiTabs';
 import { GuestOnly, IndexRedirect, RequireAuth } from './guards';
 import { NotFoundPage } from './NotFoundPage';
-import { BalancesPage, DevelopersPage, KpiPage, OnboardingPage, PaymentsPage, SettingsPage, lazyPage } from './lazyRoutes';
+import { BalancesPage, ChargebacksPage, DevelopersPage, KpiPage, OnboardingPage, PaymentsPage, SettingsPage, lazyPage } from './lazyRoutes';
+import { msg } from '../i18n';
 
 // Pages load on demand (app/lazyRoutes.tsx: payments, balances, developers, onboarding, settings, KPI). The phone-number metadata (libphonenumber)
 // is large, so the pages that need it load on demand too.
@@ -101,11 +102,12 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { path: '/home', element: <HomePage /> },
-              { path: '/payments', element: gated('payments:read', lazyPage(<PaymentsPage />), 'payments') },
-              { path: '/balances', element: gated('balances:read', lazyPage(<BalancesPage />), 'balances') },
+              { path: '/payments', element: gated('payments:read', lazyPage(<PaymentsPage />), msg('payments')) },
+              { path: '/chargebacks', element: gated('chargebacks:read', lazyPage(<ChargebacksPage />), msg('chargebacks')) },
+              { path: '/balances', element: gated('balances:read', lazyPage(<BalancesPage />), msg('balances')) },
               {
                 path: '/kpi',
-                element: gated('reports:read', lazyPage(<KpiPage />), 'reports'),
+                element: gated('reports:read', lazyPage(<KpiPage />), msg('reports')),
                 children: [
                   { index: true, element: <KpiIndexRedirect /> },
                   {
@@ -142,10 +144,10 @@ export const routes: RouteObject[] = [
               },
               {
                 path: '/developers',
-                element: gated(['api_keys:manage', 'webhooks:read'], lazyPage(<DevelopersPage />), 'the developer tools'),
+                element: gated(['api_keys:manage', 'webhooks:read'], lazyPage(<DevelopersPage />), msg('the developer tools')),
               },
               { path: '/settings', element: lazyPage(<SettingsPage />) },
-              { path: '/onboarding', element: gated('verification:manage', lazyPage(<OnboardingPage />), 'identity verification') },
+              { path: '/onboarding', element: gated('verification:manage', lazyPage(<OnboardingPage />), msg('identity verification')) },
             ],
           },
         ],

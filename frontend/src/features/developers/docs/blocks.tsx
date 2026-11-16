@@ -7,6 +7,7 @@ import { MethodBadge } from './MethodBadge';
 import { TerminalDots, isShell } from './Terminal';
 import { LANGS, LANG_LABEL, type HttpMethod, type Lang, type Param, type Sample, type Tone } from './content';
 import { plain } from './content/text';
+import { t, tr } from './tr';
 
 /** cURL · Node.js · Python · PHP · Go switcher for one example. The choice is shared by every sample on the page. */
 export function CodeTabs({ label, sample, note }: { label: string; sample: Sample; note?: ReactNode }) {
@@ -16,7 +17,7 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
   return (
     <div className="docs-code">
       <Tabs
-        label={`${label}: language`}
+        label={t('{label}: language', { label: tr(label) })}
         value={active}
         onChange={(l) => setLang(l as Lang)}
         items={available.map((l) => ({
@@ -25,7 +26,7 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
           content: (
             <div className="term" data-prompt={isShell(l) ? 'sh' : undefined}>
               <TerminalDots />
-              <CodeBlock code={sample[l]!} label={`Copy ${LANG_LABEL[l]} example`}>
+              <CodeBlock code={sample[l]!} label={t('Copy {language} example', { language: LANG_LABEL[l] })}>
                 <Highlighted code={sample[l]!} lang={highlightLang(l)} />
               </CodeBlock>
             </div>
@@ -41,10 +42,10 @@ export function CodeTabs({ label, sample, note }: { label: string; sample: Sampl
 export function Snippet({ caption, code, tone, language }: { caption: string; code: string; tone?: 'response'; language?: string }) {
   return (
     <figure className={`docs-fig${tone ? ' docs-fig-response' : ''}`}>
-      <figcaption>{caption}</figcaption>
+      <figcaption>{tr(caption)}</figcaption>
       <div className="term" data-prompt={!tone && isShell(language ?? '') ? 'sh' : undefined}>
         <TerminalDots />
-        <CodeBlock code={code} label={`Copy ${plain(caption).toLowerCase()}`}>
+        <CodeBlock code={code} label={t('Copy {name}', { name: plain(tr(caption)).toLowerCase() })}>
           <Highlighted code={code} lang={tone ? 'json' : highlightLang(language ?? '')} />
         </CodeBlock>
       </div>
@@ -76,24 +77,24 @@ export function EndpointLine({
       <div className="docs-endpoint">
         <MethodBadge method={method} />
         <code className="mono">{path}</code>
-        <CopyButton value={path} label={`Copy path ${path}`} />
+        <CopyButton value={path} label={t('Copy path {path}', { path })} />
       </div>
       <p className="docs-endpoint-summary">
         <Inline text={summary} />
       </p>
-      <ul className="docs-chips" aria-label="Endpoint details">
-        {(headers?.length || optionalHeaders?.length) && <li className="docs-chips-label">Headers</li>}
+      <ul className="docs-chips" aria-label={t('Endpoint details')}>
+        {(headers?.length || optionalHeaders?.length) && <li className="docs-chips-label">{t('Headers')}</li>}
         {headers?.map((h) => (
           <li key={h}>
             <code className="mono">{h}</code>
           </li>
         ))}
         {optionalHeaders?.map((h) => (
-          <li key={h} className="docs-chip-optional" title="Optional">
-            <code className="mono">{h}</code> <span>optional</span>
+          <li key={h} className="docs-chip-optional" title={t('Optional')}>
+            <code className="mono">{h}</code> <span>{t('optional')}</span>
           </li>
         ))}
-        {limit && <li className="docs-chip-limit">{limit}</li>}
+        {limit && <li className="docs-chip-limit">{tr(limit)}</li>}
       </ul>
     </div>
   );
@@ -125,7 +126,7 @@ export function PanelPointer({ caption, selected, onShow }: { caption: string; s
       <button type="button" className="docs-pointer-btn" aria-pressed={selected} onClick={onShow}>
         <Icon name="chevron" size={14} />
         <span>
-          Show in the code panel: <b>{plain(caption)}</b>
+          {t('Show in the code panel:')} <b>{plain(tr(caption))}</b>
         </span>
       </button>
     </div>
@@ -134,10 +135,10 @@ export function PanelPointer({ caption, selected, onShow }: { caption: string; s
 
 export function Mistakes({ items }: { items: string[] }) {
   return (
-    <aside className="docs-callout docs-callout-warn docs-mistakes" aria-label="Common mistakes">
+    <aside className="docs-callout docs-callout-warn docs-mistakes" aria-label={t('Common mistakes')}>
       <Icon name="warning" size={16} />
       <div>
-        <p className="docs-mistakes-title">Common mistakes</p>
+        <p className="docs-mistakes-title">{t('Common mistakes')}</p>
         <ul>
           {items.map((x) => (
             <li key={x}>
@@ -154,7 +155,7 @@ export function Mistakes({ items }: { items: string[] }) {
 export function Collapsible({ caption, defaultOpen, children }: { caption: string; defaultOpen: boolean; children: ReactNode }) {
   return (
     <details className="docs-collapse" open={defaultOpen}>
-      <summary>{caption}</summary>
+      <summary>{tr(caption)}</summary>
       {children}
     </details>
   );
@@ -173,12 +174,12 @@ export function ParamTable({
 }) {
   const required = rows.filter((r) => r.required === true).map((r) => r.name);
   const table = (
-    <Table caption={caption} className="docs-table">
+    <Table caption={tr(caption)} className="docs-table">
       <thead>
         <tr>
-          <th scope="col">Field</th>
-          <th scope="col">Type</th>
-          <th scope="col">Description</th>
+          <th scope="col">{t('Field')}</th>
+          <th scope="col">{t('Type')}</th>
+          <th scope="col">{t('Description')}</th>
         </tr>
       </thead>
       <tbody>
@@ -188,7 +189,7 @@ export function ParamTable({
               <code className="mono">{r.name}</code>
               {r.required !== undefined && (
                 <span className={`docs-req${r.required ? ' docs-req-yes' : ''}`}>
-                  {r.required === true ? 'required' : r.required === false ? 'optional' : r.required}
+                  {r.required === true ? t('required') : r.required === false ? t('optional') : tr(r.required)}
                 </span>
               )}
             </th>
@@ -206,7 +207,7 @@ export function ParamTable({
   // "Required: amount, currency", like the reference: said once, above the request tables, so nobody has to scan for the badges.
   const note =
     required.length > 0 && /request|body|parameters/i.test(caption) ? (
-      <Callout tone="warn" title="Required:">
+      <Callout tone="warn" title={t('Required:')}>
         {required.map((n, i) => (
           <span key={n}>
             {i > 0 && ', '}
@@ -245,12 +246,12 @@ export function DataTable({
   open?: boolean | undefined;
 }) {
   const table = (
-    <Table caption={caption} className="docs-table">
+    <Table caption={tr(caption)} className="docs-table">
       <thead>
         <tr>
           {head.map((h) => (
             <th key={h} scope="col">
-              {h}
+              {tr(h)}
             </th>
           ))}
         </tr>
@@ -291,16 +292,16 @@ export function CopyLink({ topic, sub, title }: { topic: string; sub?: string; t
     const link = `${window.location.origin}${hrefFor(topic, sub)}`;
     try {
       await navigator.clipboard.writeText(link);
-      toast({ title: 'Link copied', description: title, tone: 'good' });
+      toast({ title: t('Link copied'), description: tr(title), tone: 'good' });
     } catch {
-      toast({ title: 'Could not copy the link', tone: 'bad' });
+      toast({ title: t('Could not copy the link'), tone: 'bad' });
     }
   };
   return (
     <button
       type="button"
       className="btn btn-ghost btn-sm btn-icon docs-anchor"
-      aria-label={`Copy link to ${title}`}
+      aria-label={t('Copy link to {title}', { title: tr(title) })}
       onClick={() => void copy()}
     >
       <Icon name="link" size={15} />

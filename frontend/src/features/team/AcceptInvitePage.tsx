@@ -14,12 +14,14 @@ import { groupSecret } from '../settings/EnableMfaDialog';
 import { acceptTeamInvite, startTeamInvite } from './api';
 import { accessSummary } from './PermissionPicker';
 import './team.css';
+import { msg, rich, t } from '../../i18n';
+import { accessLabel } from './sharedTexts';
 
 type Phase = 'loading' | 'invalid' | 'details' | 'authenticator' | 'done';
 const STEPS: Array<[Phase, string]> = [
-  ['details', '1. Your details'],
-  ['authenticator', '2. Authenticator'],
-  ['done', '3. Done'],
+  ['details', msg('1. Your details')],
+  ['authenticator', msg('2. Authenticator')],
+  ['done', msg('3. Done')],
 ];
 type Field = 'firstName' | 'lastName' | 'phone' | 'password' | 'acceptTerms' | 'code';
 type Errors = Partial<Record<Field, string>>;
@@ -28,21 +30,21 @@ type Errors = Partial<Record<Field, string>>;
 function InvalidLink() {
   return (
     <AuthCard
-      title="This invitation link cannot be used"
-      subtitle="It may have expired, been replaced by a newer one, been cancelled, or already been used."
-      footer={<LinkButton to="/login">Go to sign in</LinkButton>}
+      title={t('This invitation link cannot be used')}
+      subtitle={t('It may have expired, been replaced by a newer one, been cancelled, or already been used.')}
+      footer={<LinkButton to="/login">{t('Go to sign in')}</LinkButton>}
     >
-      <p className="muted small">Ask the person who invited you to send a new invitation.</p>
+      <p className="muted small">{t('Ask the person who invited you to send a new invitation.')}</p>
     </AuthCard>
   );
 }
 
 function Steps({ phase }: { phase: Phase }) {
   return (
-    <ol className="invite-steps" aria-label="Progress">
+    <ol className="invite-steps" aria-label={t('Progress')}>
       {STEPS.map(([id, label]) => (
         <li key={id} {...(id === phase ? { 'aria-current': 'step' as const } : {})}>
-          {label}
+          {t(label)}
         </li>
       ))}
     </ol>
@@ -55,7 +57,7 @@ function Steps({ phase }: { phase: Phase }) {
  * Referer). Nothing is kept: no browser storage, and the password, key and code are dropped when the person has joined. Nobody is signed in by it.
  */
 export default function AcceptInvitePage() {
-  useDocumentTitle('Join an account');
+  useDocumentTitle(t('Join an account'));
   const { hash, search } = useLocation();
   const navigate = useNavigate();
   const [initial] = useState(() => tokenFromLocation(hash, new URLSearchParams()));
@@ -113,7 +115,7 @@ export default function AcceptInvitePage() {
     setFailure(null);
     const value = code.replace(/\s/g, '');
     if (!/^\d{6}$/.test(value)) {
-      setErrors({ code: 'Enter the 6-digit code from your authenticator app' });
+      setErrors({ code: t('Enter the 6-digit code from your authenticator app') });
       return;
     }
     const parsed = validate(TeamInviteAcceptRequestSchema, { token: token.current ?? '', ...v, acceptTerms: terms, code: value });
@@ -132,7 +134,7 @@ export default function AcceptInvitePage() {
     } catch (err) {
       setCode('');
       if (!isApiError(err)) {
-        setFailure('Something went wrong. Please try again.');
+        setFailure(t('Something went wrong. Please try again.'));
         return;
       }
       if (err.code === 'token_invalid') setPhase('invalid');
@@ -150,7 +152,7 @@ export default function AcceptInvitePage() {
   if (phase === 'loading')
     return (
       <div className="auth-card">
-        <PageSpinner label="Checking your invitation…" />
+        <PageSpinner label={t('Checking your invitation…')} />
       </div>
     );
   if (phase === 'invalid') return <InvalidLink />;
@@ -158,17 +160,17 @@ export default function AcceptInvitePage() {
   if (phase === 'done')
     return (
       <AuthCard
-        title="You have joined the account"
-        subtitle="Sign in with your e-mail, your password and a code from your authenticator app."
+        title={t('You have joined the account')}
+        subtitle={t('Sign in with your e-mail, your password and a code from your authenticator app.')}
         footer={
           <LinkButton to="/login" variant="primary">
-            Sign in
+            {t('Sign in')}
           </LinkButton>
         }
       >
         <Steps phase={phase} />
-        <Banner tone="good" title="You are in">
-          The people who manage the account were told. Everything you do is recorded under your own name.
+        <Banner tone="good" title={t('You are in')}>
+          {t('The people who manage the account were told. Everything you do is recorded under your own name.')}
         </Banner>
       </AuthCard>
     );
@@ -176,16 +178,16 @@ export default function AcceptInvitePage() {
   const e = info!;
   return (
     <AuthCard
-      title="Join the account"
-      subtitle={
-        <>
-          <b>{e.invitedBy}</b> invited <b>{e.email}</b>. Role: <b>{e.label}</b>. You will be able to: {accessSummary(e.permissions)}
-        </>
-      }
+      title={t('Join the account')}
+      subtitle={rich(
+        '<b>{invitedBy}</b> invited <b>{email}</b>. Role: <b>{label}</b>. You will be able to: {summary}',
+        { b: (c) => <b>{c}</b> },
+        { invitedBy: e.invitedBy, email: e.email, label: accessLabel(e.label), summary: accessSummary(e.permissions) },
+      )}
     >
       <Steps phase={phase} />
       {failure && (
-        <Banner tone="bad" title="We could not finish">
+        <Banner tone="bad" title={t('We could not finish')}>
           {failure}
         </Banner>
       )}
@@ -193,7 +195,7 @@ export default function AcceptInvitePage() {
         <form className="auth-form" noValidate onSubmit={toAuthenticator}>
           <div className="grid cols-2" style={{ gap: 12 }}>
             <Input
-              label="First name"
+              label={t('First name')}
               name="firstName"
               autoComplete="given-name"
               value={v.firstName}
@@ -202,7 +204,7 @@ export default function AcceptInvitePage() {
               required
             />
             <Input
-              label="Last name"
+              label={t('Last name')}
               name="lastName"
               autoComplete="family-name"
               value={v.lastName}
@@ -212,7 +214,7 @@ export default function AcceptInvitePage() {
             />
           </div>
           <PhoneInput
-            label="Phone"
+            label={t('Phone')}
             name="phone"
             value={v.phone}
             onChange={(phone) => {
@@ -224,7 +226,7 @@ export default function AcceptInvitePage() {
           />
           <div className="stack stack-2">
             <PasswordInput
-              label="Password"
+              label={t('Password')}
               name="new-password"
               autoComplete="new-password"
               value={v.password}
@@ -242,22 +244,21 @@ export default function AcceptInvitePage() {
               setErrors((x) => ({ ...x, acceptTerms: undefined }));
             }}
             error={errors.acceptTerms}
-            label={
-              <>
-                I agree to the{' '}
+            label={rich('I agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.', {
+              terms: (c) => (
                 <a href={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer">
-                  Terms of Service
-                </a>{' '}
-                and{' '}
-                <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
-                  Privacy Policy
+                  {c}
                 </a>
-                .
-              </>
-            }
+              ),
+              privacy: (c) => (
+                <a href={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
+                  {c}
+                </a>
+              ),
+            })}
           />
           <Button type="submit" variant="primary" size="lg" block>
-            Continue
+            {t('Continue')}
           </Button>
         </form>
       ) : (
@@ -270,17 +271,18 @@ export default function AcceptInvitePage() {
           }}
         >
           <p className="muted small">
-            Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it
-            shows. You will need the app every time you sign in.
+            {t(
+              'Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it shows. You will need the app every time you sign in.',
+            )}
           </p>
-          <img className="invite-qr" src={e.enrolment.qr} width={200} height={200} alt="QR code for your authenticator app" />
+          <img className="invite-qr" src={e.enrolment.qr} width={200} height={200} alt={t('QR code for your authenticator app')} />
           <div className="stack stack-1">
-            <span className="muted small">Cannot scan? Enter this key by hand:</span>
+            <span className="muted small">{t('Cannot scan? Enter this key by hand:')}</span>
             <code className="invite-secret">{groupSecret(e.enrolment.secret)}</code>
-            <CopyButton value={e.enrolment.secret} label="Copy setup key" />
+            <CopyButton value={e.enrolment.secret} label={t('Copy setup key')} />
           </div>
           <Input
-            label="Authenticator code"
+            label={t('Authenticator code')}
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -292,11 +294,11 @@ export default function AcceptInvitePage() {
             error={errors.code}
             required
           />
-          <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Joining the account…">
-            Join the account
+          <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel={t('Joining the account…')}>
+            {t('Join the account')}
           </Button>
           <button type="button" className="link-btn" onClick={() => setPhase('details')} disabled={pending}>
-            ← Back
+            {t('← Back')}
           </button>
         </form>
       )}

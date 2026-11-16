@@ -4,6 +4,7 @@ import { formatDateTime, formatRelative } from '../../lib/format';
 import { activityKey, listActivity } from './api';
 import { describeEvent, describeUserAgent } from './describe';
 import './settings.css';
+import { t } from '../../i18n';
 
 export function ActivityPanel() {
   const q = useQuery({ queryKey: activityKey, queryFn: listActivity, staleTime: 0 });
@@ -11,8 +12,8 @@ export function ActivityPanel() {
     <div className="settings">
       <Card>
         <CardHeader
-          title="Recent security activity"
-          subtitle="The last 30 events on your account. If something looks wrong, change your password."
+          title={t('Recent security activity')}
+          subtitle={t('The last 30 events on your account. If something looks wrong, change your password.')}
         />
         {q.isPending && (
           <div className="card-body stack stack-2">
@@ -25,10 +26,10 @@ export function ActivityPanel() {
           <div className="card-body">
             <Banner
               tone="bad"
-              title="We couldn’t load your activity"
+              title={t('We couldn’t load your activity')}
               actions={
                 <Button size="sm" onClick={() => void q.refetch()}>
-                  Try again
+                  {t('Try again')}
                 </Button>
               }
             >
@@ -37,11 +38,11 @@ export function ActivityPanel() {
           </div>
         )}
         {q.data && q.data.length === 0 && (
-          <EmptyState icon="shield" title="No activity yet" description="Sign-ins and security changes will show up here." />
+          <EmptyState icon="shield" title={t('No activity yet')} description={t('Sign-ins and security changes will show up here.')} />
         )}
         {q.data && q.data.length > 0 && (
           <div className="card-body">
-            <ol className="timeline" aria-label="Security activity">
+            <ol className="timeline" aria-label={t('Security activity')}>
               {q.data.map((ev) => {
                 const info = describeEvent(ev.type);
                 return (
@@ -53,7 +54,7 @@ export function ActivityPanel() {
                     </time>
                     <span className="tl-meta">
                       {[ev.ip, ev.userAgent ? describeUserAgent(ev.userAgent) : null].filter(Boolean).join(' · ') ||
-                        'No device information'}
+                        t('No device information')}
                     </span>
                   </li>
                 );

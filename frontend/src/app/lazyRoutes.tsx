@@ -21,6 +21,7 @@ const named =
 /** One loader per heavy page. The same function backs `lazy()` and the prefetch, so a prefetched chunk is reused, never downloaded twice. */
 export const loaders = {
   payments: named(() => import('../features/payments/PaymentsPage'), 'PaymentsPage'),
+  chargebacks: named(() => import('../features/chargebacks/ChargebacksPage'), 'ChargebacksPage'),
   balances: named(() => import('../features/balances/BalancesPage'), 'BalancesPage'),
   developers: named(() => import('../features/developers/DevelopersPage'), 'DevelopersPage'),
   onboarding: named(() => import('../features/onboarding/OnboardingPage'), 'OnboardingPage'),
@@ -30,6 +31,7 @@ export const loaders = {
 export type RouteKey = keyof typeof loaders;
 
 export const PaymentsPage = lazy(loaders.payments);
+export const ChargebacksPage = lazy(loaders.chargebacks);
 export const BalancesPage = lazy(loaders.balances);
 export const DevelopersPage = lazy(loaders.developers);
 export const OnboardingPage = lazy(loaders.onboarding);
@@ -38,6 +40,7 @@ export const KpiPage = lazy(loaders.kpi);
 
 const PATH_TO_ROUTE: Array<[string, RouteKey]> = [
   ['/payments', 'payments'],
+  ['/chargebacks', 'chargebacks'],
   ['/balances', 'balances'],
   ['/developers', 'developers'],
   ['/onboarding', 'onboarding'],

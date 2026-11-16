@@ -297,6 +297,15 @@ Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) block
 - **The retry policy is bounded twice** (schema and database CHECKs): 1-8 attempts, a fixed wait of 30 s to 24 h, so a merchant cannot turn the dispatcher against their own endpoint (or a third party's) beyond the existing per-endpoint concurrency and the 20-failure auto-disable.
 - **Reads are scoped to the account and the endpoint** (foreign ids are 404) and need `webhooks:read` (team access, [ADR-0026](adr/0026-merchant-team-access.md)); changing the policy and sending tests need `webhooks:manage`.
 
+## 20. Chargebacks ([ADR-0029](adr/0029-chargebacks.md), [`chargebacks.md`](chargebacks.md))
+
+- **The money is enforced by the database, not only by the code:** a `chargeback` ledger entry must debit exactly the disputed amount of a chargeback of the same account, mode and currency, one per chargeback; a `chargeback_reversal` must credit exactly that amount and only for a WON one; a guard trigger refuses a chargeback on a failed payment or above the payment's amount, changes to its identity, amount, reason or deadline, a status that goes backwards, and any change to a decided one. Both ledger entries are written in the same transaction as the state change.
+- **Provider events are never trusted blindly:** signature verified like every provider webhook; the payment is found by the provider reference in the mode of the endpoint; a currency, mode or amount that does not fit is a recorded mismatch and changes nothing; deduplicated by event id and by the provider's dispute id, so a replay cannot debit twice.
+- **What people write is text:** the merchant's answer and staff notes are stored as plain text (control characters refused, bounded), shown as plain text, and **never put in the audit trail** (it records kinds, amounts, lateness, length). Internal notes have `visibility = staff` and the merchant API never returns them (a test asserts it).
+- **Separation of duties:** merchants answer (team permission `chargebacks:respond`); only staff record the provider's decision (`chargebacks:manage` + the step-up, a recent authenticator code); a merchant cannot decide their own chargeback, except the test-mode simulation, which exists only for `source = simulation` in test mode.
+- **Reads are scoped** to the account (another account's chargeback is 404) and, for staff, gated by `chargebacks:read`; the staff signals (the customer's history across merchants) never reach a merchant.
+- **A refund cannot double-pay a disputed payment:** refunds are refused while a chargeback is open or lost.
+
 ## 13. Acquirer keys (`/admin` › Acquirer)
 
 The payment provider's keys are the most valuable secret the console can change: whoever swaps them decides where card money goes. See [ADR-0019](adr/0019-acquirer-credentials.md) and [`acquirer.md`](acquirer.md).

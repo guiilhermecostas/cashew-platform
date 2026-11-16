@@ -16,26 +16,35 @@ import { PayoutsSection } from './sections/PayoutsSection';
 import { RefundsSection } from './sections/RefundsSection';
 import { SalesSection } from './sections/SalesSection';
 import { SummarySection } from './sections/SummarySection';
+import { msg, rich, t } from '../../i18n';
 
 const DEFINITIONS: Array<[string, string]> = [
-  ['Approved payment', 'A payment that was charged successfully, including one refunded later. Unpaid checkout links are not payments.'],
-  ['Gross / net volume', 'Gross is the sum of approved payments. Net is gross minus processing fees. Refunds are reported separately.'],
-  ['Approval rate', 'Approved payments divided by approved plus rejected payments.'],
-  ['Average ticket', 'Gross volume divided by the number of approved payments.'],
   [
-    'Refund rate',
-    'Amount refunded in the period divided by gross volume of the same period; refunds are counted on the day they were issued.',
+    msg('Approved payment'),
+    msg('A payment that was charged successfully, including one refunded later. Unpaid checkout links are not payments.'),
   ],
   [
-    'Periods and time zone',
-    'The last N days of your local calendar, today included, compared with the N days before. Days and hours follow your browser time zone, including daylight saving.',
+    msg('Gross / net volume'),
+    msg('Gross is the sum of approved payments. Net is gross minus processing fees. Refunds are reported separately.'),
   ],
-  ['Test and live', 'Numbers follow the Test / Live switch in the header and never mix.'],
+  [msg('Approval rate'), msg('Approved payments divided by approved plus rejected payments.')],
+  [msg('Average ticket'), msg('Gross volume divided by the number of approved payments.')],
+  [
+    msg('Refund rate'),
+    msg('Amount refunded in the period divided by gross volume of the same period; refunds are counted on the day they were issued.'),
+  ],
+  [
+    msg('Periods and time zone'),
+    msg(
+      'The last N days of your local calendar, today included, compared with the N days before. Days and hours follow your browser time zone, including daylight saving.',
+    ),
+  ],
+  [msg('Test and live'), msg('Numbers follow the Test / Live switch in the header and never mix.')],
 ];
 
 function Loading() {
   return (
-    <div className="kpi-body" aria-busy="true" aria-label="Loading KPIs">
+    <div className="kpi-body" aria-busy="true" aria-label={t('Loading KPIs')}>
       <SummarySection r={undefined} loading />
       {[260, 220, 200].map((h, i) => (
         <div key={i} className="card kpi-sec">
@@ -78,22 +87,27 @@ export function OverviewTab() {
           <p className="muted kpi-sub">
             {r ? (
               <>
-                {dayLong(r.period.from)} – {dayLong(r.period.to)}, compared with the previous {r.days} days. Times in {r.timeZone}.
+                {t('{from} – {to}, compared with the previous {days} days. Times in {zone}.', {
+                  from: dayLong(r.period.from),
+                  to: dayLong(r.period.to),
+                  days: r.days,
+                  zone: r.timeZone,
+                })}
               </>
             ) : (
-              'Sales, payouts and customer patterns for the selected period.'
+              t('Sales, payouts and customer patterns for the selected period.')
             )}
           </p>
         </div>
         <div className="kpi-controls">
           <Segmented
-            label="Period"
+            label={t('Period')}
             value={daysToRange(days)}
             onChange={(v) => set('range', v)}
-            options={KPI_RANGES.map((x) => ({ value: x.key, label: x.key === '12m' ? '12 months' : x.key }))}
+            options={KPI_RANGES.map((x) => ({ value: x.key, label: x.key === '12m' ? t('12 months') : x.key }))}
           />
           <Segmented
-            label="Currency"
+            label={t('Currency')}
             value={currency}
             onChange={(v) => set('currency', v)}
             options={CURRENCIES.map((c) => ({ value: c, label: c }))}
@@ -104,13 +118,13 @@ export function OverviewTab() {
             disabled={!r || stale}
             onClick={() => r && downloadCsv(csvFilename(r), seriesToCsv(r))}
           >
-            Download CSV
+            {t('Download CSV')}
           </Button>
         </div>
       </div>
 
       {q.isError && !r ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load your KPIs" />
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load your KPIs')} />
       ) : !r ? (
         <Loading />
       ) : (
@@ -120,7 +134,7 @@ export function OverviewTab() {
               error={q.error}
               onRetry={() => void q.refetch()}
               retrying={q.isFetching}
-              title="Showing the last numbers we loaded"
+              title={t('Showing the last numbers we loaded')}
               tone="warn"
             />
           )}
@@ -134,18 +148,16 @@ export function OverviewTab() {
           <PayoutsSection r={r} />
           <CustomersSection r={r} />
           <details className="card kpi-sec kpi-defs">
-            <summary>How these numbers are calculated</summary>
+            <summary>{t('How these numbers are calculated')}</summary>
             <dl>
               {DEFINITIONS.map(([k, v]) => (
                 <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
+                  <dt>{t(k)}</dt>
+                  <dd>{t(v)}</dd>
                 </div>
               ))}
             </dl>
-            <p className="muted small">
-              Full definitions: <code>docs/kpi.md</code>
-            </p>
+            <p className="muted small">{rich('Full definitions: <code>docs/kpi.md</code>', { code: (c) => <code>{c}</code> })}</p>
           </details>
         </div>
       )}

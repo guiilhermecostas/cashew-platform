@@ -44,6 +44,24 @@ export const SYSTEM_NOTICES = {
     body: 'The amount is back in your balance. Open Balances for the details.',
     link: '/balances',
   },
+  'chargeback.opened': {
+    kind: 'important',
+    title: 'A payment was disputed',
+    body: 'A customer opened a chargeback. Open Chargebacks and answer it before the deadline.',
+    link: '/chargebacks',
+  },
+  'chargeback.won': {
+    kind: 'success',
+    title: 'Chargeback won',
+    body: 'The decision was in your favour and the amount is back in your balance.',
+    link: '/chargebacks',
+  },
+  'chargeback.lost': {
+    kind: 'warning',
+    title: 'Chargeback lost',
+    body: 'The decision was against you and the amount stays debited. Open Chargebacks for the details.',
+    link: '/chargebacks',
+  },
   'account.blocked': {
     kind: 'important',
     title: 'Your account is blocked',

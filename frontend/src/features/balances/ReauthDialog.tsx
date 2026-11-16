@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Banner, Button, Dialog, PasswordInput } from '../../components/ui';
+import { t } from '../../i18n';
 import { isApiError, post } from '../../lib/api';
 
 export interface ReauthDialogProps {
@@ -23,7 +24,7 @@ function ReauthBody({ onClose, onConfirmed }: Omit<ReauthDialogProps, 'open'>) {
     e.preventDefault();
     if (pending) return;
     if (!password) {
-      setError('Enter your password.');
+      setError(t('Enter your password.'));
       return;
     }
     setPending(true);
@@ -35,10 +36,10 @@ function ReauthBody({ onClose, onConfirmed }: Omit<ReauthDialogProps, 'open'>) {
     } catch (err) {
       setError(
         isApiError(err) && err.code === 'invalid_credentials'
-          ? 'That password is not correct.'
+          ? t('That password is not correct.')
           : isApiError(err)
             ? err.message
-            : 'Could not confirm your password.',
+            : t('Could not confirm your password.'),
       );
       setPassword('');
       setPending(false);
@@ -50,13 +51,13 @@ function ReauthBody({ onClose, onConfirmed }: Omit<ReauthDialogProps, 'open'>) {
       open
       onClose={onClose}
       dismissable={false}
-      title="Confirm it's you"
-      description="For your security, confirm your password to continue."
+      title={t("Confirm it's you")}
+      description={t('For your security, confirm your password to continue.')}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="reauth-form" loading={pending} loadingLabel="Confirming">
-            Confirm password
+          <Button onClick={onClose}>{t('Cancel')}</Button>
+          <Button variant="primary" type="submit" form="reauth-form" loading={pending} loadingLabel={t('Confirming')}>
+            {t('Confirm password')}
           </Button>
         </>
       }
@@ -64,7 +65,7 @@ function ReauthBody({ onClose, onConfirmed }: Omit<ReauthDialogProps, 'open'>) {
       <form id="reauth-form" className="stack" onSubmit={(e) => void submit(e)} noValidate>
         {error && <Banner tone="bad">{error}</Banner>}
         <PasswordInput
-          label="Password"
+          label={t('Password')}
           name="password"
           autoComplete="current-password"
           value={password}

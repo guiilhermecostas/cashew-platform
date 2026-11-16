@@ -7,6 +7,7 @@ import { DocsPanel } from './docs/DocsPanel';
 import { KeysPanel } from './KeysPanel';
 import { Quickstart } from './Quickstart';
 import { WebhooksPanel } from './WebhooksPanel';
+import { t } from '../../i18n';
 
 // The example project (about 40 KB of source text) is only downloaded when its tab is opened.
 const ExamplePanel = lazy(() => import('./example/ExamplePanel'));
@@ -15,7 +16,7 @@ const TABS = ['keys', 'webhooks', 'docs', 'example'] as const;
 type Tab = (typeof TABS)[number];
 
 export function DevelopersPage() {
-  useDocumentTitle('Developers');
+  useDocumentTitle(t('Developers'));
   const { can } = useAccess();
   const [params, setParams] = useSearchParams();
   // Keys and webhooks are only offered to roles that include them (the documentation is public text and stays for everyone who opens the page).
@@ -26,7 +27,7 @@ export function DevelopersPage() {
   const items = [
     {
       id: 'keys',
-      label: 'API keys',
+      label: t('API keys'),
       content: (
         <div className="stack stack-3">
           <KeysPanel />
@@ -34,13 +35,13 @@ export function DevelopersPage() {
         </div>
       ),
     },
-    { id: 'webhooks', label: 'Webhooks', content: <WebhooksPanel /> },
-    { id: 'docs', label: 'Documentation', content: <DocsPanel /> },
+    { id: 'webhooks', label: t('Webhooks'), content: <WebhooksPanel /> },
+    { id: 'docs', label: t('Documentation'), content: <DocsPanel /> },
     {
       id: 'example',
-      label: 'Example project',
+      label: t('Example project'),
       content: (
-        <Suspense fallback={<Spinner label="Loading the example project" />}>
+        <Suspense fallback={<Spinner label={t('Loading the example project')} />}>
           <ExamplePanel />
         </Suspense>
       ),
@@ -48,9 +49,9 @@ export function DevelopersPage() {
   ].filter((i) => available.includes(i.id as Tab));
   return (
     <>
-      <PageHeader title="Developers" subtitle="API keys, webhooks and documentation to connect Cash.ew to your product." />
+      <PageHeader title={t('Developers')} subtitle={t('API keys, webhooks and documentation to connect Cash.ew to your product.')} />
       <Tabs
-        label="Developer sections"
+        label={t('Developer sections')}
         value={tab}
         onChange={(t) => setParams(t === first ? {} : { tab: t }, { replace: true })}
         items={items}

@@ -12,6 +12,7 @@ import { AddPayoutAccountDialog } from './AddPayoutAccountDialog';
 import { listPayoutAccounts, payoutAccountsKey } from './payoutAccountsApi';
 import { RemovePayoutAccountDialog } from './RemovePayoutAccountDialog';
 import './settings.css';
+import { t } from '../../i18n';
 
 /**
  * Settings > Payouts. Withdrawals are paid in USDT to a wallet (a network and an address). After identity approval a wallet is added with an
@@ -39,8 +40,10 @@ export function PayoutAccountsPanel() {
     <div className="settings">
       <Card>
         <CardHeader
-          title="Payout wallets"
-          subtitle="Where your live withdrawals are sent, in USDT. You can have up to 5 wallets. Addresses are encrypted and only ever shown masked."
+          title={t('Payout wallets')}
+          subtitle={t(
+            'Where your live withdrawals are sent, in USDT. You can have up to 5 wallets. Addresses are encrypted and only ever shown masked.',
+          )}
         />
         <CardBody>
           <div className="stack">
@@ -50,26 +53,27 @@ export function PayoutAccountsPanel() {
                 actions={
                   mayVerify && (
                     <Link className="btn btn-sm" to="/onboarding">
-                      Continue verification
+                      {t('Continue verification')}
                     </Link>
                   )
                 }
               >
-                Add your wallet during identity verification. Live withdrawals unlock once your identity is verified and the wallet is
-                approved.
+                {t(
+                  'Add your wallet during identity verification. Live withdrawals unlock once your identity is verified and the wallet is approved.',
+                )}
               </Banner>
             )}
             {mayManage && verified && !twoFactor && (
               <Banner
                 tone="warn"
-                title="Turn on two-step verification first"
+                title={t('Turn on two-step verification first')}
                 actions={
                   <LinkButton size="sm" to="/settings?tab=security">
-                    Turn on two-step verification
+                    {t('Turn on two-step verification')}
                   </LinkButton>
                 }
               >
-                Adding or removing a wallet needs a code from your authenticator app, so nobody else can redirect your money.
+                {t('Adding or removing a wallet needs a code from your authenticator app, so nobody else can redirect your money.')}
               </Banner>
             )}
             {q.isPending && (
@@ -81,10 +85,10 @@ export function PayoutAccountsPanel() {
             {q.isError && (
               <Banner
                 tone="bad"
-                title="We couldn’t load your wallets"
+                title={t('We couldn’t load your wallets')}
                 actions={
                   <Button size="sm" onClick={() => void q.refetch()}>
-                    Try again
+                    {t('Try again')}
                   </Button>
                 }
               >
@@ -94,25 +98,30 @@ export function PayoutAccountsPanel() {
             {q.data && accounts.length > 0 && (
               <WalletList accounts={accounts} detailed {...(verified && mayManage ? { onRemove: setToRemove } : {})} />
             )}
-            {q.data && accounts.length === 0 && <p className="muted small payout-slot-note">No payout wallet yet.</p>}
+            {q.data && accounts.length === 0 && <p className="muted small payout-slot-note">{t('No payout wallet yet.')}</p>}
             {q.data && verified && mayManage && (
               <div className="payout-slot-add">
                 <Button variant="primary" size="sm" onClick={() => setAdding(true)} disabled={!canAdd}>
-                  Add a wallet
+                  {t('Add a wallet')}
                 </Button>
-                {full && <span className="muted small">You have {MAX_ACTIVE_PAYOUT_ACCOUNTS} wallets. Remove one to add another.</span>}
+                {full && (
+                  <span className="muted small">
+                    {t('You have {n} wallets. Remove one to add another.', { n: MAX_ACTIVE_PAYOUT_ACCOUNTS })}
+                  </span>
+                )}
               </div>
             )}
             {q.data && (
               <p className="muted small" style={{ margin: 0 }}>
-                A new wallet is checked by Cash.ew before it can receive live withdrawals, and it needs to be approved for a while before
-                the first one. Test withdrawals are simulated: nothing is sent.
+                {t(
+                  'A new wallet is checked by Cash.ew before it can receive live withdrawals, and it needs to be approved for a while before the first one. Test withdrawals are simulated: nothing is sent.',
+                )}
               </p>
             )}
             {q.data && can('balances:read') && accounts.some((a) => a.status === 'approved') && (
               <div>
                 <Link className="btn btn-sm" to="/balances">
-                  Go to Balances
+                  {t('Go to Balances')}
                 </Link>
               </div>
             )}

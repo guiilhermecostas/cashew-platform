@@ -7,118 +7,124 @@ import { BreakdownBlock, TrendBlock, againstText, axisMoney, brandName, methodNa
 import { ReportFrame } from '../ReportFrame';
 import { useKpiReport } from '../reportApi';
 import { useKpiFilters } from '../useKpiFilters';
+import { t, tn, tc } from '../../../i18n';
 
+const bandName = (x: number): string => (x < 24 ? tn(x, '{n} hour', '{n} hours') : tn(x / 24, '{n} day', '{n} days'));
 const bandLabel = (i: number): string => {
   const h = KPI_REFUND_BAND_HOURS;
-  const name = (x: number) => (x < 24 ? `${x} hour${x === 1 ? '' : 's'}` : `${x / 24} day${x === 24 ? '' : 's'}`);
-  return i < h.length ? `Under ${name(h[i]!)}` : `${name(h.at(-1)!)} or more`;
+  return i < h.length ? t('Under {time}', { time: bandName(h[i]!) }) : t('{time} or more', { time: bandName(h.at(-1)!) });
+};
+/** The short form on the chart's axis: "<24 hours", "7 days+". */
+const bandShort = (i: number): string => {
+  const h = KPI_REFUND_BAND_HOURS;
+  return i < h.length ? t('<{time}', { time: bandName(h[i]!) }) : t('{time}+', { time: bandName(h.at(-1)!) });
 };
 
 function RefundsView({ r }: { r: KpiRefundsReport }) {
   const cur = r.meta.currency;
-  const t = r.totals.current;
+  const tot = r.totals.current;
   const p = r.totals.previous;
   const against = againstText(r.meta);
-  const rateOf = (x: typeof t) => safeRatio(x.amount, x.gross);
+  const rateOf = (x: typeof tot) => safeRatio(x.amount, x.gross);
   const rows = (list: KpiRefundsReport['byMethod'], name: (k: string) => string): BreakdownRow[] =>
     list.map((m) => ({
       key: m.key,
       label: name(m.key),
       value: m.amount,
-      display: `${money(m.amount, cur)} · ${share(m.amount, t.amount)}`,
-      cells: [formatNumber(m.count), money(m.amount, cur), share(m.amount, t.amount)],
+      display: `${money(m.amount, cur)} · ${share(m.amount, tot.amount)}`,
+      cells: [formatNumber(m.count), money(m.amount, cur), share(m.amount, tot.amount)],
     }));
   const cols = [
-    { header: 'Refunds', align: 'right' as const },
-    { header: 'Amount', align: 'right' as const },
-    { header: 'Share', align: 'right' as const },
+    { header: t('Refunds'), align: 'right' as const },
+    { header: t('Amount'), align: 'right' as const },
+    { header: t('Share'), align: 'right' as const },
   ];
   return (
     <>
       <div className="kpi-tiles">
         <Tile
-          label="Refunded amount"
-          value={money(t.amount, cur)}
-          delta={p ? percentDelta(t.amount, p.amount, 'down', against) : undefined}
-          caption="Returned to customers"
+          label={t('Refunded amount')}
+          value={money(tot.amount, cur)}
+          delta={p ? percentDelta(tot.amount, p.amount, 'down', against) : undefined}
+          caption={t('Returned to customers')}
         />
         <Tile
-          label="Refunds"
-          value={formatNumber(t.count)}
-          delta={p ? percentDelta(t.count, p.count, 'down', against) : undefined}
-          caption="Count"
+          label={t('Refunds')}
+          value={formatNumber(tot.count)}
+          delta={p ? percentDelta(tot.count, p.count, 'down', against) : undefined}
+          caption={t('Count')}
         />
         <Tile
-          label="Refund rate"
-          value={formatRate(rateOf(t))}
-          delta={p ? pointsDelta(rateOf(t), rateOf(p), 'down', against) : undefined}
-          caption="Of gross volume"
+          label={t('Refund rate')}
+          value={formatRate(rateOf(tot))}
+          delta={p ? pointsDelta(rateOf(tot), rateOf(p), 'down', against) : undefined}
+          caption={t('Of gross volume')}
         />
         <Tile
-          label="Full / partial"
-          value={`${formatNumber(t.full)} / ${formatNumber(t.partial)}`}
-          caption="Refunds of payments now fully refunded / the rest"
+          label={t('Full / partial')}
+          value={`${formatNumber(tot.full)} / ${formatNumber(tot.partial)}`}
+          caption={t('Refunds of payments now fully refunded / the rest')}
         />
-        <Tile label="Time to refund" value={formatDuration(t.averageHoursToRefund)} caption="Average, after the payment" />
+        <Tile label={t('Time to refund')} value={formatDuration(tot.averageHoursToRefund)} caption={t('Average, after the payment')} />
       </div>
       <SectionCard
         id="kpi-ref-trend"
-        title="Refunds over time"
-        help="Counted on the day the refund was issued."
-        empty={t.count === 0 && (p?.count ?? 0) === 0 ? 'No refunds in this period.' : null}
+        title={t('Refunds over time')}
+        help={t('Counted on the day the refund was issued.')}
+        empty={tot.count === 0 && (p?.count ?? 0) === 0 ? t('No refunds in this period.') : null}
       >
         <TrendBlock
-          title="Refunded amount"
-          caption="Refunded amount over time"
+          title={t('Refunded amount')}
+          caption={t('Refunded amount over time')}
           meta={r.meta}
           current={r.series}
           compare={r.compareSeries}
-          metric={{ name: 'Refunded', get: (x) => x.amount, format: axisMoney(cur) }}
-          extra={[{ header: 'Refunds', get: (x) => formatNumber(x.count) }]}
+          metric={{ name: tc('count', 'Refunded'), get: (x) => x.amount, format: axisMoney(cur) }}
+          extra={[{ header: t('Refunds'), get: (x) => formatNumber(x.count) }]}
           height={190}
         />
       </SectionCard>
       <SectionCard
         id="kpi-ref-time"
-        title="How fast refunds happen"
-        help="Time between the payment and its refund."
-        empty={t.count === 0 ? 'No refunds in this period.' : null}
+        title={t('How fast refunds happen')}
+        help={t('Time between the payment and its refund.')}
+        empty={tot.count === 0 ? t('No refunds in this period.') : null}
       >
         <ChartBlock
-          caption="Refunds by time since the payment"
-          columns={[{ header: 'Time since payment' }, { header: 'Refunds', align: 'right' }]}
+          caption={t('Refunds by time since the payment')}
+          columns={[{ header: t('Time since payment') }, { header: t('Refunds'), align: 'right' }]}
           rows={r.timeToRefund.map((b, i) => [bandLabel(i), formatNumber(b.count)])}
         >
           <BarChart
             data={r.timeToRefund.map((b, i) => ({
-              label: bandLabel(i).replace('Under ', '<').replace(' or more', '+'),
+              label: bandShort(i),
               title: bandLabel(i),
               value: b.count,
             }))}
             height={180}
-            valueLabel="Refunds"
+            valueLabel={t('Refunds')}
             integer
             formatY={(v) => formatNumber(Math.round(v))}
-            ariaLabel="Refunds by time since the payment"
+            ariaLabel={t('Refunds by time since the payment')}
           />
         </ChartBlock>
       </SectionCard>
       <SectionCard
         id="kpi-ref-split"
-        title="By method and card network"
-        help="Method and network of the payment that was refunded."
-        empty={t.count === 0 ? 'No refunds in this period.' : null}
+        title={t('By method and card network')}
+        help={t('Method and network of the payment that was refunded.')}
+        empty={tot.count === 0 ? t('No refunds in this period.') : null}
       >
         <BreakdownBlock
-          title="Payment method"
-          caption="Refunds by payment method"
+          title={t('Payment method')}
+          caption={t('Refunds by payment method')}
           first="Method"
           columns={cols}
           rows={rows(r.byMethod, methodName)}
         />
         <BreakdownBlock
-          title="Card network"
-          caption="Refunds by card network"
+          title={t('Card network')}
+          caption={t('Refunds by card network')}
           first="Network"
           columns={cols}
           rows={rows(r.byBrand, brandName)}

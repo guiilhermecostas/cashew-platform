@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CreateApiKeyRequestSchema, type ApiKeyDto, type Mode } from '@cashew/shared';
 import { Banner, Button, Dialog, Input } from '../../components/ui';
 import { ReauthDialog } from '../../components/ui/ReauthDialog';
+import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { validate } from '../auth/useZodForm';
 import { createKey } from './api';
+import { modeInSentence } from './modeText';
 import './developers.css';
 
 export interface CreatedKey {
@@ -47,7 +49,7 @@ export function CreateKeyDialog({
     setFormError(null);
     const parsed = validate(CreateApiKeyRequestSchema, { name, mode });
     if (parsed.errors) {
-      setError(name.trim().length > 60 ? 'Use at most 60 characters' : 'Give your key a name so you can recognise it later');
+      setError(name.trim().length > 60 ? t('Use at most 60 characters') : t('Give your key a name so you can recognise it later'));
       return;
     }
     setError(undefined);
@@ -62,9 +64,9 @@ export function CreateKeyDialog({
       setFormError(
         isApiError(e)
           ? e.code === 'kyc_required'
-            ? 'Verify your identity before creating a live key.'
+            ? t('Verify your identity before creating a live key.')
             : e.message
-          : 'Something went wrong. Please try again.',
+          : t('Something went wrong. Please try again.'),
       );
     }
   };
@@ -75,14 +77,14 @@ export function CreateKeyDialog({
       <Dialog
         open={open && !reauth}
         onClose={onClose}
-        title="Create API key"
-        description={`Keys let your server talk to Cash.ew. This key will be created in ${mode === 'live' ? 'Live' : 'Test'} mode.`}
+        title={t('Create API key')}
+        description={t('Keys let your server talk to Cash.ew. This key will be created in {mode} mode.', { mode: modeInSentence(mode) })}
         dismissable={false}
         footer={
           <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" type="submit" form="create-key-form" loading={pending} loadingLabel="Creating…">
-              Create key
+            <Button onClick={onClose}>{t('Cancel')}</Button>
+            <Button variant="primary" type="submit" form="create-key-form" loading={pending} loadingLabel={t('Creating…')}>
+              {t('Create key')}
             </Button>
           </>
         }
@@ -99,11 +101,11 @@ export function CreateKeyDialog({
           {formError && <Banner tone="bad">{formError}</Banner>}
           <Input
             data-autofocus=""
-            label="Key name"
+            label={t('Key name')}
             name="key-name"
             autoComplete="off"
             maxLength={60}
-            placeholder="e.g. Production server"
+            placeholder={t('e.g. Production server')}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -114,15 +116,15 @@ export function CreateKeyDialog({
           />
           <p className="mode-note">
             {mode === 'live'
-              ? 'Live keys move real money. We’ll ask you to confirm your password.'
-              : 'Test keys never touch real money. To create a live key, switch to Live in the header.'}
+              ? t('Live keys move real money. We’ll ask you to confirm your password.')
+              : t('Test keys never touch real money. To create a live key, switch to Live in the header.')}
           </p>
         </form>
       </Dialog>
       <ReauthDialog
         open={open && reauth}
         onClose={() => setReauth(false)}
-        description="Creating a live key is a sensitive action. Confirm your password to continue."
+        description={t('Creating a live key is a sensitive action. Confirm your password to continue.')}
         onSuccess={async () => {
           setReauth(false);
           await attempt();

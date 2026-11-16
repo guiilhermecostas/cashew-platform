@@ -5,6 +5,7 @@ import { useDocumentTitle } from '../../lib/hooks';
 import { FilterBar } from './FilterBar';
 import { KPI_TABS, KpiTabs, isKpiTab } from './KpiTabs';
 import './kpi.css';
+import { t } from '../../i18n';
 
 /**
  * KPI: one page, organised by topic into sub-tabs that are routes (/kpi/overview, /kpi/sales, /kpi/payments, /kpi/refunds, /kpi/customers,
@@ -14,14 +15,14 @@ export function KpiPage() {
   const { pathname } = useLocation();
   const part = pathname.split('/')[2];
   const active = isKpiTab(part) ? part : 'overview';
-  useDocumentTitle(`KPI · ${KPI_TABS.find((t) => t.id === active)!.label}`);
+  useDocumentTitle(`KPI · ${t(KPI_TABS.find((tab) => tab.id === active)!.label)}`);
   return (
     <div className="kpi">
       <div className="kpi-head">
         <div>
-          <h1>KPI</h1>
+          <h1>{t('KPI')}</h1>
           <p className="muted kpi-sub">
-            Sales, payments, refunds, customers, payouts and fees, topic by topic, with comparisons and filters.
+            {t('Sales, payments, refunds, customers, payouts and fees, topic by topic, with comparisons and filters.')}
           </p>
         </div>
       </div>

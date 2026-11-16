@@ -1,5 +1,6 @@
 import type { DocSub } from './content';
 import { useDocs } from './context';
+import { t, tr } from './tr';
 
 /**
  * "On this page": the sub-sections of the open topic as one compact line of links under the subtitle (the one being read is marked with
@@ -9,9 +10,9 @@ export function Toc({ topicId, subs, active, onPick }: { topicId: string; subs: 
   const { goto, hrefFor } = useDocs();
   if (subs.length < 2) return null;
   return (
-    <nav className="docs-toc-inline" aria-label="On this page">
+    <nav className="docs-toc-inline" aria-label={t('On this page')}>
       <span className="docs-toc-title" aria-hidden="true">
-        On this page
+        {t('On this page')}
       </span>
       <ol className="docs-toc-list">
         {subs.map((s) => (
@@ -25,7 +26,7 @@ export function Toc({ topicId, subs, active, onPick }: { topicId: string; subs: 
                 goto(topicId, s.id);
               }}
             >
-              {s.title}
+              {tr(s.title)}
             </a>
           </li>
         ))}

@@ -5,15 +5,17 @@ import { Banner, Button, Card, ConfirmDialog, EmptyState, useToast } from '../..
 import { ReauthDialog } from '../../components/ui/ReauthDialog';
 import { SecretDialog } from '../../components/ui/SecretDialog';
 import { isApiError } from '../../lib/api';
+import { rich, t } from '../../i18n';
 import { formatDateTime } from '../../lib/format';
 import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
 import { deleteWebhook, listWebhooks, rotateWebhookSecret, webhooksKey } from './api';
 import { CreateWebhookDialog } from './CreateWebhookDialog';
 import { WebhookEndpoint } from './WebhookEndpoint';
+import { modeInSentence } from './modeText';
 import './developers.css';
 
-export { EVENT_LABELS } from './EventChips';
+export { EVENT_LABELS } from './sharedTexts';
 export { urlProblem } from './CreateWebhookDialog';
 
 const MAX = WEBHOOK_LIMITS.maxEndpointsPerMode;
@@ -30,7 +32,7 @@ export function WebhooksPanel() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { mode } = useMode();
-  const modeLabel = mode === 'live' ? 'Live' : 'Test';
+  const modeLabel = modeInSentence(mode);
   const mayManage = useAccess().can('webhooks:manage'); // reading the endpoints and their deliveries is a separate permission
   const q = useQuery({ queryKey: [...webhooksKey, mode], queryFn: () => listWebhooks(mode) });
   const [creating, setCreating] = useState(false);
@@ -44,11 +46,11 @@ export function WebhooksPanel() {
     mutationFn: (id: string) => deleteWebhook(id),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: webhooksKey });
-      toast({ title: 'Endpoint deleted', tone: 'good' });
+      toast({ title: t('Endpoint deleted'), tone: 'good' });
       setToDelete(null);
     },
     onError: (e) => {
-      toast({ title: 'Could not delete the endpoint', description: isApiError(e) ? e.message : undefined, tone: 'bad' });
+      toast({ title: t('Could not delete the endpoint'), description: isApiError(e) ? e.message : undefined, tone: 'bad' });
       setToDelete(null);
     },
   });
@@ -58,7 +60,12 @@ export function WebhooksPanel() {
     onSuccess: async (r) => {
       setReauth(false);
       setToRoll(null);
-      setSecret({ title: 'Your new signing secret', url: r.webhook.url, value: r.signingSecret, previousUntil: r.previousSecretExpiresAt });
+      setSecret({
+        title: t('Your new signing secret'),
+        url: r.webhook.url,
+        value: r.signingSecret,
+        previousUntil: r.previousSecretExpiresAt,
+      });
       await qc.invalidateQueries({ queryKey: webhooksKey });
     },
     onError: (e) => {
@@ -66,7 +73,7 @@ export function WebhooksPanel() {
         setReauth(true); // step-up, then retry the same roll
         return;
       }
-      toast({ title: 'Could not roll the secret', description: isApiError(e) ? e.message : undefined, tone: 'bad' });
+      toast({ title: t('Could not roll the secret'), description: isApiError(e) ? e.message : undefined, tone: 'bad' });
       setToRoll(null);
     },
   });
@@ -75,27 +82,36 @@ export function WebhooksPanel() {
     <div className="stack">
       <div className="row between wrap" style={{ gap: 12 }}>
         <p className="muted" style={{ margin: 0, maxWidth: 600 }}>
-          Webhook endpoints get a signed HTTPS request when something happens in your account, such as a payment succeeding. These are your{' '}
-          <strong>{modeLabel}</strong> mode endpoints{mode === 'test' ? '; switch to Live in the header for live ones' : ''}.
+          {mode === 'test'
+            ? rich(
+                'Webhook endpoints get a signed HTTPS request when something happens in your account, such as a payment succeeding. These are your <strong>{mode}</strong> mode endpoints; switch to Live in the header for live ones.',
+                { strong: (c) => <strong>{c}</strong> },
+                { mode: modeLabel },
+              )
+            : rich(
+                'Webhook endpoints get a signed HTTPS request when something happens in your account, such as a payment succeeding. These are your <strong>{mode}</strong> mode endpoints.',
+                { strong: (c) => <strong>{c}</strong> },
+                { mode: modeLabel },
+              )}
         </p>
         {mayManage && (
           <Button variant="primary" onClick={() => setCreating(true)} disabled={full}>
-            Add endpoint
+            {t('Add endpoint')}
           </Button>
         )}
       </div>
       {full && (
         <Banner tone="info">
-          You’ve reached the limit of {MAX} {modeLabel} endpoints. Delete one to add another.
+          {t('You’ve reached the limit of {max} {mode} endpoints. Delete one to add another.', { max: MAX, mode: modeLabel })}
         </Banner>
       )}
       {q.isError && (
         <Banner
           tone="bad"
-          title="We couldn’t load your endpoints"
+          title={t('We couldn’t load your endpoints')}
           actions={
             <Button size="sm" onClick={() => void q.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
@@ -111,16 +127,16 @@ export function WebhooksPanel() {
         <Card>
           <EmptyState
             icon={null}
-            title={`No ${modeLabel} webhook endpoints`}
+            title={t('No {mode} webhook endpoints', { mode: modeLabel })}
             description={
               mayManage
-                ? 'Add an endpoint to be notified about payments and payouts.'
-                : 'Endpoints are added by people whose role includes managing webhooks.'
+                ? t('Add an endpoint to be notified about payments and payouts.')
+                : t('Endpoints are added by people whose role includes managing webhooks.')
             }
             action={
               mayManage && (
                 <Button variant="primary" onClick={() => setCreating(true)}>
-                  Add endpoint
+                  {t('Add endpoint')}
                 </Button>
               )
             }
@@ -129,7 +145,7 @@ export function WebhooksPanel() {
       )}
       {q.data && q.data.length > 0 && (
         <Card>
-          <ul className="hook-list" aria-label={`${modeLabel} webhook endpoints`}>
+          <ul className="hook-list" aria-label={t('{mode} webhook endpoints', { mode: modeLabel })}>
             {q.data.map((h) => (
               <WebhookEndpoint key={h.id} hook={h} onDelete={setToDelete} onRoll={setToRoll} />
             ))}
@@ -143,36 +159,44 @@ export function WebhooksPanel() {
         onClose={() => setCreating(false)}
         onCreated={(w, s) => {
           setCreating(false);
-          setSecret({ title: 'Your signing secret', url: w.url, value: s });
+          setSecret({ title: t('Your signing secret'), url: w.url, value: s });
           void qc.invalidateQueries({ queryKey: webhooksKey });
         }}
       />
       <SecretDialog
         open={!!secret}
         onClose={() => setSecret(null)}
-        title={secret?.title ?? 'Your signing secret'}
-        description={secret ? `Use it to verify the signature of every request sent to ${secret.url}.` : undefined}
-        warning="Copy your signing secret now — you won’t see it again"
+        title={secret?.title ?? t('Your signing secret')}
+        description={secret ? t('Use it to verify the signature of every request sent to {url}.', { url: secret.url }) : undefined}
+        warning={t('Copy your signing secret now — you won’t see it again')}
         warningDetail={
           secret?.previousUntil
-            ? `Your previous secret keeps signing until ${formatDateTime(secret.previousUntil)}, next to this one, so you can deploy without downtime.`
-            : 'Store it in your server’s secret manager, like a password. If it leaks, roll it from the endpoint.'
+            ? t('Your previous secret keeps signing until {date}, next to this one, so you can deploy without downtime.', {
+                date: formatDateTime(secret.previousUntil),
+              })
+            : t('Store it in your server’s secret manager, like a password. If it leaks, roll it from the endpoint.')
         }
         value={secret?.value}
-        valueLabel="Signing secret"
+        valueLabel={t('Signing secret')}
       />
       <ConfirmDialog
         open={!!toRoll && !reauth}
         onClose={() => setToRoll(null)}
         loading={roll.isPending}
-        confirmLabel="Roll secret"
+        confirmLabel={t('Roll secret')}
         onConfirm={() => {
           if (toRoll) roll.mutate(toRoll.id);
         }}
-        title="Roll the signing secret?"
+        title={t('Roll the signing secret?')}
         description={
           toRoll
-            ? `We’ll create a new secret for ${toRoll.url}. The current one keeps working for ${WEBHOOK_LIMITS.rotationGraceHours} hours, so you can update your server without dropping events.`
+            ? t(
+                'We’ll create a new secret for {url}. The current one keeps working for {hours} hours, so you can update your server without dropping events.',
+                {
+                  url: toRoll.url,
+                  hours: WEBHOOK_LIMITS.rotationGraceHours,
+                },
+              )
             : undefined
         }
       />
@@ -182,7 +206,7 @@ export function WebhooksPanel() {
           setReauth(false);
           setToRoll(null);
         }}
-        description="Rolling a signing secret is a sensitive action. Confirm your password to continue."
+        description={t('Rolling a signing secret is a sensitive action. Confirm your password to continue.')}
         onSuccess={async () => {
           if (toRoll) await roll.mutateAsync(toRoll.id).catch(() => undefined);
         }}
@@ -192,13 +216,15 @@ export function WebhooksPanel() {
         onClose={() => setToDelete(null)}
         danger
         loading={remove.isPending}
-        confirmLabel="Delete endpoint"
+        confirmLabel={t('Delete endpoint')}
         onConfirm={() => {
           if (toDelete) remove.mutate(toDelete.id);
         }}
-        title="Delete this endpoint?"
+        title={t('Delete this endpoint?')}
         description={
-          toDelete ? `${toDelete.url} will stop receiving events and its delivery history is removed. This can’t be undone.` : undefined
+          toDelete
+            ? t('{url} will stop receiving events and its delivery history is removed. This can’t be undone.', { url: toDelete.url })
+            : undefined
         }
       />
     </div>

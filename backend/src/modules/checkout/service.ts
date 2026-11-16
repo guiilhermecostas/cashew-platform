@@ -15,6 +15,8 @@ import {
   type PaymentStatus,
   type RefundDto,
   type SessionStatus,
+  CHARGEBACK_REASONS,
+  type ChargebackReason,
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import type { AuditActor } from '../../lib/audit.js';
@@ -24,6 +26,7 @@ import { AppError, Errors } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import { GatewayError, type GatewayEvent } from '../gateway/types.js';
 import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
+import { blocksRefund, decideChargeback, openChargeback } from '../chargebacks/service.js';
 import { decodeCursor, pageOf } from '../payments/cursor.js';
 import { feeForPayment } from '../fees/resolve.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
@@ -580,7 +583,126 @@ export async function handleGatewayEvent(ctx: Ctx, provider: GatewayName, mode: 
       return applyCardDetails(ctx, { ...base, brand: ev.brand });
     case 'payment_refunded':
       return applyRefund(ctx, { ...base, refundedTotal: ev.refundedAmount, source: 'webhook' });
+    case 'dispute_opened':
+      return applyDisputeOpened(ctx, {
+        provider,
+        mode,
+        providerRef: ev.providerRef,
+        eventId: ev.id,
+        eventType: ev.rawType,
+        disputeId: ev.disputeId,
+        reason: ev.disputeReason,
+        amount: ev.amount,
+        currency: ev.currency,
+      });
+    case 'dispute_closed':
+      return applyDisputeClosed(ctx, {
+        provider,
+        mode,
+        providerRef: ev.providerRef,
+        eventId: ev.id,
+        eventType: ev.rawType,
+        disputeId: ev.disputeId,
+        outcome: ev.disputeOutcome,
+      });
   }
+}
+
+/**
+ * A cardholder disputed a payment (the provider's webhook). The dispute is looked up by the provider's reference of the payment, in the mode of the
+ * endpoint that received it, and must be about the same currency and an amount within the payment's. Anything else is recorded as a mismatch for staff
+ * and changes nothing. The same dispute delivered twice (same event, or same provider dispute id) creates one chargeback.
+ */
+async function applyDisputeOpened(
+  ctx: Ctx,
+  d: {
+    provider: GatewayName;
+    mode: Mode;
+    providerRef: string;
+    eventId: string;
+    eventType: string;
+    disputeId: string | null;
+    reason: string | null;
+    amount: number;
+    currency: string;
+  },
+): Promise<Outcome> {
+  // ONE transaction: "this event was seen" and "the chargeback exists" commit together. If anything fails the event is NOT remembered, so the provider's
+  // retry (or a re-delivery) can still open the chargeback; it is never lost between the two.
+  return ctx.db.tx(async () => {
+    const seen = await ctx.db.run(
+      'INSERT INTO provider_events (id, provider, type, received_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING',
+      d.eventId,
+      d.provider,
+      d.eventType,
+      new Date().toISOString(),
+    );
+    if (seen.changes !== 1) return 'duplicate';
+    const row = await ctx.db.one<SessionRow>(`${SELECT_SESSION} WHERE s.provider = ? AND s.provider_ref = ?`, d.provider, d.providerRef);
+    if (!row || !row.payment_status) return 'unknown'; // not ours, or nothing was ever charged
+    const problems: string[] = [];
+    if (row.mode !== d.mode) problems.push('mode');
+    if (row.currency !== d.currency.toUpperCase()) problems.push('currency');
+    if (!(d.amount >= 1 && d.amount <= Number(row.amount))) problems.push('amount');
+    if (problems.length) {
+      await ctx.audit.record('payment.mismatch', systemActor(row), { paymentId: row.id, mismatch: problems, event: d.eventType });
+      return 'mismatch';
+    }
+    const reason = (CHARGEBACK_REASONS as readonly string[]).includes(d.reason ?? '') ? (d.reason as ChargebackReason) : 'general';
+    const { created } = await openChargeback(ctx, {
+      accountId: row.account_id,
+      paymentId: row.id,
+      mode: row.mode,
+      reason,
+      amount: d.amount,
+      source: 'provider',
+      provider: d.provider,
+      providerRef: d.disputeId,
+      actor: {},
+    });
+    return created ? 'applied' : 'noop';
+  });
+}
+
+/** The provider decided a dispute: recorded for the chargeback it belongs to (by the provider's dispute id), and only once. */
+async function applyDisputeClosed(
+  ctx: Ctx,
+  d: {
+    provider: GatewayName;
+    mode: Mode;
+    providerRef: string;
+    eventId: string;
+    eventType: string;
+    disputeId: string | null;
+    outcome: 'won' | 'lost' | null;
+  },
+): Promise<Outcome> {
+  if (!d.outcome || !d.disputeId) return 'noop';
+  // The decision of a dispute we do not know yet (it can arrive before the "opened" event) is NOT remembered as seen: when the provider sends it again
+  // it will find the chargeback. Seen-ness and the decision commit together.
+  return ctx.db.tx(async () => {
+    const cb = await ctx.db.one<{ id: string; mode: Mode }>(
+      'SELECT id, mode FROM chargebacks WHERE provider = ? AND provider_ref = ?',
+      d.provider,
+      d.disputeId,
+    );
+    if (!cb || cb.mode !== d.mode) return 'unknown';
+    const seen = await ctx.db.run(
+      'INSERT INTO provider_events (id, provider, type, received_at) VALUES (?,?,?,?) ON CONFLICT (id) DO NOTHING',
+      d.eventId,
+      d.provider,
+      d.eventType,
+      new Date().toISOString(),
+    );
+    if (seen.changes !== 1) return 'duplicate';
+    try {
+      await decideChargeback(ctx, { id: null }, { ip: null, userAgent: null }, cb.id, { outcome: d.outcome! });
+    } catch (e) {
+      if (e instanceof AppError && e.status === 409) return 'noop'; // already decided
+      throw e;
+    }
+    return 'applied';
+  });
 }
 
 const evidenceOf = (row: SessionRow): Evidence => ({
@@ -629,6 +751,7 @@ export function refundSession(
     if (!row) throw Errors.notFound('Payment not found.');
     if (row.payment_method === 'mbway') throw notRefundable(MBWAY_REFUND_MESSAGE);
     if (row.payment_status !== 'succeeded') throw notRefundable('Only succeeded payments that are not fully refunded can be refunded.');
+    if (await blocksRefund(ctx, row.id)) throw notRefundable('This payment has a chargeback, so it cannot be refunded.');
     const done = await refundedSoFar(ctx, row);
     const remaining = Number(row.amount) - done;
     const amount = p.amount ?? remaining;

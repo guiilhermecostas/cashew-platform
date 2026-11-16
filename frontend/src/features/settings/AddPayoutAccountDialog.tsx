@@ -8,6 +8,7 @@ import { payoutReadinessKey } from '../balances/api';
 import { WalletForm } from '../payout-wallets/WalletForm';
 import { PasswordConfirm } from './PasswordConfirm';
 import { confirmPayoutAccount, payoutAccountsKey, resendPayoutCode, startPayoutAccount } from './payoutAccountsApi';
+import { rich, t } from '../../i18n';
 
 type Step = 'details' | 'password' | 'confirm' | 'done';
 const SIX = /^\d{6}$/;
@@ -75,8 +76,8 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
   const [submit, submitting] = useSubmit(async () => {
     if (!request) return;
     const found: Record<string, string> = {};
-    if (!SIX.test(emailCode)) found.emailCode = 'Enter the 6-digit code from the e-mail';
-    if (!SIX.test(totpCode)) found.totpCode = 'Enter the 6-digit code from your authenticator app';
+    if (!SIX.test(emailCode)) found.emailCode = t('Enter the 6-digit code from the e-mail');
+    if (!SIX.test(totpCode)) found.totpCode = t('Enter the 6-digit code from your authenticator app');
     setErrors(found);
     setFormError(null);
     if (Object.keys(found).length) return;
@@ -91,12 +92,12 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
         setRequest(null);
         setEmailCode('');
         setTotpCode('');
-        setNotice(e.status === 404 ? 'This request is no longer available. Please start again.' : e.message);
+        setNotice(e.status === 404 ? t('This request is no longer available. Please start again.') : e.message);
         setStep('details');
         return;
       }
       setTotpCode(''); // an authenticator code is single-use anyway
-      setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -113,17 +114,20 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
         setStep('details');
         return;
       }
-      setFormError(isApiError(e) ? e.message : 'Could not send a new code.');
+      setFormError(isApiError(e) ? e.message : t('Could not send a new code.'));
     }
   });
 
-  const title = step === 'done' ? 'Submitted for review' : step === 'confirm' ? 'Confirm your payout wallet' : 'Add a payout wallet';
+  const title =
+    step === 'done' ? t('Submitted for review') : step === 'confirm' ? t('Confirm your payout wallet') : t('Add a payout wallet');
   const description =
     step === 'confirm'
       ? undefined
       : step === 'done'
         ? undefined
-        : 'Choose the network and enter the wallet address. For your security we will ask for two codes before the wallet is submitted for review.';
+        : t(
+            'Choose the network and enter the wallet address. For your security we will ask for two codes before the wallet is submitted for review.',
+          );
 
   return (
     <Dialog
@@ -135,14 +139,14 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
       footer={
         step === 'confirm' ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
-            <Button variant="primary" type="submit" form="payout-confirm-form" loading={submitting} loadingLabel="Confirming">
-              Confirm and submit
+            <Button onClick={onClose}>{t('Cancel')}</Button>
+            <Button variant="primary" type="submit" form="payout-confirm-form" loading={submitting} loadingLabel={t('Confirming')}>
+              {t('Confirm and submit')}
             </Button>
           </>
         ) : step === 'done' ? (
           <Button variant="primary" onClick={onClose} data-autofocus="">
-            Done
+            {t('Done')}
           </Button>
         ) : undefined
       }
@@ -155,7 +159,7 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
               <Banner tone="warn">{notice}</Banner>
             </div>
           )}
-          <WalletForm defaultName={defaultName} submitLabel="Continue" onSubmit={begin} onCancel={onClose} />
+          <WalletForm defaultName={defaultName} submitLabel={t('Continue')} onSubmit={begin} onCancel={onClose} />
         </div>
         {step === 'password' && (
           <PasswordConfirm
@@ -177,7 +181,7 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
         <form
           id="payout-confirm-form"
           className="stack"
-          aria-label="Confirm payout wallet"
+          aria-label={t('Confirm payout wallet')}
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -186,13 +190,16 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
           }}
         >
           <p className="muted" style={{ margin: 0 }}>
-            We sent a {request.codeLength}-digit code to <b>{request.emailMasked}</b>. Enter it below together with the code from your
-            authenticator app to submit <b>{request.label}</b> for review.
+            {rich(
+              'We sent a {n}-digit code to <b>{email}</b>. Enter it below together with the code from your authenticator app to submit <b>{label}</b> for review.',
+              { b: (c) => <b>{c}</b> },
+              { n: request.codeLength, email: request.emailMasked, label: request.label },
+            )}
           </p>
           {formError && <Banner tone="bad">{formError}</Banner>}
           <Input
             data-autofocus=""
-            label="E-mail code"
+            label={t('E-mail code')}
             name="emailCode"
             className="control-code mono"
             autoComplete="one-time-code"
@@ -209,7 +216,7 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
             required
           />
           <Input
-            label="Authenticator code"
+            label={t('Authenticator code')}
             name="totpCode"
             className="control-code mono"
             autoComplete="one-time-code"
@@ -223,20 +230,26 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
               setErrors((x) => ({ ...x, totpCode: '' }));
             }}
             error={errors.totpCode || undefined}
-            hint="The 6-digit code your authenticator app shows right now."
+            hint={t('The 6-digit code your authenticator app shows right now.')}
             required
           />
           <div className="row wrap" style={{ gap: 8 }}>
-            <Button size="sm" onClick={() => void resend()} disabled={cooldown.left > 0} loading={resending} loadingLabel="Sending code">
-              Send a new code
+            <Button
+              size="sm"
+              onClick={() => void resend()}
+              disabled={cooldown.left > 0}
+              loading={resending}
+              loadingLabel={t('Sending code')}
+            >
+              {t('Send a new code')}
             </Button>
             <span className="muted small" role="status" aria-live="polite">
-              {resent && 'A new code was sent. The previous one no longer works. '}
-              {cooldown.left > 0 && `You can ask for another code in ${cooldown.left} s.`}
+              {resent && t('A new code was sent. The previous one no longer works.') + ' '}
+              {cooldown.left > 0 && t('You can ask for another code in {n} s.', { n: cooldown.left })}
             </span>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
-            The code expires in 10 minutes. If you did not ask for this, do not enter anything and change your password.
+            {t('The code expires in 10 minutes. If you did not ask for this, do not enter anything and change your password.')}
           </p>
         </form>
       )}
@@ -250,8 +263,11 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
             <div>
               <b>{request.label}</b>
               <p className="muted" style={{ margin: '4px 0 0' }}>
-                Your {PAYOUT_NETWORK_META[request.network].name} wallet is now <b>in review</b>. Approval is a manual check: we will email
-                you as soon as there is a decision. Live withdrawals can go to it once it is approved; test withdrawals are not affected.
+                {rich(
+                  'Your {network} wallet is now <b>in review</b>. Approval is a manual check: we will email you as soon as there is a decision. Live withdrawals can go to it once it is approved; test withdrawals are not affected.',
+                  { b: (c) => <b>{c}</b> },
+                  { network: PAYOUT_NETWORK_META[request.network].name },
+                )}
               </p>
             </div>
           </div>

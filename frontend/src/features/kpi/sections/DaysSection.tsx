@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { KPI_WEEKDAYS, KPI_WEEKDAYS_SHORT, argMax, type KpiReport } from '@cashew/shared';
+import { argMax, type KpiReport } from '@cashew/shared';
 import { BarChart, HBars } from '../../../components/charts';
 import { Segmented } from '../../../components/ui';
 import { formatNumber, money } from '../../../lib/format';
 import { dayLong, trimZeros } from '../format';
 import { ChartBlock, SectionCard, share } from '../parts';
+import { rich, t } from '../../../i18n';
+import { weekdayName, weekdayShort } from '../sharedTexts';
 
 type Metric = 'volume' | 'count' | 'average';
 const avg = (d: KpiReport['weekdays'][number]) => (d.days > 0 ? Math.round(d.gross / d.days) : 0);
@@ -20,37 +22,42 @@ export function DaysSection({ r }: { r: KpiReport }) {
   );
   const best = argMax(values);
   const fmt = (v: number) => (metric === 'count' ? formatNumber(Math.round(v)) : trimZeros(money(Math.round(v), cur, { compact: true })));
-  const label = metric === 'volume' ? 'Gross volume' : metric === 'count' ? 'Approved payments' : 'Average volume per day';
-  const bestName = best >= 0 ? KPI_WEEKDAYS[best] : null;
+  const label = metric === 'volume' ? t('Gross volume') : metric === 'count' ? t('Approved payments') : t('Average volume per day');
+  const bestName = best >= 0 ? weekdayName(best) : null;
 
   return (
     <SectionCard
       id="kpi-days"
-      title="Best days"
-      help="Which days of the week bring in the most money. The strongest day is highlighted."
-      empty={total.approved === 0 ? 'No approved payments in this period, so there is no best day yet.' : null}
+      title={t('Best days')}
+      help={t('Which days of the week bring in the most money. The strongest day is highlighted.')}
+      empty={total.approved === 0 ? t('No approved payments in this period, so there is no best day yet.') : null}
     >
       <div className="kpi-cols">
         <ChartBlock
-          title="By day of the week"
-          caption="Approved payments by day of the week"
+          title={t('By day of the week')}
+          caption={t('Approved payments by day of the week')}
           note={
-            bestName ? (
-              <>
-                Best day: <b>{bestName}</b> ({share(r.weekdays[best]!.gross, total.gross)} of volume,{' '}
-                {share(r.weekdays[best]!.approved, total.approved)} of payments).
-              </>
-            ) : undefined
+            bestName
+              ? rich(
+                  'Best day: <b>{day}</b> ({volume} of volume, {payments} of payments).',
+                  { b: (c) => <b>{c}</b> },
+                  {
+                    day: bestName,
+                    volume: share(r.weekdays[best]!.gross, total.gross),
+                    payments: share(r.weekdays[best]!.approved, total.approved),
+                  },
+                )
+              : undefined
           }
           columns={[
-            { header: 'Day' },
-            { header: 'Gross volume', align: 'right' },
-            { header: 'Share of volume', align: 'right' },
-            { header: 'Approved payments', align: 'right' },
-            { header: 'Average volume per day', align: 'right' },
+            { header: t('Day') },
+            { header: t('Gross volume'), align: 'right' },
+            { header: t('Share of volume'), align: 'right' },
+            { header: t('Approved payments'), align: 'right' },
+            { header: t('Average volume per day'), align: 'right' },
           ]}
           rows={r.weekdays.map((d) => [
-            KPI_WEEKDAYS[d.weekday],
+            weekdayName(d.weekday),
             money(d.gross, cur),
             share(d.gross, total.gross),
             formatNumber(d.approved),
@@ -58,13 +65,13 @@ export function DaysSection({ r }: { r: KpiReport }) {
           ])}
           controls={
             <Segmented
-              label="Measure"
+              label={t('Measure')}
               value={metric}
               onChange={setMetric}
               options={[
-                { value: 'volume', label: 'Volume' },
-                { value: 'count', label: 'Payments' },
-                { value: 'average', label: 'Avg per day' },
+                { value: 'volume', label: t('Volume') },
+                { value: 'count', label: t('Payments') },
+                { value: 'average', label: t('Avg per day') },
               ]}
             />
           }
@@ -76,27 +83,35 @@ export function DaysSection({ r }: { r: KpiReport }) {
             valueLabel={label}
             formatY={fmt}
             data={r.weekdays.map((d, i) => ({
-              label: KPI_WEEKDAYS_SHORT[d.weekday]!,
-              title: KPI_WEEKDAYS[d.weekday]!,
+              label: weekdayShort(d.weekday),
+              title: weekdayName(d.weekday),
               value: values[i]!,
               highlight: i === best,
               extra: [
-                ['Payments', formatNumber(d.approved)],
-                ['Average per day', money(avg(d), cur)],
+                [t('Payments'), formatNumber(d.approved)],
+                [t('Average per day'), money(avg(d), cur)],
               ],
             }))}
-            ariaLabel={`${label} by day of the week.${bestName ? ` Best day: ${bestName}.` : ''}`}
+            ariaLabel={
+              bestName
+                ? t('{label} by day of the week. Best day: {day}.', { label, day: bestName })
+                : t('{label} by day of the week.', { label })
+            }
           />
         </ChartBlock>
 
         <ChartBlock
-          title="Top 5 days"
-          caption="Five best individual days"
-          columns={[{ header: 'Day' }, { header: 'Gross volume', align: 'right' }, { header: 'Approved payments', align: 'right' }]}
+          title={t('Top 5 days')}
+          caption={t('Five best individual days')}
+          columns={[
+            { header: t('Day') },
+            { header: t('Gross volume'), align: 'right' },
+            { header: t('Approved payments'), align: 'right' },
+          ]}
           rows={r.topDays.map((d) => [dayLong(d.date), money(d.gross, cur), formatNumber(d.approved)])}
         >
           <HBars
-            ariaLabel="Five best individual days by volume"
+            ariaLabel={t('Five best individual days by volume')}
             max={r.topDays[0]?.gross}
             rows={r.topDays.map((d) => ({
               label: dayLong(d.date),

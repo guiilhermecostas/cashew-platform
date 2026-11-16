@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useWidth } from './util';
 import './charts.css';
+import { t } from '../../i18n';
 
 export interface HeatmapProps {
   /** rows x cols of non-negative numbers (e.g. 7 weekdays x 24 hours). */
@@ -136,7 +137,7 @@ export function Heatmap({ values, rowLabels, colLabels, describe, valueLabel, ar
 }
 
 /** "Fewer … More" scale for the ramp (the colour-to-value key; the table carries the exact numbers). */
-export function HeatLegend({ lo = 'Fewer', hi = 'More' }: { lo?: string; hi?: string }) {
+export function HeatLegend({ lo = t('Fewer'), hi = t('More') }: { lo?: string; hi?: string }) {
   return (
     <div className="heat-legend" aria-hidden="true">
       <span>{lo}</span>

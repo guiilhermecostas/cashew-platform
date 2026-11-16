@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 export interface StepperProps {
   steps: Array<{ id: string; label: string }>;
   current: string;
@@ -10,7 +11,7 @@ export function Stepper({ steps, current }: StepperProps) {
     steps.findIndex((s) => s.id === current),
   );
   return (
-    <ol className="stepper" aria-label="Progress">
+    <ol className="stepper" aria-label={t('Progress')}>
       {steps.map((s, i) => (
         <li
           key={s.id}
@@ -21,7 +22,7 @@ export function Stepper({ steps, current }: StepperProps) {
           <span>
             <span className="step-n">{i + 1}</span>
             <span className="step-text">{s.label}</span>
-            {i < idx && <span className="sr-only"> (completed)</span>}
+            {i < idx && <span className="sr-only"> {t('(completed)')}</span>}
           </span>
         </li>
       ))}

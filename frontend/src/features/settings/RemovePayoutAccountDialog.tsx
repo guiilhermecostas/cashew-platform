@@ -7,6 +7,7 @@ import { useSubmit } from '../../lib/hooks';
 import { payoutReadinessKey } from '../balances/api';
 import { PasswordConfirm } from './PasswordConfirm';
 import { payoutAccountsKey, removePayoutAccount } from './payoutAccountsApi';
+import { t } from '../../i18n';
 
 /** Removing an in-review or approved account needs an authenticator code (and a recent password); a rejected one is only dismissed. */
 export function RemovePayoutAccountDialog({ account, onClose }: { account: PayoutAccountDto | null; onClose: () => void }) {
@@ -25,7 +26,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
   const run = async () => {
     setFormError(null);
     if (needsCode && !/^\d{6}$/.test(code)) {
-      setError('Enter the 6-digit code from your authenticator app');
+      setError(t('Enter the 6-digit code from your authenticator app'));
       return;
     }
     setError(undefined);
@@ -34,7 +35,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
       qc.setQueryData(payoutAccountsKey, list);
       void qc.invalidateQueries({ queryKey: payoutReadinessKey });
       setCode('');
-      toast({ title: needsCode ? 'Payout wallet removed' : 'Removed from the list', tone: 'good' });
+      toast({ title: needsCode ? t('Payout wallet removed') : t('Removed from the list'), tone: 'good' });
       onClose();
     } catch (e) {
       if (isApiError(e) && e.code === 'recent_auth_required') {
@@ -42,11 +43,11 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
         return;
       }
       if (isApiError(e) && e.code === 'code_invalid') {
-        setError('That code is not correct. Wait for a new code in your app and try again.');
+        setError(t('That code is not correct. Wait for a new code in your app and try again.'));
         setCode('');
         return;
       }
-      setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   };
   const [submit, pending] = useSubmit(run);
@@ -56,16 +57,16 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
       open
       onClose={onClose}
       dismissable={false}
-      title={needsCode ? 'Remove this payout wallet?' : 'Remove this rejected wallet?'}
+      title={needsCode ? t('Remove this payout wallet?') : t('Remove this rejected wallet?')}
       description={`${account.name} · ${account.label}`}
       footer={
         askPassword ? undefined : (
           <>
             <Button onClick={onClose} data-autofocus={needsCode ? undefined : ''}>
-              Cancel
+              {t('Cancel')}
             </Button>
-            <Button variant="danger" type="submit" form="payout-remove-form" loading={pending} loadingLabel="Removing">
-              Remove wallet
+            <Button variant="danger" type="submit" form="payout-remove-form" loading={pending} loadingLabel={t('Removing')}>
+              {t('Remove wallet')}
             </Button>
           </>
         )
@@ -75,7 +76,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
         <form
           id="payout-remove-form"
           className="stack"
-          aria-label="Remove payout wallet"
+          aria-label={t('Remove payout wallet')}
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -86,13 +87,15 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
           {formError && <Banner tone="bad">{formError}</Banner>}
           <p className="muted" style={{ margin: 0 }}>
             {needsCode
-              ? 'Live withdrawals to it will not be possible any more until you add a wallet and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.'
-              : 'It was not approved, so it cannot receive withdrawals. Removing it clears it from the list.'}
+              ? t(
+                  'Live withdrawals to it will not be possible any more until you add a wallet and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.',
+                )
+              : t('It was not approved, so it cannot receive withdrawals. Removing it clears it from the list.')}
           </p>
           {needsCode && (
             <Input
               data-autofocus=""
-              label="Authenticator code"
+              label={t('Authenticator code')}
               name="totpCode"
               className="control-code mono"
               autoComplete="one-time-code"
@@ -106,7 +109,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
                 setError(undefined);
               }}
               error={error}
-              hint="The 6-digit code your authenticator app shows right now."
+              hint={t('The 6-digit code your authenticator app shows right now.')}
               required
             />
           )}

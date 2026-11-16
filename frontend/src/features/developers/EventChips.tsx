@@ -1,14 +1,10 @@
 import { useId } from 'react';
 import { WEBHOOK_EVENTS, type WebhookEventName } from '@cashew/shared';
 import { Icon } from '../../components/ui';
+import { t } from '../../i18n';
+import { EVENT_LABELS } from './sharedTexts';
 
-export const EVENT_LABELS: Record<WebhookEventName, string> = {
-  'payment.succeeded': 'A payment succeeded',
-  'payment.failed': 'A payment failed',
-  'payment.refunded': 'A payment was refunded',
-  'payout.paid': 'A payout was paid',
-  'payout.failed': 'A payout failed',
-};
+export { EVENT_LABELS } from './sharedTexts';
 
 /**
  * "Events to send": one flowing, wrapping group of toggle chips. Each chip is a real checkbox (keyboard, screen readers, form semantics)
@@ -27,10 +23,10 @@ export function EventChips({
   const all = value.length === WEBHOOK_EVENTS.length;
   return (
     <fieldset className="event-chips" aria-describedby={error ? errId : undefined}>
-      <legend>Events to send</legend>
+      <legend>{t('Events to send')}</legend>
       <div className="chip-flow">
         {WEBHOOK_EVENTS.map((ev) => (
-          <label key={ev} className="chip-toggle" title={EVENT_LABELS[ev]}>
+          <label key={ev} className="chip-toggle" title={t(EVENT_LABELS[ev])}>
             <input
               type="checkbox"
               checked={value.includes(ev)}
@@ -40,7 +36,7 @@ export function EventChips({
           </label>
         ))}
         <button type="button" className="chip-link" onClick={() => onChange(all ? [] : [...WEBHOOK_EVENTS])}>
-          {all ? 'Clear all' : 'Select all'}
+          {all ? t('Clear all') : t('Select all')}
         </button>
       </div>
       {error && (

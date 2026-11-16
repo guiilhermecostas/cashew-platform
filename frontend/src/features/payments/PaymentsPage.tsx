@@ -4,6 +4,7 @@ import type { PaymentDto } from '@cashew/shared';
 import { Button, DataTable, EmptyState, Icon, PageHeader, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { useAccess } from '../../lib/access';
+import { t } from '../../i18n';
 import { useDocumentTitle } from '../../lib/hooks';
 import { formatDateTime, money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
@@ -23,7 +24,7 @@ import './payments.css';
  * Invalid values in the URL are ignored.
  */
 export function PaymentsPage() {
-  useDocumentTitle('Payments');
+  useDocumentTitle(t('Payments'));
   const { mode } = useMode();
   const [params, setParams] = useSearchParams();
   const mayCreate = useAccess().can('payments:create'); // other roles see payments but are not offered to create one
@@ -78,7 +79,7 @@ export function PaymentsPage() {
   const columns: Array<Column<PaymentDto>> = [
     {
       key: 'amount',
-      header: 'Amount',
+      header: t('Amount'),
       align: 'right',
       className: 'num',
       cell: (p) => (
@@ -86,17 +87,17 @@ export function PaymentsPage() {
           type="button"
           className="link-btn pay-amount"
           onClick={() => setParam('payment', p.id, true)}
-          aria-label={`Open payment ${p.id}, ${money(p.amount, p.currency)}`}
+          aria-label={t('Open payment {id}, {amount}', { id: p.id, amount: money(p.amount, p.currency) })}
         >
           {money(p.amount, p.currency)} <span className="muted">{p.currency}</span>
         </button>
       ),
     },
-    { key: 'status', header: 'Status', cell: (p) => <StatusBadge status={p.status} /> },
-    { key: 'method', header: 'Method', cell: (p) => <MethodCell method={p.method} brand={p.cardBrand} /> },
+    { key: 'status', header: t('Status'), cell: (p) => <StatusBadge status={p.status} /> },
+    { key: 'method', header: t('Method'), cell: (p) => <MethodCell method={p.method} brand={p.cardBrand} /> },
     {
       key: 'customer',
-      header: 'Customer',
+      header: t('Customer'),
       cell: (p) => (
         <div className="cell-stack">
           <span className="trunc">{p.customerEmail ? <Highlight text={p.customerEmail} query={filters.q} /> : '—'}</span>
@@ -112,7 +113,8 @@ export function PaymentsPage() {
       key: 'date',
       header: (
         <span style={{ position: 'relative' }}>
-          Date<span className="sr-only"> (newest first)</span> <span aria-hidden="true">↓</span>
+          {t('Date')}
+          <span className="sr-only"> {t('(newest first)')}</span> <span aria-hidden="true">↓</span>
         </span>
       ),
       cell: (p) => <span className="nowrap">{formatDateTime(p.createdAt)}</span>,
@@ -122,23 +124,23 @@ export function PaymentsPage() {
   const empty = filtered ? (
     <EmptyState
       icon={null}
-      title="No payments match your filters"
+      title={t('No payments match your filters')}
       description={
         filters.q
-          ? `Nothing found for “${filters.q}”. Check the spelling, use fewer words, or widen the other filters.`
-          : 'Try a different status, currency, method or date range.'
+          ? t('Nothing found for “{q}”. Check the spelling, use fewer words, or widen the other filters.', { q: filters.q })
+          : t('Try a different status, currency, method or date range.')
       }
-      action={<Button onClick={clearFilters}>Clear filters</Button>}
+      action={<Button onClick={clearFilters}>{t('Clear filters')}</Button>}
     />
   ) : mode === 'live' ? (
     <EmptyState
       icon={null}
-      title="Live payments will appear here"
-      description="Create a payment link or use the API. Once customers pay you in live mode, every payment shows up in this list."
+      title={t('Live payments will appear here')}
+      description={t('Create a payment link or use the API. Once customers pay you in live mode, every payment shows up in this list.')}
       action={
         mayCreate && (
           <Button variant="primary" onClick={() => setCreating(true)}>
-            Create payment
+            {t('Create payment')}
           </Button>
         )
       }
@@ -146,12 +148,12 @@ export function PaymentsPage() {
   ) : (
     <EmptyState
       icon={null}
-      title="No payments yet"
-      description="Create a payment, open its checkout link and pay with a test card to see how payments, fees and balances work."
+      title={t('No payments yet')}
+      description={t('Create a payment, open its checkout link and pay with a test card to see how payments, fees and balances work.')}
       action={
         mayCreate && (
           <Button variant="primary" onClick={() => setCreating(true)}>
-            Create payment
+            {t('Create payment')}
           </Button>
         )
       }
@@ -169,8 +171,8 @@ export function PaymentsPage() {
   return (
     <>
       <PageHeader
-        title="Payments"
-        subtitle={mode === 'test' ? 'Sandbox payments. No real money moves.' : 'Live payments from your customers.'}
+        title={t('Payments')}
+        subtitle={mode === 'test' ? t('Sandbox payments. No real money moves.') : t('Live payments from your customers.')}
         actions={
           <>
             <Button
@@ -178,11 +180,11 @@ export function PaymentsPage() {
               disabled={rows.length === 0}
               onClick={() => setExporting(true)}
             >
-              Export CSV
+              {t('Export CSV')}
             </Button>
             {mayCreate && (
               <Button variant="primary" onClick={() => setCreating(true)}>
-                Create payment
+                {t('Create payment')}
               </Button>
             )}
           </>
@@ -197,13 +199,13 @@ export function PaymentsPage() {
             error={list.error}
             onRetry={() => void list.refetch()}
             retrying={list.isFetching}
-            title="We could not load your payments"
+            title={t('We could not load your payments')}
           />
         ) : (
           <>
             <div className={stale ? 'pay-results pay-stale' : 'pay-results'} aria-busy={list.isFetching && !list.isFetchingNextPage}>
               <DataTable
-                caption="Payments"
+                caption={t('Payments')}
                 columns={columns}
                 rows={list.isPending || (stale && rows.length === 0) ? undefined : rows}
                 loading={list.isPending || (stale && rows.length === 0)}
@@ -213,7 +215,7 @@ export function PaymentsPage() {
               />
             </div>
             {list.isError && (
-              <ErrorState error={list.error} onRetry={() => void list.fetchNextPage()} title="We could not load more payments" />
+              <ErrorState error={list.error} onRetry={() => void list.fetchNextPage()} title={t('We could not load more payments')} />
             )}
             {/* One polite live region for the result count: it also covers "no match" (where the visible text is the empty state). */}
             <div className="row between wrap">
@@ -227,16 +229,20 @@ export function PaymentsPage() {
                 {list.isPending
                   ? ''
                   : stale || (list.isFetching && !list.isFetchingNextPage)
-                    ? 'Updating…'
+                    ? t('Updating…')
                     : rows.length === 0
                       ? filtered
-                        ? 'No payments match your filters'
-                        : 'No payments'
+                        ? t('No payments match your filters')
+                        : t('No payments')
                       : summary}
               </p>
               {rows.length > 0 && list.hasNextPage && (
-                <Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} loadingLabel="Loading more payments">
-                  Load more
+                <Button
+                  onClick={() => void list.fetchNextPage()}
+                  loading={list.isFetchingNextPage}
+                  loadingLabel={t('Loading more payments')}
+                >
+                  {t('Load more')}
                 </Button>
               )}
             </div>

@@ -92,6 +92,9 @@ export function MerchantDetailPage() {
           <>
             {m.blockedAt && <Badge tone="bad">Blocked</Badge>}
             <KycBadge status={m.kycStatus} />
+            {can('chargebacks:read') && (
+              <LinkButton to={`/admin/chargebacks?accountId=${encodeURIComponent(m.accountId)}`}>Chargebacks</LinkButton>
+            )}
             {can('kyc:review') && m.kycStatus === 'pending_review' && (
               <LinkButton to={`/admin/verifications/${encodeURIComponent(m.accountId)}`} variant="primary">
                 Review verification

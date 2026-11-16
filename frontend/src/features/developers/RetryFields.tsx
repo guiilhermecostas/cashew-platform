@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import type { WebhookRetry } from '@cashew/shared';
 import { Select } from '../../components/ui';
-import { ATTEMPT_OPTIONS, WAIT_OPTIONS, retryFromForm, retrySummary, waitValue } from './retry';
+import { t } from '../../i18n';
+import { attemptOptions, retryFromForm, retrySummary, waitOptions, waitValue } from './retry';
 
 /** "Attempts" and "Wait between attempts", with the policy written out in words underneath. Controlled; the caller decides when to save. */
 export function RetryFields({ value, onChange }: { value: WebhookRetry; onChange: (next: WebhookRetry) => void }) {
@@ -10,17 +11,17 @@ export function RetryFields({ value, onChange }: { value: WebhookRetry; onChange
     <div className="retry-fields">
       <div className="retry-grid">
         <Select
-          label="Attempts"
+          label={t('Attempts')}
           name="retry-attempts"
-          options={ATTEMPT_OPTIONS}
+          options={attemptOptions()}
           value={String(value.maxAttempts)}
           onChange={(e) => onChange(retryFromForm(e.target.value, waitValue(value)))}
           aria-describedby={summaryId}
         />
         <Select
-          label="Wait between attempts"
+          label={t('Wait between attempts')}
           name="retry-wait"
-          options={WAIT_OPTIONS}
+          options={waitOptions()}
           value={waitValue(value)}
           disabled={value.maxAttempts <= 1}
           onChange={(e) => onChange(retryFromForm(String(value.maxAttempts), e.target.value))}

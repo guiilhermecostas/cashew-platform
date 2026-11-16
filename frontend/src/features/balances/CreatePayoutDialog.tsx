@@ -1,14 +1,16 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { formatRate, formatWithdrawalAmount, quoteWithdrawal, type Currency, type Mode } from '@cashew/shared';
+import { formatRate, quoteWithdrawal, type Currency, type Mode } from '@cashew/shared';
 import { AccountBlockedNotice } from '../../components/AccountBlockedNotice';
 import { Banner, Button, Dialog, Input, LinkButton, Select, useToast } from '../../components/ui';
+import { rich, t } from '../../i18n';
 import { formatDateTime, money } from '../../lib/format';
 import { useAuthedSession } from '../../lib/session';
 import { minorToMajor } from '../payments/money';
 import { useCreatePayout, usePayoutReadiness, useWithdrawalTerms } from './api';
 import { classifyPayoutError, type PayoutFailure } from './payoutErrors';
 import { PayoutChecklist } from './PayoutChecklist';
-import { usdt } from './payoutFormat';
+import { rateText, usdt, withdrawalAmount } from './payoutFormat';
+import { payoutDestination } from './serverTexts';
 import { blockedReason } from './payoutRequirements';
 import { validateWithdrawalAmount } from './payoutValidation';
 import { ReauthDialog } from './ReauthDialog';
@@ -21,6 +23,8 @@ export interface CreatePayoutDialogProps {
   available: number;
   mode: Mode;
 }
+
+const bold = (c: string) => <b>{c}</b>;
 
 export function CreatePayoutDialog({ open, ...rest }: CreatePayoutDialogProps) {
   return open ? <WithdrawFlow {...rest} /> : null;
@@ -53,8 +57,8 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
   const blockedBy = accountBlocked
     ? undefined
     : checking
-      ? 'Checking your withdrawal requirements…'
-      : (unmet ?? (paused ? `Withdrawals are paused until ${formatDateTime(paused)}.` : undefined));
+      ? t('Checking your withdrawal requirements…')
+      : (unmet ?? (paused ? t('Withdrawals are paused until {date}.', { date: formatDateTime(paused) }) : undefined));
 
   const [amount, setAmount] = useState('');
   const [walletChoice, setWalletChoice] = useState('');
@@ -94,8 +98,8 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
       {
         onSuccess: (p) => {
           toast({
-            title: live ? 'Withdrawal requested' : 'Test withdrawal created',
-            description: `${usdt(p.usdtAmount)} to ${p.destination}.`,
+            title: live ? t('Withdrawal requested') : t('Test withdrawal created'),
+            description: t('{usdt} to {destination}.', { usdt: usdt(p.usdtAmount), destination: payoutDestination(p.destination) }),
             tone: 'good',
           });
           onClose();
@@ -121,10 +125,10 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
     if (create.isPending) return;
     const next: typeof errors = {};
     if (!typed.ok) next.amount = typed.message;
-    if (live && !walletId) next.wallet = 'Choose the wallet that should receive the USDT.';
-    if (live && !SIX.test(code)) next.totpCode = 'Enter the 6-digit code from your authenticator app.';
+    if (live && !walletId) next.wallet = t('Choose the wallet that should receive the USDT.');
+    if (live && !SIX.test(code)) next.totpCode = t('Enter the 6-digit code from your authenticator app.');
     if (typed.ok && quote && !quote.ok)
-      next.amount = quote.reason === 'fee_exceeds_amount' ? 'The amount must be larger than the withdrawal fee.' : undefined;
+      next.amount = quote.reason === 'fee_exceeds_amount' ? t('The amount must be larger than the withdrawal fee.') : undefined;
     setErrors(next);
     if (Object.values(next).some(Boolean) || !typed.ok) return;
     send(typed.minor, quote?.ok ? quote.usdtAmount : undefined);
@@ -141,25 +145,25 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
         open={step === 'form'}
         onClose={onClose}
         dismissable={false}
-        title={`Withdraw ${currency} in USDT`}
+        title={t('Withdraw {currency} in USDT', { currency })}
         description={
           live
-            ? `The USDT is sent to your wallet. A fee is deducted from the amount.`
-            : `Simulated: nothing is sent. Test withdrawals go from Pending to In transit to Paid within a couple of minutes.`
+            ? t('The USDT is sent to your wallet. A fee is deducted from the amount.')
+            : t('Simulated: nothing is sent. Test withdrawals go from Pending to In transit to Paid within a couple of minutes.')
         }
         footer={
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{t('Cancel')}</Button>
             <Button
               variant="primary"
               type="submit"
               form="payout-form"
               loading={create.isPending}
-              loadingLabel="Requesting"
+              loadingLabel={t('Requesting')}
               disabled={!!blockedBy || accountBlocked || !terms}
               aria-describedby={blockedBy ? 'payout-blocked' : undefined}
             >
-              Request withdrawal
+              {t('Request withdrawal')}
             </Button>
           </>
         }
@@ -192,21 +196,21 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
           )}
           {live && wallets.length > 0 && (
             <Select
-              label="Wallet"
+              label={t('Wallet')}
               name="wallet"
               value={walletId}
               onChange={(e) => {
                 setWalletChoice(e.target.value);
                 setErrors((x) => ({ ...x, wallet: undefined }));
               }}
-              placeholder="Choose a wallet…"
+              placeholder={t('Choose a wallet…')}
               options={wallets.map((w) => ({ value: w.id, label: `${w.name} · ${w.label}` }))}
               error={errors.wallet}
               required
             />
           )}
           <Input
-            label={`Amount (${currency})`}
+            label={t('Amount ({currency})', { currency })}
             name="amount"
             inputMode="decimal"
             autoComplete="off"
@@ -221,12 +225,8 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
             data-autofocus
             hint={
               <span className="row wrap">
-                Available: <b>{fmt(available)}</b>
-                {terms && (
-                  <>
-                    · Minimum: <b>{formatWithdrawalAmount(minimum, currency)}</b>
-                  </>
-                )}
+                {rich('Available: <b>{amount}</b>', { b: bold }, { amount: fmt(available) })}
+                {terms && rich('· Minimum: <b>{amount}</b>', { b: bold }, { amount: withdrawalAmount(minimum, currency) })}
                 {terms && available >= minimum && (
                   <button
                     type="button"
@@ -236,47 +236,49 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
                       setErrors((x) => ({ ...x, amount: undefined }));
                     }}
                   >
-                    Use full amount
+                    {t('Use full amount')}
                   </button>
                 )}
               </span>
             }
           />
-          {termsQ.isError && <Banner tone="warn">We could not load the fee. Close this window and try again.</Banner>}
+          {termsQ.isError && <Banner tone="warn">{t('We could not load the fee. Close this window and try again.')}</Banner>}
           {quote && quote.ok && (
-            <dl className="withdraw-summary" aria-label="What you will receive">
+            <dl className="withdraw-summary" aria-label={t('What you will receive')}>
               <div>
-                <dt>Amount</dt>
+                <dt>{t('Amount')}</dt>
                 <dd>{fmt(quote.amount)}</dd>
               </div>
               {currency === 'EUR' && (
                 <div>
-                  <dt>Exchange rate</dt>
-                  <dd>1 EUR = {formatRate(quote.ratePpm)} USD</dd>
+                  <dt>{t('Exchange rate')}</dt>
+                  <dd>{t('1 EUR = {rate} USD', { rate: rateText(formatRate(quote.ratePpm)) })}</dd>
                 </div>
               )}
               {currency === 'EUR' && (
                 <div>
-                  <dt>Value in US dollars</dt>
-                  <dd>{formatWithdrawalAmount(quote.grossUsd, 'USD')}</dd>
+                  <dt>{t('Value in US dollars')}</dt>
+                  <dd>{withdrawalAmount(quote.grossUsd, 'USD')}</dd>
                 </div>
               )}
               <div>
-                <dt>Fee</dt>
-                <dd>− {formatWithdrawalAmount(quote.feeUsd, 'USD')}</dd>
+                <dt>{t('Fee')}</dt>
+                <dd>− {withdrawalAmount(quote.feeUsd, 'USD')}</dd>
               </div>
               <div className="withdraw-total">
-                <dt>You receive</dt>
+                <dt>{t('You receive')}</dt>
                 <dd>{usdt(quote.usdtAmount)}</dd>
               </div>
             </dl>
           )}
           {quote && !quote.ok && quote.reason === 'rate_unavailable' && (
-            <Banner tone="warn">EUR balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.</Banner>
+            <Banner tone="warn">
+              {t('EUR balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.')}
+            </Banner>
           )}
           {live && (
             <Input
-              label="Authenticator code"
+              label={t('Authenticator code')}
               name="totpCode"
               className="control-code mono"
               autoComplete="one-time-code"
@@ -290,14 +292,21 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
                 setErrors((x) => ({ ...x, totpCode: undefined }));
               }}
               error={errors.totpCode}
-              hint="The 6-digit code your authenticator app shows right now."
+              hint={t('The 6-digit code your authenticator app shows right now.')}
               required
             />
           )}
           <p className="muted small withdraw-note">
             {live
-              ? `Live withdrawals are sent by our team and can be canceled while they are pending. Send and receive USDT on the same network: a wrong network cannot be recovered.${terms ? ` Limit: ${formatWithdrawalAmount(terms.maxWithdrawalUsd, 'USD')} per withdrawal, ${formatWithdrawalAmount(terms.maxDailyUsd, 'USD')} every 24 hours.` : ''}`
-              : 'No real money moves in test mode.'}
+              ? `${t('Live withdrawals are sent by our team and can be canceled while they are pending. Send and receive USDT on the same network: a wrong network cannot be recovered.')}${
+                  terms
+                    ? ` ${t('Limit: {perWithdrawal} per withdrawal, {perDay} every 24 hours.', {
+                        perWithdrawal: withdrawalAmount(terms.maxWithdrawalUsd, 'USD'),
+                        perDay: withdrawalAmount(terms.maxDailyUsd, 'USD'),
+                      })}`
+                    : ''
+                }`
+              : t('No real money moves in test mode.')}
           </p>
           {blockedBy && (
             <p id="payout-blocked" className="payout-blocked" role="status">

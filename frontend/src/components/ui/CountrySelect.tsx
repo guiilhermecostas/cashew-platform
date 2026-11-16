@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { flagUrl } from '../../lib/flags';
 import { Icon } from './Icon';
+import { t } from '../../i18n';
 
 export interface CountryOption {
   code: string;
@@ -141,7 +142,7 @@ export function CountrySelect({
         ref={trigger}
         type="button"
         className="control cselect-btn"
-        aria-label={`${label}: ${current.name} +${current.dial}`}
+        aria-label={t('{label}: {country} +{dial}', { label, country: current.name, dial: current.dial })}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
@@ -165,19 +166,19 @@ export function CountrySelect({
             className="control cselect-search"
             type="search"
             role="combobox"
-            aria-label={`Search ${label.toLowerCase()}`}
+            aria-label={t('Search {label}', { label: label.toLowerCase() })}
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={shown[active] ? `${uid}-o-${shown[active]!.code}` : undefined}
             aria-autocomplete="list"
-            placeholder="Search country or code"
+            placeholder={t('Search country or code')}
             autoComplete="off"
             spellCheck={false}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <ul ref={list} id={listId} role="listbox" aria-label={label} className="cselect-list">
-            {shown.length === 0 && <li className="cselect-empty">No country found</li>}
+            {shown.length === 0 && <li className="cselect-empty">{t('No country found')}</li>}
             {shown.map((o, i) => (
               <li
                 key={o.code}

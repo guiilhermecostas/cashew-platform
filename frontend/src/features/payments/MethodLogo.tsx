@@ -85,7 +85,7 @@ const GLYPHS: Record<PaymentMethod, ReactNode> = {
   ),
 };
 
-const BRAND_LABEL: Record<CardBrand, string> = { visa: 'Visa', mastercard: 'Mastercard' };
+const BRAND_LABEL: Record<CardBrand, string> = { visa: 'Visa', mastercard: 'Mastercard' }; // brand names: never translated
 
 const BRAND_GLYPHS: Record<CardBrand, ReactNode> = {
   visa: (

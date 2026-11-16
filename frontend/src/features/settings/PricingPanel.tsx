@@ -4,13 +4,14 @@ import { Banner, Button, Card, CardHeader, DataTable, EmptyState, type Column } 
 import { installmentsLabel, methodLabel, rateText } from '../../lib/fees';
 import { getPricing, pricingKey } from './api';
 import './settings.css';
+import { t } from '../../i18n';
 
-const columns: Array<Column<PricingRowDto>> = [
-  { key: 'method', header: 'Payment method', cell: (r) => methodLabel(r.method) },
-  { key: 'installments', header: 'Installments', cell: (r) => installmentsLabel(r.installments) },
+const columns = (): Array<Column<PricingRowDto>> => [
+  { key: 'method', header: t('Payment method'), cell: (r) => methodLabel(r.method) },
+  { key: 'installments', header: t('Installments'), cell: (r) => installmentsLabel(r.installments) },
   {
     key: 'rate',
-    header: 'Fee per successful payment',
+    header: t('Fee per successful payment'),
     align: 'right',
     cell: (r) => <strong>{rateText(r.percentBps, r.fixedAmount, r.currency)}</strong>,
   },
@@ -28,10 +29,10 @@ export function PricingPanel() {
       {q.isError && (
         <Banner
           tone="bad"
-          title="We couldn’t load your pricing"
+          title={t('We couldn’t load your pricing')}
           actions={
             <Button size="sm" onClick={() => void q.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
@@ -40,18 +41,20 @@ export function PricingPanel() {
       )}
       {!q.isError &&
         CURRENCIES.map((currency) => (
-          <Card key={currency} as="section" aria-label={`${currency} pricing`}>
+          <Card key={currency} as="section" aria-label={t('{currency} pricing', { currency })}>
             <CardHeader
-              title={`${currency} payments`}
-              subtitle="The fee is the percentage of the amount first, then the fixed amount. Payments already processed keep the rate they were charged."
+              title={t('{currency} payments', { currency })}
+              subtitle={t(
+                'The fee is the percentage of the amount first, then the fixed amount. Payments already processed keep the rate they were charged.',
+              )}
             />
             <DataTable
-              caption={`Fees for ${currency} payments`}
-              columns={columns}
+              caption={t('Fees for {currency} payments', { currency })}
+              columns={columns()}
               rows={q.data ? rows.filter((r) => r.currency === currency) : undefined}
               loading={q.isPending}
               rowKey={(r) => `${r.method}|${r.installments}`}
-              empty={<EmptyState icon={null} title="No pricing to show" />}
+              empty={<EmptyState icon={null} title={t('No pricing to show')} />}
             />
           </Card>
         ))}

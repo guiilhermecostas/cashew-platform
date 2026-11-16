@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { t } from '../../i18n';
 
 /** Indeterminate spinner. Decorative unless `label` is given. */
 export function Spinner({ size = 'md', label }: { size?: 'md' | 'lg'; label?: string }) {
@@ -26,7 +27,7 @@ export function Skeleton({
 }
 
 /** Full-area loading state with an accessible label. */
-export function PageSpinner({ label = 'Loading…' }: { label?: string }) {
+export function PageSpinner({ label = t('Loading…') }: { label?: string }) {
   return (
     <div style={{ display: 'grid', placeItems: 'center', minHeight: 240, color: 'var(--brand)' }}>
       <Spinner size="lg" label={label} />

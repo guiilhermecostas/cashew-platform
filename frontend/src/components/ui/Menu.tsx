@@ -88,7 +88,16 @@ export function Menu({ trigger, label, children, align = 'right', up, triggerCla
   );
 }
 
-export const MenuHeader = ({ children }: { children: ReactNode }) => <div className="menu-head">{children}</div>;
+/** The top of an account-style menu. `aside` sits to the right of the text (the language chip in the account menu). */
+export const MenuHeader = ({ children, aside }: { children: ReactNode; aside?: ReactNode }) =>
+  aside ? (
+    <div className="menu-head menu-head-row">
+      <div className="menu-head-text">{children}</div>
+      {aside}
+    </div>
+  ) : (
+    <div className="menu-head">{children}</div>
+  );
 export const MenuLabel = ({ children }: { children: ReactNode }) => (
   <div className="menu-label" role="presentation">
     {children}

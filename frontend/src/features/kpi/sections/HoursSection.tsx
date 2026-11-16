@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import { KPI_WEEKDAYS, KPI_WEEKDAYS_SHORT, argMax, formatHour, hourWindow, type KpiReport } from '@cashew/shared';
+import { argMax, formatHour, hourWindow, type KpiReport } from '@cashew/shared';
 import { BarChart, HeatLegend, Heatmap } from '../../../components/charts';
 import { Segmented } from '../../../components/ui';
 import { formatNumber, money } from '../../../lib/format';
 import { trimZeros } from '../format';
 import { ChartBlock, SectionCard, share } from '../parts';
+import { rich, t } from '../../../i18n';
+import { weekdayName, weekdayShort } from '../sharedTexts';
 
 type Metric = 'volume' | 'count';
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const bold = (c: string) => <b>{c}</b>;
 const hourRange = (h: number) => `${formatHour(h)}–${formatHour(h + 1)}`;
 
 /** When customers pay: volume or count per hour of the viewer's day, and a weekday x hour heatmap of approved payments. */
@@ -22,55 +25,57 @@ export function HoursSection({ r }: { r: KpiReport }) {
   // Quiet hours: the calmest 3 hours (only when there is enough data to call anything quiet).
   const quiet = useMemo(() => (total.approved >= 10 ? hourWindow(counts, 3, 'min') : null), [counts, total.approved]);
   const fmt = (v: number) => (metric === 'count' ? formatNumber(Math.round(v)) : trimZeros(money(Math.round(v), cur, { compact: true })));
-  const label = metric === 'count' ? 'Approved payments' : 'Gross volume';
+  const label = metric === 'count' ? t('Approved payments') : t('Gross volume');
 
   return (
     <SectionCard
       id="kpi-hours"
-      title="Best hours"
-      help={`When your customers pay, in your time zone (${r.timeZone}). Hours follow your local clock, including daylight saving.`}
-      empty={total.approved === 0 ? 'No approved payments in this period, so there is no busiest hour yet.' : null}
+      title={t('Best hours')}
+      help={t('When your customers pay, in your time zone ({zone}). Hours follow your local clock, including daylight saving.', {
+        zone: r.timeZone,
+      })}
+      empty={total.approved === 0 ? t('No approved payments in this period, so there is no busiest hour yet.') : null}
     >
       <ChartBlock
-        title="By hour of the day"
-        caption="Approved payments by hour of the day"
+        title={t('By hour of the day')}
+        caption={t('Approved payments by hour of the day')}
         note={
           peak >= 0 ? (
             <>
-              Peak hour: <b>{hourRange(peak)}</b>
+              {rich('Peak hour: <b>{hours}</b>', { b: bold }, { hours: hourRange(peak) })}
               {busiest && (
                 <>
                   {' '}
-                  · Busiest 3 hours:{' '}
-                  <b>
-                    {formatHour(busiest.start)}–{formatHour(busiest.end)}
-                  </b>{' '}
-                  ({share(busiest.total, total.approved)} of payments)
+                  {rich(
+                    '· Busiest 3 hours: <b>{hours}</b> ({share} of payments)',
+                    { b: bold },
+                    { hours: `${formatHour(busiest.start)}–${formatHour(busiest.end)}`, share: share(busiest.total, total.approved) },
+                  )}
                 </>
               )}
               {quiet && (
                 <>
                   {' '}
-                  · Quiet hours:{' '}
-                  <b>
-                    {formatHour(quiet.start)}–{formatHour(quiet.end)}
-                  </b>
-                  , a good window for maintenance or promotions
+                  {rich(
+                    '· Quiet hours: <b>{hours}</b>, a good window for maintenance or promotions',
+                    { b: bold },
+                    { hours: `${formatHour(quiet.start)}–${formatHour(quiet.end)}` },
+                  )}
                 </>
               )}
             </>
           ) : undefined
         }
-        columns={[{ header: 'Hour' }, { header: 'Approved payments', align: 'right' }, { header: 'Gross volume', align: 'right' }]}
+        columns={[{ header: t('Hour') }, { header: t('Approved payments'), align: 'right' }, { header: t('Gross volume'), align: 'right' }]}
         rows={r.hours.map((h) => [hourRange(h.hour), formatNumber(h.approved), money(h.gross, cur)])}
         controls={
           <Segmented
-            label="Measure"
+            label={t('Measure')}
             value={metric}
             onChange={setMetric}
             options={[
-              { value: 'count', label: 'Payments' },
-              { value: 'volume', label: 'Volume' },
+              { value: 'count', label: t('Payments') },
+              { value: 'volume', label: t('Volume') },
             ]}
           />
         }
@@ -86,27 +91,31 @@ export function HoursSection({ r }: { r: KpiReport }) {
             value: values[i]!,
             highlight: i === peak,
             extra: [
-              ['Payments', formatNumber(h.approved)],
-              ['Volume', money(h.gross, cur)],
+              [t('Payments'), formatNumber(h.approved)],
+              [t('Volume'), money(h.gross, cur)],
             ],
           }))}
-          ariaLabel={`${label} by hour of the day.${peak >= 0 ? ` Peak hour ${hourRange(peak)}.` : ''}`}
+          ariaLabel={
+            peak >= 0
+              ? t('{label} by hour of the day. Peak hour {hours}.', { label, hours: hourRange(peak) })
+              : t('{label} by hour of the day.', { label })
+          }
         />
       </ChartBlock>
 
       <ChartBlock
-        title="Weekday and hour"
-        caption="Approved payments by weekday and hour of the day"
-        columns={[{ header: 'Day' }, ...HOURS.map((h) => ({ header: String(h).padStart(2, '0'), align: 'right' as const }))]}
-        rows={r.heatmap.map((row, d) => [KPI_WEEKDAYS[d], ...row.map((n) => formatNumber(n))])}
+        title={t('Weekday and hour')}
+        caption={t('Approved payments by weekday and hour of the day')}
+        columns={[{ header: t('Day') }, ...HOURS.map((h) => ({ header: String(h).padStart(2, '0'), align: 'right' as const }))]}
+        rows={r.heatmap.map((row, d) => [weekdayName(d), ...row.map((n) => formatNumber(n))])}
       >
         <Heatmap
           values={r.heatmap}
-          rowLabels={[...KPI_WEEKDAYS_SHORT]}
+          rowLabels={Array.from({ length: 7 }, (_, d) => weekdayShort(d))}
           colLabels={HOURS.map((h) => String(h).padStart(2, '0'))}
-          valueLabel="Approved payments"
-          describe={(row, col, v) => [`${KPI_WEEKDAYS[row]}, ${hourRange(col)}`, formatNumber(v)]}
-          ariaLabel="Heatmap of approved payments by weekday and hour of the day. Use the table view for exact numbers."
+          valueLabel={t('Approved payments')}
+          describe={(row, col, v) => [`${weekdayName(row)}, ${hourRange(col)}`, formatNumber(v)]}
+          ariaLabel={t('Heatmap of approved payments by weekday and hour of the day. Use the table view for exact numbers.')}
         />
         <HeatLegend />
       </ChartBlock>

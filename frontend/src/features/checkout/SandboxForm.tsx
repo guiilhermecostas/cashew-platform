@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { SANDBOX_SCENARIOS, TEST_CARDS, formatMoney, type Currency } from '@cashew/shared';
+import { SANDBOX_SCENARIOS, TEST_CARDS, type Currency } from '@cashew/shared';
 import { Banner, Button } from '../../components/ui';
 import { isApiError } from '../../lib/api';
+import { money } from '../../lib/format';
 import { useSandboxConfirm, type SandboxScenario } from './api';
+import { msg, t } from '../../i18n';
 
 const LABEL: Record<SandboxScenario, { title: string; hint: string }> = {
-  success: { title: 'Successful payment', hint: 'The payment succeeds.' },
-  requires_authentication: { title: 'Requires 3-D Secure', hint: 'Simulates a 3-D Secure challenge that is completed successfully.' },
-  declined_funds: { title: 'Declined: insufficient funds', hint: 'The card is declined for insufficient funds.' },
-  declined: { title: 'Declined', hint: 'The card is declined (generic decline).' },
+  success: { title: msg('Successful payment'), hint: msg('The payment succeeds.') },
+  requires_authentication: {
+    title: msg('Requires 3-D Secure'),
+    hint: msg('Simulates a 3-D Secure challenge that is completed successfully.'),
+  },
+  declined_funds: { title: msg('Declined: insufficient funds'), hint: msg('The card is declined for insufficient funds.') },
+  declined: { title: msg('Declined'), hint: msg('The card is declined (generic decline).') },
 };
 const cardFor = (s: SandboxScenario) => TEST_CARDS.find((c) => c.scenario === s)?.number;
 
@@ -27,27 +32,26 @@ export function SandboxForm({ id, amount, currency, onDone }: { id: string; amou
     setError(undefined);
     confirm.mutate(scenario, {
       onSuccess: onDone,
-      onError: (err) => setError(isApiError(err) ? err.message : 'Could not complete the simulated payment.'),
+      onError: (err) => setError(isApiError(err) ? err.message : t('Could not complete the simulated payment.')),
     });
   };
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
-      <Banner tone="warn" title="Simulated checkout (card processing is not configured)">
-        No card is used and no real money moves. Choose how the payment should end.
+      <Banner tone="warn" title={t('Simulated checkout (card processing is not configured)')}>
+        {t('No card is used and no real money moves. Choose how the payment should end.')}
       </Banner>
       <fieldset className="scenarios">
-        <legend className="field-label">Simulated outcome</legend>
+        <legend className="field-label">{t('Simulated outcome')}</legend>
         {SANDBOX_SCENARIOS.map((s) => {
           const card = cardFor(s);
           return (
             <label key={s} className="scenario">
               <input type="radio" name="scenario" value={s} checked={scenario === s} onChange={() => setScenario(s)} />
               <span>
-                <b>{LABEL[s].title}</b>
+                <b>{t(LABEL[s].title)}</b>
                 <span className="muted small">
-                  {LABEL[s].hint}
-                  {card ? ` Mirrors test card ${card}.` : ''}
+                  {card ? `${t(LABEL[s].hint)} ${t('Mirrors test card {card}.', { card })}` : t(LABEL[s].hint)}
                 </span>
               </span>
             </label>
@@ -56,13 +60,13 @@ export function SandboxForm({ id, amount, currency, onDone }: { id: string; amou
       </fieldset>
       <div aria-live="polite">
         {error && (
-          <Banner tone="bad" title="Payment not completed">
+          <Banner tone="bad" title={t('Payment not completed')}>
             {error}
           </Banner>
         )}
       </div>
-      <Button variant="primary" size="lg" block type="submit" loading={confirm.isPending} loadingLabel="Processing payment">
-        Pay {formatMoney(amount, currency)}
+      <Button variant="primary" size="lg" block type="submit" loading={confirm.isPending} loadingLabel={t('Processing payment')}>
+        {t('Pay {amount}', { amount: money(amount, currency) })}
       </Button>
     </form>
   );

@@ -44,7 +44,13 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
+.auth-lang {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
 .auth-main {
+  position: relative;
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -610,4 +616,8 @@ html[data-shell-anim] .panel * {
   .vr {
     display: none;
   }
+}
+
+.checkout-foot {
+  flex-wrap: wrap;
 }

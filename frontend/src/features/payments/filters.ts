@@ -8,6 +8,7 @@ import {
   type PaymentFilterMethod,
   type PaymentStatus,
 } from '@cashew/shared';
+import { msg, t, tn } from '../../i18n';
 import { formatDate, formatNumber } from '../../lib/format';
 import { STATUS_LABEL } from './meta';
 import { methodFilterLabel } from './methodFilters';
@@ -54,11 +55,11 @@ const daysBetween = (a: Date, b: Date): number =>
 export function validateRange(from: string | undefined, to: string | undefined): string | null {
   const a = from ? parseYmd(from) : null;
   const b = to ? parseYmd(to) : null;
-  if ((from && !a) || (to && !b)) return 'Enter a valid date';
+  if ((from && !a) || (to && !b)) return t('Enter a valid date');
   if (a && b) {
     const span = daysBetween(a, b);
-    if (span < 0) return 'The start date must be on or before the end date';
-    if (span + 1 > PAYMENT_MAX_RANGE_DAYS) return `Choose a range of at most ${PAYMENT_MAX_RANGE_DAYS} days`;
+    if (span < 0) return t('The start date must be on or before the end date');
+    if (span + 1 > PAYMENT_MAX_RANGE_DAYS) return t('Choose a range of at most {n} days', { n: PAYMENT_MAX_RANGE_DAYS });
   }
   return null;
 }
@@ -79,11 +80,11 @@ export function rangeToInstants(from: string | undefined, to: string | undefined
 // ── presets ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const RANGE_PRESETS = [
-  { id: 'today', label: 'Today' },
-  { id: '7d', label: '7 days' },
-  { id: '30d', label: '30 days' },
-  { id: '90d', label: '90 days' },
-  { id: 'month', label: 'This month' },
+  { id: 'today', label: msg('Today') },
+  { id: '7d', label: msg('7 days') },
+  { id: '30d', label: msg('30 days') },
+  { id: '90d', label: msg('90 days') },
+  { id: 'month', label: msg('This month') },
 ] as const;
 export type RangePresetId = (typeof RANGE_PRESETS)[number]['id'];
 
@@ -159,18 +160,18 @@ const shortDay = (ymd: string) => {
 };
 export function describeRange(f: Pick<PaymentFilters, 'from' | 'to'>): string | null {
   if (f.from && f.to) return f.from === f.to ? shortDay(f.from) : `${shortDay(f.from)} – ${shortDay(f.to)}`;
-  if (f.from) return `from ${shortDay(f.from)}`;
-  if (f.to) return `until ${shortDay(f.to)}`;
+  if (f.from) return t('from {date}', { date: shortDay(f.from) });
+  if (f.to) return t('until {date}', { date: shortDay(f.to) });
   return null;
 }
 export function filterChips(f: PaymentFilters): FilterChip[] {
   const chips: FilterChip[] = [];
-  if (f.q) chips.push({ clears: ['q'], label: `Search: “${f.q}”` });
-  if (f.status) chips.push({ clears: ['status'], label: `Status: ${STATUS_LABEL(f.status)}` });
-  if (f.currency) chips.push({ clears: ['currency'], label: `Currency: ${f.currency}` });
-  if (f.method) chips.push({ clears: ['method'], label: `Method: ${methodFilterLabel(f.method)}` });
+  if (f.q) chips.push({ clears: ['q'], label: t('Search: “{q}”', { q: f.q }) });
+  if (f.status) chips.push({ clears: ['status'], label: t('Status: {status}', { status: STATUS_LABEL(f.status) }) });
+  if (f.currency) chips.push({ clears: ['currency'], label: t('Currency: {currency}', { currency: f.currency }) });
+  if (f.method) chips.push({ clears: ['method'], label: t('Method: {method}', { method: methodFilterLabel(f.method) }) });
   const range = describeRange(f);
-  if (range) chips.push({ clears: ['from', 'to'], label: `Created: ${range}` });
+  if (range) chips.push({ clears: ['from', 'to'], label: t('Created: {range}', { range }) });
   return chips;
 }
 
@@ -182,10 +183,16 @@ export function resultsSummary(o: {
   hasMore: boolean;
   filtered: boolean;
 }): string {
-  const noun = (n: number) => `payment${n === 1 ? '' : 's'}`;
-  const tail = o.filtered ? ' matching your filters' : '';
-  if (!o.hasMore) return `Showing ${formatNumber(o.shown)} ${noun(o.shown)}${o.filtered ? tail : ' (all)'}`;
+  const nTotal = o.total !== undefined ? formatNumber(o.total) + (o.capped ? '+' : '') : '';
+  if (!o.hasMore)
+    return o.filtered
+      ? tn(o.shown, 'Showing {n} payment matching your filters', 'Showing {n} payments matching your filters')
+      : tn(o.shown, 'Showing {n} payment (all)', 'Showing {n} payments (all)');
   if (o.total !== undefined && o.total > o.shown)
-    return `Showing ${formatNumber(o.shown)} of ${formatNumber(o.total)}${o.capped ? '+' : ''} payments${tail}`;
-  return `Showing ${formatNumber(o.shown)} ${noun(o.shown)}${tail}`;
+    return o.filtered
+      ? t('Showing {shown} of {total} payments matching your filters', { shown: formatNumber(o.shown), total: nTotal })
+      : t('Showing {shown} of {total} payments', { shown: formatNumber(o.shown), total: nTotal });
+  return o.filtered
+    ? tn(o.shown, 'Showing {n} payment matching your filters', 'Showing {n} payments matching your filters')
+    : tn(o.shown, 'Showing {n} payment', 'Showing {n} payments');
 }

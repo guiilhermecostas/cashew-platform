@@ -10,6 +10,7 @@ import { useAuthedSession } from '../../lib/session';
 import { validate } from '../auth/useZodForm';
 import { resendVerificationEmail, updateProfile } from './api';
 import './settings.css';
+import { t } from '../../i18n';
 
 export function ProfilePanel() {
   const { user, refresh } = useAuthedSession();
@@ -37,10 +38,10 @@ export function ProfilePanel() {
       const { user: u } = await updateProfile(parsed.data);
       await refresh();
       setV({ firstName: u.firstName, lastName: u.lastName, phone: u.phone });
-      toast({ title: 'Profile saved', tone: 'good' });
+      toast({ title: t('Profile saved'), tone: 'good' });
     } catch (e) {
       if (isApiError(e) && e.fields) setErrors(e.fields);
-      setFormError(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -49,17 +50,17 @@ export function ProfilePanel() {
     try {
       await resendVerificationEmail();
       cooldown.start(60);
-      setResendMsg({ ok: true, text: `Verification email sent to ${user.email}.` });
+      setResendMsg({ ok: true, text: t('Verification email sent to {email}.', { email: user.email }) });
     } catch (e) {
       if (isApiError(e) && e.code === 'rate_limited') cooldown.start(e.retryAfter ?? 60);
-      setResendMsg({ ok: false, text: isApiError(e) ? e.message : 'Could not send the email.' });
+      setResendMsg({ ok: false, text: isApiError(e) ? e.message : t('Could not send the email.') });
     }
   });
 
   return (
     <div className="settings">
       <Card>
-        <CardHeader title="Profile" subtitle="How we address you and reach you." />
+        <CardHeader title={t('Profile')} subtitle={t('How we address you and reach you.')} />
         <CardBody>
           <form
             className="stack"
@@ -72,7 +73,7 @@ export function ProfilePanel() {
             {formError && <Banner tone="bad">{formError}</Banner>}
             <div className="grid cols-2" style={{ gap: 12 }}>
               <Input
-                label="First name"
+                label={t('First name')}
                 name="firstName"
                 autoComplete="given-name"
                 value={v.firstName}
@@ -81,7 +82,7 @@ export function ProfilePanel() {
                 required
               />
               <Input
-                label="Last name"
+                label={t('Last name')}
                 name="lastName"
                 autoComplete="family-name"
                 value={v.lastName}
@@ -91,7 +92,7 @@ export function ProfilePanel() {
               />
             </div>
             <PhoneInput
-              label="Phone"
+              label={t('Phone')}
               name="phone"
               value={v.phone}
               onChange={(phone) => {
@@ -102,8 +103,8 @@ export function ProfilePanel() {
               required
             />
             <div>
-              <Button type="submit" variant="primary" loading={saving} loadingLabel="Saving…" disabled={!dirty}>
-                Save changes
+              <Button type="submit" variant="primary" loading={saving} loadingLabel={t('Saving…')} disabled={!dirty}>
+                {t('Save changes')}
               </Button>
             </div>
           </form>
@@ -111,36 +112,44 @@ export function ProfilePanel() {
       </Card>
 
       <Card>
-        <CardHeader title="Email" subtitle="Used to sign in and for security notices." />
+        <CardHeader title={t('Email')} subtitle={t('Used to sign in and for security notices.')} />
         <CardBody>
           <div className="stack stack-2">
             <div className="email-line">
-              <Input label="Email address" hideLabel readOnly value={user.email} aria-readonly="true" name="email" autoComplete="email" />
+              <Input
+                label={t('Email address')}
+                hideLabel
+                readOnly
+                value={user.email}
+                aria-readonly="true"
+                name="email"
+                autoComplete="email"
+              />
               {user.emailVerified ? (
                 <Badge tone="good" dot>
-                  Verified
+                  {t('Verified')}
                 </Badge>
               ) : (
                 <Badge tone="warn" dot>
-                  Not verified
+                  {t('Not verified')}
                 </Badge>
               )}
             </div>
             {!user.emailVerified && (
               <div className="stack stack-2">
                 <p className="muted small" style={{ margin: 0 }}>
-                  Verify your email to submit identity verification and recover your account.
+                  {t('Verify your email to submit identity verification and recover your account.')}
                 </p>
                 <div>
                   <Button size="sm" onClick={() => void resend()} loading={resending} disabled={cooldown.left > 0}>
-                    {cooldown.left > 0 ? `Resend in ${cooldown.left}s` : 'Resend verification email'}
+                    {cooldown.left > 0 ? t('Resend in {n}s', { n: cooldown.left }) : t('Resend verification email')}
                   </Button>
                 </div>
               </div>
             )}
             <div aria-live="polite">{resendMsg && <span className={resendMsg.ok ? 'check-ok' : 'field-error'}>{resendMsg.text}</span>}</div>
             <p className="muted small" style={{ margin: 0 }}>
-              To change your email address, contact support.
+              {t('To change your email address, contact support.')}
             </p>
           </div>
         </CardBody>
@@ -149,14 +158,14 @@ export function ProfilePanel() {
       <MarketingPreferenceCard />
 
       <Card>
-        <CardHeader title="Legal" subtitle="The agreements that apply to your account." />
+        <CardHeader title={t('Legal')} subtitle={t('The agreements that apply to your account.')} />
         <CardBody>
           <div className="row wrap" style={{ gap: 16 }}>
             <Link to={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer">
-              Terms of Service
+              {t('Terms of Service')}
             </Link>
             <Link to={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
-              Privacy Policy
+              {t('Privacy Policy')}
             </Link>
           </div>
         </CardBody>

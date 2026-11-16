@@ -8,36 +8,37 @@ import {
   type Currency,
 } from '@cashew/shared';
 import { ChartLegend, HBars, LineChart } from '../../components/charts';
-import { formatNumber, humanize, money } from '../../lib/format';
+import { dateFormatter, formatNumber, humanize, money, numberFormatter } from '../../lib/format';
 import { METHOD_LABEL } from '../payments/meta';
-import { dayLong, dayMs, dayShort, trimZeros, type Better } from './format';
+import { dayLong, dayMs, dayShort, formatRate, trimZeros, type Better } from './format';
 import { BRAND_LABEL } from './filters';
 import { ChartBlock, type TableColumn } from './parts';
+import { t } from '../../i18n';
 
 /** Pieces shared by the topic reports of the KPI page. */
 export const methodName = (k: string): string => METHOD_LABEL[k as PaymentMethod] ?? humanize(k);
 export const brandName = (k: string): string => (k in BRAND_LABEL ? BRAND_LABEL[k as keyof typeof BRAND_LABEL] : humanize(k));
 export const networkName = (n: string): string =>
-  n === 'other' ? 'Other / not recorded' : (PAYOUT_NETWORK_META[n as PayoutNetwork]?.label ?? humanize(n));
+  n === 'other' ? t('Other / not recorded') : (PAYOUT_NETWORK_META[n as PayoutNetwork]?.label ?? humanize(n));
 /** USDT amounts are stored in cents like everything else: 9950 → "99.50 USDT". */
 export const usdt = (cents: number): string =>
-  `${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
-export const percent = (r: number | null, digits = 1): string => (r === null ? '—' : `${(r * 100).toFixed(digits)}%`);
+  `${numberFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)} USDT`;
+export const percent = (r: number | null, digits = 1): string => formatRate(r, digits);
 export const axisMoney = (cur: Currency) => (v: number) => trimZeros(money(Math.round(v), cur, { compact: true }));
 export { formatNumber, money };
 
-const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const monthLabel = (key: string): string => dateFormatter({ month: 'short', year: 'numeric', timeZone: 'UTC' }).format(dayMs(key));
 /** A bucket's label: the day, the week's Monday, or the month. */
-export const bucketLabel = (size: KpiBucketSize, date: string): string =>
-  size === 'month' ? monthFmt.format(dayMs(date)) : dayShort(date);
+export const bucketLabel = (size: KpiBucketSize, date: string): string => (size === 'month' ? monthLabel(date) : dayShort(date));
 export const bucketTitle = (size: KpiBucketSize, date: string): string =>
-  size === 'week' ? `Week of ${dayLong(date)}` : size === 'month' ? monthFmt.format(dayMs(date)) : dayLong(date);
+  size === 'week' ? t('Week of {date}', { date: dayLong(date) }) : size === 'month' ? monthLabel(date) : dayLong(date);
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** "16 Feb – 1 Mar 2026" for a period. */
 export const periodText = (p: { from: string; to: string }): string => `${dayLong(p.from)} – ${dayLong(p.to)}`;
 /** The words a screen reader hears after a delta: "vs 16 Feb – 1 Mar". */
-export const againstText = (meta: KpiReportMeta): string => (meta.comparison ? periodText(meta.comparison.period) : 'the previous period');
+export const againstText = (meta: KpiReportMeta): string =>
+  meta.comparison ? periodText(meta.comparison.period) : t('the previous period');
 
 interface TrendPoint {
   date: string;
@@ -80,7 +81,7 @@ export function TrendBlock<P extends TrendPoint>({
     ...(compare
       ? [
           {
-            name: `${metric.name} (comparison)`,
+            name: t('{name} (comparison)', { name: metric.name }),
             values: current.map((_, i) => (compare[i] ? metric.get(compare[i]!) : null)),
             dashed: true,
           },
@@ -88,12 +89,12 @@ export function TrendBlock<P extends TrendPoint>({
       : []),
   ];
   const columns: TableColumn[] = [
-    { header: size === 'day' ? 'Day' : size === 'week' ? 'Week starting' : 'Month' },
+    { header: size === 'day' ? t('Day') : size === 'week' ? t('Week starting') : t('Month') },
     { header: metric.name, align: 'right' },
     ...(compare
       ? [
-          { header: 'Comparison period', align: 'right' as const },
-          { header: `${metric.name} (comparison)`, align: 'right' as const },
+          { header: t('Comparison period'), align: 'right' as const },
+          { header: t('{name} (comparison)', { name: metric.name }), align: 'right' as const },
         ]
       : []),
     ...extra.map((e) => ({ header: e.header, align: 'right' as const })),
@@ -115,7 +116,15 @@ export function TrendBlock<P extends TrendPoint>({
         formatY={metric.format}
         formatX={(t) => bucketLabel(size, isoDay(t))}
         formatTitle={(t) => bucketTitle(size, isoDay(t))}
-        ariaLabel={`${caption}, ${periodText(meta.period)}${meta.comparison ? `, compared with ${periodText(meta.comparison.period)}` : ''}.`}
+        ariaLabel={
+          meta.comparison
+            ? t('{caption}, {period}, compared with {comparison}.', {
+                caption,
+                period: periodText(meta.period),
+                comparison: periodText(meta.comparison.period),
+              })
+            : t('{caption}, {period}.', { caption, period: periodText(meta.period) })
+        }
       />
       {compare && <ChartLegend series={series} />}
     </ChartBlock>

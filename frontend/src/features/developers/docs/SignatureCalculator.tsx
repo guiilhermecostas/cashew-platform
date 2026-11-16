@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { WEBHOOK_LIMITS, WEBHOOK_TEST_VECTORS } from '@cashew/shared';
 import { Banner, Button, CopyButton, Input, PasswordInput, Textarea } from '../../../components/ui';
 import '../developers.css';
+import { t } from './tr';
 
 const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -22,7 +23,7 @@ export function SignatureCalculator() {
   const [body, setBody] = useState('');
   const [received, setReceived] = useState('');
   const [v1, setV1] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<'timestamp' | 'crypto' | 'compute' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -33,18 +34,18 @@ export function SignatureCalculator() {
     }
     if (!/^\d{1,12}$/.test(timestamp.trim())) {
       setV1(null);
-      setProblem('The timestamp is the number after t= in the header (Unix seconds).');
+      setProblem('timestamp');
       return;
     }
     if (!globalThis.crypto?.subtle) {
       setV1(null);
-      setProblem('This browser cannot compute HMAC here (Web Crypto needs a secure context).');
+      setProblem('crypto');
       return;
     }
     setProblem(null);
     computeV1(secret, timestamp.trim(), body)
       .then((r) => live && setV1(r))
-      .catch(() => live && setProblem('Could not compute the signature.'));
+      .catch(() => live && setProblem('compute'));
     return () => {
       live = false;
     };
@@ -68,13 +69,14 @@ export function SignatureCalculator() {
 
   return (
     <div className="docs-calc stack">
-      <Banner tone="warn" title="Do not paste a live signing secret here" role="none">
-        The calculator runs entirely in your browser: nothing you type is sent, stored or logged. Still, use a test secret, or the example
-        values.
+      <Banner tone="warn" title={t('Do not paste a live signing secret here')} role="none">
+        {t(
+          'The calculator runs entirely in your browser: nothing you type is sent, stored or logged. Still, use a test secret, or the example values.',
+        )}
       </Banner>
       <div className="row wrap" style={{ gap: 8 }}>
         <Button size="sm" onClick={useVector}>
-          Fill with a test vector
+          {t('Fill with a test vector')}
         </Button>
         <Button
           size="sm"
@@ -86,31 +88,31 @@ export function SignatureCalculator() {
             setReceived('');
           }}
         >
-          Clear
+          {t('Clear')}
         </Button>
       </div>
       <PasswordInput
-        label="Signing secret"
+        label={t('Signing secret')}
         name="calc-secret"
         autoComplete="new-password"
         value={secret}
         onChange={(e) => setSecret(e.target.value)}
         placeholder="cwhs_…"
-        hint="The whole string, including the cwhs_ prefix."
+        hint={t('The whole string, including the cwhs_ prefix.')}
       />
       <Input
-        label="Timestamp (t)"
+        label={t('Timestamp (t)')}
         name="calc-timestamp"
         inputMode="numeric"
         autoComplete="off"
         value={timestamp}
         onChange={(e) => setTimestamp(e.target.value)}
         placeholder="1767225600"
-        hint="Unix seconds: the t= value of the signature header."
-        error={problem && /timestamp/i.test(problem) ? problem : undefined}
+        hint={t('Unix seconds: the t= value of the signature header.')}
+        error={problem === 'timestamp' ? t('The timestamp is the number after t= in the header (Unix seconds).') : undefined}
       />
       <Textarea
-        label="Raw request body"
+        label={t('Raw request body')}
         name="calc-body"
         rows={5}
         spellCheck={false}
@@ -118,45 +120,53 @@ export function SignatureCalculator() {
         value={body}
         onChange={(e) => setBody(e.target.value)}
         placeholder='{"id":"evt_…","object":"event", …}'
-        hint="Exactly as received: every space and line break counts."
+        hint={t('Exactly as received: every space and line break counts.')}
       />
       <Input
-        label="Signature header you received (optional)"
+        label={t('Signature header you received (optional)')}
         name="calc-received"
         autoComplete="off"
         value={received}
         onChange={(e) => setReceived(e.target.value)}
         placeholder="t=1767225600,v1=…"
-        hint="Paste it to see whether it matches."
+        hint={t('Paste it to see whether it matches.')}
       />
-      {problem && !/timestamp/i.test(problem) && <Banner tone="bad">{problem}</Banner>}
+      {(problem === 'crypto' || problem === 'compute') && (
+        <Banner tone="bad">
+          {problem === 'crypto'
+            ? t('This browser cannot compute HMAC here (Web Crypto needs a secure context).')
+            : t('Could not compute the signature.')}
+        </Banner>
+      )}
       <div className="docs-calc-out" aria-live="polite">
-        <div className="field-label">Expected v1</div>
+        <div className="field-label">{t('Expected v1')}</div>
         {v1 ? (
           <>
             <div className="row" style={{ gap: 4 }}>
               <code className="mono docs-calc-hex">{v1}</code>
-              <CopyButton value={v1} label="Copy expected v1" />
+              <CopyButton value={v1} label={t('Copy expected v1')} />
             </div>
             <div className="row" style={{ gap: 4 }}>
               <code className="mono docs-calc-hex">{header}</code>
-              <CopyButton value={header} label="Copy signature header" />
+              <CopyButton value={header} label={t('Copy signature header')} />
             </div>
             {match !== null && (
               <Banner
                 tone={match ? 'good' : 'bad'}
-                title={match ? 'The header matches this secret and body' : 'The header does not match'}
+                title={match ? t('The header matches this secret and body') : t('The header does not match')}
                 role="none"
               >
                 {match
-                  ? `Within your server, also reject requests whose timestamp is more than ${WEBHOOK_LIMITS.toleranceSeconds} seconds from now.`
-                  : 'Check the secret (the right endpoint and mode?), the timestamp, and that the body is the raw bytes.'}
+                  ? t('Within your server, also reject requests whose timestamp is more than {seconds} seconds from now.', {
+                      seconds: WEBHOOK_LIMITS.toleranceSeconds,
+                    })
+                  : t('Check the secret (the right endpoint and mode?), the timestamp, and that the body is the raw bytes.')}
               </Banner>
             )}
           </>
         ) : (
           <p className="muted small" style={{ margin: 0 }}>
-            Fill in the secret, timestamp and body.
+            {t('Fill in the secret, timestamp and body.')}
           </p>
         )}
       </div>

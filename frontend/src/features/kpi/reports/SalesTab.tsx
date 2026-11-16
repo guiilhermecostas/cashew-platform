@@ -1,4 +1,4 @@
-import { KPI_WEEKDAYS_SHORT, type KpiSalesReport } from '@cashew/shared';
+import { type KpiSalesReport } from '@cashew/shared';
 import { BarChart } from '../../../components/charts';
 import { formatNumber, money } from '../../../lib/format';
 import { percentDelta } from '../format';
@@ -8,118 +8,130 @@ import { ReportFrame } from '../ReportFrame';
 import { useKpiReport } from '../reportApi';
 import { useKpiFilters } from '../useKpiFilters';
 import { trimZeros } from '../format';
+import { t, tc } from '../../../i18n';
+import { weekdayShort } from '../sharedTexts';
 
 type Sales = KpiSalesReport['totals']['current'];
-const avg = (t: Sales) => (t.approved > 0 ? Math.round(t.gross / t.approved) : null);
+const avg = (tot: Sales) => (tot.approved > 0 ? Math.round(tot.gross / tot.approved) : null);
 
 function SalesView({ r }: { r: KpiSalesReport }) {
   const cur = r.meta.currency;
-  const t = r.totals.current;
+  const tot = r.totals.current;
   const p = r.totals.previous;
   const against = againstText(r.meta);
   const d = (c: number, pv: number | undefined, better: 'up' | 'down') =>
     p && pv !== undefined ? percentDelta(c, pv, better, against) : undefined;
-  const empty = t.approved + t.rejected === 0;
+  const empty = tot.approved + tot.rejected === 0;
   const fmt = axisMoney(cur);
   const rows = (list: KpiSalesReport['byMethod'], name: (k: string) => string): BreakdownRow[] =>
     list.map((m) => ({
       key: m.key,
       label: name(m.key),
       value: m.gross,
-      display: `${money(m.gross, cur)} · ${share(m.gross, t.gross)}`,
+      display: `${money(m.gross, cur)} · ${share(m.gross, tot.gross)}`,
       cells: [
         money(m.gross, cur),
-        share(m.gross, t.gross),
+        share(m.gross, tot.gross),
         m.previous ? percentDelta(m.gross, m.previous.gross, 'up', against).text : '—',
         formatNumber(m.approved),
         formatNumber(m.rejected),
       ],
     }));
   const cols = [
-    { header: 'Gross volume', align: 'right' as const },
-    { header: 'Share', align: 'right' as const },
-    { header: 'vs comparison', align: 'right' as const },
-    { header: 'Approved', align: 'right' as const },
-    { header: 'Rejected', align: 'right' as const },
+    { header: t('Gross volume'), align: 'right' as const },
+    { header: t('Share'), align: 'right' as const },
+    { header: t('vs comparison'), align: 'right' as const },
+    { header: tc('count', 'Approved'), align: 'right' as const },
+    { header: tc('count', 'Rejected'), align: 'right' as const },
   ];
   const edge = (v: number) => trimZeros(money(v, cur));
   const bands = r.ticketBands;
   const dayBars = r.weekdays.map((x) => ({
-    label: KPI_WEEKDAYS_SHORT[x.weekday]!,
+    label: weekdayShort(x.weekday),
     value: x.gross,
-    extra: [['Approved', formatNumber(x.approved)]] as Array<[string, string]>,
+    extra: [[tc('count', 'Approved'), formatNumber(x.approved)]] as Array<[string, string]>,
   }));
   const hourBars = r.hours.map((x) => ({
     label: String(x.hour).padStart(2, '0'),
     title: `${String(x.hour).padStart(2, '0')}:00`,
     value: x.gross,
-    extra: [['Approved', formatNumber(x.approved)]] as Array<[string, string]>,
+    extra: [[tc('count', 'Approved'), formatNumber(x.approved)]] as Array<[string, string]>,
   }));
 
   return (
     <>
       <div className="kpi-tiles">
-        <Tile label="Gross volume" value={money(t.gross, cur)} delta={d(t.gross, p?.gross, 'up')} caption="Approved payments" />
         <Tile
-          label="Net volume"
-          value={money(t.gross - t.fees, cur)}
-          delta={d(t.gross - t.fees, p ? p.gross - p.fees : undefined, 'up')}
-          caption="After fees"
+          label={t('Gross volume')}
+          value={money(tot.gross, cur)}
+          delta={d(tot.gross, p?.gross, 'up')}
+          caption={t('Approved payments')}
         />
-        <Tile label="Fees" value={money(t.fees, cur)} delta={d(t.fees, p?.fees, 'down')} />
-        <Tile label="Approved payments" value={formatNumber(t.approved)} delta={d(t.approved, p?.approved, 'up')} caption="Count" />
         <Tile
-          label="Average ticket"
-          value={avg(t) === null ? '—' : money(avg(t)!, cur)}
-          delta={p && avg(t) !== null && avg(p) !== null ? percentDelta(avg(t)!, avg(p)!, 'up', against) : undefined}
-          caption="Per approved payment"
+          label={t('Net volume')}
+          value={money(tot.gross - tot.fees, cur)}
+          delta={d(tot.gross - tot.fees, p ? p.gross - p.fees : undefined, 'up')}
+          caption={t('After fees')}
+        />
+        <Tile label={t('Fees')} value={money(tot.fees, cur)} delta={d(tot.fees, p?.fees, 'down')} />
+        <Tile
+          label={t('Approved payments')}
+          value={formatNumber(tot.approved)}
+          delta={d(tot.approved, p?.approved, 'up')}
+          caption={t('Count')}
+        />
+        <Tile
+          label={t('Average ticket')}
+          value={avg(tot) === null ? '—' : money(avg(tot)!, cur)}
+          delta={p && avg(tot) !== null && avg(p) !== null ? percentDelta(avg(tot)!, avg(p)!, 'up', against) : undefined}
+          caption={t('Per approved payment')}
         />
       </div>
       <SectionCard
         id="kpi-sales-trend"
-        title="Volume over time"
-        help="Approved volume per bucket, with the comparison period drawn dashed behind it."
-        empty={empty ? 'No payments match these filters in this period.' : null}
+        title={t('Volume over time')}
+        help={t('Approved volume per bucket, with the comparison period drawn dashed behind it.')}
+        empty={empty ? t('No payments match these filters in this period.') : null}
       >
         <TrendBlock
-          title="Gross volume"
-          caption="Gross volume over time"
+          title={t('Gross volume')}
+          caption={t('Gross volume over time')}
           meta={r.meta}
           current={r.series}
           compare={r.compareSeries}
-          metric={{ name: 'Gross volume', get: (x) => x.gross, format: fmt }}
+          metric={{ name: t('Gross volume'), get: (x) => x.gross, format: fmt }}
           extra={[
-            { header: 'Fees', get: (x) => money(x.fees, cur) },
-            { header: 'Approved', get: (x) => formatNumber(x.approved) },
-            { header: 'Rejected', get: (x) => formatNumber(x.rejected) },
+            { header: t('Fees'), get: (x) => money(x.fees, cur) },
+            { header: tc('count', 'Approved'), get: (x) => formatNumber(x.approved) },
+            { header: tc('count', 'Rejected'), get: (x) => formatNumber(x.rejected) },
           ]}
         />
         <TrendBlock
-          title="Approved payments"
-          caption="Approved payments over time"
+          title={t('Approved payments')}
+          caption={t('Approved payments over time')}
           meta={r.meta}
           current={r.series}
           compare={r.compareSeries}
           height={170}
-          metric={{ name: 'Approved', get: (x) => x.approved, format: (n) => formatNumber(Math.round(n)), integer: true }}
+          metric={{ name: tc('count', 'Approved'), get: (x) => x.approved, format: (n) => formatNumber(Math.round(n)), integer: true }}
         />
       </SectionCard>
       <SectionCard
         id="kpi-sales-methods"
-        title="By payment method and card network"
-        help="Where the volume comes from. Shares add up to the gross volume of the period."
-        empty={empty ? 'Nothing to split yet.' : null}
+        title={t('By payment method and card network')}
+        help={t('Where the volume comes from. Shares add up to the gross volume of the period.')}
+        empty={empty ? t('Nothing to split yet.') : null}
       >
         <BreakdownBlock
-          title="Payment method"
-          caption="Volume by payment method"
+          title={t('Payment method')}
+          caption={t('Volume by payment method')}
           first="Method"
           columns={cols}
           rows={rows(r.byMethod, methodName)}
         />
         <BreakdownBlock
-          title="Card network"
-          caption="Volume by card network"
+          title={t('Card network')}
+          caption={t('Volume by card network')}
           first="Network"
           columns={cols}
           rows={rows(r.byBrand, brandName)}
@@ -127,15 +139,15 @@ function SalesView({ r }: { r: KpiSalesReport }) {
       </SectionCard>
       <SectionCard
         id="kpi-sales-ticket"
-        title="Ticket size"
-        help="How the approved payments spread over amount bands."
-        empty={t.approved === 0 ? 'No approved payments in this period.' : null}
+        title={t('Ticket size')}
+        help={t('How the approved payments spread over amount bands.')}
+        empty={tot.approved === 0 ? t('No approved payments in this period.') : null}
       >
         <ChartBlock
-          caption="Approved payments by amount band"
-          columns={[{ header: 'Amount' }, { header: 'Payments', align: 'right' }, { header: 'Volume', align: 'right' }]}
+          caption={t('Approved payments by amount band')}
+          columns={[{ header: t('Amount') }, { header: t('Payments'), align: 'right' }, { header: t('Volume'), align: 'right' }]}
           rows={bands.map((b) => [
-            b.to === null ? `${edge(b.from)} and above` : `${edge(b.from)} to ${edge(b.to)}`,
+            b.to === null ? t('{from} and above', { from: edge(b.from) }) : t('{from} to {to}', { from: edge(b.from), to: edge(b.to) }),
             formatNumber(b.count),
             money(b.gross, cur),
           ])}
@@ -143,39 +155,54 @@ function SalesView({ r }: { r: KpiSalesReport }) {
           <BarChart
             data={bands.map((b) => ({
               label: b.to === null ? `${edge(b.from)}+` : edge(b.from),
-              title: b.to === null ? `${edge(b.from)} and above` : `${edge(b.from)} to ${edge(b.to)}`,
+              title:
+                b.to === null ? t('{from} and above', { from: edge(b.from) }) : t('{from} to {to}', { from: edge(b.from), to: edge(b.to) }),
               value: b.count,
-              extra: [['Volume', money(b.gross, cur)]] as Array<[string, string]>,
+              extra: [[t('Volume'), money(b.gross, cur)]] as Array<[string, string]>,
             }))}
             height={190}
-            valueLabel="Payments"
+            valueLabel={t('Payments')}
             integer
             formatY={(v) => formatNumber(Math.round(v))}
-            ariaLabel="Approved payments by amount band"
+            ariaLabel={t('Approved payments by amount band')}
           />
         </ChartBlock>
       </SectionCard>
       <SectionCard
         id="kpi-sales-when"
-        title="Best days and hours"
-        help="When approved volume arrives, in your time zone."
-        empty={t.approved === 0 ? 'No approved payments in this period.' : null}
+        title={t('Best days and hours')}
+        help={t('When approved volume arrives, in your time zone.')}
+        empty={tot.approved === 0 ? t('No approved payments in this period.') : null}
       >
         <ChartBlock
-          title="By weekday"
-          caption="Gross volume by weekday"
-          columns={[{ header: 'Weekday' }, { header: 'Gross volume', align: 'right' }, { header: 'Approved', align: 'right' }]}
-          rows={r.weekdays.map((x) => [KPI_WEEKDAYS_SHORT[x.weekday]!, money(x.gross, cur), formatNumber(x.approved)])}
+          title={t('By weekday')}
+          caption={t('Gross volume by weekday')}
+          columns={[
+            { header: t('Weekday') },
+            { header: t('Gross volume'), align: 'right' },
+            { header: tc('count', 'Approved'), align: 'right' },
+          ]}
+          rows={r.weekdays.map((x) => [weekdayShort(x.weekday), money(x.gross, cur), formatNumber(x.approved)])}
         >
-          <BarChart data={dayBars} height={170} valueLabel="Gross volume" formatY={fmt} ariaLabel="Gross volume by weekday" />
+          <BarChart data={dayBars} height={170} valueLabel={t('Gross volume')} formatY={fmt} ariaLabel={t('Gross volume by weekday')} />
         </ChartBlock>
         <ChartBlock
-          title="By hour of the day"
-          caption="Gross volume by hour"
-          columns={[{ header: 'Hour' }, { header: 'Gross volume', align: 'right' }, { header: 'Approved', align: 'right' }]}
+          title={t('By hour of the day')}
+          caption={t('Gross volume by hour')}
+          columns={[
+            { header: t('Hour') },
+            { header: t('Gross volume'), align: 'right' },
+            { header: tc('count', 'Approved'), align: 'right' },
+          ]}
           rows={r.hours.map((x) => [`${String(x.hour).padStart(2, '0')}:00`, money(x.gross, cur), formatNumber(x.approved)])}
         >
-          <BarChart data={hourBars} height={170} valueLabel="Gross volume" formatY={fmt} ariaLabel="Gross volume by hour of the day" />
+          <BarChart
+            data={hourBars}
+            height={170}
+            valueLabel={t('Gross volume')}
+            formatY={fmt}
+            ariaLabel={t('Gross volume by hour of the day')}
+          />
         </ChartBlock>
       </SectionCard>
     </>

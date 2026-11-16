@@ -19,6 +19,7 @@ export const PERMISSION_AREAS = [
   { id: 'fees', label: 'Fees', description: 'What merchants are charged on payments.' },
   { id: 'acquirer', label: 'Acquirer', description: 'The payment providers’ keys.' },
   { id: 'engagement', label: 'Notifications and marketing', description: 'Messages to merchants.' },
+  { id: 'chargebacks', label: 'Chargebacks', description: 'Disputes opened by cardholders and the merchants’ answers.' },
   { id: 'audit', label: 'Audit log', description: 'The record of everything done in the console.' },
   { id: 'team', label: 'Team', description: 'Who has access to this console.' },
 ] as const;
@@ -113,6 +114,20 @@ export const PERMISSION_META: Record<StaffPermission, PermissionMeta> = {
     label: 'Run e-mail campaigns',
     description: 'Write and send e-mail campaigns, and set their sending limits.',
     implies: [],
+  },
+  'chargebacks:read': {
+    area: 'chargebacks',
+    label: 'View chargebacks',
+    description:
+      'See every chargeback, who it belongs to, the merchant’s answer and the signals around it (the customer’s history, the merchant’s rate).',
+    implies: ['merchants:read', 'payments:read'],
+  },
+  'chargebacks:manage': {
+    area: 'chargebacks',
+    label: 'Manage chargebacks',
+    description:
+      'Register a chargeback, record the provider’s decision (it returns or keeps the money) and write internal notes. Always asks for an authenticator code.',
+    implies: ['chargebacks:read'],
   },
   'audit:read': { area: 'audit', label: 'Read the audit log', description: 'See who did what, and when, in the console.', implies: [] },
   'staff:manage': {

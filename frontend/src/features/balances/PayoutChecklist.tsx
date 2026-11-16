@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import type { PayoutReadinessDto } from '@cashew/shared';
 import { Button, Icon, LinkButton, Skeleton } from '../../components/ui';
+import { t } from '../../i18n';
 import { useAccess } from '../../lib/access';
 import { leadWallet, requirementFix, requirementLabel } from './payoutRequirements';
 
@@ -25,10 +26,10 @@ export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutC
   return (
     <section className="payout-req" aria-labelledby={titleId} aria-busy={loading || undefined}>
       <h3 id={titleId} className="payout-req-title">
-        {allMet ? 'Ready for a live withdrawal' : 'Before you can withdraw in live mode'}
+        {allMet ? t('Ready for a live withdrawal') : t('Before you can withdraw in live mode')}
       </h3>
       {loading && (
-        <div className="stack stack-2" aria-label="Checking your withdrawal requirements">
+        <div className="stack stack-2" aria-label={t('Checking your withdrawal requirements')}>
           <Skeleton height={14} width="70%" />
           <Skeleton height={14} width="55%" />
           <Skeleton height={14} width="65%" />
@@ -36,16 +37,16 @@ export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutC
       )}
       {failed && (
         <div className="payout-req-failed" role="status">
-          <span>We could not check your withdrawal requirements. You can still try the withdrawal.</span>
+          <span>{t('We could not check your withdrawal requirements. You can still try the withdrawal.')}</span>
           {onRetry && (
             <Button size="sm" onClick={onRetry}>
-              Check again
+              {t('Check again')}
             </Button>
           )}
         </div>
       )}
       {!loading && !failed && (
-        <ul className="payout-req-list" aria-label="Live withdrawal requirements">
+        <ul className="payout-req-list" aria-label={t('Live withdrawal requirements')}>
           {items.map((r) => {
             const textId = `${base}-${r.id}`;
             const fix = requirementFix(r.id, accounts);
@@ -53,7 +54,7 @@ export function PayoutChecklist({ readiness, loading, failed, onRetry }: PayoutC
               <li key={r.id} className="payout-req-item" data-met={r.met}>
                 <Icon name={r.met ? 'success' : 'alert'} size={16} className={r.met ? 'req-ok' : 'req-open'} />
                 <span id={textId} className="payout-req-text">
-                  <span className="sr-only">{r.met ? 'Done: ' : 'Needed: '}</span>
+                  <span className="sr-only">{r.met ? t('Done: ') : t('Needed: ')}</span>
                   {requirementLabel(r.id, r.met, accounts)}
                   {!r.met && r.id === 'payout_account' && lead?.status === 'rejected' && lead.rejectionReason && (
                     <span className="payout-req-reason">{lead.rejectionReason}</span>

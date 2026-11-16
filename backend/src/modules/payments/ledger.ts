@@ -39,7 +39,7 @@ export async function addLedgerEntry(
     mode: Mode;
     currency: Currency;
     amount: number;
-    type: 'payment' | 'fee' | 'refund' | 'payout' | 'adjustment';
+    type: 'payment' | 'fee' | 'refund' | 'payout' | 'adjustment' | 'chargeback' | 'chargeback_reversal';
     refId: string;
     availableOn: Date;
     createdAt: Date;

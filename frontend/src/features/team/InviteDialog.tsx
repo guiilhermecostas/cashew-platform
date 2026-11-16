@@ -12,6 +12,7 @@ import { useSubmit } from '../../lib/hooks';
 import { accessBody, emptyAccessForm, explainAccessError, validateAccessForm, type AccessErrors, type AccessForm } from './accessForm';
 import { createInvite, teamKey } from './api';
 import { PermissionPicker, accessSummary } from './PermissionPicker';
+import { rich, t } from '../../i18n';
 
 /**
  * Invites someone to the account: the address and exactly what they may do. Selecting every permission is full access and needs the typed word. The
@@ -63,21 +64,21 @@ export function InviteDialog({ open, onClose, allowed }: { open: boolean; onClos
       open={open}
       wide
       onClose={pending ? () => undefined : onClose}
-      title="Invite a person"
-      description={sent ? undefined : 'They get an e-mail with a link to choose a password and set up an authenticator app.'}
+      title={t('Invite a person')}
+      description={sent ? undefined : t('They get an e-mail with a link to choose a password and set up an authenticator app.')}
       dismissable={false}
       footer={
         sent ? (
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         ) : (
           <>
             <Button onClick={onClose} disabled={pending}>
-              Cancel
+              {t('Cancel')}
             </Button>
-            <Button variant="primary" type="submit" form="team-invite-form" loading={pending} loadingLabel="Sending the invitation…">
-              Send invitation
+            <Button variant="primary" type="submit" form="team-invite-form" loading={pending} loadingLabel={t('Sending the invitation…')}>
+              {t('Send invitation')}
             </Button>
           </>
         )
@@ -86,28 +87,32 @@ export function InviteDialog({ open, onClose, allowed }: { open: boolean; onClos
       {sent ? (
         <div className="stack stack-3" role="status">
           {sent.emailSent ? (
-            <Banner tone="good" title="Invitation sent">
-              <b>{sent.email}</b> will receive the link by e-mail. It works once and expires in {TEAM_INVITE_TTL_HOURS} hours.
+            <Banner tone="good" title={t('Invitation sent')}>
+              {rich(
+                '<b>{email}</b> will receive the link by e-mail. It works once and expires in {hours} hours.',
+                { b: (c) => <b>{c}</b> },
+                { email: sent.email, hours: TEAM_INVITE_TTL_HOURS },
+              )}
             </Banner>
           ) : (
-            <Banner tone="warn" title="The invitation was created, but the e-mail could not be sent">
-              Use <b>Resend</b> next to the invitation in the list to try again.
+            <Banner tone="warn" title={t('The invitation was created, but the e-mail could not be sent')}>
+              {rich('Use <b>Resend</b> next to the invitation in the list to try again.', { b: (c) => <b>{c}</b> })}
             </Banner>
           )}
-          <p className="muted small">Access: {accessSummary(sent.permissions)}</p>
+          <p className="muted small">{t('Access: {summary}', { summary: accessSummary(sent.permissions) })}</p>
         </div>
       ) : (
         <form id="team-invite-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
           {failure && (
-            <Banner tone="bad" title="The invitation was not sent">
+            <Banner tone="bad" title={t('The invitation was not sent')}>
               {failure}
             </Banner>
           )}
           <Input
             data-autofocus=""
             type="email"
-            label="E-mail address"
-            hint="The person will use this address to sign in."
+            label={t('E-mail address')}
+            hint={t('The person will use this address to sign in.')}
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
             error={errors.email}
@@ -118,12 +123,16 @@ export function InviteDialog({ open, onClose, allowed }: { open: boolean; onClos
           />
           <PermissionPicker value={form.permissions} onChange={(p) => set('permissions', p)} allowed={allowed} error={errors.permissions} />
           <div className="tm-summary" aria-live="polite">
-            <b>{form.email.trim() || 'This person'}</b> will be able to: <span>{accessSummary(form.permissions)}</span>
+            {rich(
+              '<b>{who}</b> will be able to: <span>{summary}</span>',
+              { b: (c) => <b>{c}</b>, span: (c) => <span>{c}</span> },
+              { who: form.email.trim() || t('This person'), summary: accessSummary(form.permissions) },
+            )}
           </div>
           {full && (
             <Input
-              label={`Type ${FULL_ACCESS_CONFIRMATION} to confirm`}
-              hint="Full access includes withdrawing money, wallets, API keys and the team."
+              label={t('Type {word} to confirm', { word: FULL_ACCESS_CONFIRMATION })}
+              hint={t('Full access includes withdrawing money, wallets, API keys and the team.')}
               value={form.confirm}
               onChange={(e) => set('confirm', e.target.value)}
               error={errors.confirm}
@@ -132,8 +141,8 @@ export function InviteDialog({ open, onClose, allowed }: { open: boolean; onClos
             />
           )}
           <Input
-            label="Your authenticator code"
-            hint="A fresh 6-digit code from your own authenticator app confirms this invitation."
+            label={t('Your authenticator code')}
+            hint={t('A fresh 6-digit code from your own authenticator app confirms this invitation.')}
             value={form.code}
             onChange={(e) => set('code', e.target.value.replace(/\D/g, '').slice(0, 6))}
             error={errors.code}

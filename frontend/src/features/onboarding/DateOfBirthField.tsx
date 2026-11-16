@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { Icon } from '../../components/ui';
+import { dateFormatter } from '../../lib/format';
+import { t } from '../../i18n';
 
 export interface DateParts {
   y: string;
@@ -18,7 +20,11 @@ export function toIsoDate({ y, m, d }: DateParts): string {
   return y && m && d ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : '';
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Month names in the language of the screen (the value of each option is the month number). */
+const monthNames = () => {
+  const f = dateFormatter({ month: 'long', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, i) => f.format(new Date(Date.UTC(2000, i, 1))));
+};
 
 /** Date of birth as three selects: no typing formats, no locale ambiguity. Value lives in memory only. */
 export function DateOfBirthField({
@@ -45,15 +51,15 @@ export function DateOfBirthField({
       <div className="dob-row">
         <select
           className="control"
-          aria-label={`${label}, month`}
+          aria-label={t('{label}, month', { label })}
           name={`${prefix}-month`}
           autoComplete="off"
           value={value.m}
           onChange={set('m')}
           aria-invalid={error ? true : undefined}
         >
-          <option value="">Month</option>
-          {MONTHS.map((n, i) => (
+          <option value="">{t('Month')}</option>
+          {monthNames().map((n, i) => (
             <option key={n} value={String(i + 1)}>
               {n}
             </option>
@@ -61,14 +67,14 @@ export function DateOfBirthField({
         </select>
         <select
           className="control"
-          aria-label={`${label}, day`}
+          aria-label={t('{label}, day', { label })}
           name={`${prefix}-day`}
           autoComplete="off"
           value={value.d}
           onChange={set('d')}
           aria-invalid={error ? true : undefined}
         >
-          <option value="">Day</option>
+          <option value="">{t('Day')}</option>
           {Array.from({ length: 31 }, (_, i) => (
             <option key={i} value={String(i + 1)}>
               {i + 1}
@@ -77,14 +83,14 @@ export function DateOfBirthField({
         </select>
         <select
           className="control"
-          aria-label={`${label}, year`}
+          aria-label={t('{label}, year', { label })}
           name={`${prefix}-year`}
           autoComplete="off"
           value={value.y}
           onChange={set('y')}
           aria-invalid={error ? true : undefined}
         >
-          <option value="">Year</option>
+          <option value="">{t('Year')}</option>
           {years.map((y) => (
             <option key={y} value={y}>
               {y}

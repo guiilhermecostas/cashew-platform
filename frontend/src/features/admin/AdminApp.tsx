@@ -6,6 +6,8 @@ import { AuditPage } from './AuditPage';
 import { CampaignPage } from './CampaignPage';
 import { CampaignsPage } from './CampaignsPage';
 import { AuthShell } from './AuthShell';
+import { ChargebackDetailPage } from './ChargebackDetailPage';
+import { ChargebacksPage } from './ChargebacksPage';
 import { FeesPage } from './FeesPage';
 import { LoginPage } from './LoginPage';
 import { MerchantDetailPage } from './MerchantDetailPage';
@@ -74,6 +76,10 @@ export default function AdminApp() {
             </Route>
             <Route element={<RequirePermission permission="payments:read" />}>
               <Route path="payments" element={<PaymentsPage />} />
+            </Route>
+            <Route element={<RequirePermission permission="chargebacks:read" />}>
+              <Route path="chargebacks" element={<ChargebacksPage />} />
+              <Route path="chargebacks/:id" element={<ChargebackDetailPage />} />
             </Route>
             <Route element={<RequirePermission permission="kyc:review" />}>
               <Route path="verifications" element={<VerificationsPage />} />

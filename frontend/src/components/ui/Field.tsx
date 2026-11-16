@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { tServer } from '../../i18n';
 
 export interface FieldControlProps {
   id: string;
@@ -48,7 +49,7 @@ export function Field({ label, hint, error, required, hideLabel, id, className, 
       {error && (
         <div id={errId} role="alert" className="field-error">
           <Icon name="alert" />
-          <span>{error}</span>
+          <span>{tServer(error)}</span>
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { useSubmit } from '../../lib/hooks';
 import { Button } from './Button';
 import { PasswordInput } from './Input';
 import { Dialog } from './Overlay';
+import { t } from '../../i18n';
 
 export interface ReauthDialogProps {
   open: boolean;
@@ -20,8 +21,8 @@ export function ReauthDialog({
   open,
   onClose,
   onSuccess,
-  title = 'Confirm your password',
-  description = 'For your security, confirm your password to continue.',
+  title = t('Confirm your password'),
+  description = t('For your security, confirm your password to continue.'),
 }: ReauthDialogProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -34,7 +35,7 @@ export function ReauthDialog({
 
   const [submit, pending] = useSubmit(async () => {
     if (!password) {
-      setError('Enter your password');
+      setError(t('Enter your password'));
       return;
     }
     setError(undefined);
@@ -44,9 +45,9 @@ export function ReauthDialog({
       setError(
         isApiError(e)
           ? e.code === 'invalid_credentials'
-            ? 'That password is not correct.'
+            ? t('That password is not correct.')
             : e.message
-          : 'Something went wrong. Please try again.',
+          : t('Something went wrong. Please try again.'),
       );
       return;
     }
@@ -63,9 +64,9 @@ export function ReauthDialog({
       dismissable={false}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" type="submit" form="reauth-form" loading={pending} loadingLabel="Checking…">
-            Confirm
+          <Button onClick={onClose}>{t('Cancel')}</Button>
+          <Button variant="primary" type="submit" form="reauth-form" loading={pending} loadingLabel={t('Checking…')}>
+            {t('Confirm')}
           </Button>
         </>
       }
@@ -80,7 +81,7 @@ export function ReauthDialog({
       >
         <PasswordInput
           data-autofocus=""
-          label="Password"
+          label={t('Password')}
           name="reauth-password"
           autoComplete="current-password"
           value={password}

@@ -11,6 +11,7 @@ import { ProfilePanel } from './ProfilePanel';
 import { SessionsCard } from './SessionsCard';
 import { TwoFactorCard } from './TwoFactorCard';
 import './settings.css';
+import { t } from '../../i18n';
 
 const TABS = ['profile', 'security', 'payouts', 'team', 'pricing', 'activity'] as const;
 type Tab = (typeof TABS)[number];
@@ -26,7 +27,7 @@ function SecurityPanel() {
 }
 
 export function SettingsPage() {
-  useDocumentTitle('Settings');
+  useDocumentTitle(t('Settings'));
   const [params, setParams] = useSearchParams();
   const { can } = useAccess();
   // Tabs the person's role does not include are not offered (and a link to one falls back to Profile): their requests would only be refused.
@@ -36,28 +37,28 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Settings"
+        title={t('Settings')}
         subtitle={
           can('team:manage')
-            ? 'Your profile, the security of your account, where your payouts go, who has access and what you pay per payment.'
-            : 'Your profile, the security of your account and what you pay per payment.'
+            ? t('Your profile, the security of your account, where your payouts go, who has access and what you pay per payment.')
+            : t('Your profile, the security of your account and what you pay per payment.')
         }
       />
       <Tabs
-        label="Settings sections"
+        label={t('Settings sections')}
         value={tab}
         onChange={(t) => setParams(t === 'profile' ? {} : { tab: t }, { replace: true })}
         items={[
           {
             id: 'profile',
-            label: 'Profile',
+            label: t('Profile'),
             content: <ProfilePanel />,
           },
-          { id: 'security', label: 'Security', content: <SecurityPanel /> },
-          { id: 'payouts', label: 'Payouts', content: <PayoutAccountsPanel /> },
-          { id: 'team', label: 'Team', content: <TeamPanel /> },
-          { id: 'pricing', label: 'Pricing', content: <PricingPanel /> },
-          { id: 'activity', label: 'Activity', content: <ActivityPanel /> },
+          { id: 'security', label: t('Security'), content: <SecurityPanel /> },
+          { id: 'payouts', label: t('Payouts'), content: <PayoutAccountsPanel /> },
+          { id: 'team', label: t('Team'), content: <TeamPanel /> },
+          { id: 'pricing', label: t('Pricing'), content: <PricingPanel /> },
+          { id: 'activity', label: t('Activity'), content: <ActivityPanel /> },
         ].filter((i) => available.includes(i.id as Tab))}
       />
     </>

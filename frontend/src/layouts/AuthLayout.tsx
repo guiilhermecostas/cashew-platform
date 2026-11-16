@@ -5,6 +5,8 @@ import { Brand } from '../components/Brand';
 import { SkipLink } from '../components/SkipLink';
 import { Icon } from '../components/ui';
 import { AuthShowcase } from './AuthShowcase';
+import { LanguageSelect } from '../components/LanguageSelect';
+import { t } from '../i18n';
 
 /**
  * Split screen. Right: the Cash.ew brand, then the form of the current auth page (first in the DOM, so keyboard users reach the
@@ -15,16 +17,19 @@ export function AuthLayout() {
     <div className="auth">
       <SkipLink />
       <main id="main" className="auth-main" tabIndex={-1}>
+        <div className="auth-lang">
+          <LanguageSelect />
+        </div>
         <div className="auth-brand">
           <Brand size={34} />
         </div>
         <Outlet />
-        <nav className="auth-legal" aria-label="Legal">
-          <Link to={LEGAL_PATHS.terms}>Terms</Link>
-          <Link to={LEGAL_PATHS.privacy}>Privacy</Link>
+        <nav className="auth-legal" aria-label={t('Legal')}>
+          <Link to={LEGAL_PATHS.terms}>{t('Terms')}</Link>
+          <Link to={LEGAL_PATHS.privacy}>{t('Privacy')}</Link>
         </nav>
       </main>
-      <aside className="auth-side" aria-label="About Cash.ew">
+      <aside className="auth-side" aria-label={t('About Cash.ew')}>
         <div className="auth-panel">
           <AuthShowcase />
         </div>

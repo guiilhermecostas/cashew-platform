@@ -9,10 +9,12 @@ import { passwordFeedback } from './password';
 import { PasswordStrength } from './PasswordStrength';
 import { resetPassword } from './api';
 import { tokenFromLocation } from './urlToken';
+import { t } from '../../i18n';
+import { tServer } from '../../i18n/runtime';
 
 /** /reset-password#token=… (or the older ?token=…) — the token is moved into memory and removed from the URL right away. */
 export function ResetPasswordPage() {
-  useDocumentTitle('Choose a new password');
+  useDocumentTitle(t('Choose a new password'));
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
@@ -33,7 +35,7 @@ export function ResetPasswordPage() {
     const p = passwordSchema.safeParse(password);
     const fb = passwordFeedback(password);
     if (!p.success || !token.current) {
-      setError(p.success ? undefined : p.error.issues[0]?.message);
+      setError(p.success ? undefined : tServer(p.error.issues[0]?.message ?? ''));
       return;
     }
     if (fb.problem) {
@@ -48,7 +50,7 @@ export function ResetPasswordPage() {
       setDone(true);
     } catch (e) {
       if (!isApiError(e)) {
-        setFormError('Something went wrong. Please try again.');
+        setFormError(t('Something went wrong. Please try again.'));
         return;
       }
       if (e.code === 'weak_password') setError(e.fields?.password ?? e.message);
@@ -61,9 +63,13 @@ export function ResetPasswordPage() {
 
   if (done) {
     return (
-      <AuthCard icon="success" title="Password updated" subtitle="You have been signed out everywhere. Sign in with your new password.">
+      <AuthCard
+        icon="success"
+        title={t('Password updated')}
+        subtitle={t('You have been signed out everywhere. Sign in with your new password.')}
+      >
         <LinkButton to="/login" variant="primary" size="lg" block>
-          Continue to sign in
+          {t('Continue to sign in')}
         </LinkButton>
       </AuthCard>
     );
@@ -72,18 +78,18 @@ export function ResetPasswordPage() {
     return (
       <AuthCard
         icon="lock"
-        title="This reset link is not valid"
-        subtitle={formError ?? 'It may have expired or already been used. Request a new one.'}
-        footer={<Link to="/login">← Back to sign in</Link>}
+        title={t('This reset link is not valid')}
+        subtitle={formError ?? t('It may have expired or already been used. Request a new one.')}
+        footer={<Link to="/login">{t('← Back to sign in')}</Link>}
       >
         <LinkButton to="/forgot-password" variant="primary" size="lg" block>
-          Request a new link
+          {t('Request a new link')}
         </LinkButton>
       </AuthCard>
     );
   }
   return (
-    <AuthCard title="Choose a new password" subtitle="Use at least 12 characters. A passphrase of a few random words works well.">
+    <AuthCard title={t('Choose a new password')} subtitle={t('Use at least 12 characters. A passphrase of a few random words works well.')}>
       {formError && <Banner tone="bad">{formError}</Banner>}
       <form
         className="auth-form"
@@ -95,7 +101,7 @@ export function ResetPasswordPage() {
       >
         <div className="stack stack-2">
           <PasswordInput
-            label="New password"
+            label={t('New password')}
             name="password"
             autoComplete="new-password"
             value={password}
@@ -108,8 +114,8 @@ export function ResetPasswordPage() {
           />
           <PasswordStrength password={password} />
         </div>
-        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel="Saving…">
-          Update password
+        <Button type="submit" variant="primary" size="lg" block loading={pending} loadingLabel={t('Saving…')}>
+          {t('Update password')}
         </Button>
       </form>
     </AuthCard>

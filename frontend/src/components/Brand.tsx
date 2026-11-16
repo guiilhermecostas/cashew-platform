@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { t } from '../i18n';
 
 /** Logo + "Cash.ew" wordmark with the orange dot. `to` makes it a link. */
 export function Brand({ to, size = 28 }: { to?: string; size?: number }) {
@@ -11,7 +12,7 @@ export function Brand({ to, size = 28 }: { to?: string; size?: number }) {
     </>
   );
   return to ? (
-    <Link to={to} className="brand" aria-label="Cash.ew home">
+    <Link to={to} className="brand" aria-label={t('Cash.ew home')}>
       {inner}
     </Link>
   ) : (

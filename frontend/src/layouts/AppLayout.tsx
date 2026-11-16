@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { AccountBlockedNotice } from '../components/AccountBlockedNotice';
+import { LanguageChip, LanguageList } from '../components/LanguageMenu';
 import { SkipLink } from '../components/SkipLink';
 import {
   Avatar,
@@ -27,45 +28,51 @@ import { useAuthedSession } from '../lib/session';
 import { useTheme } from '../lib/theme';
 import { NotificationsBell } from '../features/notifications/NotificationsBell';
 import { prefetchLikelyRoutes, prefetchRoute } from '../app/lazyRoutes';
+import { msg, t } from '../i18n';
 
 /** `need`: what the person's role must include for the entry to be shown (the same rule guards the page itself: see app/router.tsx). */
 export const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName; need?: Need }> }> = [
   {
-    label: 'Main menu',
+    label: msg('Main menu'),
     items: [
-      { to: '/home', label: 'Dashboard', icon: 'home' },
-      { to: '/payments', label: 'Payments', icon: 'payments', need: 'payments:read' },
-      { to: '/balances', label: 'Balances', icon: 'balances', need: 'balances:read' },
-      { to: '/kpi', label: 'KPI', icon: 'kpi', need: 'reports:read' },
+      { to: '/home', label: msg('Dashboard'), icon: 'home' },
+      { to: '/payments', label: msg('Payments'), icon: 'payments', need: 'payments:read' },
+      { to: '/chargebacks', label: msg('Chargebacks'), icon: 'chargeback', need: 'chargebacks:read' },
+      { to: '/balances', label: msg('Balances'), icon: 'balances', need: 'balances:read' },
+      { to: '/kpi', label: msg('KPI'), icon: 'kpi', need: 'reports:read' },
     ],
   },
   {
-    label: 'Integration',
-    items: [{ to: '/developers', label: 'Developers', icon: 'developers', need: ['api_keys:manage', 'webhooks:read'] }],
+    label: msg('Integration'),
+    items: [{ to: '/developers', label: msg('Developers'), icon: 'developers', need: ['api_keys:manage', 'webhooks:read'] }],
   },
-  { label: 'Others', items: [{ to: '/settings', label: 'Settings', icon: 'settings' }] },
+  { label: msg('Others'), items: [{ to: '/settings', label: msg('Settings'), icon: 'settings' }] },
 ];
 const TITLES: Array<[string, string]> = [
-  ['/home', 'Dashboard'],
-  ['/payments', 'Payments'],
-  ['/balances', 'Balances'],
-  ['/kpi', 'KPI'],
-  ['/developers', 'Developers'],
-  ['/settings', 'Settings'],
-  ['/onboarding', 'Verification'],
+  ['/home', msg('Dashboard')],
+  ['/payments', msg('Payments')],
+  ['/chargebacks', msg('Chargebacks')],
+  ['/balances', msg('Balances')],
+  ['/kpi', msg('KPI')],
+  ['/developers', msg('Developers')],
+  ['/settings', msg('Settings')],
+  ['/onboarding', msg('Verification')],
 ];
-const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? 'Cash.ew';
+const pageTitle = (path: string) => {
+  const title = TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1];
+  return title ? t(title) : 'Cash.ew';
+};
 
 function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAccess();
   return (
-    <nav aria-label="Main" className="nav">
+    <nav aria-label={t('Main')} className="nav">
       {NAV.map((g) => ({ ...g, items: g.items.filter((n) => !n.need || can(n.need)) }))
         .filter((g) => g.items.length > 0)
         .map((g) => (
-          <div key={g.label} role="group" aria-label={g.label} className="nav-group">
+          <div key={g.label} role="group" aria-label={t(g.label)} className="nav-group">
             <div className="nav-sec" aria-hidden="true">
-              {g.label}
+              {t(g.label)}
             </div>
             {g.items.map((n) => (
               <NavLink
@@ -79,7 +86,7 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
                 className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}
               >
                 <Icon name={n.icon} size={18} />
-                <span>{n.label}</span>
+                <span>{t(n.label)}</span>
               </NavLink>
             ))}
           </div>
@@ -102,11 +109,11 @@ function ModeSwitch() {
         if (liveEnabled) setMode('live');
       }}
     >
-      Live
+      {t('Live')}
     </button>
   );
   return (
-    <div className="seg mode-switch" role="radiogroup" aria-label="Environment">
+    <div className="seg mode-switch" role="radiogroup" aria-label={t('Environment')}>
       <button
         type="button"
         role="radio"
@@ -115,9 +122,9 @@ function ModeSwitch() {
         tabIndex={mode === 'test' ? 0 : -1}
         onClick={() => setMode('test')}
       >
-        Test
+        {t('Test')}
       </button>
-      {liveEnabled ? live : <Tooltip content="Live mode unlocks once your identity is verified.">{live}</Tooltip>}
+      {liveEnabled ? live : <Tooltip content={t('Live mode unlocks once your identity is verified.')}>{live}</Tooltip>}
     </div>
   );
 }
@@ -127,26 +134,28 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
   const { user, logout, access } = useAuthedSession();
   const [theme, setTheme] = useTheme();
   const navigate = useNavigate();
+  const [langOpen, setLangOpen] = useState(false);
   const name = `${user.firstName} ${user.lastName}`;
   const items = (
     <>
-      <MenuHeader>
+      <MenuHeader aside={<LanguageChip open={langOpen} onToggle={() => setLangOpen((v) => !v)} />}>
         <b>{name}</b>
         <span className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {user.email}
         </span>
-        {access.role !== 'owner' && <span className="muted small">{access.label} access</span>}
+        {access.role !== 'owner' && <span className="muted small">{t('{label} access', { label: access.label })}</span>}
       </MenuHeader>
+      <LanguageList open={langOpen} />
       <MenuItem to="/settings" icon={<Icon name="settings" />}>
-        Settings
+        {t('Settings')}
       </MenuItem>
       <MenuSeparator />
-      <MenuLabel>Theme</MenuLabel>
+      <MenuLabel>{t('Theme')}</MenuLabel>
       <MenuItem keepOpen checked={theme === 'light'} icon={<Icon name="sun" />} onSelect={() => setTheme('light')}>
-        Light
+        {t('Light')}
       </MenuItem>
       <MenuItem keepOpen checked={theme === 'dark'} icon={<Icon name="moon" />} onSelect={() => setTheme('dark')}>
-        Dark
+        {t('Dark')}
       </MenuItem>
       <MenuSeparator />
       <MenuItem
@@ -156,7 +165,7 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
           void logout().then(() => navigate('/login', { replace: true, state: { loggedOut: true } }));
         }}
       >
-        Sign out
+        {t('Sign out')}
       </MenuItem>
     </>
   );
@@ -167,7 +176,7 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
         block
         align="left"
         triggerClassName="user-card"
-        label={`Account menu for ${name}`}
+        label={t('Account menu for {name}', { name })}
         trigger={
           <>
             <span className="avatar-wrap">
@@ -187,11 +196,14 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
     );
   }
   return (
-    <Menu triggerClassName="avatar-btn" label={`Account menu for ${name}`} trigger={<Avatar name={name} />}>
+    <Menu triggerClassName="avatar-btn" label={t('Account menu for {name}', { name })} trigger={<Avatar name={name} />}>
       {items}
     </Menu>
   );
 }
+
+// The reminder about chargebacks that wait for an answer: its own small chunk, fetched only for the people who may read chargebacks.
+const ChargebackBanner = lazy(() => import('../features/chargebacks/ChargebackBanner'));
 
 /** Global banners: email verification + KYC state. */
 function GlobalBanners() {
@@ -200,10 +212,11 @@ function GlobalBanners() {
   const { toast } = useToast();
   const resend = useMutation({
     mutationFn: () => post('/api/auth/verify-email/resend'),
-    onSuccess: () => toast({ title: 'Verification email sent', description: `Check ${user.email} for the link.`, tone: 'good' }),
+    onSuccess: () =>
+      toast({ title: t('Verification email sent'), description: t('Check {email} for the link.', { email: user.email }), tone: 'good' }),
     onError: (e) =>
       toast({
-        title: isApiError(e) && e.status === 429 ? 'Too many requests' : 'Could not send the email',
+        title: isApiError(e) && e.status === 429 ? t('Too many requests') : t('Could not send the email'),
         description: isApiError(e) ? e.message : undefined,
         tone: 'bad',
       }),
@@ -216,35 +229,35 @@ function GlobalBanners() {
       {!user.emailVerified && (
         <Banner
           tone="warn"
-          title="Verify your email"
+          title={t('Verify your email')}
           actions={
             <Button size="sm" loading={resend.isPending} onClick={() => resend.mutate()}>
-              Resend email
+              {t('Resend email')}
             </Button>
           }
         >
-          We sent a link to {user.email}. Confirm it to secure your account.
+          {t('We sent a link to {email}. Confirm it to secure your account.', { email: user.email })}
         </Banner>
       )}
       {(kyc === 'not_started' || kyc === 'in_progress' || kyc === 'rejected') && (
         <Banner
           tone={kyc === 'rejected' ? 'bad' : 'info'}
           role="none"
-          title={kyc === 'rejected' ? 'Identity verification needs attention' : 'Complete identity verification to go live'}
+          title={kyc === 'rejected' ? t('Identity verification needs attention') : t('Complete identity verification to go live')}
           actions={
             <LinkButton to="/onboarding" size="sm" variant="primary">
-              {kyc === 'in_progress' ? 'Continue' : kyc === 'rejected' ? 'Review' : 'Get started'}
+              {kyc === 'in_progress' ? t('Continue') : kyc === 'rejected' ? t('Review') : t('Get started')}
             </LinkButton>
           }
         >
           {kyc === 'rejected'
-            ? 'We could not verify your details. Update them and submit again.'
-            : 'You can explore everything in test mode while you wait.'}
+            ? t('We could not verify your details. Update them and submit again.')
+            : t('You can explore everything in test mode while you wait.')}
         </Banner>
       )}
       {kyc === 'pending_review' && (
-        <Banner tone="info" role="none" title="Verification under review">
-          We are reviewing your details. This usually takes a few minutes.
+        <Banner tone="info" role="none" title={t('Verification under review')}>
+          {t('We are reviewing your details. This usually takes a few minutes.')}
         </Banner>
       )}
     </>
@@ -259,6 +272,7 @@ export function AppLayout() {
   const mobile = useMediaQuery('(max-width: 860px)');
   const sidebar = useRef<HTMLElement>(null);
   const collapsed = !mobile && collapsedPref === '1';
+  const { can } = useAccess();
 
   // Only the CLOSED mobile drawer is hidden from keyboard / screen readers. The desktop icon rail stays fully usable.
   useEffect(() => {
@@ -298,15 +312,15 @@ export function AppLayout() {
   return (
     <div className="shell" data-collapsed={collapsed || undefined}>
       <SkipLink />
-      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label="Sidebar">
+      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
         <div className="side-top">
-          <Link to="/home" className="side-brand" aria-label="Cash.ew home">
+          <Link to="/home" className="side-brand" aria-label={t('Cash.ew home')}>
             <img src="/logo.png" width={42} height={42} alt="" />
             <span className="side-brand-text">
               <span className="side-brand-name">
                 Cash<i>.</i>ew
               </span>
-              <span className="side-brand-sub">Payments</span>
+              <span className="side-brand-sub">{t('Payments')}</span>
             </span>
           </Link>
         </div>
@@ -321,7 +335,7 @@ export function AppLayout() {
           <button
             type="button"
             className="icon-btn ghost"
-            aria-label={mobile ? 'Open navigation' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
             aria-expanded={expanded}
             aria-controls="sidebar"
             onClick={toggle}
@@ -340,6 +354,11 @@ export function AppLayout() {
           <div className="content-inner">
             <div className="banners">
               <GlobalBanners />
+              {can('chargebacks:read') && (
+                <Suspense fallback={null}>
+                  <ChargebackBanner />
+                </Suspense>
+              )}
             </div>
             <Outlet />
           </div>

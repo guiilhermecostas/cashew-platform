@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { formatMoney } from '@cashew/shared';
 import { Button, Spinner } from '../../components/ui';
 import { isApiError } from '../../lib/api';
+import { money } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { checkoutState, failureMessage, safeReturnUrl, useCheckout } from './api';
 import { CheckoutCard, Notice } from './parts';
 import { useStatusPolling } from './useStatusPolling';
+import { rich, t } from '../../i18n';
 
 /**
  * Return page after Stripe's redirect: /pay/:id/complete. The outcome comes ONLY from our status endpoint (which is fed by the
@@ -14,7 +15,7 @@ import { useStatusPolling } from './useStatusPolling';
  */
 export default function CompletePage() {
   const { id = '' } = useParams();
-  useDocumentTitle('Payment status');
+  useDocumentTitle(t('Payment status'));
   const details = useCheckout(id);
   const poll = useStatusPolling(id);
   const c = details.data;
@@ -24,15 +25,19 @@ export default function CompletePage() {
   useEffect(() => {
     if (settled) void refetch();
   }, [settled, refetch]);
-  const amount = c ? formatMoney(c.amount, c.currency) : null;
+  const amount = c ? money(c.amount, c.currency) : null;
   // Paid with MB WAY: the customer paid the base amount PLUS Portuguese VAT, so the thank-you page says what they were actually charged.
   const mbwayPaid = c?.mbway && c.mbway.status === 'succeeded' ? c.mbway : null;
-  const paidAmount = c && mbwayPaid ? formatMoney(mbwayPaid.totalAmount, c.currency) : amount;
-  const vatNote = c && mbwayPaid ? ` (including ${formatMoney(mbwayPaid.vat.amount, c.currency)} VAT)` : '';
+  const paidAmount = c && mbwayPaid ? money(mbwayPaid.totalAmount, c.currency) : amount;
+  const vatAmount = c && mbwayPaid ? money(mbwayPaid.vat.amount, c.currency) : null;
 
   if (details.isError && isApiError(details.error) && details.error.status === 404)
     return (
-      <Notice icon="alert" title="Payment not found" body="This payment link is not valid. Contact the merchant if you were charged." />
+      <Notice
+        icon="alert"
+        title={t('Payment not found')}
+        body={t('This payment link is not valid. Contact the merchant if you were charged.')}
+      />
     );
 
   if (poll.phase === 'checking')
@@ -40,8 +45,8 @@ export default function CompletePage() {
       <CheckoutCard test={c?.mode === 'test'}>
         <div className="checkout-notice" role="status" aria-live="polite">
           <Spinner />
-          <h1>Confirming your payment…</h1>
-          <p className="muted">This usually takes a few seconds. Please do not close this page.</p>
+          <h1>{t('Confirming your payment…')}</h1>
+          <p className="muted">{t('This usually takes a few seconds. Please do not close this page.')}</p>
         </div>
       </CheckoutCard>
     );
@@ -50,14 +55,18 @@ export default function CompletePage() {
     return (
       <Notice
         icon="info"
-        title="Your payment is still processing"
+        title={t('Your payment is still processing')}
         body={
-          <>
-            We have not received the final result yet. You do not need to pay again: you will get a confirmation once it is complete
-            {c ? ` from ${c.merchantName}` : ''}.
-          </>
+          c
+            ? t(
+                'We have not received the final result yet. You do not need to pay again: you will get a confirmation once it is complete from {merchant}.',
+                {
+                  merchant: c.merchantName,
+                },
+              )
+            : t('We have not received the final result yet. You do not need to pay again: you will get a confirmation once it is complete.')
         }
-        action={<Button onClick={() => window.location.reload()}>Check again</Button>}
+        action={<Button onClick={() => window.location.reload()}>{t('Check again')}</Button>}
       />
     );
 
@@ -66,18 +75,18 @@ export default function CompletePage() {
     return (
       <Notice
         icon="alert"
-        title="Payment failed"
+        title={t('Payment failed')}
         body={
-          <>
-            {failureMessage(r.failureCode)} No money was taken{amount ? ` for ${amount}` : ''}.
-          </>
+          amount
+            ? t('{reason} No money was taken for {amount}.', { reason: failureMessage(r.failureCode), amount })
+            : t('{reason} No money was taken.', { reason: failureMessage(r.failureCode) })
         }
         action={
           details.isFetching ? undefined : c && !['ready', 'retry'].includes(checkoutState(c)) ? (
-            <p className="muted small">Ask {c.merchantName} for a new payment link.</p>
+            <p className="muted small">{t('Ask {merchant} for a new payment link.', { merchant: c.merchantName })}</p>
           ) : (
             <Link className="btn btn-primary" to={`/pay/${encodeURIComponent(id)}`}>
-              Try again
+              {t('Try again')}
             </Link>
           )
         }
@@ -85,21 +94,31 @@ export default function CompletePage() {
     );
 
   const back = safeReturnUrl(r.returnUrl ?? c?.returnUrl);
+  const bold = { b: (x: string) => <b className="num">{x}</b> };
+  const success =
+    c && paidAmount && vatAmount
+      ? rich('<b>{amount}</b> (including {vat} VAT) was paid to {merchant}. A receipt may be sent by the merchant.', bold, {
+          amount: paidAmount,
+          vat: vatAmount,
+          merchant: c.merchantName,
+        })
+      : c && paidAmount
+        ? rich('<b>{amount}</b> was paid to {merchant}. A receipt may be sent by the merchant.', bold, {
+            amount: paidAmount,
+            merchant: c.merchantName,
+          })
+        : c
+          ? t('Your payment was paid to {merchant}. A receipt may be sent by the merchant.', { merchant: c.merchantName })
+          : t('Your payment was received. A receipt may be sent by the merchant.');
   return (
     <Notice
       icon="success"
-      title="Payment successful"
-      body={
-        <>
-          {paidAmount ? <b className="num">{paidAmount}</b> : 'Your payment'}
-          {vatNote}
-          {c ? ` was paid to ${c.merchantName}.` : ' was received.'} A receipt may be sent by the merchant.
-        </>
-      }
+      title={t('Payment successful')}
+      body={success}
       action={
         back ? (
           <a className="btn btn-primary" href={back} rel="noopener noreferrer">
-            Return to merchant
+            {t('Return to merchant')}
           </a>
         ) : undefined
       }

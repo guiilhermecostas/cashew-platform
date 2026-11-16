@@ -3,7 +3,6 @@ import {
   KPI_COMPARE_METRICS,
   KPI_METRIC_BETTER,
   KPI_METRIC_KIND,
-  KPI_WEEKDAYS_SHORT,
   kpiDelta,
   type KpiCompareDimension,
   type KpiCompareMetric,
@@ -17,27 +16,31 @@ import { BreakdownBlock, TrendBlock, againstText, brandName, bucketTitle, method
 import { ReportFrame } from '../ReportFrame';
 import { useKpiReport } from '../reportApi';
 import { useKpiFilters } from '../useKpiFilters';
+import { t } from '../../../i18n';
+import { fixed } from '../format';
+import { lazyLabels } from '../lazyLabels';
+import { weekdayShort } from '../sharedTexts';
 
-export const METRIC_LABEL: Record<KpiCompareMetric, string> = {
-  gross: 'Gross volume',
-  net: 'Net volume',
-  fees: 'Fees',
-  approved: 'Approved payments',
-  rejected: 'Rejected payments',
-  approval_rate: 'Approval rate',
-  average_ticket: 'Average ticket',
-  refund_amount: 'Refunded amount',
-  refund_count: 'Refunds',
-  refund_rate: 'Refund rate',
-};
-export const DIMENSION_LABEL: Record<KpiCompareDimension, string> = {
-  total: 'Total',
-  time: 'Over time',
-  method: 'Payment method',
-  brand: 'Card network',
-  weekday: 'Weekday',
-  hour: 'Hour of the day',
-};
+export const METRIC_LABEL: Record<KpiCompareMetric, string> = lazyLabels({
+  gross: () => t('Gross volume'),
+  net: () => t('Net volume'),
+  fees: () => t('Fees'),
+  approved: () => t('Approved payments'),
+  rejected: () => t('Rejected payments'),
+  approval_rate: () => t('Approval rate'),
+  average_ticket: () => t('Average ticket'),
+  refund_amount: () => t('Refunded amount'),
+  refund_count: () => t('Refunds'),
+  refund_rate: () => t('Refund rate'),
+});
+export const DIMENSION_LABEL: Record<KpiCompareDimension, string> = lazyLabels({
+  total: () => t('Total'),
+  time: () => t('Over time'),
+  method: () => t('Payment method'),
+  brand: () => t('Card network'),
+  weekday: () => t('Weekday'),
+  hour: () => t('Hour of the day'),
+});
 
 function CompareView({ r }: { r: KpiCompareReport }) {
   const cur = r.meta.currency;
@@ -48,7 +51,7 @@ function CompareView({ r }: { r: KpiCompareReport }) {
     v === null ? '—' : kind === 'money' ? money(Math.round(v), cur) : kind === 'rate' ? percent(v) : formatNumber(Math.round(v));
   const label = (key: string): string =>
     r.dimension === 'weekday'
-      ? KPI_WEEKDAYS_SHORT[Number(key)]!
+      ? weekdayShort(Number(key))
       : r.dimension === 'hour'
         ? `${key.padStart(2, '0')}:00`
         : r.dimension === 'method'
@@ -56,7 +59,7 @@ function CompareView({ r }: { r: KpiCompareReport }) {
           : r.dimension === 'brand'
             ? brandName(key)
             : key === 'all'
-              ? 'All'
+              ? t('All')
               : key;
   const change = (a: number | null, b: number | null) => {
     if (b === null || a === null) return { chip: undefined, text: '—', pct: '—' };
@@ -64,11 +67,11 @@ function CompareView({ r }: { r: KpiCompareReport }) {
     const d = kpiDelta(a, b);
     const abs =
       kind === 'rate'
-        ? `${(d.abs * 100).toFixed(1)} pts`
+        ? t('{n} pts', { n: fixed(d.abs * 100, 1) })
         : kind === 'money'
           ? money(Math.round(d.abs), cur, { signed: true })
           : `${d.abs > 0 ? '+' : ''}${formatNumber(Math.round(d.abs))}`;
-    return { chip, text: abs, pct: kind === 'rate' ? '—' : d.pct === null ? '—' : `${d.pct > 0 ? '+' : ''}${d.pct.toFixed(1)}%` };
+    return { chip, text: abs, pct: kind === 'rate' ? '—' : d.pct === null ? '—' : `${d.pct > 0 ? '+' : ''}${fixed(d.pct, 1)}%` };
   };
   const total = change(r.totals.a, r.totals.b);
   const hasB = r.meta.comparison !== null;
@@ -83,31 +86,31 @@ function CompareView({ r }: { r: KpiCompareReport }) {
     };
   });
   const cols = [
-    { header: 'Period', align: 'right' as const },
+    { header: t('Period'), align: 'right' as const },
     ...(hasB
       ? [
-          { header: 'Comparison', align: 'right' as const },
-          { header: 'Change', align: 'right' as const },
-          { header: 'Change %', align: 'right' as const },
+          { header: t('Comparison'), align: 'right' as const },
+          { header: t('Change'), align: 'right' as const },
+          { header: t('Change %'), align: 'right' as const },
         ]
       : []),
   ];
   return (
     <>
       <div className="kpi-tiles">
-        <Tile label={METRIC_LABEL[r.metric]} value={fmt(r.totals.a)} delta={total.chip} caption="This period" />
-        {hasB && <Tile label="Comparison" value={fmt(r.totals.b)} caption="The other period" />}
-        {hasB && total.chip && <Tile label="Change" value={total.text} caption={<DeltaChip delta={total.chip} />} />}
+        <Tile label={METRIC_LABEL[r.metric]} value={fmt(r.totals.a)} delta={total.chip} caption={t('This period')} />
+        {hasB && <Tile label={t('Comparison')} value={fmt(r.totals.b)} caption={t('The other period')} />}
+        {hasB && total.chip && <Tile label={t('Change')} value={total.text} caption={<DeltaChip delta={total.chip} />} />}
       </div>
       {r.dimension === 'time' ? (
         <SectionCard
           id="kpi-cmp-time"
-          title={`${METRIC_LABEL[r.metric]} over time`}
-          help="The two periods matched bucket by bucket: the first day of one with the first day of the other."
+          title={t('{metric} over time', { metric: METRIC_LABEL[r.metric] })}
+          help={t('The two periods matched bucket by bucket: the first day of one with the first day of the other.')}
         >
           <TrendBlock
             title={METRIC_LABEL[r.metric]}
-            caption={`${METRIC_LABEL[r.metric]} over time`}
+            caption={t('{metric} over time', { metric: METRIC_LABEL[r.metric] })}
             meta={r.meta}
             current={r.rows.map((x) => ({ date: x.key, v: x.a }))}
             compare={hasB ? r.rows.map((x) => ({ date: x.keyB ?? x.key, v: x.b })) : null}
@@ -118,13 +121,16 @@ function CompareView({ r }: { r: KpiCompareReport }) {
       ) : (
         <SectionCard
           id="kpi-cmp-table"
-          title={`${METRIC_LABEL[r.metric]} by ${DIMENSION_LABEL[r.dimension].toLowerCase()}`}
-          help="Period against comparison, one row per value."
-          empty={rows.length === 0 ? 'Nothing to compare yet.' : null}
+          title={t('{metric} by {dimension}', { metric: METRIC_LABEL[r.metric], dimension: DIMENSION_LABEL[r.dimension].toLowerCase() })}
+          help={t('Period against comparison, one row per value.')}
+          empty={rows.length === 0 ? t('Nothing to compare yet.') : null}
         >
           <BreakdownBlock
             title={DIMENSION_LABEL[r.dimension]}
-            caption={`${METRIC_LABEL[r.metric]} by ${DIMENSION_LABEL[r.dimension].toLowerCase()}`}
+            caption={t('{metric} by {dimension}', {
+              metric: METRIC_LABEL[r.metric],
+              dimension: DIMENSION_LABEL[r.dimension].toLowerCase(),
+            })}
             first={DIMENSION_LABEL[r.dimension]}
             columns={cols}
             rows={rows}
@@ -132,7 +138,7 @@ function CompareView({ r }: { r: KpiCompareReport }) {
         </SectionCard>
       )}
       {r.dimension === 'time' && r.rows.length > 0 && (
-        <p className="kpi-note">First bucket: {bucketTitle(r.meta.bucket, r.rows[0]!.key)}.</p>
+        <p className="kpi-note">{t('First bucket: {bucket}.', { bucket: bucketTitle(r.meta.bucket, r.rows[0]!.key) })}</p>
       )}
     </>
   );
@@ -144,16 +150,16 @@ export function CompareTab() {
   const q = useKpiReport('compare', query);
   return (
     <>
-      <section className="card kpi-filters" aria-label="Report builder">
+      <section className="card kpi-filters" aria-label={t('Report builder')}>
         <div className="kpi-filter-row">
           <Select
-            label="Metric"
+            label={t('Metric')}
             value={filters.metric}
             onChange={(e) => update({ metric: e.target.value as KpiCompareMetric })}
             options={KPI_COMPARE_METRICS.map((m) => ({ value: m, label: METRIC_LABEL[m] }))}
           />
           <Select
-            label="Break down by"
+            label={t('Break down by')}
             value={filters.dimension}
             onChange={(e) => update({ dimension: e.target.value as KpiCompareDimension })}
             options={KPI_COMPARE_DIMENSIONS.map((d) => ({ value: d, label: DIMENSION_LABEL[d] }))}

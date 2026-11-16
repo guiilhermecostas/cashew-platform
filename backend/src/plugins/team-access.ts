@@ -63,6 +63,13 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'POST /api/payments/:id/refund': all('payments:refund'),
   'POST /api/payment-sessions': all('payments:create'),
 
+  // ── chargebacks (ADR-0029)
+  'GET /api/chargebacks': all('chargebacks:read'),
+  'GET /api/chargebacks/summary': all('chargebacks:read'),
+  'GET /api/chargebacks/:id': all('chargebacks:read'),
+  'POST /api/chargebacks/:id/respond': all('chargebacks:respond'),
+  'POST /api/payments/:id/simulate-chargeback': all('chargebacks:respond'),
+
   // ── money
   'GET /api/balances': all('balances:read'),
   'GET /api/payouts': all('balances:read'),

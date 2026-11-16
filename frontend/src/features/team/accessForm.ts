@@ -1,5 +1,6 @@
 import { FULL_ACCESS_CONFIRMATION, emailSchema, isFullTeamAccess, type TeamPermission } from '@cashew/shared';
 import { isApiError } from '../../lib/api';
+import { t } from '../../i18n';
 
 /** The pure part of the invite, edit and remove dialogs: what is checked before anything is sent, and how a server answer reaches the fields. */
 export interface AccessErrors {
@@ -25,14 +26,14 @@ export function validateAccessForm(f: AccessForm, opts: { needEmail: boolean; ne
   const e: AccessErrors = {};
   if (opts.needEmail) {
     const r = emailSchema.safeParse(f.email);
-    if (!r.success) e.email = f.email.trim() ? 'Enter a valid e-mail address' : 'Enter the e-mail address of the person to invite';
+    if (!r.success) e.email = f.email.trim() ? t('Enter a valid e-mail address') : t('Enter the e-mail address of the person to invite');
   }
   if (opts.needPermissions !== false) {
-    if (f.permissions.length === 0) e.permissions = 'Choose at least one permission';
+    if (f.permissions.length === 0) e.permissions = t('Choose at least one permission');
     if (isFullTeamAccess(f.permissions) && f.confirm.trim() !== FULL_ACCESS_CONFIRMATION)
-      e.confirm = `Type ${FULL_ACCESS_CONFIRMATION} to confirm`;
+      e.confirm = t('Type {word} to confirm', { word: FULL_ACCESS_CONFIRMATION });
   }
-  if (!/^\d{6}$/.test(f.code.trim())) e.code = 'Enter the 6-digit code from your authenticator app';
+  if (!/^\d{6}$/.test(f.code.trim())) e.code = t('Enter the 6-digit code from your authenticator app');
   return e;
 }
 
@@ -54,7 +55,7 @@ export interface Explained {
 
 /** A failed request: the message to show, the errors to put next to fields, and what to do with the code field. */
 export function explainAccessError(e: unknown): Explained {
-  if (!isApiError(e)) return { message: 'Something went wrong. Please try again.', errors: {}, clearCode: false, needsTwoStep: false };
+  if (!isApiError(e)) return { message: t('Something went wrong. Please try again.'), errors: {}, clearCode: false, needsTwoStep: false };
   const f = e.fields ?? {};
   const errors: AccessErrors = {
     ...(f.email ? { email: f.email } : {}),

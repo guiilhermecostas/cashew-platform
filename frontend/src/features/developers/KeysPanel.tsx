@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiKeyDto } from '@cashew/shared';
 import { Badge, Banner, Button, ConfirmDialog, DataTable, EmptyState, useToast } from '../../components/ui';
 import { SecretDialog } from '../../components/ui/SecretDialog';
+import { t, tc } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { formatDate, formatRelative } from '../../lib/format';
 import { useMode } from '../../lib/mode';
@@ -27,11 +28,11 @@ export function KeysPanel() {
     mutationFn: (id: string) => revokeKey(id),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keysKey });
-      toast({ title: 'API key revoked', tone: 'good' });
+      toast({ title: t('API key revoked'), tone: 'good' });
       setToRevoke(null);
     },
     onError: (e) => {
-      toast({ title: 'Could not revoke the key', description: isApiError(e) ? e.message : undefined, tone: 'bad' });
+      toast({ title: t('Could not revoke the key'), description: isApiError(e) ? e.message : undefined, tone: 'bad' });
       setToRevoke(null);
     },
   });
@@ -42,19 +43,19 @@ export function KeysPanel() {
     <div className="stack">
       <div className="row between wrap" style={{ gap: 12 }}>
         <p className="muted" style={{ margin: 0, maxWidth: 560 }}>
-          Secret keys authenticate requests from your server. Keep them private and never put them in client-side code.
+          {t('Secret keys authenticate requests from your server. Keep them private and never put them in client-side code.')}
         </p>
         <Button variant="primary" onClick={() => setCreating(true)} disabled={blocked}>
-          Create key
+          {t('Create key')}
         </Button>
       </div>
       {q.isError && (
         <Banner
           tone="bad"
-          title="We couldn’t load your keys"
+          title={t('We couldn’t load your keys')}
           actions={
             <Button size="sm" onClick={() => void q.refetch()}>
-              Try again
+              {t('Try again')}
             </Button>
           }
         >
@@ -63,58 +64,58 @@ export function KeysPanel() {
       )}
       {!q.isError && (
         <DataTable<ApiKeyDto>
-          caption="API keys"
+          caption={t('API keys')}
           rows={q.data}
           loading={q.isPending}
           rowKey={(k) => k.id}
           empty={
             <EmptyState
               icon={null}
-              title="No API keys yet"
-              description="Create a test key to start building. It takes a second."
+              title={t('No API keys yet')}
+              description={t('Create a test key to start building. It takes a second.')}
               action={
                 <Button variant="primary" onClick={() => setCreating(true)} disabled={blocked}>
-                  Create key
+                  {t('Create key')}
                 </Button>
               }
             />
           }
           columns={[
-            { key: 'name', header: 'Name', cell: (k) => <span className="key-name">{k.name}</span> },
+            { key: 'name', header: t('Name'), cell: (k) => <span className="key-name">{k.name}</span> },
             {
               key: 'mode',
-              header: 'Mode',
-              cell: (k) => <Badge tone={k.mode === 'live' ? 'brand' : 'neutral'}>{k.mode === 'live' ? 'Live' : 'Test'}</Badge>,
+              header: t('Mode'),
+              cell: (k) => <Badge tone={k.mode === 'live' ? 'brand' : 'neutral'}>{k.mode === 'live' ? t('Live') : t('Test')}</Badge>,
             },
-            { key: 'token', header: 'Key', cell: (k) => <span className="key-token">{maskedKey(k)}</span> },
-            { key: 'created', header: 'Created', cell: (k) => formatDate(k.createdAt) },
+            { key: 'token', header: t('Key'), cell: (k) => <span className="key-token">{maskedKey(k)}</span> },
+            { key: 'created', header: tc('api key', 'Created'), cell: (k) => formatDate(k.createdAt) },
             {
               key: 'used',
-              header: 'Last used',
-              cell: (k) => (k.lastUsedAt ? formatRelative(k.lastUsedAt) : <span className="muted">Never</span>),
+              header: t('Last used'),
+              cell: (k) => (k.lastUsedAt ? formatRelative(k.lastUsedAt) : <span className="muted">{t('Never')}</span>),
             },
             {
               key: 'status',
-              header: 'Status',
+              header: t('Status'),
               cell: (k) =>
                 k.revokedAt ? (
                   <Badge tone="bad" dot>
-                    Revoked {formatDate(k.revokedAt)}
+                    {t('Revoked {date}', { date: formatDate(k.revokedAt) })}
                   </Badge>
                 ) : (
                   <Badge tone="good" dot>
-                    Active
+                    {tc('api key', 'Active')}
                   </Badge>
                 ),
             },
             {
               key: 'actions',
-              header: <span className="sr-only">Actions</span>,
+              header: <span className="sr-only">{t('Actions')}</span>,
               align: 'right',
               cell: (k) =>
                 k.revokedAt ? null : (
-                  <Button size="sm" variant="ghost" onClick={() => setToRevoke(k)} aria-label={`Revoke ${k.name}`}>
-                    Revoke
+                  <Button size="sm" variant="ghost" onClick={() => setToRevoke(k)} aria-label={t('Revoke {name}', { name: k.name })}>
+                    {t('Revoke')}
                   </Button>
                 ),
             },
@@ -123,7 +124,7 @@ export function KeysPanel() {
       )}
       {q.data && q.data.length > 0 && (
         <p className="muted small" style={{ margin: 0 }}>
-          {active} of 10 active keys used.
+          {t('{active} of 10 active keys used.', { active })}
         </p>
       )}
 
@@ -140,26 +141,29 @@ export function KeysPanel() {
       <SecretDialog
         open={!!created}
         onClose={() => setCreated(null)}
-        title={created ? `Your ${created.key.mode} API key` : 'Your API key'}
-        description={created ? `“${created.key.name}” was created.` : undefined}
-        warning="Copy your key now — you won’t see it again"
-        warningDetail="For your security we only store a fingerprint of this key. If you lose it, revoke it and create a new one."
+        title={created ? (created.key.mode === 'live' ? t('Your live API key') : t('Your test API key')) : t('Your API key')}
+        description={created ? t('“{name}” was created.', { name: created.key.name }) : undefined}
+        warning={t('Copy your key now — you won’t see it again')}
+        warningDetail={t('For your security we only store a fingerprint of this key. If you lose it, revoke it and create a new one.')}
         value={created?.secret}
-        valueLabel="Secret key"
+        valueLabel={t('Secret key')}
       />
       <ConfirmDialog
         open={!!toRevoke}
         onClose={() => setToRevoke(null)}
         danger
         loading={revoke.isPending}
-        confirmLabel="Revoke key"
+        confirmLabel={t('Revoke key')}
         onConfirm={() => {
           if (toRevoke) revoke.mutate(toRevoke.id);
         }}
-        title="Revoke this key?"
+        title={t('Revoke this key?')}
         description={
           toRevoke
-            ? `Anything using “${toRevoke.name}” (${maskedKey(toRevoke)}) will stop working immediately. This can’t be undone.`
+            ? t('Anything using “{name}” ({key}) will stop working immediately. This can’t be undone.', {
+                name: toRevoke.name,
+                key: maskedKey(toRevoke),
+              })
             : undefined
         }
       />

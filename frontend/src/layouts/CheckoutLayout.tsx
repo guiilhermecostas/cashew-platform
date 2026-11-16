@@ -3,6 +3,8 @@ import { LEGAL_PATHS } from '@cashew/shared';
 import { Brand } from '../components/Brand';
 import { SkipLink } from '../components/SkipLink';
 import '../features/checkout/checkout.css';
+import { LanguageSelect } from '../components/LanguageSelect';
+import { t } from '../i18n';
 
 /** Minimal public shell for the hosted checkout: no sidebar, no account chrome, no navigation away from the payment. */
 export function CheckoutLayout() {
@@ -13,15 +15,16 @@ export function CheckoutLayout() {
         <Outlet />
       </main>
       <footer className="checkout-foot">
-        <span>Powered by</span>
+        <span>{t('Powered by')}</span>
         <Brand size={18} />
         <span aria-hidden="true">·</span>
         <Link to={LEGAL_PATHS.terms} target="_blank" rel="noopener noreferrer">
-          Terms
+          {t('Terms')}
         </Link>
         <Link to={LEGAL_PATHS.privacy} target="_blank" rel="noopener noreferrer">
-          Privacy
+          {t('Privacy')}
         </Link>
+        <LanguageSelect className="checkout-lang" />
       </footer>
     </div>
   );

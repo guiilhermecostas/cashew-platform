@@ -5,6 +5,7 @@ import { Banner, Button, Dialog, Input, useToast } from '../../components/ui';
 import { useSubmit } from '../../lib/hooks';
 import { explainAccessError } from './accessForm';
 import { removeMember, teamKey } from './api';
+import { t } from '../../i18n';
 
 /**
  * Removes a member: they are signed out everywhere at once and can no longer sign in. A fresh authenticator code confirms it. What they could see is not
@@ -29,13 +30,13 @@ export function RemoveMemberDialog({ member, open, onClose }: { member: TeamMemb
     if (!member) return;
     setFailure(null);
     if (!/^\d{6}$/.test(code.trim())) {
-      setError('Enter the 6-digit code from your authenticator app');
+      setError(t('Enter the 6-digit code from your authenticator app'));
       return;
     }
     try {
       await removeMember(member.id, { totpCode: code.trim() });
       await qc.invalidateQueries({ queryKey: teamKey });
-      toast({ title: 'Person removed', description: `${member.name} can no longer sign in.`, tone: 'good' });
+      toast({ title: t('Person removed'), description: t('{name} can no longer sign in.', { name: member.name }), tone: 'good' });
       onClose();
     } catch (e) {
       const x = explainAccessError(e);
@@ -51,35 +52,37 @@ export function RemoveMemberDialog({ member, open, onClose }: { member: TeamMemb
     <Dialog
       open={open && !!member}
       onClose={pending ? () => undefined : onClose}
-      title={member ? `Remove ${member.name}?` : 'Remove this person?'}
-      description="They lose access immediately and are signed out of every device."
+      title={member ? t('Remove {name}?', { name: member.name }) : t('Remove this person?')}
+      description={t('They lose access immediately and are signed out of every device.')}
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="danger" type="submit" form="team-remove-form" loading={pending} loadingLabel="Removing…">
-            Remove person
+          <Button variant="danger" type="submit" form="team-remove-form" loading={pending} loadingLabel={t('Removing…')}>
+            {t('Remove person')}
           </Button>
         </>
       }
     >
       <form id="team-remove-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
         {failure && (
-          <Banner tone="bad" title="The person was not removed">
+          <Banner tone="bad" title={t('The person was not removed')}>
             {failure}
           </Banner>
         )}
-        <Banner tone={sawKeys ? 'warn' : 'info'} title="Keys and secrets are not revoked">
+        <Banner tone={sawKeys ? 'warn' : 'info'} title={t('Keys and secrets are not revoked')}>
           {sawKeys
-            ? 'This person could see API keys or webhook secrets. Removing them does not revoke those: review Developers > API keys and roll the webhook secrets you do not want them to keep.'
-            : 'Removing a person does not revoke API keys or webhook secrets. If they could see any, review Developers > API keys.'}
+            ? t(
+                'This person could see API keys or webhook secrets. Removing them does not revoke those: review Developers > API keys and roll the webhook secrets you do not want them to keep.',
+              )
+            : t('Removing a person does not revoke API keys or webhook secrets. If they could see any, review Developers > API keys.')}
         </Banner>
         <Input
           data-autofocus=""
-          label="Your authenticator code"
-          hint="A fresh 6-digit code from your own authenticator app confirms this."
+          label={t('Your authenticator code')}
+          hint={t('A fresh 6-digit code from your own authenticator app confirms this.')}
           value={code}
           onChange={(e) => {
             setCode(e.target.value.replace(/\D/g, '').slice(0, 6));

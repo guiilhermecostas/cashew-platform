@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom';
 import { Providers } from './providers';
 import { createRouter } from './router';
 import { Button, EmptyState } from '../components/ui';
+import { t } from '../i18n';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -18,11 +19,11 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
       <main id="main" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
         <EmptyState
           icon="alert"
-          title="Something went wrong"
-          description="An unexpected error occurred. Reloading usually fixes it."
+          title={t('Something went wrong')}
+          description={t('An unexpected error occurred. Reloading usually fixes it.')}
           action={
             <Button variant="primary" onClick={() => window.location.reload()}>
-              Reload
+              {t('Reload')}
             </Button>
           }
         />

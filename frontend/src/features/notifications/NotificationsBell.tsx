@@ -4,17 +4,18 @@ import { Button, Icon, Popover, Spinner } from '../../components/ui';
 import { formatRelative } from '../../lib/format';
 import { useNotificationActions, useNotifications } from './api';
 import './notifications.css';
+import { t, tServer } from '../../i18n';
 
 function Item({ n, onRead }: { n: NotificationItem; onRead: (id: string) => void }) {
   const body = (
     <>
       <span className={`notif-dot notif-${n.kind}`} aria-hidden="true" />
       <span className="notif-text">
-        <span className="notif-title">{n.title}</span>
-        <span className="notif-body">{n.body}</span>
+        <span className="notif-title">{tServer(n.title)}</span>
+        <span className="notif-body">{tServer(n.body)}</span>
         <span className="notif-time">{formatRelative(n.createdAt)}</span>
       </span>
-      {!n.read && <span className="sr-only">Unread</span>}
+      {!n.read && <span className="sr-only">{t('Unread')}</span>}
     </>
   );
   const cls = `notif-item${n.read ? '' : ' is-unread'}`;
@@ -41,31 +42,31 @@ function Panel() {
   return (
     <>
       <div className="popover-head notif-head">
-        <span>Notifications</span>
+        <span>{t('Notifications')}</span>
         {unread > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => readAll.mutate()} loading={readAll.isPending} loadingLabel="Marking…">
-            Mark all as read
+          <Button size="sm" variant="ghost" onClick={() => readAll.mutate()} loading={readAll.isPending} loadingLabel={t('Marking…')}>
+            {t('Mark all as read')}
           </Button>
         )}
       </div>
       {q.isPending ? (
         <div className="popover-empty">
-          <Spinner label="Loading notifications" />
+          <Spinner label={t('Loading notifications')} />
         </div>
       ) : q.isError && items.length === 0 ? (
         <div className="popover-empty" role="alert">
-          <b>We could not load your notifications</b>
+          <b>{t('We could not load your notifications')}</b>
           <Button size="sm" onClick={() => void q.refetch()}>
-            Try again
+            {t('Try again')}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <div className="popover-empty">
-          <b>You&apos;re all caught up</b>
-          <span>New activity on your account will show up here.</span>
+          <b>{t("You're all caught up")}</b>
+          <span>{t('New activity on your account will show up here.')}</span>
         </div>
       ) : (
-        <ul className="notif-list" aria-label="Notifications">
+        <ul className="notif-list" aria-label={t('Notifications')}>
           {items.map((n) => (
             <li key={n.id}>
               <Item n={n} onRead={(id) => read.mutate(id)} />
@@ -83,8 +84,8 @@ export function NotificationsBell() {
   const unread = data?.unread ?? 0;
   return (
     <Popover
-      label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-      panelLabel="Notifications"
+      label={unread > 0 ? t('Notifications, {count} unread', { count: unread }) : t('Notifications')}
+      panelLabel={t('Notifications')}
       triggerClassName="icon-btn ghost notif-trigger"
       trigger={
         <>

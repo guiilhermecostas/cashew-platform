@@ -12,6 +12,7 @@ import {
 } from '../../lib/phone';
 import { CountrySelect } from './CountrySelect';
 import { Field } from './Field';
+import { t } from '../../i18n';
 
 export interface PhoneInputProps {
   label: ReactNode;
@@ -107,14 +108,20 @@ export function PhoneInput({ label, value, onChange, error, hint, required, name
 
   const example = exampleNational(country);
   return (
-    <Field label={label} hint={hint ?? (example ? `Example: ${example}` : undefined)} error={error} required={required} id={id}>
+    <Field
+      label={label}
+      hint={hint ?? (example ? t('Example: {example}', { example }) : undefined)}
+      error={error}
+      required={required}
+      id={id}
+    >
       {(p) => (
         <div className="phone-field">
           <CountrySelect
             options={countries}
             value={country}
             onChange={(c) => handleCountry(c as CountryCode)}
-            label="Phone country"
+            label={t('Phone country')}
             disabled={!!disabled}
           />
           <input

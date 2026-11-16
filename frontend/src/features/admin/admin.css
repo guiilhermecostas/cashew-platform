@@ -453,3 +453,32 @@
   flex: 1 1 160px;
   min-width: 0;
 }
+
+/* ── chargebacks ── */
+/* Text a merchant (or a colleague) wrote: shown as plain text, line breaks kept, nothing ever interpreted. */
+.adm-answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-base);
+}
+.adm-note {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--border-strong, var(--border));
+  background: var(--bg-subtle, transparent);
+  border-radius: 0 var(--radius-ctl) var(--radius-ctl) 0;
+}
+.adm-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-4);
+}
+.adm-timeline li {
+  display: grid;
+  gap: 2px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}

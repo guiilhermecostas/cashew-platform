@@ -13,10 +13,12 @@ import {
 } from '@cashew/shared';
 import { Badge, Banner, Button, Checkbox } from '../../components/ui';
 import './team.css';
+import { t } from '../../i18n';
+import { areaText, permissionDescription, permissionLabel, presetText } from './sharedTexts';
 
 /** What a ticked permission also gives, in words ("Includes: View payments"). */
 const alsoGives = (p: TeamPermission, selected: readonly TeamPermission[]) =>
-  TEAM_PERMISSION_META[p].implies.filter((q) => selected.includes(q)).map((q) => TEAM_PERMISSION_META[q].label);
+  TEAM_PERMISSION_META[p].implies.filter((q) => selected.includes(q)).map((q) => permissionLabel(q));
 
 /**
  * The access picker: presets, one checkbox group per area, plain descriptions. Ticking something also ticks what it needs; unticking something also
@@ -42,31 +44,32 @@ export function PermissionPicker({
   const [note, setNote] = useState('');
   const toggle = (p: TeamPermission, on: boolean) => {
     const gone = on ? [] : teamDependentsOf(value, p);
-    setNote(gone.length ? `Also removed, because it needs this: ${gone.map((q) => TEAM_PERMISSION_META[q].label).join(', ')}.` : '');
+    setNote(gone.length ? t('Also removed, because it needs this: {list}.', { list: gone.map((q) => permissionLabel(q)).join(', ') }) : '');
     onChange(toggleTeamPermission(value, p, on));
   };
 
   return (
     <div className="tm-picker" aria-describedby={error ? `${live}-err` : undefined}>
-      <div className="tm-presets" role="group" aria-label="Start from a role">
+      <div className="tm-presets" role="group" aria-label={t('Start from a role')}>
         {TEAM_PRESETS.filter((x) => x.id !== 'full' || mayGiveAll)
           .filter((x) => isSubset(x.permissions, allowed))
           .map((x) => (
-            <Button key={x.id} size="sm" disabled={disabled} onClick={() => onChange([...x.permissions])} title={x.description}>
-              {x.label}
+            <Button key={x.id} size="sm" disabled={disabled} onClick={() => onChange([...x.permissions])} title={presetText(x).description}>
+              {presetText(x).label}
             </Button>
           ))}
         <Button size="sm" variant="ghost" disabled={disabled || value.length === 0} onClick={() => onChange([])}>
-          Clear
+          {t('Clear')}
         </Button>
       </div>
       <p className="tm-note muted small" role="status" aria-live="polite">
         {note}
       </p>
       {full && (
-        <Banner tone="warn" title="Full access">
-          This person will be able to do everything on the account except being its owner: move money, manage wallets and API keys, and
-          invite or remove people.
+        <Banner tone="warn" title={t('Full access')}>
+          {t(
+            'This person will be able to do everything on the account except being its owner: move money, manage wallets and API keys, and invite or remove people.',
+          )}
         </Banner>
       )}
       <div className="tm-groups">
@@ -76,8 +79,8 @@ export function PermissionPicker({
           return (
             <fieldset key={area.id} className="tm-area" disabled={disabled}>
               <legend>
-                {area.label}
-                <span className="muted small"> · {area.description}</span>
+                {areaText(area).label}
+                <span className="muted small"> · {areaText(area).description}</span>
               </legend>
               {perms.map((p) => {
                 const meta = TEAM_PERMISSION_META[p];
@@ -92,19 +95,19 @@ export function PermissionPicker({
                     onChange={(e) => toggle(p, e.target.checked)}
                     label={
                       <>
-                        {meta.label}
+                        {permissionLabel(p)}
                         {meta.sensitive && (
                           <span className="tm-sensitive">
-                            <Badge tone="warn">Sensitive</Badge>
+                            <Badge tone="warn">{t('Sensitive')}</Badge>
                           </span>
                         )}
                       </>
                     }
                     hint={
                       <>
-                        {meta.description}
-                        {!ok && <span className="muted"> You do not have this access yourself, so you cannot give it.</span>}
-                        {extra.length > 0 && <span className="tm-also"> Includes: {extra.join(', ')}.</span>}
+                        {permissionDescription(p)}
+                        {!ok && <span className="muted"> {t('You do not have this access yourself, so you cannot give it.')}</span>}
+                        {extra.length > 0 && <span className="tm-also"> {t('Includes: {list}.', { list: extra.join(', ') })}</span>}
                       </>
                     }
                   />
@@ -126,7 +129,7 @@ export function PermissionPicker({
 /** "Rita will be able to: View payments, Refund payments" / "Full access". For the summary line under a picker. */
 export const accessSummary = (perms: readonly TeamPermission[]): string => {
   const closed = closeTeamPermissions(perms);
-  if (closed.length === 0) return 'Nothing yet: choose at least one permission.';
-  if (isFullTeamAccess(closed)) return 'Full access: everything on the account except being its owner.';
-  return closed.map((p) => TEAM_PERMISSION_META[p].label).join(', ');
+  if (closed.length === 0) return t('Nothing yet: choose at least one permission.');
+  if (isFullTeamAccess(closed)) return t('Full access: everything on the account except being its owner.');
+  return closed.map((p) => permissionLabel(p)).join(', ');
 };
