@@ -409,6 +409,12 @@ async function main() {
     check('/terms renders', true);
     await visit('/privacy', () => page.getByRole('heading', { level: 1 }).first().waitFor());
     check('/privacy renders', true);
+    // the front door: the bare address shows the landing page to a guest (the WebGL background must not violate the CSP either)
+    await visit('/', () => page.waitForURL(`${origin}/welcome`, { timeout: 15_000 }));
+    await page.getByRole('heading', { level: 1 }).first().waitFor();
+    check('/ sends a guest to the landing page', page.url() === `${origin}/welcome`);
+    await visit('/welcome', () => page.getByRole('link', { name: 'Create account' }).first().waitFor());
+    check('/welcome renders', true);
 
     // sign-up with the real e-mail round trip
     const email = `smoke-${secret(5)

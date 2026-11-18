@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,6 +10,8 @@ import { fastifyTrustProxy, loadEnv, type Env } from '../src/config/env.js';
 import { registerSecurityHeaders } from '../src/plugins/security-headers.js';
 import { registerWeb, resolveWebRoot } from '../src/plugins/web.js';
 
+/** The real robots.txt of the web app (frontend/public): the tests below check the file people will actually get. */
+const ROBOTS_SOURCE = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'frontend', 'public', 'robots.txt');
 const SECRET = `outside-secret-${randomBytes(6).toString('hex')}`;
 const INDEX =
   '<!doctype html><html><head><title>Cash.ew</title><script src="/theme-init.js"></script></head><body><div id="root"></div></body></html>';
@@ -60,6 +63,7 @@ beforeAll(() => {
   writeFileSync(join(dist, '.hidden'), SECRET);
   writeFileSync(join(dist, 'theme-init.js'), 'document.documentElement.setAttribute("data-theme","light");');
   writeFileSync(join(dist, 'llms.txt'), '# docs\n');
+  copyFileSync(ROBOTS_SOURCE, join(dist, 'robots.txt'));
   writeFileSync(join(dist, 'favicon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'email-logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'assets', 'app-abc123.js'), JS);
@@ -100,7 +104,7 @@ describe('static files and caching', () => {
     expect(font.headers['cache-control']).toContain('immutable');
   });
 
-  it.each(['/theme-init.js', '/llms.txt', '/favicon.png'])('revalidates the un-hashed file %s', async (url) => {
+  it.each(['/theme-init.js', '/llms.txt', '/favicon.png', '/robots.txt'])('revalidates the un-hashed file %s', async (url) => {
     const r = await app.inject({ url });
     expect(r.statusCode).toBe(200);
     expect(r.headers['cache-control']).toBe('no-cache');
@@ -129,6 +133,20 @@ describe('static files and caching', () => {
       expect(head.headers['content-type']).toBe(get.headers['content-type']);
       expect(head.headers['cache-control']).toBe(get.headers['cache-control']);
     }
+  });
+
+  it('serves robots.txt as plain text that crawlers revalidate: public pages allowed, the API, the checkout, the console and the signed-in app not', async () => {
+    const r = await app.inject({ url: '/robots.txt' });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/^text\/plain/);
+    expect(r.headers['cache-control']).toBe('no-cache');
+    expect(r.body).toBe(readFileSync(ROBOTS_SOURCE, 'utf8'));
+    const lines = r.body.split('\n').map((l) => l.trim());
+    for (const path of ['/$', '/welcome', '/docs', '/terms', '/privacy']) expect(lines).toContain(`Allow: ${path}`);
+    for (const path of ['/admin', '/api', '/v1', '/webhooks', '/pay', '/face', '/dev', '/login', '/payments', '/developers', '/settings'])
+      expect(lines).toContain(`Disallow: ${path}`);
+    expect(lines).not.toContain('Disallow: /'); // never the whole site
+    expect(lines).toContain('User-agent: *');
   });
 
   it('serves pre-compressed Brotli / gzip and identity as asked, with Vary', async () => {
@@ -164,16 +182,23 @@ describe('SPA fallback and 404s', () => {
   });
   afterAll(() => app.close());
 
-  it.each(['/login', '/signup', '/developers/api-keys', '/home?tab=1', '/reset-password?token=abc', '/pay/cs_test_123', '/terms'])(
-    'serves index.html for the client-side route %s',
-    async (url) => {
-      const r = await app.inject({ url });
-      expect(r.statusCode).toBe(200);
-      expect(r.headers['content-type']).toMatch(/^text\/html/);
-      expect(r.body).toBe(INDEX);
-      expect(r.headers['cache-control']).toBe('no-cache');
-    },
-  );
+  it.each([
+    '/welcome',
+    '/welcome/',
+    '/login',
+    '/signup',
+    '/developers/api-keys',
+    '/home?tab=1',
+    '/reset-password?token=abc',
+    '/pay/cs_test_123',
+    '/terms',
+  ])('serves index.html for the client-side route %s', async (url) => {
+    const r = await app.inject({ url });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/^text\/html/);
+    expect(r.body).toBe(INDEX);
+    expect(r.headers['cache-control']).toBe('no-cache');
+  });
 
   it.each(['/api/nope', '/api/auth/missing', '/api', '/v1/nope', '/v1', '/webhooks/nope', '/webhooks'])(
     'answers the unknown API path %s with JSON 404, never HTML',
@@ -187,7 +212,7 @@ describe('SPA fallback and 404s', () => {
   );
 
   it('does not fall back to HTML for a missing file or a non-GET method', async () => {
-    for (const url of ['/assets/gone-123.js', '/nothing.txt', '/robots.txt', '/assets/gone.css']) {
+    for (const url of ['/assets/gone-123.js', '/nothing.txt', '/sitemap.xml', '/assets/gone.css']) {
       const r = await app.inject({ url });
       expect(r.statusCode, url).toBe(404);
       expect(r.headers['content-type']).toMatch(/application\/json/);

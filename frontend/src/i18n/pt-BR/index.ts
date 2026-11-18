@@ -7,6 +7,7 @@ import developers from './developers';
 import face from './face';
 import home from './home';
 import kpi from './kpi';
+import landing from './landing';
 import messages from './messages';
 import notifications from './notifications';
 import onboarding from './onboarding';
@@ -39,6 +40,7 @@ const catalogue: Catalogue = {
   ...checkout,
   ...developers,
   ...face,
+  ...landing,
   ...notifications,
   ...messages,
 };

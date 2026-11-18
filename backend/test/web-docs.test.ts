@@ -72,3 +72,28 @@ describe('public documentation route', () => {
     }
   });
 });
+
+describe('landing page route', () => {
+  it.each(['/welcome', '/welcome/'])(
+    'serves the app shell at %s without a session, revalidated and open to search engines',
+    async (url) => {
+      const r = await app.inject({ url });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers['content-type']).toMatch(/^text\/html/);
+      expect(r.headers['cache-control']).toBe('no-cache');
+      expect(r.headers['x-robots-tag']).toBeUndefined();
+      expect(r.body).toBe(INDEX);
+    },
+  );
+
+  it('answers it with the strict security headers of the app (nothing from outside, fonts and scripts from its own origin)', async () => {
+    const welcome = await app.inject({ url: '/welcome' });
+    const root = await app.inject({ url: '/' });
+    const csp = String(welcome.headers['content-security-policy']);
+    expect(csp).toBe(root.headers['content-security-policy']);
+    expect(csp).toContain("font-src 'self'");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toMatch(/https?:/);
+    expect(welcome.headers['permissions-policy']).toContain('camera=()');
+  });
+});

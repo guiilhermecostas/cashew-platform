@@ -24,6 +24,7 @@
 | [payments.md](payments.md)                                       | Card payments through Stripe, the sandbox gateway, USDT withdrawals                                                                 |
 | [webhooks.md](webhooks.md)                                       | Merchant webhooks: events, signature, retries                                                                                       |
 | [kpi.md](kpi.md)                                                 | KPI dashboard definitions                                                                                                           |
+| [landing.md](landing.md)                                         | **Landing page** (`/welcome`, and `/` for guests): routes, the ASCII background component and how to tune it, contrast, robots.txt  |
 | [developer-portal.md](developer-portal.md)                       | The Developers page, documentation content and the example project                                                                  |
 | [adr/](adr/README.md)                                            | Architecture decision records                                                                                                       |
 | [../database/README.md](../database/README.md)                   | Database schema file, create / back up / restore, list of tables                                                                    |

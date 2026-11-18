@@ -34,9 +34,9 @@ export function GuestOnly({ children }: { children?: ReactNode }) {
   return <>{children ?? <Outlet />}</>;
 }
 
-/** "/" → /home when signed in, /login otherwise. */
+/** "/" → /home when signed in, the landing page (/welcome) otherwise. Replaces the entry: Back never returns to a redirect. */
 export function IndexRedirect() {
   const { status } = useSession();
   if (status === 'loading') return <FullScreenSpinner />;
-  return <Navigate to={status === 'authenticated' ? '/home' : '/login'} replace />;
+  return <Navigate to={status === 'authenticated' ? '/home' : '/welcome'} replace />;
 }

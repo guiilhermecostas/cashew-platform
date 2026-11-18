@@ -42,6 +42,8 @@ const FacePage = lazy(() => import('../features/face/FacePage'));
 // Public documentation (/docs): no session, no API call; its own small shell and its panels load on demand.
 const PublicDocsLayout = lazy(() => import('../layouts/PublicDocsLayout'));
 const PublicDocsPage = lazy(() => import('../features/developers/PublicDocsPage'));
+// The landing page (/welcome, and / for people who are not signed in): public, no session, no API call, loaded on demand (its WebGL background is not in the entry).
+const WelcomePage = lazy(() => import('../features/landing/WelcomePage'));
 // Legal pages: public, signed in or out, loaded on demand.
 const TermsPage = lazy(() => import('../features/legal/TermsPage'));
 const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
@@ -101,6 +103,7 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     children: [{ path: '/docs', element: lazyPage(<PublicDocsPage />) }],
   },
+  { path: '/welcome', element: lazyPage(<WelcomePage />), errorElement: <RouteError /> },
   { path: '/admin/*', element: lazyPage(<AdminApp />), errorElement: <RouteError /> },
   ...(import.meta.env.DEV ? [{ path: '/dev/mailbox', element: <DevMailboxPage /> } satisfies RouteObject] : []),
   {

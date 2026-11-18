@@ -22,7 +22,7 @@ import { VARIANT_IDS } from '../features/developers/example/variants';
 import { MASTER_PROMPT, buildLlmMarkdown, buildLlmsIndex } from '../features/developers/docs/content/llm';
 import { emptyReport, makeReport } from '../features/kpi/kpi.fixture';
 import { REPORT_FIXTURES, emptySales } from '../features/kpi/reports.fixture';
-import { mockApi, renderApp, session } from './helpers';
+import { mockApi, renderApp, renderAppIn, session } from './helpers';
 
 vi.setConfig({ testTimeout: 30000 });
 configure({ asyncUtilTimeout: 8000 });
@@ -312,6 +312,25 @@ describe('white-label guard: public documentation (/docs)', () => {
         expectClean(`public example project (${radio.textContent})`, readable());
       }
       expect(document.body.textContent).not.toMatch(/sk_(test|live)_(?![A-Za-z0-9_-]*REPLACE)[A-Za-z0-9_-]{8,}/);
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
+});
+
+describe('white-label guard: landing page (/welcome)', () => {
+  it('names no processor, in English or in Portuguese, and holds no key or token', async () => {
+    window.history.replaceState({}, '', '/welcome');
+    try {
+      mockApi(() => undefined);
+      renderApp('/welcome');
+      await screen.findByRole('heading', { level: 1 });
+      expectClean('landing page', readable());
+      cleanup();
+      await renderAppIn('/welcome', 'pt-BR');
+      await screen.findByRole('heading', { level: 1 });
+      expectClean('landing page (pt-BR)', readable());
+      expect(document.body.textContent).not.toMatch(/\b(sk|pk)_(test|live)_/);
     } finally {
       window.history.replaceState({}, '', '/');
     }

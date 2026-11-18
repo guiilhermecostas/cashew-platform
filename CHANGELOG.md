@@ -4,6 +4,13 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Landing page at `/welcome`
+
+- **`/` now shows a landing page to people who are not signed in** (signed-in people still go to the dashboard). The entry is replaced, so Back never returns to a redirect. `/login`, `/signup` and `/forgot-password` are unchanged, a protected link still goes to `/login?next=…`, and sign-out still ends on `/login`.
+- **`/welcome`**: public, lazy, no session probe and no API call (like `/docs`). Dark hero with the animated ASCII horizon (React Bits **Gradient ASCII**, vendored and ported to TypeScript: system font, no throw without WebGL2, CSS fallback, context-loss handling, reduced motion, passive listeners removed on unmount, lighter settings on phones), then how it works, what you get, for developers and a closing call to action. Only features the platform has; no prices, logos or numbers. English and Portuguese; title, description and canonical set by the page.
+- Text over the animation is checked against the worst background (`landing.contrast.test.ts`, WCAG AA). `frontend/public/robots.txt` allows the public pages and disallows the API, the checkout, the console and the signed-in app.
+- Tests: component, page (zero fetches), routing, contrast, white-label guard, robots/`/welcome` on the server; the production smoke test visits `/` and `/welcome`. See `docs/landing.md`. No backend code changed; entry chunk +48 bytes brotli.
+
 ### Example checkouts (card, Apple Pay and Google Pay, MB WAY) and public documentation
 
 - **Three example projects** in Developers > Example project, chosen with a switcher (`?tab=example&checkout=card|wallets|mbway`): **Card**, **Card, Apple Pay and Google Pay** (the same API call: no extra code is needed, and the README says so, with what each device shows and a short wallet checklist) and **MB WAY** (the page collects name, Portuguese mobile and NIF, validated in the page and again by the server; `paymentMethod: "mbway"` + `customer`, EUR only; the 23% VAT on top is explained; `PAYMENT_METHODS=card,mbway` lets the customer choose on the hosted page). Zips: `cashew-example-shop-card.zip`, `-wallets.zip`, `-mbway.zip` (the old `cashew-example-shop.zip` is now the card one). The sample code stays zero-dependency Node.js; the three projects are composed from one base (`example/compose.ts`).

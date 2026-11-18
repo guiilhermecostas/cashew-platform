@@ -40,7 +40,7 @@ The **staff console** (`/admin`) has its own files, `pt-BR/admin/<area>.ts` (a s
 translates keeps the app's wording). `npm run i18n:check` scans `features/admin` too.
 
 `pt-BR/<area>.ts` exports `Record<English, Portuguese>`; one file per area so people can work in parallel (`ui`, `shell`, `home`, `payments`,
-`balances`, `kpi`, `wallets`, `onboarding`, `settings`, `team`, `auth`, `checkout`, `developers`, `notifications`, `messages`), and `docs.ts` for the
+`balances`, `kpi`, `wallets`, `onboarding`, `settings`, `team`, `auth`, `checkout`, `developers`, `landing`, `notifications`, `messages`), and `docs.ts` for the
 documentation. `{placeholders}` must match the English; a plural entry is `one|other`; a `rich` entry keeps the same `<tags>`.
 
 ```
