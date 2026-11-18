@@ -16,6 +16,7 @@ const stripe = vi.hoisted(() => ({
   loadStripe: vi.fn(),
   confirmPayment: vi.fn(),
   elementsProps: [] as Array<Record<string, unknown>>,
+  paymentElementProps: [] as Array<Record<string, unknown>>,
   ready: true,
 }));
 
@@ -27,7 +28,8 @@ vi.mock('@stripe/react-stripe-js', async () => {
       stripe.elementsProps.push(options);
       return React.createElement('div', { 'data-testid': 'elements' }, children);
     },
-    PaymentElement: ({ onReady }: { onReady?: () => void }) => {
+    PaymentElement: ({ onReady, options }: { onReady?: () => void; options?: Record<string, unknown> }) => {
+      stripe.paymentElementProps.push(options ?? {});
       React.useEffect(() => {
         if (stripe.ready) onReady?.();
       }, [onReady]);
@@ -188,6 +190,15 @@ describe('Stripe payment form', () => {
     await user.click(pay);
     expect(stripe.confirmPayment).toHaveBeenCalledTimes(1);
     expect(stripe.confirmPayment.mock.calls[0]![0].confirmParams.return_url).toBe(`${window.location.origin}/pay/pay_1/complete`);
+  });
+
+  it('lets the customer pay with Apple Pay or Google Pay where the browser offers them (card payments made with a wallet)', async () => {
+    serve(checkout());
+    renderApp('/pay/pay_1');
+    await screen.findByRole('button', { name: 'Pay $25.00' });
+    const opts = stripe.paymentElementProps.at(-1) as { wallets: Record<string, string>; paymentMethodOrder: string[] };
+    expect(opts.wallets).toEqual({ applePay: 'auto', googlePay: 'auto' }); // not 'never': Stripe shows them only when the wallet and the domain allow it
+    expect(opts.paymentMethodOrder).toEqual(['card']); // the card form stays first
   });
 
   it('uses the euro amount in the button', async () => {

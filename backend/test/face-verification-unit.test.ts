@@ -120,7 +120,7 @@ describe('Permissions-Policy: the camera only for the face page, never the micro
       const page = await t.app.inject({ method: 'GET', url: '/face' });
       expect(page.statusCode).toBe(200);
       expect(page.headers['content-type']).toMatch(/text\/html/);
-      expect(page.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+      expect(page.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=(), payment=(), usb=()'); // the camera page does not get the payment API
       expect(page.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect(page.headers['referrer-policy']).toBe('no-referrer');
       const home = await t.app.inject({ method: 'GET', url: '/' });

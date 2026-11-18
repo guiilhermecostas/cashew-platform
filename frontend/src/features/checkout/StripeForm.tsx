@@ -97,7 +97,9 @@ function PayForm({ id, amount, currency }: StripeFormProps) {
     <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
       <PaymentElement
         onReady={() => setReady(true)}
-        options={{ layout: 'tabs', paymentMethodOrder: ['card'], wallets: { applePay: 'never', googlePay: 'never' } }}
+        // Apple Pay and Google Pay are card payments made with a wallet: Stripe shows them only where the browser and the customer's wallet support them
+        // (and, for Apple Pay, once the domain is registered). Nothing else changes: the same PaymentIntent, the same confirmation, the same webhook.
+        options={{ layout: 'tabs', paymentMethodOrder: ['card'], wallets: { applePay: 'auto', googlePay: 'auto' } }}
       />
       <div aria-live="assertive" className="checkout-live">
         {error && (

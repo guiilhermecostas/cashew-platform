@@ -40,8 +40,13 @@ export const serializeCsp = (d: Record<string, string[]>) =>
  * the page asks for video only. The `/face` match is exact on the path (or `/face/…`), never a prefix of another word.
  */
 const FACE_PAGE = /^\/face(\/|$)/;
+/**
+ * The hosted checkout (`/pay/…`) may use the Payment Request API (Apple Pay, Google Pay): the card form is Stripe's iframe, which needs `payment` for its own
+ * origin as well as ours. Nothing else on the site may.
+ */
+const CHECKOUT_PAGE = /^\/pay(\/|$)/;
 export const permissionsPolicy = (path: string): string =>
-  `camera=${FACE_PAGE.test(path) ? '(self)' : '()'}, microphone=(), geolocation=(), payment=(), usb=()`;
+  `camera=${FACE_PAGE.test(path) ? '(self)' : '()'}, microphone=(), geolocation=(), payment=${CHECKOUT_PAGE.test(path) ? '(self "https://js.stripe.com")' : '()'}, usb=()`;
 
 const NO_STORE_PATHS = new Set(['/healthz', '/readyz']);
 

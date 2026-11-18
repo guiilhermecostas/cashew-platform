@@ -4,6 +4,12 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Apple Pay and Google Pay on the hosted checkout
+
+- The card form of the hosted checkout now offers **Apple Pay and Google Pay** where the customer's browser and wallet support them (card payments made with a wallet: same PaymentIntent, same fees, same webhook). Before, they were switched off.
+- `Permissions-Policy: payment=(self "https://js.stripe.com")` on `/pay/…` only (everything else keeps `payment=()`); the public Apple Pay domain file is served at `/.well-known/apple-developer-merchantid-domain-association` (any other `/.well-known/…` is a 404).
+- **One-time set-up by the platform owner** (see `docs/payments.md`): enable Apple Pay and Google Pay and register `cashew.payfac.dev` as a payment method domain in the card processor's dashboard, in test and live mode.
+
 ### Staff console: Brazilian accounts with pending items
 
 - **Merchants list**: a **Pending** column and filter show which Brazilian accounts still owe the face verification (**Face: waiting / link opened / link expired / e-mail not sent**) and/or the authenticator (**2FA**), to chase them. The same badges appear in the merchant's page header. Portuguese translated.

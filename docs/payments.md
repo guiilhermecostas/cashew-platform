@@ -191,6 +191,18 @@ All state changes (webhook, sandbox confirmation, expiry, refunds) go through `a
 | Session not paid within 24 h                                                 | Expiry sweep (every minute, and lazily on every read) cancels the PaymentIntent and marks the session `expired`; **no payment is created** (nothing was charged). If Stripe says it was already paid, the session stays `open` until its webhook books it. A payment that still succeeds later is booked by its webhook (the card was charged)                             |
 | Refund                                                                       | Through the gateway (Stripe refund, or sandbox). Full or partial (`amount` ≤ remaining). The ledger gets `−amount` immediately, the fee is not returned. Refunds are booked by "total refunded so far", so the API response and the `charge.refunded` webhook can arrive in any order without double counting. Status becomes `refunded` when the total reaches the amount |
 
+## Apple Pay and Google Pay (wallets)
+
+They are **card payments made with a wallet**, so nothing changes for merchants or for the money: the hosted checkout's card form (Stripe's Payment Element, `frontend/src/features/checkout/StripeForm.tsx`) offers them with `wallets: { applePay: 'auto', googlePay: 'auto' }`, the same PaymentIntent (`payment_method_types: ['card']`) is confirmed, and the same webhook books the sale (recorded as a card payment with its network; fees are the card fees). Stripe shows a wallet only where the customer's browser and wallet support it (Apple Pay: Safari / iOS with a card in Wallet; Google Pay: Chrome / Android with a saved card), so an unsupported device simply sees the card form.
+
+What the platform must have (a one-time set-up by the platform owner, not by merchants):
+
+1. **Enable the wallets** in the card processor's dashboard (Settings > Payment methods: Apple Pay and Google Pay), in test and in live mode.
+2. **Register the domain** `cashew.payfac.dev` in the dashboard (Settings > Payment method domains > Add domain), once per mode. For Apple Pay the processor checks `https://<domain>/.well-known/apple-developer-merchantid-domain-association`; this repository serves that public file (`frontend/public/.well-known/`, route in `backend/src/plugins/web.ts`: a fixed path, read once, `text/plain`; every other `/.well-known/…` is a 404). Google Pay needs no file.
+3. **Permissions-Policy**: `payment` is allowed on the hosted checkout (`/pay/…`) for our page and `https://js.stripe.com`, and denied everywhere else (`backend/src/plugins/security-headers.ts`).
+
+Test: in test mode use a browser with a wallet card (Chrome with a saved card for Google Pay; Safari with a card in Wallet for Apple Pay). If the buttons do not show, the usual causes are the domain not registered for that mode, the wallet not enabled in the dashboard, or the device without a card.
+
 ## MB WAY (Portugal, EUR)
 
 A link can also be paid with MB WAY ([`mbway.md`](mbway.md), [ADR-0022](adr/0022-mbway.md)): `paymentMethod: "mbway"` or `paymentMethods: ["card","mbway"]`, EUR only. The customer approves in the MB WAY app; the

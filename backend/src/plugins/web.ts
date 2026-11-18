@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Env } from '../config/env.js';
@@ -80,6 +80,16 @@ export async function registerWeb(app: FastifyInstance, env: Env): Promise<{ roo
     },
   });
 
+  // Apple Pay: the card processor checks that we control the domain by fetching this fixed file (it is public and identical for everybody; the path is a
+  // constant, no part of the request reaches the file system). The static plugin refuses dotfiles, so it has its own route.
+  const applePayFile = resolve(root, '.well-known/apple-developer-merchantid-domain-association');
+  if (existsSync(applePayFile)) {
+    const body = readFileSync(applePayFile);
+    app.get('/.well-known/apple-developer-merchantid-domain-association', async (_req, reply) =>
+      reply.type('text/plain; charset=utf-8').header('cache-control', 'public, max-age=3600').send(body),
+    );
+  }
+
   const serveIndex = (reply: FastifyReply) => reply.type('text/html; charset=utf-8').sendFile('index.html');
 
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
@@ -87,6 +97,9 @@ export async function registerWeb(app: FastifyInstance, env: Env): Promise<{ roo
     if (hasBadPath(req.url))
       return reply.status(400).send({ error: { code: 'validation_error', message: 'Invalid request.', requestId: req.id } });
     const path = pathOf(req.url);
+    // `/.well-known/…` is for machines (domain checks): a file that is not there is a 404, never the web app's page.
+    if (/^\/\.well-known(\/|$)/.test(path))
+      return reply.status(404).send({ error: { code: 'not_found', message: 'Not found.', requestId: req.id } });
     const last = path.slice(path.lastIndexOf('/') + 1);
     if ((req.method === 'GET' || req.method === 'HEAD') && !last.includes('.')) return serveIndex(reply);
     return reply.status(404).send({ error: { code: 'not_found', message: 'Not found.', requestId: req.id } });

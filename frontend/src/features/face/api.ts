@@ -2,8 +2,9 @@ import { FACE_META_HEADER, FACE_TOKEN_HEADER, FaceSessionSchema, type FaceMeta, 
 import { clockOffset } from './timeline';
 
 /**
- * The two public calls of the capture page. The token IS the credential: it goes in the `x-face-token` header only, never in a URL, and no cookie
- * is sent (`credentials: 'omit'`): this page has no session, and must not behave differently for someone who happens to be signed in.
+ * The two public calls of the capture page. The token IS the credential: it goes in the `x-face-token` header only, never in a URL. The page has no
+ * session and the server ignores cookies on these routes (the opening call omits them; the upload goes through XHR, for its progress, and a browser
+ * sends same-origin cookies on XHR whatever `withCredentials` says: harmless, since nothing on the server reads them here).
  * They do not use `lib/api.ts` on purpose: that wrapper carries the CSRF token and sign-out handling of the signed-in app.
  */
 

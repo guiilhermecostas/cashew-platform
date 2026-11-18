@@ -125,7 +125,7 @@ export function FaceVerificationCard({
 
   return (
     <>
-      <Card as="section" aria-label={t('Face verification')}>
+      <Card as="section" aria-label={t('Face verification')} className="adm-face-card">
         <CardHeader
           title={t('Face verification')}
           subtitle={t(

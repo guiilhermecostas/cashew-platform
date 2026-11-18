@@ -453,6 +453,14 @@
   flex: 1 1 160px;
   min-width: 0;
 }
+/* the Face verification card has a long subtitle next to its "Send a new e-mail" button: wrap rather than push the button out of the card */
+.adm-face-card .card-head {
+  flex-wrap: wrap;
+}
+.adm-face-card .card-head > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
 
 /* ── chargebacks ── */
 /* Text a merchant (or a colleague) wrote: shown as plain text, line breaks kept, nothing ever interpreted. */
