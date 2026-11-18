@@ -5,6 +5,7 @@ import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { DocsPanel } from './docs/DocsPanel';
 import { KeysPanel } from './KeysPanel';
+import { PublicLinkRow } from './PublicLinkRow';
 import { Quickstart } from './Quickstart';
 import { WebhooksPanel } from './WebhooksPanel';
 import { t } from '../../i18n';
@@ -36,7 +37,16 @@ export function DevelopersPage() {
       ),
     },
     { id: 'webhooks', label: t('Webhooks'), content: <WebhooksPanel /> },
-    { id: 'docs', label: t('Documentation'), content: <DocsPanel /> },
+    {
+      id: 'docs',
+      label: t('Documentation'),
+      content: (
+        <div className="stack stack-3">
+          <PublicLinkRow />
+          <DocsPanel />
+        </div>
+      ),
+    },
     {
       id: 'example',
       label: t('Example project'),

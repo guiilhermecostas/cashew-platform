@@ -38,6 +38,8 @@ const catalogue: Catalogue = {
     'Os trechos são para o <b>modo de teste</b>: use uma chave <code>sk_test_</code>.',
   'Snippets are for <b>Live mode</b>: use an <code>sk_live_</code> key.':
     'Os trechos são para o <b>modo de produção</b>: use uma chave <code>sk_live_</code>.',
+  'Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key. Live keys are created in the dashboard, under Developers > API keys.':
+    'Os trechos são para o <b>modo de teste</b>: use uma chave <code>sk_test_</code>. As chaves de produção são criadas no painel, em Desenvolvedores > Chaves de API.',
   'Browse topics': 'Ver tópicos',
   'API documentation': 'Documentação da API',
   'Previous and next topics': 'Tópicos anterior e seguinte',

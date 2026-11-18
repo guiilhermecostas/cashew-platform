@@ -1,0 +1,39 @@
+/** POST /api/checkout  { productId, quantity, customer? }  ->  { checkoutUrl, orderId } */
+async function createCheckout(req) {
+  const input = await readJson(req);
+  const { product, quantity } = parseOrder(input);
+
+  // MB WAY only: Cash.ew must know whose MB WAY app to ask, so the details have to be valid. The page checks them too, but only THIS check counts.
+  let customer;
+  if (ASK_FOR_CUSTOMER) {
+    const checked = checkCustomer(input.customer);
+    if (!checked.ok) throw new HttpError(400, 'validation_error', 'Check the details marked in the form.', { fields: checked.fields });
+    customer = checked.customer;
+  }
+
+  // The price comes from OUR catalogue, in cents. Whatever amount the browser sends is ignored. MB WAY adds 23% VAT on top (paid by the
+  // customer): you receive `amount`.
+  const amount = product.amount * quantity;
+  const orderId = `ord_${randomBytes(16).toString('hex')}`;
+  const result = await cashew('POST', '/v1/payment-sessions', {
+    // Same order id -> same key: if this request is repeated, Cash.ew returns the original session instead of a second one.
+    idempotencyKey: `order-${orderId}`,
+    body: {
+      amount,
+      currency: product.currency, // always "eur": MB WAY exists only in euros
+      description: `${product.name} x ${quantity}`,
+      metadata: { order_id: orderId, product_id: product.id },
+      returnUrl: `${shopOrigin}/complete.html?order=${orderId}`,
+      // We know who pays: Cash.ew asks them in the MB WAY app right away. Or the customer chooses on the Cash.ew checkout.
+      ...(customer ? { paymentMethod: 'mbway', customer } : { paymentMethods: METHODS }),
+    },
+  });
+  const session = result.json;
+  if (result.status !== 201 && result.status !== 200) throw problemFrom(result);
+  if (!SESSION_ID_RE.test(session?.id ?? '') || !isSafeCheckoutUrl(session?.checkoutUrl)) throw UNAVAILABLE();
+
+  // The customer's details are NOT kept: only what is needed to read the payment back.
+  rememberOrder(orderId, { sessionId: session.id, amount, currency: product.currency.toUpperCase() });
+  return [201, { checkoutUrl: session.checkoutUrl, orderId }];
+}
+

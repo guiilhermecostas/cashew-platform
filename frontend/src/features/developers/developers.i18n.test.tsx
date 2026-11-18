@@ -334,7 +334,7 @@ describe('Developers in Portuguese: the example project', () => {
   it("translates the explanations; file names, code spans, the flow's endpoints and the source of every file are untouched", async () => {
     api();
     await renderAppIn('/developers?tab=example', 'pt-BR');
-    expect(await screen.findByRole('heading', { name: 'Projeto de exemplo: uma loja que recebe pagamentos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Projetos de exemplo: lojas que recebem pagamentos' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Baixar projeto \(\.zip\)/ })).toBeInTheDocument();
     expect(screen.getByText(/arquivos · montado no seu navegador/)).toBeInTheDocument();
     expect(screen.getByText('Execute em 4 passos')).toBeInTheDocument();
@@ -361,7 +361,31 @@ describe('Developers in Portuguese: the example project', () => {
     const pre = screen.getByLabelText('Código-fonte de server.js');
     expect(pre.textContent).toBe(server.content);
     expect(screen.getByRole('navigation', { name: 'Arquivos do projeto' })).toBeInTheDocument();
-    for (const gone of ['Example project: a shop that takes payments', 'Run it in 4 steps', 'Project files'])
+    for (const gone of ['Example projects: shops that take payments', 'Run it in 4 steps', 'Project files'])
+      expect(screen.queryByText(gone)).not.toBeInTheDocument();
+  });
+
+  it('translates the switcher, the three checkouts and the "Try this checkout" card; the request and the test numbers stay as they are', async () => {
+    const user = userEvent.setup();
+    api();
+    await renderAppIn('/developers?tab=example&checkout=mbway', 'pt-BR');
+    expect(await screen.findByRole('heading', { name: 'Projetos de exemplo: lojas que recebem pagamentos' })).toBeInTheDocument();
+    const switcher = screen.getByRole('radiogroup', { name: 'Checkout de exemplo' });
+    expect(
+      within(switcher)
+        .getAllByRole('radio')
+        .map((r) => r.textContent),
+    ).toEqual(['Cartão', 'Cartão, Apple Pay e Google Pay', 'MB WAY']);
+    expect(screen.getByText(/O IVA português de 23% é somado ao preço/)).toBeInTheDocument();
+    const card = screen.getByRole('region', { name: 'Experimente este checkout em modo de teste' });
+    expect(within(card).getByRole('button', { name: 'Abrir o checkout de teste' })).toBeEnabled();
+    expect(card.querySelector('pre code')!.textContent).toContain('"paymentMethod": "mbway"'); // API terms are not translated
+    expect(within(card).getByText('910000001')).toBeInTheDocument();
+    expect(card.textContent).toMatch(/14,76/); // the money follows the language
+    await user.click(within(switcher).getByRole('radio', { name: 'Cartão, Apple Pay e Google Pay' }));
+    expect(screen.getByText(/nenhum código extra é necessário/)).toBeInTheDocument();
+    expect(within(card).getByText(/botão Apple Pay acima do formulário do cartão/)).toBeInTheDocument();
+    for (const gone of ['Try this checkout in test mode', 'What you will see', 'Example checkout'])
       expect(screen.queryByText(gone)).not.toBeInTheDocument();
   });
 });

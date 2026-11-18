@@ -86,8 +86,10 @@ const catalogue: Catalogue = {
     'Requer Node.js 18 ou mais recente e uma chave de **teste**. Não há dependências npm para instalar.',
   'Run it in four steps: create a test key, copy `.env.example` to `.env`, run `node server.js`, open `http://localhost:3000`.':
     'Rode em quatro passos: crie uma chave de teste, copie `.env.example` para `.env`, execute `node server.js` e abra `http://localhost:3000`.',
-  'In the dashboard you can read every file, copy it, or download the whole project as one zip.':
-    'No painel você pode ler cada arquivo, copiá-lo ou baixar o projeto inteiro em um único zip.',
+  'There are three examples: card, card with Apple Pay and Google Pay (no extra code is needed), and MB WAY. Read every file, copy it, or download a project as one zip, and open a test checkout of each one in test mode.':
+    'Há três exemplos: cartão, cartão com Apple Pay e Google Pay (nenhum código extra é necessário) e MB WAY. Leia cada arquivo, copie-o ou baixe um projeto em um único zip, e abra um checkout de teste de cada um em modo de teste.',
+  'The documentation and the example projects can also be opened without an account, at `/docs` on this site: share that link with your team.':
+    'A documentação e os projetos de exemplo também podem ser abertos sem conta, em `/docs` neste site: compartilhe esse link com a sua equipe.',
   'Open the Example project tab to read, copy and download the project.':
     'Abra a aba Projeto de exemplo para ler, copiar e baixar o projeto.',
   'Open Example project': 'Abrir Projeto de exemplo',

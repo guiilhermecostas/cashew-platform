@@ -1,20 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Banner, Button, Card, CardBody, CardHeader, CodeBlock, Icon } from '../../../components/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Banner, Button, Card, CardBody, CardHeader, CodeBlock, Icon, Segmented } from '../../../components/ui';
 import { rich, t, tn } from '../../../i18n';
+import { docHref, PUBLIC_DOCS_PATH, publicLinkTo, useDocsPlacement } from '../docs/context';
 import { downloadBytes } from '../docs/download';
 import { FlowDiagram } from '../docs/FlowDiagram';
 import { Highlighted } from './Highlighted';
-import {
-  EXAMPLE_FLOW,
-  EXAMPLE_FLOW_DESCRIPTION,
-  EXAMPLE_FLOW_NOTE,
-  PROJECT_NAME,
-  SHOP_URL,
-  ZIP_FILENAME,
-  projectFiles,
-  zipEntries,
-} from './project';
+import { EXAMPLE_FLOW, EXAMPLE_FLOW_DESCRIPTION, EXAMPLE_FLOW_NOTE, SHOP_URL, projectFiles, zipEntries } from './project';
+import { TryCheckout } from './TryCheckout';
+import { DEFAULT_VARIANT, VARIANTS, VARIANT_IDS, isVariantId, projectName, zipFilename, type VariantId } from './variants';
 import { createZip } from './zip';
 import './example.css';
 
@@ -24,38 +18,117 @@ const C = (c: string) => <code className="mono">{c}</code>;
 
 const kb = (text: string) => `${Math.max(1, Math.round(new TextEncoder().encode(text).length / 1024))} KB`;
 
-/** Developers > Example project: a complete, runnable HTML + JavaScript shop (plus a tiny Node.js server that holds the secret key). */
+/** Developers > Example project: three complete, runnable HTML + JavaScript shops (card; card with Apple Pay and Google Pay; MB WAY), each with a small Node.js server that holds the secret key. */
 export default function ExamplePanel() {
+  const placement = useDocsPlacement();
+  const isPublic = placement === 'public';
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('checkout');
+  const variant: VariantId = isVariantId(asked) ? asked : DEFAULT_VARIANT;
+  const choose = (next: VariantId) =>
+    setParams(
+      (prev) => {
+        const out = new URLSearchParams(prev);
+        if (next === DEFAULT_VARIANT) out.delete('checkout');
+        else out.set('checkout', next);
+        return out;
+      },
+      { replace: true },
+    );
+  const info = VARIANTS[variant];
+  const zipName = zipFilename(variant);
+  const folder = projectName(variant);
+
+  // Public page: the tab title (the dashboard keeps its own).
+  const title = t('Example project');
+  useEffect(() => {
+    if (!isPublic) return;
+    const before = document.title;
+    document.title = `${title} · ${t('Documentation')} · Cash.ew`;
+    return () => {
+      document.title = before;
+    };
+  }, [isPublic, title]);
+
   const base = useMemo(() => window.location.origin, []);
-  const files = useMemo(() => projectFiles(base), [base]);
+  const files = useMemo(() => projectFiles(base, variant), [base, variant]);
   const [selected, setSelected] = useState('server.js');
   const file = files.find((f) => f.path === selected) ?? files[0]!;
   const root = files.filter((f) => !f.path.includes('/'));
   const pub = files.filter((f) => f.path.startsWith('public/'));
 
-  const download = () => downloadBytes(ZIP_FILENAME, createZip(zipEntries(base)), 'application/zip');
+  const download = () => downloadBytes(zipName, createZip(zipEntries(base, variant)), 'application/zip');
+  // Links to the dashboard (an account is needed there) and to the documentation, for the page we are on.
+  const keysHref = isPublic ? publicLinkTo('/developers') : '/developers';
+  const testCardsHref = docHref('test-mode', undefined, placement);
+  const docsHref = isPublic ? PUBLIC_DOCS_PATH : '/developers?tab=docs';
+  const A = (to: string) => (c: string) => (isPublic ? <a href={to}>{c}</a> : <Link to={to}>{c}</Link>);
+
+  const shop = (c: string) => (
+    <a href={SHOP_URL} target="_blank" rel="noopener noreferrer">
+      {c}
+    </a>
+  );
+  const payCard =
+    variant === 'wallets'
+      ? rich(
+          '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, choose a product and press <b>Pay with Cash.ew</b>. On the checkout use the test card <code>4242 4242 4242 4242</code> (any future expiry, any CVC and ZIP), or pick an outcome if you see a Simulated checkout. Safari with a card in Apple Wallet also shows Apple Pay, and Chrome with a saved card shows Google Pay. See <cards>Test mode & test cards</cards>.',
+          { b: B, code: C, shop, cards: A(testCardsHref) },
+          { url: SHOP_URL },
+        )
+      : rich(
+          '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, choose a product and press <b>Pay with Cash.ew</b>. On the checkout use the test card <code>4242 4242 4242 4242</code> (any future expiry, any CVC and ZIP), or pick an outcome if you see a Simulated checkout. See <cards>Test mode & test cards</cards>.',
+          { b: B, code: C, shop, cards: A(testCardsHref) },
+          { url: SHOP_URL },
+        );
+  const payMbway = rich(
+    '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, enter any name, the test number <code>910000001</code> and the NIF <code>123456789</code>, choose a product and press <b>Pay with MB WAY</b>. The checkout waits for the approval, which the test simulator gives after about 5 seconds. See <cards>Test mode & test cards</cards>.',
+    { b: B, code: C, shop, cards: A(testCardsHref) },
+    { url: SHOP_URL },
+  );
 
   return (
     <div className="example stack stack-3">
       <Card padded as="section" aria-labelledby="example-title" className="example-hero">
         <div className="example-hero-text">
-          <h2 id="example-title">{t('Example project: a shop that takes payments')}</h2>
+          <h2 id="example-title">{t('Example projects: shops that take payments')}</h2>
           <p>
             {rich(
-              'A small, complete project that already uses the Cash.ew payment API: the customer picks a product, pays on the Cash.ew hosted checkout and comes back to a page that shows the <b>verified</b> result. Plain HTML and JavaScript in the browser, plus a small Node.js server (no dependencies, Node 18 or newer) that holds your secret key.',
+              'Three small, complete projects that already use the Cash.ew payment API: card, card with Apple Pay and Google Pay, and MB WAY. The customer picks a product, pays on the Cash.ew hosted checkout and comes back to a page that shows the <b>verified</b> result. Plain HTML and JavaScript in the browser, plus a small Node.js server (no dependencies, Node 18 or newer) that holds your secret key.',
               { b: B },
             )}
           </p>
+        </div>
+      </Card>
+
+      <div className="example-switch">
+        <span className="field-label" id="example-switch-label">
+          {t('Example checkout')}
+        </span>
+        <Segmented
+          label={t('Example checkout')}
+          value={variant}
+          onChange={choose}
+          options={VARIANT_IDS.map((id) => ({ value: id, label: t(VARIANTS[id].label) }))}
+        />
+      </div>
+
+      <Card padded as="section" aria-labelledby="example-variant" className="example-variant">
+        <div className="example-hero-text">
+          <h3 id="example-variant">{t(info.label)}</h3>
+          <p>{rich(info.description, { b: B, code: C })}</p>
         </div>
         <div className="example-hero-actions">
           <Button variant="primary" leftIcon={<Icon name="download" size={15} />} onClick={download}>
             {t('Download project (.zip)')}
           </Button>
           <span className="muted small">
-            {tn(files.length, '{n} file', '{n} files')} · {t('built in your browser')} · <code className="mono">{ZIP_FILENAME}</code>
+            {tn(files.length, '{n} file', '{n} files')} · {t('built in your browser')} · <code className="mono">{zipName}</code>
           </span>
         </div>
       </Card>
+
+      <TryCheckout variant={variant} />
 
       <div className="example-notes">
         <Banner tone="info" title={t('Why there is a server file')} role="none">
@@ -86,7 +159,7 @@ export default function ExamplePanel() {
               <p>
                 {rich(
                   '<b>Create a test key.</b> Switch the header to <b>Test</b>, then create a key under <keys>Developers > API keys</keys>. Copy it when it is shown: you will not see it again.',
-                  { b: B, keys: (c) => <Link to="/developers">{c}</Link> },
+                  { b: B, keys: A(keysHref) },
                 )}
               </p>
             </li>
@@ -94,7 +167,7 @@ export default function ExamplePanel() {
               <p>{rich('<b>Unpack the project and add your key.</b> Download the zip above, then:', { b: B })}</p>
               <CodeBlock
                 label={t('Copy setup commands')}
-                code={`unzip ${ZIP_FILENAME}\ncd ${PROJECT_NAME}\ncp .env.example .env\n# open .env and paste your test key after CASHEW_SECRET_KEY=`}
+                code={`unzip ${zipName}\ncd ${folder}\ncp .env.example .env\n# open .env and paste your test key after CASHEW_SECRET_KEY=`}
               />
               <p className="muted small">
                 {rich(
@@ -109,22 +182,7 @@ export default function ExamplePanel() {
               <CodeBlock label={t('Copy start command')} code="node server.js" />
             </li>
             <li>
-              <p>
-                {rich(
-                  '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, choose a product and press <b>Pay with Cash.ew</b>. On the checkout use the test card <code>4242 4242 4242 4242</code> (any future expiry, any CVC and ZIP), or pick an outcome if you see a Simulated checkout. See <cards>Test mode & test cards</cards>.',
-                  {
-                    b: B,
-                    code: C,
-                    shop: (c) => (
-                      <a href={SHOP_URL} target="_blank" rel="noopener noreferrer">
-                        {c}
-                      </a>
-                    ),
-                    cards: (c) => <Link to="/developers?tab=docs&doc=test-mode">{c}</Link>,
-                  },
-                  { url: SHOP_URL },
-                )}
-              </p>
+              <p>{variant === 'mbway' ? payMbway : payCard}</p>
             </li>
           </ol>
         </CardBody>
@@ -143,16 +201,44 @@ export default function ExamplePanel() {
             note={t(EXAMPLE_FLOW_NOTE)}
           />
           <ol className="example-how">
-            <li>
-              {rich('<code>public/app.js</code> sends only the product and the quantity to <code>POST /api/checkout</code>.', { code: C })}
-            </li>
-            <li>
-              {rich(
-                '<code>server.js</code> looks the price up in its own catalogue and creates the payment session with your key and an <code>Idempotency-Key</code> built from the order id. It returns only the <code>checkoutUrl</code> and the order id.',
-                { code: C },
-              )}
-            </li>
-            <li>{t('The browser goes to the checkout. The customer pays on the Cash.ew page; card details never touch this project.')}</li>
+            {variant === 'mbway' ? (
+              <>
+                <li>
+                  {rich(
+                    '<code>public/app.js</code> checks the name, phone number and NIF for quick feedback and sends them with the product and the quantity (never an amount) to <code>POST /api/checkout</code>.',
+                    { code: C },
+                  )}
+                </li>
+                <li>
+                  {rich(
+                    '<code>server.js</code> checks the details again, looks the price up in its own catalogue and creates the payment session with <code>paymentMethod: "mbway"</code>, the <code>customer</code>, the amount in euro cents, your key and an <code>Idempotency-Key</code> built from the order id. Cash.ew asks the customer in the MB WAY app right away. It returns only the <code>checkoutUrl</code> and the order id.',
+                    { code: C },
+                  )}
+                </li>
+                <li>
+                  {t(
+                    'The browser goes to the checkout, which waits for the customer to approve in the MB WAY app. The customer pays the price plus 23% VAT.',
+                  )}
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  {rich('<code>public/app.js</code> sends only the product and the quantity to <code>POST /api/checkout</code>.', {
+                    code: C,
+                  })}
+                </li>
+                <li>
+                  {rich(
+                    '<code>server.js</code> looks the price up in its own catalogue and creates the payment session with your key and an <code>Idempotency-Key</code> built from the order id. It returns only the <code>checkoutUrl</code> and the order id.',
+                    { code: C },
+                  )}
+                </li>
+                <li>
+                  {t('The browser goes to the checkout. The customer pays on the Cash.ew page; card details never touch this project.')}
+                </li>
+              </>
+            )}
             <li>
               {rich(
                 'The customer returns to <code>complete.html</code>, which polls <code>/api/orders/:id</code> every 2 seconds for up to a minute.',
@@ -219,9 +305,7 @@ export default function ExamplePanel() {
       </Card>
 
       <p className="muted small">
-        {rich('Looking for the API reference? Open the <docs>Documentation tab</docs>.', {
-          docs: (c) => <Link to="/developers?tab=docs">{c}</Link>,
-        })}
+        {rich('Looking for the API reference? Open the <docs>Documentation tab</docs>.', { docs: A(docsHref) })}
       </p>
     </div>
   );

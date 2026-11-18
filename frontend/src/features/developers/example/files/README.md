@@ -1,7 +1,10 @@
-# Cash.ew example shop
+# Cash.ew example shop: card
 
-A tiny shop that takes payments with the Cash.ew API. The customer picks a product, is sent to the Cash.ew hosted checkout, pays there, and
+A tiny shop that takes **card** payments with the Cash.ew API. The customer picks a product, is sent to the Cash.ew hosted checkout, pays there, and
 comes back to a page that shows the **verified** result.
+
+This is the card-only version. The Cash.ew checkout also offers Apple Pay and Google Pay on its own where the customer's device supports them; the
+Apple Pay and Google Pay version of this project explains what the customer sees. There is also a version for MB WAY.
 
 - `public/`: the web page (HTML, CSS and plain JavaScript, no build step, no external scripts or fonts).
 - `server.js`: a small Node.js server with **zero dependencies**. It holds your secret key and talks to the Cash.ew API.

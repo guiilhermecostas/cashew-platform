@@ -1,0 +1,7 @@
+      <h1>Pick something to buy</h1>
+      <p class="lead">Pay with card, Apple Pay or Google Pay.</p>
+      <p class="lead">
+        You pay on Cash.ew's secure hosted page. It shows Apple Pay on Safari with a card in Apple Wallet, Google Pay on Chrome with a saved card, and the card
+        form everywhere else. In test mode no real money moves: use the test cards from the Cash.ew documentation.
+      </p>
+

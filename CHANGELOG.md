@@ -4,6 +4,13 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Example checkouts (card, Apple Pay and Google Pay, MB WAY) and public documentation
+
+- **Three example projects** in Developers > Example project, chosen with a switcher (`?tab=example&checkout=card|wallets|mbway`): **Card**, **Card, Apple Pay and Google Pay** (the same API call: no extra code is needed, and the README says so, with what each device shows and a short wallet checklist) and **MB WAY** (the page collects name, Portuguese mobile and NIF, validated in the page and again by the server; `paymentMethod: "mbway"` + `customer`, EUR only; the 23% VAT on top is explained; `PAYMENT_METHODS=card,mbway` lets the customer choose on the hosted page). Zips: `cashew-example-shop-card.zip`, `-wallets.zip`, `-mbway.zip` (the old `cashew-example-shop.zip` is now the card one). The sample code stays zero-dependency Node.js; the three projects are composed from one base (`example/compose.ts`).
+- **"Try this checkout in test mode"**: a button per checkout creates a TEST payment session in your own account (dashboard endpoint, session + CSRF, never a key) with the request shown beside it and opens the hosted checkout in a new tab. Disabled on Live (with the hint to switch to Test), without the Create payments permission and for a blocked account; clear messages for rate limits, 503 and network errors.
+- **Public documentation at `/docs`**: the Documentation and Example project tabs without signing in, shareable (`?doc=<topic>#<section>`, `?tab=example&checkout=…`), in English and Portuguese, test-mode snippets, "Sign in to try it in test mode" instead of any action that needs an account. It makes no API call (no session probe). The Documentation tab of the dashboard shows a **Public link** row with Copy; the sign-in screens link to it.
+- **Under the hood**: `DocsPlacement` context, `useMode()` returns test mode without a provider, `checkoutHref` moved to `lib/url.ts`, `llms.txt` / `llms-full.txt` regenerated, backend test `web-docs.test.ts` for the `/docs` route. No backend code changed.
+
 ### Apple Pay and Google Pay on the hosted checkout
 
 - The card form of the hosted checkout now offers **Apple Pay and Google Pay** where the customer's browser and wallet support them (card payments made with a wallet: same PaymentIntent, same fees, same webhook). Before, they were switched off.

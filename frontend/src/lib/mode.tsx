@@ -29,9 +29,10 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** `const { mode } = useMode()` — pass `mode` to API calls that are mode-scoped. */
+/** What `useMode()` answers outside a <ModeProvider> (the public pages, signed out): test mode, and nothing to switch. */
+const NO_PROVIDER: ModeValue = { mode: 'test', setMode: () => {}, liveEnabled: false };
+
+/** `const { mode } = useMode()` — pass `mode` to API calls that are mode-scoped. Without a provider (public pages) it is always test mode. */
 export function useMode(): ModeValue {
-  const v = useContext(Ctx);
-  if (!v) throw new Error('useMode must be used inside <ModeProvider>');
-  return v;
+  return useContext(Ctx) ?? NO_PROVIDER;
 }

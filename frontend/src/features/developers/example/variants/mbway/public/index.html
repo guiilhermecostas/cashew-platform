@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Orange Shop - pay with MB WAY</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <p class="brand">Orange Shop</p>
+        <p class="tag">An example store that takes MB WAY payments with Cash.ew</p>
+      </div>
+    </header>
+
+    <main class="wrap" id="main">
+      <h1>Pay with MB WAY</h1>
+      <p class="lead">
+        Give us your MB WAY details, choose a product and approve the payment in your MB WAY app. In test mode no real money moves: use the
+        test numbers from the README.
+      </p>
+
+      <fieldset id="customer" class="customer" hidden>
+        <legend>Your MB WAY details</legend>
+        <p class="hint">They are sent to Cash.ew to ask for your approval in the app. This shop does not keep them.</p>
+        <div class="field">
+          <label for="customer-name">Full name</label>
+          <input id="customer-name" name="name" autocomplete="name" maxlength="80" aria-describedby="customer-name-error" />
+          <p id="customer-name-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="customer-phone">Portuguese mobile number</label>
+          <input
+            id="customer-phone"
+            name="phone"
+            type="tel"
+            autocomplete="tel"
+            inputmode="tel"
+            maxlength="20"
+            placeholder="+351 912 345 678"
+            aria-describedby="customer-phone-error"
+          />
+          <p id="customer-phone-error" class="field-error" hidden></p>
+        </div>
+        <div class="field">
+          <label for="customer-taxid">NIF (tax number)</label>
+          <input
+            id="customer-taxid"
+            name="taxId"
+            autocomplete="off"
+            inputmode="numeric"
+            maxlength="14"
+            placeholder="123456789"
+            aria-describedby="customer-taxid-error"
+          />
+          <p id="customer-taxid-error" class="field-error" hidden></p>
+        </div>
+      </fieldset>
+
+      <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+      <ul id="products" class="products" aria-label="Products" aria-busy="true"></ul>
+    </main>
+
+    <footer class="wrap site-footer">
+      <p>Example project. The prices live on the server and the payment result is read from the Cash.ew API.</p>
+    </footer>
+  </body>
+</html>

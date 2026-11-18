@@ -2,7 +2,8 @@ import { configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, renderApp, session } from '../../../test/helpers';
-import { PROJECT_NAME, ZIP_FILENAME, projectFiles } from './project';
+import { projectFiles } from './project';
+import { projectName, zipFilename } from './variants';
 import { readZip } from './zip-reader';
 
 vi.setConfig({ testTimeout: 30000 });
@@ -62,7 +63,7 @@ describe('Example project tab', () => {
     expect(steps.textContent).toContain(`CASHEW_BASE_URL is already set to ${ORIGIN}`);
     await user.click(within(steps).getByRole('button', { name: 'Copy setup commands' }));
     expect(await navigator.clipboard.readText()).toBe(
-      `unzip ${ZIP_FILENAME}\ncd ${PROJECT_NAME}\ncp .env.example .env\n# open .env and paste your test key after CASHEW_SECRET_KEY=`,
+      `unzip ${zipFilename('card')}\ncd ${projectName('card')}\ncp .env.example .env\n# open .env and paste your test key after CASHEW_SECRET_KEY=`,
     );
     await user.click(within(steps).getByRole('button', { name: 'Copy start command' }));
     expect(await navigator.clipboard.readText()).toBe('node server.js');
@@ -140,7 +141,7 @@ describe('Example project tab', () => {
       name = this.download;
     });
     await user.click(screen.getByRole('button', { name: 'Download project (.zip)' }));
-    expect(name).toBe('cashew-example-shop.zip');
+    expect(name).toBe('cashew-example-shop-card.zip');
     expect(blob!.type).toBe('application/zip');
     const bytes = await new Promise<Uint8Array>((res) => {
       const r = new FileReader();
@@ -150,7 +151,7 @@ describe('Example project tab', () => {
     expect([...bytes.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]); // "PK\x03\x04"
     const zip = readZip(bytes);
     const expected = projectFiles(ORIGIN);
-    expect(zip.map((z) => z.name)).toEqual(expected.map((f) => `${PROJECT_NAME}/${f.path}`));
+    expect(zip.map((z) => z.name)).toEqual(expected.map((f) => `${projectName('card')}/${f.path}`));
     for (const [i, z] of zip.entries()) expect(new TextDecoder().decode(z.data), z.name).toBe(expected[i]!.content);
     expect(new TextDecoder().decode(zip.find((z) => z.name.endsWith('.env.example'))!.data)).toContain(`CASHEW_BASE_URL=${ORIGIN}`);
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:zip'));

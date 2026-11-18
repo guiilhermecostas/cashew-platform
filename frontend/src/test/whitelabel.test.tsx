@@ -18,6 +18,7 @@ import { makeQueryClient } from '../app/providers';
 import CompletePage from '../features/checkout/CompletePage';
 import { BUILDERS, ERROR_ROWS, buildDocTree, buildSections, type Block, type DocSection } from '../features/developers/docs/content';
 import { SOURCE_BASE_URL, projectFiles, zipEntries } from '../features/developers/example/project';
+import { VARIANT_IDS } from '../features/developers/example/variants';
 import { MASTER_PROMPT, buildLlmMarkdown, buildLlmsIndex } from '../features/developers/docs/content/llm';
 import { emptyReport, makeReport } from '../features/kpi/kpi.fixture';
 import { REPORT_FIXTURES, emptySales } from '../features/kpi/reports.fixture';
@@ -257,15 +258,17 @@ describe('white-label guard: Documentation tab', () => {
 describe('white-label guard: Example project', () => {
   it('every example file (as written, and as the zip would contain it) is clean and holds no real-looking key', () => {
     const BASES = [SOURCE_BASE_URL, 'https://api.cashew.example', 'http://localhost:5173'];
-    for (const base of BASES)
-      for (const f of projectFiles(base)) {
-        expectClean(`example file ${f.path} (${base})`, f.content);
-        // keys: only Cash.ew's own prefixes, and only obvious placeholders
-        for (const m of f.content.matchAll(/sk_(?:test|live)_([A-Za-z0-9_-]{8,})/g))
-          expect(m[1], `${f.path}: ${m[0]}`).toMatch(/REPLACE|^[xX]+$/);
-        expect(f.content, f.path).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/);
-      }
-    for (const e of zipEntries('https://api.cashew.example')) expectClean(`zip entry ${e.path}`, String(e.content));
+    for (const variant of VARIANT_IDS)
+      for (const base of BASES)
+        for (const f of projectFiles(base, variant)) {
+          expectClean(`example file ${variant} ${f.path} (${base})`, f.content);
+          // keys: only Cash.ew's own prefixes, and only obvious placeholders
+          for (const m of f.content.matchAll(/sk_(?:test|live)_([A-Za-z0-9_-]{8,})/g))
+            expect(m[1], `${f.path}: ${m[0]}`).toMatch(/REPLACE|^[xX]+$/);
+          expect(f.content, f.path).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/);
+        }
+    for (const variant of VARIANT_IDS)
+      for (const e of zipEntries('https://api.cashew.example', variant)) expectClean(`zip entry ${variant} ${e.path}`, String(e.content));
   });
 
   it('the rendered tab, with every file open one by one, is clean and the page has no secret', async () => {
@@ -278,13 +281,40 @@ describe('white-label guard: Example project', () => {
     });
     renderApp('/developers?tab=example');
     await screen.findByRole('heading', { level: 2, name: /Example project/ });
-    expectClean('Example project tab', readable());
-    const tree = screen.getByRole('navigation', { name: 'Project files' });
-    for (const button of within(tree).getAllByRole('button')) {
-      await user.click(button);
-      expectClean(`Example project tab (${button.textContent})`, readable());
+    for (const variant of ['card', 'wallets', 'mbway'] as const) {
+      await user.click(
+        within(screen.getByRole('radiogroup', { name: 'Example checkout' })).getAllByRole('radio')[VARIANT_IDS.indexOf(variant)]!,
+      );
+      expectClean(`Example project tab (${variant}, with the test checkout card)`, readable());
+      const tree = screen.getByRole('navigation', { name: 'Project files' });
+      for (const button of within(tree).getAllByRole('button')) {
+        await user.click(button);
+        expectClean(`Example project tab (${variant} ${button.textContent})`, readable());
+      }
     }
     expect(document.body.textContent).not.toMatch(/sk_(test|live)_(?![A-Za-z0-9_-]*REPLACE)[A-Za-z0-9_-]{8,}/);
+  });
+});
+
+describe('white-label guard: public documentation (/docs)', () => {
+  it('both tabs, signed out, name no processor and show no secret', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/docs');
+    try {
+      mockApi(() => undefined);
+      renderApp('/docs');
+      await screen.findByRole('article', { name: 'API documentation' });
+      expectClean('public documentation', readable());
+      await user.click(screen.getByRole('tab', { name: 'Example project' }));
+      await screen.findByRole('heading', { level: 2, name: /Example project/ });
+      for (const radio of within(screen.getByRole('radiogroup', { name: 'Example checkout' })).getAllByRole('radio')) {
+        await user.click(radio);
+        expectClean(`public example project (${radio.textContent})`, readable());
+      }
+      expect(document.body.textContent).not.toMatch(/sk_(test|live)_(?![A-Za-z0-9_-]*REPLACE)[A-Za-z0-9_-]{8,}/);
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 });
 

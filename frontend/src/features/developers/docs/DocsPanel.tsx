@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import type { Mode } from '@cashew/shared';
 import { Icon } from '../../../components/ui';
 import { loadDocs, rich, useLocale } from '../../../i18n';
 import { useMediaQuery, usePersistentState } from '../../../lib/hooks';
 import { useMode } from '../../../lib/mode';
 import { LANGS, buildDocTree, buildPanel, resolveTopicId, type Lang } from './content';
 import { CodePanel } from './CodePanel';
-import { DocsContext, docHref, type PanelSelection } from './context';
+import { DocsContext, DocsPlacementContext, docHref, publicLinkTo, type PanelSelection } from './context';
 import { DocsNav } from './DocsNav';
 import { TopicView } from './Render';
 import { SearchResults } from './SearchResults';
@@ -21,12 +22,15 @@ import './docs.css';
  */
 export const PANEL_MIN_WIDTH = 1400;
 
+const tags = { b: (c: string) => <b>{c}</b>, code: (c: string) => <code className="mono">{c}</code> };
+
 /** Anchor that goes through the router on a plain click (so back/forward work) and stays a real link for "open in a new tab". */
 function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string }; dir: 'prev' | 'next'; onGo: (id: string) => void }) {
+  const placement = useContext(DocsPlacementContext);
   return (
     <a
       className={`docs-pager-${dir}`}
-      href={docHref(topic.id)}
+      href={docHref(topic.id, undefined, placement)}
       rel={dir}
       onClick={(e) => {
         e.preventDefault();
@@ -46,7 +50,11 @@ function PagerLink({ topic, dir, onGo }: { topic: { id: string; title: string };
  * (`?tab=docs&doc=create-payment#parameters`), so deep links and the browser's back/forward buttons work. The content is typed data in ./content.
  */
 export function DocsPanel() {
-  const { mode } = useMode();
+  const placement = useContext(DocsPlacementContext);
+  const isPublic = placement === 'public';
+  // Public: always the test-mode examples (sk_test_…); the live keys are in the dashboard.
+  const appMode = useMode().mode;
+  const mode: Mode = isPublic ? 'test' : appMode;
   // The prose of the documentation is its own catalogue (a separate chunk): it is fetched when this tab opens, and the text waits for it, so nothing flashes in English.
   const { locale } = useLocale();
   const [textsReady, setTextsReady] = useState(locale === 'en');
@@ -79,6 +87,18 @@ export function DocsPanel() {
   const subId = topic.subs.some((s) => s.id === rawSub) ? rawSub : null;
   const prev = topics[index - 1];
   const next = topics[index + 1];
+
+  // Public page: the tab title names the open topic (the dashboard keeps its own title).
+  const topicTitle = tr(topic.title);
+  const pageTitle = t('Documentation');
+  useEffect(() => {
+    if (!isPublic) return;
+    const before = document.title;
+    document.title = `${topicTitle} · ${pageTitle} · Cash.ew`;
+    return () => {
+      document.title = before;
+    };
+  }, [isPublic, topicTitle, pageTitle, textsReady]);
 
   const wide = useMediaQuery('(min-width: 1000px)');
   const panelWidth = useMediaQuery(`(min-width: ${PANEL_MIN_WIDTH}px)`);
@@ -118,8 +138,9 @@ export function DocsPanel() {
   const search = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
-  const goto = useCallback((id: string, sub?: string) => navigate(docHref(id, sub)), [navigate]);
-  const hrefFor = useCallback((id: string, sub?: string) => docHref(id, sub), []);
+  const goto = useCallback((id: string, sub?: string) => navigate(docHref(id, sub, placement)), [navigate, placement]);
+  const hrefFor = useCallback((id: string, sub?: string) => docHref(id, sub, placement), [placement]);
+  const linkTo = useCallback((to: string) => (isPublic ? publicLinkTo(to) : to), [isPublic]);
 
   // After every navigation: jump to the sub-section, or back to the top of the topic, and move focus to the heading (not on first load).
   const handled = useRef<string | null>(null);
@@ -168,7 +189,10 @@ export function DocsPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showPanel, model, selection.request, selection.response, select],
   );
-  const ctx = useMemo(() => ({ lang, setLang, mode, base, goto, hrefFor, panel }), [lang, setLang, mode, base, goto, hrefFor, panel]);
+  const ctx = useMemo(
+    () => ({ placement, lang, setLang, mode, base, goto, hrefFor, linkTo, panel }),
+    [placement, lang, setLang, mode, base, goto, hrefFor, linkTo, panel],
+  );
   const nav = <DocsNav tree={tree} topicId={topicId} onNavigate={() => setBrowse(false)} />;
 
   if (!textsReady) return <div className="skeleton" style={{ height: 240 }} aria-busy="true" />;
@@ -205,12 +229,14 @@ export function DocsPanel() {
             </kbd>
           </div>
           <p className="docs-mode muted small">
-            {rich(
-              mode === 'test'
-                ? 'Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key.'
-                : 'Snippets are for <b>Live mode</b>: use an <code>sk_live_</code> key.',
-              { b: (c) => <b>{c}</b>, code: (c) => <code className="mono">{c}</code> },
-            )}
+            {isPublic
+              ? rich(
+                  'Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key. Live keys are created in the dashboard, under Developers > API keys.',
+                  tags,
+                )
+              : mode === 'test'
+                ? rich('Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key.', tags)
+                : rich('Snippets are for <b>Live mode</b>: use an <code>sk_live_</code> key.', tags)}
           </p>
         </div>
 

@@ -25,6 +25,7 @@ export function AuthLayout() {
         </div>
         <Outlet />
         <nav className="auth-legal" aria-label={t('Legal')}>
+          <Link to="/docs">{t('Documentation')}</Link>
           <Link to={LEGAL_PATHS.terms}>{t('Terms')}</Link>
           <Link to={LEGAL_PATHS.privacy}>{t('Privacy')}</Link>
         </nav>

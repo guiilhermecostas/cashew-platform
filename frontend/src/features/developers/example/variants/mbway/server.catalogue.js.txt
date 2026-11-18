@@ -1,0 +1,24 @@
+/** Prices live on the server. Amounts are integers in minor units (cents): 1200 = 12.00 EUR. MB WAY exists only in euros, so every product is in EUR. */
+const PRODUCTS = [
+  { id: 'tee', name: 'Cash.ew T-shirt', description: 'Soft organic cotton, orange logo.', amount: 2500, currency: 'eur' },
+  { id: 'mug', name: 'Orange mug', description: 'Ceramic, 350 ml, dishwasher safe.', amount: 1200, currency: 'eur' },
+  { id: 'stickers', name: 'Sticker pack', description: 'Ten waterproof stickers.', amount: 499, currency: 'eur' },
+];
+const PRODUCT_BY_ID = new Map(PRODUCTS.map((p) => [p.id, p]));
+const MAX_QUANTITY = 10;
+
+/**
+ * How the customer can pay (PAYMENT_METHODS in .env):
+ *   mbway       (default) this shop asks for name, phone and NIF and Cash.ew asks the customer in the MB WAY app right away;
+ *   card,mbway  the Cash.ew checkout shows a choice and the customer types their phone and NIF there: this shop collects nothing.
+ */
+const METHODS = readMethods(process.env.PAYMENT_METHODS);
+const ASK_FOR_CUSTOMER = METHODS.length === 1;
+
+function readMethods(raw) {
+  const value = (raw ?? 'mbway').replace(/\s+/g, '').toLowerCase() || 'mbway';
+  if (value === 'mbway') return ['mbway'];
+  if (value === 'card,mbway') return ['card', 'mbway'];
+  return fail('PAYMENT_METHODS must be "mbway" or "card,mbway".');
+}
+

@@ -48,30 +48,64 @@ engineers: [`webhooks.md`](webhooks.md).
 
 ## Example project tab
 
-A complete, runnable shop that already uses the payment API: `frontend/src/features/developers/example/files/`.
+**Three example checkouts**, chosen with a switcher (`?tab=example&checkout=card|wallets|mbway`, card is the default and has no parameter). Each is a complete, runnable
+shop that already uses the payment API, downloadable as `cashew-example-shop-card.zip`, `-wallets.zip` and `-mbway.zip` (one top-level folder each).
 
-| File                                                                       | Purpose                                                                                    |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `server.js`                                                                | Node >= 18, **zero dependencies**. Holds the secret key, talks to `/v1`, serves `public/`. |
-| `public/index.html`, `app.js`, `complete.html`, `complete.js`, `style.css` | The browser part (plain HTML/JS/CSS; `textContent` only; no CDN; strict CSP).              |
-| `package.json`, `env.example` (shipped as `.env.example`), `README.md`     | Project metadata, placeholders only, setup and production notes.                           |
+| Checkout                           | What it is                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Card**                           | The base project: no `paymentMethod`. The hosted checkout shows the card form.                                                                                                                                                                                                                                                                                                  |
+| **Card, Apple Pay and Google Pay** | The **same API call** as card (no code is needed: the wallets are part of the hosted card form and appear by themselves where the browser and wallet support them). A real, separate variant with its own page copy and a wallet checklist in its README; it never tells a merchant to register a domain (that is the platform's job, `payments.md`).                           |
+| **MB WAY**                         | The page collects name, Portuguese mobile and NIF (rules in `public/mbway.js`, loaded by the page **and** by the server, which checks again); the server sends `paymentMethod: "mbway"` + `customer` (EUR only, cents; 23% VAT is added on top and shown, `mbway.md`). `PAYMENT_METHODS=card,mbway` sends `paymentMethods` instead and the customer chooses on the hosted page. |
+
+**Composition (one base, three projects).** `example/files/` is the base project and **is** the card project (real files, so tests run them). `example/project.ts`
+builds the other two with strict text edits from `example/compose.ts` (`replaceOnce`, `replaceRegion`, `insertBefore/After`: an anchor must be found exactly once, otherwise
+the build throws, so a change to the base can never silently break a variant) and the fragments in `example/variants/<id>/` (README parts, `.txt` fragments of `server.js`,
+the MB WAY page files, extra CSS). Wallets changes only `package.json`, `README.md` and `public/index.html`. MB WAY replaces the catalogue and `createCheckout` in `server.js`,
+the page, and adds `public/mbway.js`. `projectFiles(base, variant)` / `zipEntries(base, variant)` are the only way to read a project: the viewer, Copy and the zip show the same
+bytes. Only the `CASHEW_BASE_URL` line of `.env.example` follows the app's origin. `env.example` has no leading dot in the repo because Vite refuses to import `.env*` files.
+The zip is built in the browser by `example/zip.ts` (STORE method, CRC-32, UTF-8 names).
+
+**Try this checkout in test mode** (`example/TryCheckout.tsx`). A button per checkout creates a **TEST** payment session in the signed-in merchant's own account through the dashboard
+endpoint (`POST /api/payment-sessions`, session cookie + CSRF, `useCreatePaymentSession`) with the request shown next to it (`sampleRequest` in `example/variants.ts`: `mode: "test"` is
+part of the body; MB WAY uses the documented test customer `+351910000001`, NIF `123456789`; a toggle sends `paymentMethods: ["card","mbway"]` without a customer). The returned
+`checkoutUrl` is opened in a new tab with `noopener,noreferrer` after `checkoutHref` (http(s) only) and a `/pay/` path check, and is kept as a link. With the header on **Live**, or
+without the `payments:create` permission, or for a blocked account, the button is disabled with the reason; it can never create a live payment. Errors (429 with the wait, 403, 503,
+network, validation) have their own messages. No key is typed, sent or shown.
 
 **Why a server file:** a secret key must never reach a browser. The server computes the amount from its own catalogue, creates the session with an
 `Idempotency-Key` per order, returns only `{ checkoutUrl, orderId }`, and reads the real status with `GET /v1/payment-sessions/:id`.
 
-**Single source of truth.** The files above are real files. `example/project.ts` imports them with Vite `?raw`; the viewer, the per-file Copy button and
-the zip download all use `projectFiles(base)`, so they always show the same bytes. Only the `CASHEW_BASE_URL` line of `.env.example` is replaced by the
-app's own origin (the same convention as the Documentation tab). `env.example` has no leading dot in the repo because Vite refuses to import `.env*` files.
-The zip is built in the browser by `example/zip.ts` (STORE method, CRC-32, UTF-8 names, all files under `cashew-example-shop/`).
-
 **Tests.**
 
-- `example/server.test.ts` (Node environment): starts the **real** `server.js` as a child process against a fake Cash.ew API and checks server-side
+- `example/server.test.ts` (Node environment): starts the **real** card `server.js` as a child process against a fake Cash.ew API and checks server-side
   pricing, Authorization/Idempotency-Key/returnUrl, validation, upstream errors (401/400/403/409/429/5xx/timeout/refused/garbage), path traversal,
-  405/413/415, security headers, host/origin checks, `.env` loading and start-up refusals, and that the key is never logged.
-- `example/zip.test.ts` and `project.test.ts`: zip structure parsed back by an independent reader, CRCs, system `unzip -t`, files on disk == files shown ==
-  files in the zip, hygiene rules for the shipped code. `example.test.tsx`: the rendered tab. `src/test/whitelabel.test.tsx` scans every file and the tab.
-- End-to-end in a browser (manual, with Playwright): sign up, create a test key, download the zip, unzip, `node server.js`, pay on the simulated checkout,
+  405/413/415, security headers, host/origin checks, `.env` loading and start-up refusals, webhooks, and that the key is never logged.
+- `example/server.variants.test.ts`: writes **each composed project** to a temporary folder and runs its server: card and wallets send the same card session; MB WAY sends
+  `paymentMethod: "mbway"` + the cleaned customer in EUR, refuses wrong details per field without calling Cash.ew, does not keep or log the details, offers no refund for MB WAY,
+  supports `PAYMENT_METHODS=card,mbway`, and `public/mbway.js` agrees with the shared rules.
+- `example/project.test.ts`: file lists, no secrets, zip round-trips with the bytes shown (all variants), README contents, hygiene of the shipped code, the request of the test button
+  validated with the dashboard schema. `zip.test.ts`: zip structure. `example.test.tsx` and `example.checkouts.test.tsx`: the rendered tab, the switcher, the Try button in test
+  and live mode, permission, errors, unsafe URLs. `developers.i18n.test.tsx`: Portuguese. `src/test/whitelabel.test.tsx` scans every file of every variant, the tab and `/docs`.
+- End-to-end in a browser (manual, with Playwright): sign up, create a test key, download a zip, unzip, `node server.js`, pay on the simulated checkout,
   see "paid", refund, and a declined payment.
 
-When you change an example file, nothing else needs syncing; run `npm test -w @cashew/frontend`. Keep copy free of any processor names.
+When you change an example file, nothing else needs syncing; run `npm test -w @cashew/frontend`. Keep copy free of any processor names. The base `server.js` is edited
+through anchors used by `project.ts` (`/** Prices live on the server.`, `const ORDER_ID_RE`, `/** POST /api/checkout`, `return [200, { products: PRODUCTS }, path];`, the `refundable:` line and
+the `import { fileURLToPath }` line): the tests fail loudly if one of them moves.
+
+## Public documentation (`/docs`)
+
+The Documentation and Example project tabs are also available **without an account** at `/docs` (shareable; it may be indexed). `?tab=example` selects the second tab; the open topic keeps
+the dashboard's `?doc=<topic>#<section>` scheme (so deep links and back/forward work), and the tab title follows the open topic.
+
+- **Route**: `app/router.tsx` (lazy), shell `layouts/PublicDocsLayout.tsx` (skip link, brand, "Documentation" title, language select, Sign in, Terms/Privacy), page
+  `features/developers/PublicDocsPage.tsx`. It reuses `DocsPanel` and `ExamplePanel` (no copy of the content).
+- **No session, no API call.** `SessionProvider.refresh` returns early on `/docs`, so there is no `/api/auth/session` probe and no 401 in the console. Every link that leaves the
+  page is a plain `<a>` (a full page load starts the app and reads the session). `useMode()` answers test mode when there is no `ModeProvider`.
+- **`DocsPlacement` (`docs/context.ts`)**: `'app'` | `'public'`. It decides the address of a topic (`docHref(topic, sub, placement)`: `/developers?tab=docs&doc=…` or `/docs?doc=…`), where a dashboard link
+  leads (`publicLinkTo`: `/developers?tab=example` becomes `/docs?tab=example`, everything else `/login?next=…`), always shows the **test-mode** snippets with one line saying that live keys are in the
+  dashboard, and replaces "Try this checkout in test mode" by **Sign in to try it in test mode**.
+- **Sharing**: the Documentation tab of the dashboard has a compact **Public link** row (`PublicLinkRow`: `${origin}/docs` + Copy). The sign-in screens link to `/docs` next to Terms and Privacy.
+- **Server**: `/docs` is a normal client route (an extension-less path gets `index.html`, same CSP); `backend/test/web-docs.test.ts` covers it.
+- **Tests**: `features/developers/public.test.tsx` and `public.i18n.test.tsx` (both tabs, deep links, back/forward, unknown topic, sign-in links, Portuguese, and a fetch spy that must stay empty),
+  `publicLink.test.tsx` (the row and the sign-in entry point).

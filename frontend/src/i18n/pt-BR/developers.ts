@@ -226,9 +226,6 @@ const catalogue: Catalogue = {
   [ctx('delivery', 'Delivered')]: 'Entregue',
   [ctx('delivery', 'Failed')]: 'Falhou',
   'Retrying or waiting': 'Em nova tentativa ou aguardando',
-  'Example project: a shop that takes payments': 'Projeto de exemplo: uma loja que recebe pagamentos',
-  'A small, complete project that already uses the Cash.ew payment API: the customer picks a product, pays on the Cash.ew hosted checkout and comes back to a page that shows the <b>verified</b> result. Plain HTML and JavaScript in the browser, plus a small Node.js server (no dependencies, Node 18 or newer) that holds your secret key.':
-    'Um projeto pequeno e completo que já usa a API de pagamentos da Cash.ew: o cliente escolhe um produto, paga no checkout hospedado da Cash.ew e volta para uma página que mostra o resultado <b>verificado</b>. HTML e JavaScript simples no navegador, mais um pequeno servidor Node.js (sem dependências, Node 18 ou superior) que guarda sua chave secreta.',
   'Download project (.zip)': 'Baixar projeto (.zip)',
   '{n} file|{n} files': '{n} arquivo|{n} arquivos',
   'built in your browser': 'montado no seu navegador',
@@ -338,5 +335,91 @@ const catalogue: Catalogue = {
   'Sample of the event you get when a refund is booked.': 'Exemplo do evento que você recebe quando um reembolso é registrado.',
   'Sample of the event you get when a withdrawal is paid.': 'Exemplo do evento que você recebe quando um saque é pago.',
   'Sample of the event you get when a withdrawal fails.': 'Exemplo do evento que você recebe quando um saque falha.',
+  'Documentation sections': 'Seções da documentação',
+  'Public link': 'Link público',
+  'Copy the public documentation link': 'Copiar o link público da documentação',
+  'Anyone can open the documentation and the example project with it, without an account.':
+    'Qualquer pessoa pode abrir a documentação e o projeto de exemplo com ele, sem conta.',
+  '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, choose a product and press <b>Pay with Cash.ew</b>. On the checkout use the test card <code>4242 4242 4242 4242</code> (any future expiry, any CVC and ZIP), or pick an outcome if you see a Simulated checkout. Safari with a card in Apple Wallet also shows Apple Pay, and Chrome with a saved card shows Google Pay. See <cards>Test mode & test cards</cards>.':
+    '<b>Abra a loja e pague.</b> Acesse <shop>{url}</shop>, escolha um produto e clique em <b>Pay with Cash.ew</b>. No checkout, use o cartão de teste <code>4242 4242 4242 4242</code> (qualquer validade futura, qualquer CVC e CEP), ou escolha um resultado se aparecer um checkout simulado. O Safari com um cartão na Apple Wallet também mostra o Apple Pay, e o Chrome com um cartão salvo mostra o Google Pay. Veja <cards>Modo de teste e cartões de teste</cards>.',
+  '<b>Open the shop and pay.</b> Go to <shop>{url}</shop>, enter any name, the test number <code>910000001</code> and the NIF <code>123456789</code>, choose a product and press <b>Pay with MB WAY</b>. The checkout waits for the approval, which the test simulator gives after about 5 seconds. See <cards>Test mode & test cards</cards>.':
+    '<b>Abra a loja e pague.</b> Acesse <shop>{url}</shop>, informe qualquer nome, o número de teste <code>910000001</code> e o NIF <code>123456789</code>, escolha um produto e clique em <b>Pay with MB WAY</b>. O checkout aguarda a aprovação, que o simulador de teste dá após cerca de 5 segundos. Veja <cards>Modo de teste e cartões de teste</cards>.',
+  'Example projects: shops that take payments': 'Projetos de exemplo: lojas que recebem pagamentos',
+  'Three small, complete projects that already use the Cash.ew payment API: card, card with Apple Pay and Google Pay, and MB WAY. The customer picks a product, pays on the Cash.ew hosted checkout and comes back to a page that shows the <b>verified</b> result. Plain HTML and JavaScript in the browser, plus a small Node.js server (no dependencies, Node 18 or newer) that holds your secret key.':
+    'Três projetos pequenos e completos que já usam a API de pagamentos da Cash.ew: cartão, cartão com Apple Pay e Google Pay, e MB WAY. O cliente escolhe um produto, paga no checkout hospedado da Cash.ew e volta para uma página que mostra o resultado <b>verificado</b>. HTML e JavaScript simples no navegador, mais um pequeno servidor Node.js (sem dependências, Node 18 ou superior) que guarda sua chave secreta.',
+  'Example checkout': 'Checkout de exemplo',
+  '<code>public/app.js</code> checks the name, phone number and NIF for quick feedback and sends them with the product and the quantity (never an amount) to <code>POST /api/checkout</code>.':
+    'O <code>public/app.js</code> confere nome, telefone e NIF para dar um retorno rápido e os envia, com o produto e a quantidade (nunca um valor), para <code>POST /api/checkout</code>.',
+  '<code>server.js</code> checks the details again, looks the price up in its own catalogue and creates the payment session with <code>paymentMethod: "mbway"</code>, the <code>customer</code>, the amount in euro cents, your key and an <code>Idempotency-Key</code> built from the order id. Cash.ew asks the customer in the MB WAY app right away. It returns only the <code>checkoutUrl</code> and the order id.':
+    'O <code>server.js</code> confere os dados de novo, consulta o preço no próprio catálogo e cria a sessão de pagamento com <code>paymentMethod: "mbway"</code>, o <code>customer</code>, o valor em centavos de euro, sua chave e um <code>Idempotency-Key</code> montado a partir do id do pedido. A Cash.ew pede ao cliente, no app MB WAY, na mesma hora. Ele devolve apenas o <code>checkoutUrl</code> e o id do pedido.',
+  'The browser goes to the checkout, which waits for the customer to approve in the MB WAY app. The customer pays the price plus 23% VAT.':
+    'O navegador vai para o checkout, que aguarda o cliente aprovar no app MB WAY. O cliente paga o preço mais 23% de IVA.',
+  'The test payment link could not be created. Try again.': 'Não foi possível criar o link de pagamento de teste. Tente novamente.',
+  'Too many attempts. Wait {seconds} seconds and try again.': 'Muitas tentativas. Aguarde {seconds} segundos e tente novamente.',
+  'Too many attempts. Wait a minute and try again.': 'Muitas tentativas. Aguarde um minuto e tente novamente.',
+  'Your role cannot create payments. Ask the account owner for the Create payments permission.':
+    'Sua função não pode criar pagamentos. Peça ao titular da conta a permissão Criar pagamentos.',
+  'This payment method is not available right now. Try again in a moment, or contact support if it continues.':
+    'Este meio de pagamento não está disponível agora. Tente novamente em instantes ou fale com o suporte se continuar.',
+  'Try this checkout in test mode': 'Experimente este checkout em modo de teste',
+  'Creates a test payment link in your account and opens the Cash.ew checkout in a new tab. No real money moves.':
+    'Cria um link de pagamento de teste na sua conta e abre o checkout da Cash.ew em uma nova aba. Nenhum dinheiro real é movimentado.',
+  'Sign in to try it in test mode': 'Entre para experimentar em modo de teste',
+  'It needs a Cash.ew account. Nothing is sent from this page.': 'É preciso ter uma conta Cash.ew. Nada é enviado a partir desta página.',
+  'The checkout address was not valid, so it was not opened.': 'O endereço do checkout não era válido, por isso não foi aberto.',
+  'Test mode only': 'Somente modo de teste',
+  'The example checkouts work only in test mode. Use the Test / Live switch in the header to go back to <b>Test</b>: nothing is ever created in live mode from this page.':
+    'Os checkouts de exemplo funcionam somente em modo de teste. Use a chave Teste / Produção no cabeçalho para voltar a <b>Teste</b>: nada é criado em modo de produção a partir desta página.',
+  'Your role cannot create payments, so this button is off. Ask the account owner for the Create payments permission.':
+    'Sua função não pode criar pagamentos, por isso este botão está desativado. Peça ao titular da conta a permissão Criar pagamentos.',
+  'Creating the test payment link': 'Criando o link de pagamento de teste',
+  'Open the test checkout': 'Abrir o checkout de teste',
+  'Could not open the test checkout': 'Não foi possível abrir o checkout de teste',
+  'Test payment link created': 'Link de pagamento de teste criado',
+  'The checkout should have opened in a new tab. If it did not, <open>open the checkout</open>. The payment appears in Payments (Test) once someone pays it.':
+    'O checkout deve ter aberto em uma nova aba. Se não abriu, <open>abra o checkout</open>. O pagamento aparece em Pagamentos (Teste) quando alguém o pagar.',
+  'Payment methods on the checkout': 'Meios de pagamento no checkout',
+  'MB WAY only': 'Somente MB WAY',
+  'Card or MB WAY': 'Cartão ou MB WAY',
+  'The request carries the sample customer, with the test number that gets approved.':
+    'A requisição leva o cliente de exemplo, com o número de teste que é aprovado.',
+  'The customer chooses on the checkout and types their phone number and NIF there. Use a test number from the list.':
+    'O cliente escolhe no checkout e informa lá o telefone e o NIF. Use um número de teste da lista.',
+  'The request that is sent: <code>POST /api/payment-sessions</code>, made with your signed-in session (no API key). Your example server sends this same body, without <code>mode</code>, to <code>POST /v1/payment-sessions</code> with your secret key.':
+    'A requisição enviada: <code>POST /api/payment-sessions</code>, feita com a sua sessão (sem chave de API). Seu servidor de exemplo envia este mesmo corpo, sem <code>mode</code>, para <code>POST /v1/payment-sessions</code> com a sua chave secreta.',
+  'Copy the request': 'Copiar a requisição',
+  'The request that is sent': 'A requisição enviada',
+  'What you will see': 'O que você vai ver',
+  'Safari (iPhone, iPad or Mac) with a card in Apple Wallet: an Apple Pay button above the card form.':
+    'Safari (iPhone, iPad ou Mac) com um cartão na Apple Wallet: um botão Apple Pay acima do formulário do cartão.',
+  'Chrome with a card saved in your Google account: a Google Pay button above the card form.':
+    'Chrome com um cartão salvo na sua conta Google: um botão Google Pay acima do formulário do cartão.',
+  'Any other browser or device: the card form only. That is correct, not a bug.':
+    'Qualquer outro navegador ou dispositivo: apenas o formulário do cartão. Isso é o esperado, não é um erro.',
+  'A Simulated checkout has no card form, so it has no wallet buttons either.':
+    'Um checkout simulado não tem formulário de cartão, então também não tem botões de carteira.',
+  'The card form. Pay with the test card <code>4242 4242 4242 4242</code> (any future expiry, any CVC and ZIP).':
+    'O formulário do cartão. Pague com o cartão de teste <code>4242 4242 4242 4242</code> (qualquer validade futura, qualquer CVC e CEP).',
+  'In some test environments the checkout is a Simulated checkout instead: pick an outcome rather than typing a card.':
+    'Em alguns ambientes de teste o checkout é simulado: escolha um resultado em vez de digitar um cartão.',
+  'Other test cards simulate declines and 3-D Secure; they are listed below.':
+    'Outros cartões de teste simulam recusas e 3-D Secure; eles estão listados abaixo.',
+  'Cash.ew asks the customer in the MB WAY app right away. In test mode nothing is sent to a phone: the checkout says "Approve in the MB WAY app" and the test number decides the outcome.':
+    'A Cash.ew pede ao cliente, no app MB WAY, na mesma hora. Em modo de teste nada é enviado a um telefone: o checkout diz "Aprove no app MB WAY" e o número de teste define o resultado.',
+  'With <code>{phone}</code> in the request the payment is approved after about 5 seconds. The other test numbers simulate a decline, no answer, a rejection and an MB WAY outage. The test NIF is <code>{nif}</code>.':
+    'Com <code>{phone}</code> na requisição, o pagamento é aprovado após cerca de 5 segundos. Os outros números de teste simulam recusa, ausência de resposta, rejeição e indisponibilidade do MB WAY. O NIF de teste é <code>{nif}</code>.',
+  'The customer pays {total} (the price {price} plus 23% VAT {vat}). You receive {price}.':
+    'O cliente paga {total} (o preço {price} mais 23% de IVA {vat}). Você recebe {price}.',
+  'Collects the MB WAY details and sends the customer to the Cash.ew checkout.':
+    'Coleta os dados do MB WAY e leva o cliente ao checkout da Cash.ew.',
+  'The rules for the MB WAY details and the VAT, used by the page and by server.js.':
+    'As regras dos dados do MB WAY e do IVA, usadas pela página e pelo server.js.',
+  'The customer pays by card on the Cash.ew hosted checkout. The shop sends no <code>paymentMethod</code>: card is the default. The checkout shows the card form; you never build one.':
+    'O cliente paga com cartão no checkout hospedado da Cash.ew. A loja não envia <code>paymentMethod</code>: cartão é o padrão. O checkout mostra o formulário do cartão; você nunca precisa criar um.',
+  'Card, Apple Pay and Google Pay': 'Cartão, Apple Pay e Google Pay',
+  'The same API call as the card project, so <b>no extra code is needed</b>: Apple Pay and Google Pay are part of the card form of the Cash.ew checkout, which shows them by itself where the customer’s browser and wallet support them. This project is a separate, minimal variant with its own page copy and a wallet checklist in its README.':
+    'A mesma chamada de API do projeto de cartão, então <b>nenhum código extra é necessário</b>: Apple Pay e Google Pay fazem parte do formulário de cartão do checkout da Cash.ew, que os mostra sozinho onde o navegador e a carteira do cliente os aceitam. Este projeto é uma variante própria e mínima, com texto de página próprio e uma lista de verificação das carteiras no README.',
+  'For customers in Portugal, in euros only. The shop page collects name, Portuguese mobile number and NIF, and the server sends <code>paymentMethod: "mbway"</code> with the <code>customer</code>. The customer approves in the MB WAY app. Portuguese VAT of 23% is added on top of the price and paid by the customer; you receive the price. Set <code>PAYMENT_METHODS=card,mbway</code> to let the customer choose on the checkout instead.':
+    'Para clientes em Portugal, somente em euros. A página da loja coleta nome, celular português e NIF, e o servidor envia <code>paymentMethod: "mbway"</code> com o <code>customer</code>. O cliente aprova no app MB WAY. O IVA português de 23% é somado ao preço e pago pelo cliente; você recebe o preço. Defina <code>PAYMENT_METHODS=card,mbway</code> para que o cliente escolha no checkout.',
 };
 export default catalogue;

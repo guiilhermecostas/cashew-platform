@@ -261,9 +261,8 @@ function isSafeCheckoutUrl(value) {
 // Routes
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** POST /api/checkout  { productId, quantity }  ->  { checkoutUrl, orderId } */
-async function createCheckout(req) {
-  const input = await readJson(req);
+/** Reads { productId, quantity } from the browser and checks them against the catalogue. Everything else the browser sends is ignored. */
+function parseOrder(input) {
   const product = typeof input.productId === 'string' ? PRODUCT_BY_ID.get(input.productId) : undefined;
   if (!product)
     throw new HttpError(400, 'validation_error', 'Choose one of the products from the shop.', {
@@ -275,6 +274,12 @@ async function createCheckout(req) {
       fields: { quantity: `Use a whole number from 1 to ${MAX_QUANTITY}.` },
     });
   }
+  return { product, quantity };
+}
+
+/** POST /api/checkout  { productId, quantity }  ->  { checkoutUrl, orderId } */
+async function createCheckout(req) {
+  const { product, quantity } = parseOrder(await readJson(req));
 
   // The price comes from OUR catalogue. Whatever amount the browser sends is ignored.
   const amount = product.amount * quantity;

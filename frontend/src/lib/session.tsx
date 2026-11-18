@@ -32,6 +32,9 @@ import { get, isApiError, post, setCsrfToken, setUnauthorizedHandler } from './a
 
 type Status = 'loading' | 'authenticated' | 'anonymous';
 
+/** `/docs` (and `/docs/`): the public documentation page. */
+const isPublicDocsPath = (path: string) => path === '/docs' || path === '/docs/';
+
 interface SessionContextValue {
   status: Status;
   user: UserDto | null;
@@ -95,6 +98,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const refresh = useCallback(async () => {
+    // The public documentation (/docs) is for people who are not signed in: it makes no authenticated call at all (no 401 in the console). Every
+    // link that leaves it is a full page load, which starts this provider again and reads the session then.
+    if (isPublicDocsPath(window.location.pathname)) return;
     try {
       apply(await get('/api/auth/session', { schema: SessionSchema, expect401: true }));
     } catch (e) {

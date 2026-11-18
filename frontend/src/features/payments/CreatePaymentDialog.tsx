@@ -14,6 +14,7 @@ import { isApiError } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
 import { useAuthedSession } from '../../lib/session';
+import { checkoutHref } from '../../lib/url';
 import { TestCardsPanel } from '../checkout/TestCardsPanel';
 import { useCreatePaymentSession, useCreateTestPayment } from './api';
 import { validatePaymentAmount } from './validation';
@@ -38,16 +39,6 @@ export interface CreatePaymentDialogProps {
   onClose: () => void;
   defaultCurrency?: Currency;
   onCreated?: (p: PaymentSessionDto | PaymentDto) => void;
-}
-
-/** Absolute http(s) link for the checkout page; relative paths are resolved against this origin. Anything else is rejected. */
-export function checkoutHref(url: string): string | null {
-  try {
-    const u = new URL(url, window.location.origin);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
-  } catch {
-    return null;
-  }
 }
 
 /** "Create payment": makes a hosted-checkout session (and a shareable link) in the current mode. */

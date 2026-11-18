@@ -424,3 +424,15 @@
     gap: 0;
   }
 }
+
+/* Documentation tab: the row with the address of the public documentation */
+.docs-public-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+}
+.docs-public-link a {
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+}

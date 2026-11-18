@@ -1,8 +1,8 @@
 {
-  "name": "cashew-example-shop",
+  "name": "cashew-example-shop-card",
   "version": "1.0.0",
   "private": true,
-  "description": "A tiny shop that takes payments with the Cash.ew API: HTML + JavaScript in the browser, a small Node.js server that holds the secret key.",
+  "description": "A tiny shop that takes card payments with the Cash.ew API: HTML + JavaScript in the browser, a small Node.js server that holds the secret key.",
   "type": "module",
   "scripts": {
     "start": "node server.js"

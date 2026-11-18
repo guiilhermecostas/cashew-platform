@@ -14,6 +14,7 @@ import { t, tr } from './tr';
 import { UseWithAi } from './UseWithAi';
 
 function Checklist({ steps }: { steps: Extract<Block, { t: 'checklist' }>['steps'] }) {
+  const { linkTo } = useDocs();
   const [done, setDone] = useState<Record<number, boolean>>({});
   const count = Object.values(done).filter(Boolean).length;
   return (
@@ -30,7 +31,7 @@ function Checklist({ steps }: { steps: Extract<Block, { t: 'checklist' }>['steps
               <Inline text={s.text} />
             </p>
             {s.link && (
-              <LinkButton to={s.link.to} size="sm">
+              <LinkButton to={linkTo(s.link.to)} size="sm">
                 {tr(s.link.label)}
               </LinkButton>
             )}
@@ -92,7 +93,7 @@ function TestCards() {
 const captionOf = (b: Block): string => ('caption' in b ? b.caption : '');
 
 export function BlockView({ b }: { b: Block }) {
-  const { base, panel } = useDocs();
+  const { base, panel, linkTo } = useDocs();
   // Wide screens: examples (requests, scripts, responses) are in the code panel; the text only points at them.
   if (panel && isPanelBlock(b)) {
     const id = panel.idOf(b);
@@ -209,7 +210,7 @@ export function BlockView({ b }: { b: Block }) {
           <p>
             <Inline text={b.text} />
           </p>
-          <LinkButton to={b.link.to} variant="primary" size="sm">
+          <LinkButton to={linkTo(b.link.to)} variant="primary" size="sm">
             {tr(b.link.label)}
           </LinkButton>
         </div>

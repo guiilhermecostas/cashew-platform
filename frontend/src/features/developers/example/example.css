@@ -30,6 +30,72 @@
   gap: var(--sp-2);
   justify-items: start;
 }
+.example-hero-text h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.example-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.example-variant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  flex-wrap: wrap;
+}
+.example-variant .example-hero-text p {
+  line-height: 1.5;
+}
+.example-try code.mono,
+.example-variant code.mono {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--neutral-bg);
+}
+.example-try-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+.example-try .code,
+.example-try .testcards {
+  min-width: 0;
+  max-width: 100%;
+}
+.example-sub {
+  margin: 0;
+  font-size: var(--font-base);
+}
+.example-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: var(--sp-2);
+  line-height: 1.5;
+}
+.example-numbers {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.example-numbers > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: baseline;
+}
+.example-numbers dt {
+  min-width: 96px;
+}
+.example-numbers dd {
+  margin: 0;
+}
 .example-notes {
   display: grid;
   gap: var(--sp-3);
@@ -42,7 +108,7 @@
   border-radius: var(--radius-sm);
   background: var(--neutral-bg);
 }
-.example a {
+.example a:not(.btn) {
   color: var(--accent-text);
 }
 .example-steps,

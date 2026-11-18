@@ -248,7 +248,8 @@ The customer picks a product, is sent to the hosted checkout, pays there and com
 
 - Needs Node.js 18 or newer and a **test** key. No npm dependencies to install.
 - Run it in four steps: create a test key, copy `.env.example` to `.env`, run `node server.js`, open `http://localhost:3000`.
-- In the dashboard you can read every file, copy it, or download the whole project as one zip.
+- There are three examples: card, card with Apple Pay and Google Pay (no extra code is needed), and MB WAY. Read every file, copy it, or download a project as one zip, and open a test checkout of each one in test mode.
+- The documentation and the example projects can also be opened without an account, at `/docs` on this site: share that link with your team.
 
 Open the Example project tab to read, copy and download the project. (Open Example project in the dashboard)
 
