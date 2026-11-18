@@ -28,7 +28,7 @@ describe('database/schema.sql', () => {
 
     const expected = await catalog(viaMigrations.admin);
     expect(expected.columns.length).toBeGreaterThan(150);
-    expect(expected.rls.length).toBe(44); // 24 baseline + 3 staff console + fee_rules + the USDT payouts table + acquirer_credentials + the 6 notification / campaign tables + mbway_charges + staff_invites + team_invites + webhook_attempts + chargebacks + chargeback_events + reserves + reserve_events
+    expect(expected.rls.length).toBe(45); // 24 baseline + 3 staff console + fee_rules + the USDT payouts table + acquirer_credentials + the 6 notification / campaign tables + mbway_charges + staff_invites + team_invites + webhook_attempts + chargebacks + chargeback_events + reserves + reserve_events + face_verifications
     expect(await catalog(viaFile.admin)).toEqual(expected);
   });
 

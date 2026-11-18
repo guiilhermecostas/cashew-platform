@@ -35,7 +35,7 @@ export const PRIVACY: LegalDoc = {
           kind: 'list',
           items: [
             'Account and contact data: your name, e-mail address, phone number and password (stored only as a salted hash), and your account settings.',
-            'Business and identity-verification data: business name, type, country and address, details of owners and representatives (such as date of birth), payout wallet details (network and address), and the identity and business documents you upload.',
+            'Business and identity-verification data: business name, type, country and address, details of owners and representatives (such as date of birth), payout wallet details (network and address), the identity and business documents you upload and, for accounts in Brazil, a short video of your face (see “Face verification video” below).',
             'Payment and transaction data: amounts, currencies, references, status, timestamps, and limited details about your customers’ payments (such as the last four digits and brand of a card, and a customer’s e-mail address if you provide it). Full card numbers are handled by our payment-processing partners and are not stored by us.',
             'Technical data: IP address, device and browser type, language, the pages and actions in the dashboard, security and audit logs, and error reports.',
             'Communications: messages you send to support and our replies.',
@@ -61,6 +61,24 @@ export const PRIVACY: LegalDoc = {
             'To improve and develop the Services, using aggregated or limited data, and to send service and security messages. Legal basis: legitimate interests.',
             'For anything else, where we ask for your permission first, such as optional product updates. Legal basis: consent, which you can withdraw at any time.',
           ],
+        },
+      ],
+    },
+    {
+      id: 'face-verification',
+      title: 'Face verification video',
+      blocks: [
+        {
+          kind: 'p',
+          text: 'For accounts registered in Brazil, identity verification includes a short video of the face of the person who submitted the application. After you submit, we e-mail that person a link that works for 5 minutes. The link opens a page that, once you agree on that page, switches on the camera (never the microphone) and records about 15 seconds in which you look to your left, to your right and smile. We also store the time you agreed, the version of this policy shown to you, the timings of the movements, the size and type of the recording, and the browser identification of the device used.',
+        },
+        {
+          kind: 'p',
+          text: 'We use the video only to verify your identity: a member of our staff with permission to review applications watches it and compares your face with your identity documents before approving or rejecting the application. We do not use any automatic facial recognition or biometric matching, and we do not use the video for any other purpose. A face image can be sensitive personal data; legal basis: your consent, given on the page before the camera starts, and our legal obligation to verify the identity of our merchants.',
+        },
+        {
+          kind: 'p',
+          text: 'The video is stored encrypted, is not shared with anyone outside the providers described above, and is kept with the other identity-verification records for the period described under “How long we keep data”. You can withdraw your consent and ask for access or deletion at any time at the address in “Your rights”; where the law requires us to keep the record, we will tell you.',
         },
       ],
     },

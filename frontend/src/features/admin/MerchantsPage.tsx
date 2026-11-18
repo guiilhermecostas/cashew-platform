@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KYC_STATUSES, type AdminMerchantDto, type KycStatus } from '@cashew/shared';
+import { KYC_STATUSES, type AdminMerchantDto, type AdminPendingFilter, type KycStatus } from '@cashew/shared';
 import { Badge, PageHeader, Select, type Column } from '../../components/ui';
 import { formatDate, humanize } from '../../lib/format';
 import { t } from '../../i18n';
 import { countryName } from '../../lib/countries';
 import { useMerchants } from './api';
-import { KycBadge, NothingFound, PagedTable, Person, SearchField } from './components';
+import { KycBadge, NothingFound, PagedTable, PendingBadges, Person, SearchField } from './components';
 import { KYC_LABEL } from './labels';
 import { useAdminTitle } from './hooks';
 
@@ -36,6 +36,15 @@ export const merchantColumns = (): Array<Column<AdminMerchantDto>> => [
     ),
   },
   {
+    key: 'pending',
+    header: t('Pending'),
+    cell: (m) => (
+      <span className="row wrap">
+        <PendingBadges pending={m.pending} />
+      </span>
+    ),
+  },
+  {
     key: 'business',
     header: t('Business'),
     cell: (m) => (m.businessType ? `${t(humanize(m.businessType))}${m.country ? ` · ${countryName(m.country)}` : ''}` : '—'),
@@ -48,13 +57,15 @@ export function MerchantsPage() {
   const [q, setQ] = useState('');
   const [kycStatus, setKycStatus] = useState<KycStatus | ''>('');
   const [account, setAccount] = useState<'' | 'blocked' | 'active'>('');
+  const [pending, setPending] = useState<AdminPendingFilter | ''>('');
   const query = useMerchants({
     limit: 25,
     ...(q ? { q } : {}),
     ...(kycStatus ? { kycStatus } : {}),
     ...(account ? { blocked: account === 'blocked' } : {}),
+    ...(pending ? { pending } : {}),
   });
-  const filtered = !!q || !!kycStatus || !!account;
+  const filtered = !!q || !!kycStatus || !!account || !!pending;
 
   return (
     <>
@@ -78,6 +89,18 @@ export function MerchantsPage() {
               { value: '', label: t('Active and blocked') },
               { value: 'active', label: t('Active only') },
               { value: 'blocked', label: t('Blocked only') },
+            ]}
+          />
+          <Select
+            label={t('Pending')}
+            hideLabel
+            value={pending}
+            onChange={(e) => setPending(e.target.value as AdminPendingFilter | '')}
+            options={[
+              { value: '', label: t('All merchants') },
+              { value: 'face', label: t('Pending face verification') },
+              { value: 'mfa', label: t('Pending 2FA') },
+              { value: 'any', label: t('Pending face or 2FA') },
             ]}
           />
         </div>

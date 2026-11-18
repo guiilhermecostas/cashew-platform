@@ -11,9 +11,10 @@ import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
 import { toPaymentDto, type PaymentRow } from '../payments/payments.js';
 import { listPayoutAccountsOf } from './payout-accounts.js';
+import { faceJoin, pendingCondition, PENDING_COLUMNS, toPendingDto, type PendingRow } from './pending.js';
 import { ACCOUNT_ID, keyset, likeContains, OWNER_COLUMNS, OWNER_JOIN, pageBy, toOwnerDto, type OwnerRow } from './query.js';
 
-interface MerchantRow extends OwnerRow {
+interface MerchantRow extends OwnerRow, PendingRow {
   id: string;
   created_at: string;
   kyc_status: KycStatus;
@@ -29,16 +30,19 @@ const toMerchant = (r: MerchantRow): AdminMerchantDto => ({
   country: r.kyc_country,
   blockedAt: r.blocked_at,
   owner: toOwnerDto(r),
+  pending: toPendingDto(r),
 });
 
 export async function listMerchants(ctx: Ctx, q: AdminListMerchantsQuery) {
-  const params: (string | number)[] = [];
+  const face = faceJoin(ctx);
+  const params: (string | number)[] = [...face.params];
   let where = '';
   if (q.kycStatus) {
     where += ' AND a.kyc_status = ?';
     params.push(q.kycStatus);
   }
   if (q.blocked !== undefined) where += q.blocked ? ' AND a.blocked_at IS NOT NULL' : ' AND a.blocked_at IS NULL';
+  if (q.pending) where += ` AND ${pendingCondition(q.pending)}`;
   if (q.q) {
     const like = likeContains(q.q);
     where += ` AND (a.id = ? OR EXISTS (SELECT 1 FROM users x WHERE x.account_id = a.id
@@ -49,8 +53,8 @@ export async function listMerchants(ctx: Ctx, q: AdminListMerchantsQuery) {
   where += k.clause;
   params.push(...k.params, q.limit + 1);
   const rows = await ctx.db.all<MerchantRow>(
-    `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.blocked_at, ${OWNER_COLUMNS}
-       FROM accounts a ${OWNER_JOIN}
+    `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.blocked_at, ${OWNER_COLUMNS}, ${PENDING_COLUMNS}
+       FROM accounts a ${OWNER_JOIN} ${face.sql}
       WHERE TRUE${where}
       ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
     ...params,
@@ -62,6 +66,7 @@ export async function listMerchants(ctx: Ctx, q: AdminListMerchantsQuery) {
 export async function merchantDetail(ctx: Ctx, accountId: string): Promise<AdminMerchantDetailDto> {
   if (!ACCOUNT_ID.test(accountId)) throw Errors.notFound('Merchant not found.');
   const { db } = ctx;
+  const face = faceJoin(ctx);
   const a = await db.one<
     MerchantRow & {
       kyc_submitted_at: string | null;
@@ -73,8 +78,9 @@ export async function merchantDetail(ctx: Ctx, accountId: string): Promise<Admin
   >(
     `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.kyc_submitted_at, a.kyc_reviewed_at, a.kyc_rejection_reason,
             a.blocked_at, a.block_reason, (SELECT s.name FROM staff_users s WHERE s.id = a.blocked_by) AS blocked_by_name,
-            ${OWNER_COLUMNS}
-       FROM accounts a ${OWNER_JOIN} WHERE a.id = ?`,
+            ${OWNER_COLUMNS}, ${PENDING_COLUMNS}
+       FROM accounts a ${OWNER_JOIN} ${face.sql} WHERE a.id = ?`,
+    ...face.params,
     accountId,
   );
   if (!a) throw Errors.notFound('Merchant not found.');

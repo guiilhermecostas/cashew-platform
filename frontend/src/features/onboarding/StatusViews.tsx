@@ -4,37 +4,48 @@ import { formatDateTime } from '../../lib/format';
 import { useMode } from '../../lib/mode';
 import { useSession } from '../../lib/session';
 import { WalletList } from '../payout-wallets/WalletList';
+import { FaceStatusCard } from './FaceStatusCard';
+import { waitsForFace } from './faceState';
 import './onboarding.css';
 import { t } from '../../i18n';
 
 export function PendingView({ kyc }: { kyc: KycStateDto }) {
+  // For a Brazilian application the review also waits for the face video: do not tell the person that nothing needs their attention.
+  const needsFace = waitsForFace(kyc);
   return (
-    <Card padded>
-      <div className="hero" role="status" aria-live="polite">
-        <div className="hero-icon pulse" data-tone="brand">
-          <Icon name="shield" size={26} />
+    <div className="stack">
+      <Card padded>
+        <div className="hero" role="status" aria-live="polite">
+          <div className="hero-icon pulse" data-tone="brand">
+            <Icon name="shield" size={26} />
+          </div>
+          <h2>{t('We’re reviewing your details')}</h2>
+          <p>
+            {kyc.submittedAt
+              ? t(
+                  'Thanks — we received your application on {date}. Verification usually takes a short while. We’ll email you as soon as there’s a decision. This page updates on its own.',
+                  { date: formatDateTime(kyc.submittedAt) },
+                )
+              : t(
+                  'Thanks. Verification usually takes a short while. We’ll email you as soon as there’s a decision. This page updates on its own.',
+                )}
+          </p>
+          <p className="small">
+            {needsFace
+              ? t(
+                  'One step is left on your side: the face verification below. Your application can’t be edited while it is being reviewed.',
+                )
+              : t('Nothing needs your attention right now, and your application can’t be edited while it is being reviewed.')}
+          </p>
+          <div className="hero-actions">
+            <LinkButton to="/home" variant="secondary">
+              {t('Back to Home')}
+            </LinkButton>
+          </div>
         </div>
-        <h2>{t('We’re reviewing your details')}</h2>
-        <p>
-          {kyc.submittedAt
-            ? t(
-                'Thanks — we received your application on {date}. Verification usually takes a short while. We’ll email you as soon as there’s a decision. This page updates on its own.',
-                { date: formatDateTime(kyc.submittedAt) },
-              )
-            : t(
-                'Thanks. Verification usually takes a short while. We’ll email you as soon as there’s a decision. This page updates on its own.',
-              )}
-        </p>
-        <p className="small">
-          {t('Nothing needs your attention right now, and your application can’t be edited while it is being reviewed.')}
-        </p>
-        <div className="hero-actions">
-          <LinkButton to="/home" variant="secondary">
-            {t('Back to Home')}
-          </LinkButton>
-        </div>
-      </div>
-    </Card>
+      </Card>
+      {kyc.face?.required && <FaceStatusCard face={kyc.face} />}
+    </div>
   );
 }
 

@@ -21,6 +21,7 @@ import { countryName } from '../../lib/countries';
 import { msg, rich, t } from '../../i18n';
 import { sharedText, sideLabel } from '../onboarding/sharedTexts';
 import { ADMIN_KEY, approveVerification, documentUrl, rejectVerification, useVerification } from './api';
+import { FaceVerificationCard } from './FaceVerificationCard';
 import { KeyValues, KycBadge, PayoutBadge, StaffActionDialog } from './components';
 import { DOCUMENT_LABEL, MASKED_FIELDS, fieldLabel, formatBytes } from './labels';
 import { useAdminTitle } from './hooks';
@@ -111,6 +112,9 @@ export function VerificationDetailPage() {
     await qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
   };
   const country = v.country ? countryName(v.country) : null;
+  // The server refuses the approval too (409 face_required); the button says why instead of failing after the authenticator code.
+  const faceMissing = v.face.required && v.face.status !== 'recorded';
+  const showFace = v.face.required || v.face.status !== 'none' || v.country === 'BR';
 
   return (
     <>
@@ -138,7 +142,12 @@ export function VerificationDetailPage() {
                 <Button variant="danger" onClick={() => setDialog('reject')}>
                   {t('Reject')}
                 </Button>
-                <Button variant="primary" onClick={() => setDialog('approve')}>
+                <Button
+                  variant="primary"
+                  disabled={faceMissing}
+                  aria-describedby={faceMissing ? 'face-missing' : undefined}
+                  onClick={() => setDialog('approve')}
+                >
                   {t('Approve')}
                 </Button>
               </>
@@ -146,6 +155,12 @@ export function VerificationDetailPage() {
           >
             {t(
               'Approving unlocks live payments and approves the payout wallets added during verification. Each decision asks for a fresh authenticator code.',
+            )}
+            {faceMissing && (
+              <p id="face-missing" className="small">
+                {t('The face verification has not been recorded yet.')}{' '}
+                {t('You can approve once the person has recorded the video, or reject now.')}
+              </p>
             )}
           </Banner>
         )}
@@ -202,6 +217,8 @@ export function VerificationDetailPage() {
                 )}
               </CardBody>
             </Card>
+
+            {showFace && <FaceVerificationCard accountId={v.accountId} face={v.face} mayResend={mayDecide && pending} />}
 
             <section aria-label={t('Documents')} className="stack stack-2">
               <h2 className="adm-h2">{t('Documents')}</h2>

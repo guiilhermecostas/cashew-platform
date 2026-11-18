@@ -57,10 +57,22 @@ describe.each(DOCS)('legal page %s', (path, doc, version) => {
 });
 
 describe('legal content structure', () => {
-  it('has the required Terms sections (18) and Privacy sections (12)', () => {
+  it('has the required Terms sections (18) and Privacy sections (13)', () => {
     expect(TERMS.sections).toHaveLength(18);
-    expect(PRIVACY.sections).toHaveLength(12);
+    expect(PRIVACY.sections).toHaveLength(13);
     expect(TERMS.sections[16]!.blocks.map((b) => JSON.stringify(b)).join()).toContain(COMPANY.governingLaw);
+  });
+  it('the Privacy Policy explains the face verification video: what, why, who sees it, how long, and that no automatic matching is used', () => {
+    const text = JSON.stringify(PRIVACY.sections.find((s) => s.id === 'face-verification')!.blocks);
+    expect(text).toMatch(/e-mail that person a link that works for 5 minutes/);
+    expect(text).toMatch(/never the microphone/);
+    expect(text).toMatch(/member of our staff/);
+    expect(text).toMatch(/do not use any automatic facial recognition/);
+    expect(text).toMatch(/consent/);
+    expect(text).toMatch(/kept with the other identity-verification records/);
+    expect(text).not.toMatch(/SMS/);
+    expect(JSON.stringify(PRIVACY.sections.find((s) => s.id === 'data-we-collect')!.blocks)).toMatch(/video of your face/);
+    expect(PRIVACY_VERSION).toBe('2026-11-18');
   });
   it('the Terms oblige merchants to state the real product in the API description, and say what happens otherwise', () => {
     const text = JSON.stringify(TERMS.sections.find((s) => s.id === 'payments')!.blocks).replace(/\\"/g, '"'); // JSON escapes the quotes

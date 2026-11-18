@@ -37,3 +37,4 @@ export * from './team.js';
 export * from './chargebacks.js';
 export * from './reserves.js';
 export * from './reserve-summary.js';
+export * from './face-verification.js';

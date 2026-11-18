@@ -109,6 +109,19 @@ const EnvSchema = z.object({
   MAIL_REPLY_TO: emptyToUndefined(z.string().trim().max(320).optional()),
 
   /**
+   * Face verification of Brazilian accounts (ADR-0031): after the application is submitted, the person gets an e-mail with a link to a short recording.
+   * `on` by default (development and production); `off` by default when NODE_ENV=test (the tests that cover it switch it on). With `off`, Brazilian
+   * applications work exactly as before. The link travels by e-mail, so it only reaches people once the mail provider is configured and verified.
+   */
+  FACE_VERIFICATION: emptyToUndefined(
+    z
+      .string()
+      .refine((v) => v === 'on' || v === 'off', 'must be on or off')
+      .transform((v) => v as 'on' | 'off')
+      .optional(),
+  ),
+
+  /**
    * Staff console (ADR-0014): only these client addresses (comma-separated IPs / CIDR ranges) may use /api/admin; everybody else gets a plain 404.
    * Optional (empty = no restriction: the password and the authenticator code still protect it). Recommended in production.
    */
@@ -181,6 +194,8 @@ export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY' | 'PASSWORD_PEPP
   adminAllowedIps: string[];
   /** Present when MAIL_DRIVER=smtp (validated). */
   smtp?: SmtpConfig;
+  /** Whether the face verification is on (FACE_VERIFICATION; default on, off under NODE_ENV=test). */
+  faceVerification: boolean;
   stripe: { test: StripeModeConfig; live: StripeModeConfig };
 };
 
@@ -332,6 +347,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
           },
         }
       : {}),
+    faceVerification: (e.FACE_VERIFICATION ?? (e.NODE_ENV === 'test' ? 'off' : 'on')) === 'on',
     stripe: {
       test: {
         secretKey: e.STRIPE_TEST_SECRET_KEY,

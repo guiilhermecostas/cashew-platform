@@ -314,6 +314,17 @@ Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) block
 - **The merchant learns the total only:** no sale, date or percentage leaves the staff API; a test asserts the merchant response carries only currency and amount. Reads are scoped to the account.
 - **No surprises with refunds and chargebacks:** a sale with an open chargeback is never released on schedule; a lost chargeback draws on the reserve once, oldest first, up to its amount.
 
+## 22. Face verification ([ADR-0031](adr/0031-face-verification.md), [`face-verification.md`](face-verification.md))
+
+- **The link is the credential, and it lives in the URL fragment** (`/face#<token>`): browsers never send a fragment to a server, so the token is in no access log, no proxy log and is not fetched by e-mail link scanners; the page reads it and removes it from the address bar, then sends it only in the `x-face-token` header. 256 random bits; only the **SHA-256** is stored.
+- **One answer for every bad link** (unknown, malformed, replaced by a newer e-mail, expired, rejected application): `404 face_link_invalid`, after the same lookup. The lifetime (5 minutes from the send) is checked on every call; a recording succeeds **once** per link (a conditional UPDATE, so parallel uploads cannot both win).
+- **The public endpoints are narrow:** Origin enforced (only our page can post), no cookies needed, per-network rate limits, the upload byte budgets and free-space floor of the identity documents, the link and the size judged **before the body is read**, magic bytes compared with the declared type, `consent: true` required, a strict metadata schema.
+- **The recording is encrypted at rest** like the identity documents (a data key per file, wrapped under the key ring; destroyed on erasure), served to staff only through `kyc:review`, decrypted per request, `no-store`, `nosniff`, **audited** per viewing; no id from the request can reach another account's file (the file is found by account).
+- **The camera** is allowed only on `/face` (`Permissions-Policy: camera=(self)`; `camera=()` everywhere else), **the microphone never**; `/face` is `noindex`.
+- **The database enforces** the status machine, frozen columns, one live link and one recording per account, Brazilian accounts under review only, and has no DELETE for the application role.
+- **No secrets in the trail:** the audit entries, logs and error messages carry ids, sizes and categories only; a failed send logs the error class, never the address, the link or the transport's message.
+- **Not a biometric system:** no matching, no liveness claim anywhere in the product; people decide.
+
 ## 13. Acquirer keys (`/admin` › Acquirer)
 
 The payment provider's keys are the most valuable secret the console can change: whoever swaps them decides where card money goes. See [ADR-0019](adr/0019-acquirer-credentials.md) and [`acquirer.md`](acquirer.md).

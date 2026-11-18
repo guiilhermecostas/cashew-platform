@@ -37,11 +37,14 @@ export const kycDecisionMail = (to: string, name: string, approved: boolean, rea
 export const esc = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-/** Shared shell: Caju logo + "Cash.ew" wordmark, one card, a footer. Inline styles + tables so every mail client renders it. */
-export function shell(origin: string, title: string, body: string): string {
+/**
+ * Shared shell: Caju logo + "Cash.ew" wordmark, one card, a footer. Inline styles + tables so every mail client renders it. `opts.lang` and `opts.footer` are
+ * for the messages written in another language (the footer is trusted markup, never user input).
+ */
+export function shell(origin: string, title: string, body: string, opts: { lang?: string; footer?: string } = {}): string {
   const logo = `${origin}/email-logo.png`;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<html lang="${esc(opts.lang ?? 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#f4f4f5;-webkit-text-size-adjust:100%;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f4f5;"><tr><td align="center" style="padding:32px 16px;">
   <table role="presentation" width="480" cellspacing="0" cellpadding="0" style="width:100%;max-width:480px;">
@@ -55,7 +58,7 @@ export function shell(origin: string, title: string, body: string): string {
       ${body}
     </td></tr>
     <tr><td style="padding:16px 4px 0;font:400 12px/1.5 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#737373;">
-      Cash.ew will never ask you for your password, a full card number or a code by phone, chat or e-mail.<br>You received this message because someone used this address on Cash.ew.
+      ${opts.footer ?? 'Cash.ew will never ask you for your password, a full card number or a code by phone, chat or e-mail.<br>You received this message because someone used this address on Cash.ew.'}
     </td></tr>
   </table>
 </td></tr></table>

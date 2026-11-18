@@ -154,6 +154,14 @@ export const useStaffList = (enabled = true) =>
 export const documentUrl = (accountId: string, docId: string) =>
   `${ADMIN_BASE}/verifications/${enc(accountId)}/documents/${enc(docId)}/download`;
 
+/**
+ * The recording of a face verification (ADR-0031): a plain same-origin URL for `<video src>` (the browser sends the staff cookie and asks for ranges;
+ * the server decrypts while it streams and audits the view). Nothing is held in JS.
+ */
+export const faceVideoUrl = (accountId: string) => `${ADMIN_BASE}/verifications/${enc(accountId)}/face/video`;
+/** Sends the person a new e-mail with the link (the older link stops working). The server limits how often; its message says when to try again. */
+export const resendFaceEmail = (accountId: string) => adminPost(`/verifications/${enc(accountId)}/face/resend`, {});
+
 // ── decisions (each one needs a fresh authenticator code, see StaffActionDialog) ──
 export const approveVerification = (accountId: string) => adminPost(`/verifications/${enc(accountId)}/approve`, {});
 export const rejectVerification = (accountId: string, reason: string) => adminPost(`/verifications/${enc(accountId)}/reject`, { reason });

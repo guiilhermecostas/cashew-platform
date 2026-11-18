@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
 import { BusinessTypeSchema, CountrySchema, DocumentTypeSchema, KycStatusSchema } from './enums.js';
+import { FaceStateSchema } from './face-verification.js';
 import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
 import { PayoutAccountSchema } from './payout-accounts.js';
 import { birthDateSchema, nameSchema, optionalText, shortText } from './validators.js';
@@ -84,5 +85,7 @@ export const KycStateSchema = z.object({
   requiredDocuments: z.array(DocumentTypeSchema),
   /** The country's rules for the documents, one entry per slot, with how far the person is (what is accepted, what is chosen, what is missing). */
   documentRequirements: z.array(DocumentRequirementStateSchema),
+  /** The face verification of Brazilian applications (ADR-0031). Absent = nothing to do. */
+  face: FaceStateSchema.optional(),
 });
 export type KycStateDto = z.infer<typeof KycStateSchema>;

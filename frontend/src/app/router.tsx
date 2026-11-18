@@ -37,6 +37,8 @@ const kpiTab = (load: () => Promise<{ default: ComponentType }>) => {
 // Hosted checkout: public, loaded on demand (Stripe.js itself is fetched from js.stripe.com only when a payable session is shown).
 const CheckoutPage = lazy(() => import('../features/checkout/CheckoutPage'));
 const CompletePage = lazy(() => import('../features/checkout/CompletePage'));
+// Face verification capture page (the link of an e-mail, /face#<token>): public, no session, loaded on demand (ADR-0031).
+const FacePage = lazy(() => import('../features/face/FacePage'));
 // Legal pages: public, signed in or out, loaded on demand.
 const TermsPage = lazy(() => import('../features/legal/TermsPage'));
 const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
@@ -71,12 +73,14 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    // Customer-facing hosted checkout: public, outside the authenticated app and the auth split-screen.
+    // Customer-facing hosted checkout (and the e-mail capture page that shares its minimal shell): public, outside the authenticated app and the auth split-screen.
     element: <CheckoutLayout />,
     errorElement: <RouteError />,
     children: [
       { path: '/pay/:id', element: lazyPage(<CheckoutPage />) },
       { path: '/pay/:id/complete', element: lazyPage(<CompletePage />) },
+      // Opened from an e-mail, on a phone or a computer: the token travels in the address fragment; the page works without a session.
+      { path: '/face', element: lazyPage(<FacePage />) },
     ],
   },
   {

@@ -187,7 +187,7 @@ describe('an erasure request (account:anonymize)', () => {
     expect((await u.c.get('/api/auth/session')).status).toBe(200);
 
     const r = await anonymizeAccount(t.app.ctx, account);
-    expect(r).toEqual({ users: 1, documents: 2, apiKeysRevoked: 1, webhookEndpointsRemoved: 1 });
+    expect(r).toEqual({ users: 1, documents: 2, faceRecordings: 0, apiKeysRevoked: 1, webhookEndpointsRemoved: 1 });
 
     const user = (await t.admin.one<Record<string, string | null>>('SELECT * FROM users WHERE account_id = ?', account))!;
     expect(user).toMatchObject({

@@ -5,6 +5,8 @@ import { Banner, Button, PageHeader, PageSpinner, Stepper } from '../../componen
 import { useDocumentTitle } from '../../lib/hooks';
 import { useSession } from '../../lib/session';
 import { getKyc, kycKey } from './api';
+import { waitsForFace } from './faceState';
+import { FaceEmailDialog } from './FaceEmailDialog';
 import { BusinessStep } from './BusinessStep';
 import { DetailsStep } from './DetailsStep';
 import { DocumentsStep } from './DocumentsStep';
@@ -72,7 +74,8 @@ export function OnboardingPage() {
     queryKey: kycKey,
     queryFn: getKyc,
     staleTime: 0,
-    // In development KYC auto-approves a few seconds after submit; poll while we wait for a decision.
+    // In development KYC auto-approves a few seconds after submit; poll while we wait for a decision. The same poll (every 3 s, faster than the 5 s the
+    // face verification needs) is what flips the e-mail pop-up and the status card when the video arrives.
     refetchInterval: (query) => (query.state.data?.status === 'pending_review' ? 3000 : false),
   });
   const kyc = q.data;
@@ -82,7 +85,13 @@ export function OnboardingPage() {
     if (kyc && account && kyc.status !== account.kycStatus) void refresh();
   }, [kyc?.status, account?.kycStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = (k: KycStateDto) => qc.setQueryData(kycKey, k);
+  // The pop-up about the e-mail opens when a save TURNS the application into "in review" and the face video is still to come: that is the submit.
+  const [faceDialog, setFaceDialog] = useState(false);
+  const save = (k: KycStateDto) => {
+    const before = qc.getQueryData<KycStateDto>(kycKey);
+    qc.setQueryData(kycKey, k);
+    if (before?.status !== 'pending_review' && k.status === 'pending_review' && waitsForFace(k)) setFaceDialog(true);
+  };
 
   let body;
   if (q.isPending) body = <PageSpinner label={t('Loading your verification…')} />;
@@ -111,6 +120,7 @@ export function OnboardingPage() {
         subtitle={t('Confirm who you are to unlock live payments and payouts. Test mode works without it.')}
       />
       {body}
+      {kyc?.face && <FaceEmailDialog open={faceDialog} onClose={() => setFaceDialog(false)} face={kyc.face} />}
     </>
   );
 }

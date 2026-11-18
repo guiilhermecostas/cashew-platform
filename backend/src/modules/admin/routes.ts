@@ -27,6 +27,7 @@ import { staffPermissions } from './access.js';
 import { inviteRoutes } from './invites/routes.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
+import { faceVideoRoutes } from './face-routes.js';
 import { withdrawalRoutes } from './withdrawals-routes.js';
 import { chargebackAdminRoutes } from './chargebacks-routes.js';
 import { reserveAdminRoutes } from './reserves-routes.js';
@@ -135,6 +136,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
         .send(doc.data);
     },
   );
+  await app.register(faceVideoRoutes); // the recording and a new e-mail: ADR-0031
   app.post(
     '/verifications/:accountId/approve',
     { preHandler: guard('kyc:review', { stepUp: true }), config: lim(30, '1 minute') },

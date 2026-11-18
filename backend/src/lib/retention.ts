@@ -10,8 +10,8 @@ import { storagePath } from '../modules/kyc/documents.js';
  *    could otherwise grow the table without bound.
  *  - identity documents of accounts that never SUBMITTED their verification: removed (rows and files) after KYC_DRAFT_TTL_DAYS without a new upload.
  *    A person who started a verification and walked away does not leave an identity document on the disk for ever. Audited.
- *  - orphan files: an encrypted file on the disk that no row points at (a failed removal, a crash between the file and the row) is deleted, after a
- *    grace period so that an upload in flight is never touched.
+ *  - orphan files: an encrypted file on the disk that no row points at (an identity document or a face recording: a failed removal, a crash between the
+ *    file and the row) is deleted, after a grace period so that an upload in flight is never touched.
  *
  * Everything here is idempotent and safe to run on several instances at once.
  */
@@ -79,9 +79,13 @@ export async function sweepOrphanFiles(ctx: Ctx, now = Date.now()): Promise<numb
       continue;
     }
     const known = new Set(
-      (await ctx.db.all<{ storage_key: string }>('SELECT storage_key FROM kyc_documents WHERE account_id = ?', accountId)).map(
-        (r) => r.storage_key,
-      ),
+      (
+        await ctx.db.all<{ storage_key: string }>(
+          'SELECT storage_key FROM kyc_documents WHERE account_id = ? UNION ALL SELECT video_storage_key FROM face_verifications WHERE account_id = ? AND video_storage_key IS NOT NULL',
+          accountId,
+          accountId,
+        )
+      ).map((r) => r.storage_key),
     );
     for (const f of files) {
       if (known.has(f) || !/^[A-Za-z0-9_-]{20,64}\.enc$/.test(f)) continue;
@@ -90,6 +94,7 @@ export async function sweepOrphanFiles(ctx: Ctx, now = Date.now()): Promise<numb
         if (now - (await stat(path)).mtimeMs < ORPHAN_GRACE_MS) continue;
         // judged again right before removing: a row may have been written since the listing
         if (await ctx.db.one('SELECT 1 FROM kyc_documents WHERE account_id = ? AND storage_key = ?', accountId, f)) continue;
+        if (await ctx.db.one('SELECT 1 FROM face_verifications WHERE account_id = ? AND video_storage_key = ?', accountId, f)) continue;
         await rm(path, { force: true });
         removed++;
       } catch {

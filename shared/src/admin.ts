@@ -11,6 +11,7 @@ import {
   PAYMENT_METHODS,
 } from './enums.js';
 import { FEE_LIMITS, FeeCurrencySchema, FeeInstallmentsSchema, FeeMethodSchema, FixedAmountSchema, PercentBpsSchema } from './fees.js';
+import { AdminFaceSchema } from './face-verification.js';
 import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
 import { PayoutAccountStatusSchema } from './payout-accounts.js';
 import { FX_RATE_MAX_PPM, FX_RATE_MIN_PPM, PAUSE_MAX_HOURS, PAYOUT_FEE_MAX_USD, PAYOUT_LIMIT_BOUNDS, PAYOUT_MIN_MAX } from './payouts.js';
@@ -209,6 +210,10 @@ export const AdminOverviewSchema = z.object({
 export type AdminOverviewDto = z.infer<typeof AdminOverviewSchema>;
 
 // ── merchants ───────────────────────────────────────────────────────────────
+/** Values of the merchants list's `pending` filter. */
+export const ADMIN_PENDING_FILTERS = ['face', 'mfa', 'any'] as const;
+export type AdminPendingFilter = (typeof ADMIN_PENDING_FILTERS)[number];
+
 export const AdminListMerchantsQuerySchema = z
   .object({
     q: searchText.optional(),
@@ -218,11 +223,26 @@ export const AdminListMerchantsQuerySchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((v) => (v === undefined ? undefined : v === 'true')),
+    /** Brazilian accounts to chase: `face` = face verification pending, `mfa` = no authenticator, `any` = either of the two. See `AdminPendingSchema`. */
+    pending: z.enum(ADMIN_PENDING_FILTERS).optional(),
     limit: limit(),
     cursor,
   })
   .strict();
 export type AdminListMerchantsQuery = z.infer<typeof AdminListMerchantsQuerySchema>;
+
+/**
+ * What a Brazilian account still owes, for staff to chase (ADR-0031). Only Brazilian accounts are ever pending.
+ *  - `face`: the application waits for review and the latest face verification of it is not recorded: `not_sent` (no e-mail yet), `sent` (link valid, not
+ *    opened), `opened` (link opened, not recorded) or `expired` (the link no longer works). `null` = nothing pending (also: the feature is off, an
+ *    application that is not under review, accounts approved before the feature existed).
+ *  - `mfa`: the owner has no authenticator enabled, whatever the verification status.
+ */
+export const AdminPendingSchema = z.object({
+  face: z.enum(['sent', 'opened', 'expired', 'not_sent']).nullable(),
+  mfa: z.boolean(),
+});
+export type AdminPendingDto = z.infer<typeof AdminPendingSchema>;
 
 export const AdminMerchantSchema = z.object({
   accountId: z.string(),
@@ -233,6 +253,7 @@ export const AdminMerchantSchema = z.object({
   /** Set while the account is blocked (ADR-0016). */
   blockedAt: IsoDate.nullable(),
   owner: AdminOwnerSchema,
+  pending: AdminPendingSchema,
 });
 export type AdminMerchantDto = z.infer<typeof AdminMerchantSchema>;
 export const AdminMerchantPageSchema = paginated(AdminMerchantSchema);
@@ -364,6 +385,8 @@ export const AdminVerificationDetailSchema = AdminVerificationItemSchema.extend(
   documentChecklist: z.array(DocumentRequirementStateSchema),
   payoutAccounts: z.array(AdminPayoutAccountSchema),
   ownerDetail: AdminOwnerSchema,
+  /** The face verification (Brazil only, ADR-0031): its state and what the recording contains. */
+  face: AdminFaceSchema,
 });
 export type AdminVerificationDetailDto = z.infer<typeof AdminVerificationDetailSchema>;
 

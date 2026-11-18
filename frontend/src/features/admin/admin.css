@@ -482,3 +482,14 @@
   padding-left: 12px;
   border-left: 2px solid var(--border);
 }
+
+/* ── face verification (ADR-0031): the recording a reviewer plays; a portrait phone video, so it is not stretched across the page ── */
+.adm-face-video {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  max-height: 60vh;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}

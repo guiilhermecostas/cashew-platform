@@ -59,7 +59,7 @@ describe('the table covers every route', () => {
 
   it('an unknown route is owner-only (fail closed), and only these prefixes are public', () => {
     expect(policyOf('GET', '/api/brand-new-thing')).toEqual({ policy: 'owner', how: 'default' });
-    expect([...PUBLIC_PREFIXES]).toEqual(['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/']);
+    expect([...PUBLIC_PREFIXES]).toEqual(['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/', '/api/face/']);
     expect(isPublicApiPath('/api/authors')).toBe(false); // a prefix match is on the slash: `/api/auth/` is not `/api/authors`
     expect(isPublicApiPath('/api/account/password')).toBe(false);
   });

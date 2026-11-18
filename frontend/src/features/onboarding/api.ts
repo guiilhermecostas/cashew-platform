@@ -19,6 +19,11 @@ export const deleteDocument = (id: string) => del(`/api/kyc/documents/${encodeUR
 export const addPayoutAccount = (body: PayoutAccountRequestBody) => post('/api/kyc/payout-accounts', body, { schema: KycStateSchema });
 export const deletePayoutAccount = (id: string) => del(`/api/kyc/payout-accounts/${encodeURIComponent(id)}`, { schema: KycStateSchema });
 export const submitKyc = () => post('/api/kyc/submit', {}, { schema: KycStateSchema });
+/**
+ * A new e-mail with a new link (the older one stops working). The server answers when it is allowed (cooldown, hourly and daily limits); the caller
+ * reads the state again afterwards, so nothing depends on the shape of the answer.
+ */
+export const resendFaceEmail = () => post('/api/kyc/face/resend', {});
 export const resendVerificationEmail = () => post('/api/auth/verify-email/resend', {}, { schema: OkSchema });
 export const documentDownloadUrl = (id: string) => `/api/kyc/documents/${encodeURIComponent(id)}/download`;
 

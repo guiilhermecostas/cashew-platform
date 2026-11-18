@@ -260,6 +260,45 @@ export async function reencryptAll(db: Db, env: ReencryptEnv, opts: ReencryptOpt
     log(`${rep.target}: ${rep.scanned} to do, ${rep.rewritten} rewritten, ${rep.failed} failed, ${rep.remaining} left`);
   }
 
+  // ── face-verification recordings (ADR-0031): the wrapped data key only (they were always envelope-encrypted, there is no legacy file) ─────────
+  {
+    const rep: TargetReport = { target: 'face_verifications.video_dek_enc', scanned: 0, rewritten: 0, failed: 0, remaining: 0 };
+    let after = '';
+    for (;;) {
+      const rows = await db.all<Row>(
+        'SELECT id, video_dek_enc FROM face_verifications WHERE video_dek_enc IS NOT NULL AND video_dek_enc NOT LIKE ? AND id > ? ORDER BY id LIMIT ?',
+        like,
+        after,
+        batch,
+      );
+      if (rows.length === 0) break;
+      for (const r of rows) {
+        after = String(r.id);
+        rep.scanned++;
+        if (opts.dryRun) continue;
+        try {
+          const res = await db.run(
+            'UPDATE face_verifications SET video_dek_enc = ? WHERE id = ? AND video_dek_enc = ?',
+            rewrapDek(ring, String(r.video_dek_enc), String(r.id)),
+            String(r.id),
+            String(r.video_dek_enc),
+          );
+          if (res.changes === 1) rep.rewritten++;
+        } catch {
+          rep.failed++;
+        }
+      }
+    }
+    rep.remaining = Number(
+      (await db.one<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM face_verifications WHERE video_dek_enc IS NOT NULL AND video_dek_enc NOT LIKE ?',
+        like,
+      ))!.n,
+    );
+    reports.push(rep);
+    log(`${rep.target}: ${rep.scanned} to do, ${rep.rewritten} rewritten, ${rep.failed} failed, ${rep.remaining} left`);
+  }
+
   // ── what cannot be migrated: legacy recovery codes (hashed without a key; they stay valid until used) ─────────────────────────────
   const legacyCodes = Number(
     (await db.one<{ n: number }>("SELECT COUNT(*) AS n FROM mfa_backup_codes WHERE used_at IS NULL AND code_hash NOT LIKE 'h2:%'"))!.n,

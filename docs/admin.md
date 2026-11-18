@@ -111,6 +111,12 @@ values before and after. They apply to withdrawals requested **after** the chang
 latest security-relevant events (type, time, IP). **Payments** lists sales across all merchants (live by default), filterable by status, currency, date range and merchant, and searchable by payment id,
 customer e-mail, merchant e-mail or account id.
 
+**Pending items of Brazilian accounts** (`merchants:read`; [face-verification.md](face-verification.md)). To chase Brazilian merchants, the **Merchants** list has a **Pending** column and a **Pending** filter (All merchants / Pending face
+verification / Pending 2FA / Pending face or 2FA). The badges, shown in the list and in the merchant's page header, are: **Face: waiting** (e-mail sent, link not opened), **Face: link opened** (not recorded), **Face: link expired**,
+**Face: e-mail not sent** (under review but no e-mail went out, for example submitted before the feature was switched on) and **2FA** (the owner has no authenticator, whatever the verification status). Face is pending only while the
+application is **under review** and its latest verification is not recorded (accounts approved before the feature are not pending, and nothing is face-pending with `FACE_VERIFICATION=off`). Only Brazilian accounts are ever
+pending. The owner's e-mail is in the row; the list shows statuses only (no video, link or phone), and viewing it is not audited, like the rest of the list.
+
 **Blocking a merchant** (`reviewer`, `admin`; design: [ADR-0016](adr/0016-account-blocking.md)). On a merchant's page, **Account status** shows Active or Blocked (since when, by whom, and the internal note).
 **Block account** asks for a note (required, max 300 characters, **for the team only**: the merchant is never told it) and a fresh authenticator code, and e-mails the merchant. **Unblock account** needs the
 code and a confirmation. The list can be filtered to **Blocked only** and shows a **Blocked** badge; the overview counts blocked merchants. Blocking twice (or unblocking an active account) changes nothing.

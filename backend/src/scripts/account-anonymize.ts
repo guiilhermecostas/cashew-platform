@@ -20,7 +20,7 @@ const { ctx, close } = await openCtx({ allowProduction: true });
 try {
   const r = await anonymizeAccount(ctx, values.account, { force: !!values.force });
   console.log(
-    `Anonymized ${values.account}: ${r.users} user(s), ${r.documents} document(s) removed, ${r.apiKeysRevoked} API key(s) revoked, ${r.webhookEndpointsRemoved} webhook endpoint(s) removed. The account is blocked.`,
+    `Anonymized ${values.account}: ${r.users} user(s), ${r.documents} document(s) and ${r.faceRecordings} face recording(s) removed, ${r.apiKeysRevoked} API key(s) revoked, ${r.webhookEndpointsRemoved} webhook endpoint(s) removed. The account is blocked.`,
   );
 } catch (e) {
   console.error(`Could not anonymize the account: ${e instanceof Error ? e.message : 'unknown error'}`);

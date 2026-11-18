@@ -4,6 +4,7 @@ import balances from './balances';
 import chargebacks from './chargebacks';
 import checkout from './checkout';
 import developers from './developers';
+import face from './face';
 import home from './home';
 import kpi from './kpi';
 import messages from './messages';
@@ -37,6 +38,7 @@ const catalogue: Catalogue = {
   ...chargebacks,
   ...checkout,
   ...developers,
+  ...face,
   ...notifications,
   ...messages,
 };

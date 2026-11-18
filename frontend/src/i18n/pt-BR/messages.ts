@@ -9,6 +9,30 @@ import type { Catalogue } from '../runtime';
  */
 const catalogue: Catalogue = {
   // ── Messages the API and the shared schemas produce (English as the server writes it; a {placeholder} stands for a value) ──
+  // ── Face verification (ADR-0031) ──
+  'A step ends after it starts': 'Cada etapa termina depois de começar',
+  'Only an application that is under review can get a new e-mail.': 'Só uma solicitação em análise pode receber um novo e-mail.',
+  'Please wait a moment before asking for another e-mail.': 'Aguarde um instante antes de pedir outro e-mail.',
+  'Send the recording as video/webm or video/mp4.': 'Envie a gravação como video/webm ou video/mp4.',
+  'There is no recording for this application.': 'Não há gravação para esta solicitação.',
+  'The face verification does not apply to this account.': 'A verificação facial não se aplica a esta conta.',
+  'The face verification has not been recorded yet.': 'A verificação facial ainda não foi gravada.',
+  'The face verification is not available.': 'A verificação facial não está disponível.',
+  'The face verification was already recorded.': 'A verificação facial já foi gravada.',
+  'The recording details are not valid.': 'Os dados da gravação não são válidos.',
+  'The recording does not match the steps that were asked.': 'A gravação não corresponde às etapas pedidas.',
+  'The recording is empty.': 'A gravação está vazia.',
+  'The recording is not a valid video.': 'A gravação não é um vídeo válido.',
+  'The recording is too large.': 'A gravação é grande demais.',
+  'The steps are not in the expected order': 'As etapas não estão na ordem esperada',
+  'The verification is not waiting for review.': 'A verificação não está aguardando análise.',
+  'There is no e-mail address on file to send the link to.': 'Não há um endereço de e-mail cadastrado para enviar o link.',
+  'This link is not valid or has expired.': 'Este link não é válido ou expirou.',
+  'This recording was already sent. You can close this page.': 'Esta gravação já foi enviada. Você pode fechar esta página.',
+  'Too many e-mails were sent for this application. Please try again in a while.':
+    'Foram enviados e-mails demais para esta solicitação. Tente novamente daqui a pouco.',
+  'We could not send the e-mail. Please try again in a moment.': 'Não foi possível enviar o e-mail. Tente novamente em instantes.',
+  'Your consent is needed to send the recording.': 'Precisamos do seu consentimento para enviar a gravação.',
   'A request with this Idempotency-Key is still being processed.': 'Uma requisição com este Idempotency-Key ainda está sendo processada.',
   'Add a payout wallet in Settings > Payouts and choose it before requesting a withdrawal.':
     'Adicione uma carteira em Configurações > Saques e escolha-a antes de solicitar um saque.',

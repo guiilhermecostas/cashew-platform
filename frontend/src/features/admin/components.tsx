@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import type { KycStatus, PayoutAccountStatus, PayoutStatus } from '@cashew/shared';
+import type { AdminPendingDto, KycStatus, PayoutAccountStatus, PayoutStatus } from '@cashew/shared';
 import { Link } from 'react-router-dom';
 import {
   Avatar,
@@ -21,10 +21,30 @@ import { ErrorState } from '../../components/ui/ErrorState';
 import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useDebouncedCallback, useSubmit } from '../../lib/hooks';
-import { KYC_LABEL, KYC_TONE, PAYOUT_LABEL, PAYOUT_TONE, WITHDRAWAL_LABEL, WITHDRAWAL_TONE } from './labels';
+import {
+  KYC_LABEL,
+  KYC_TONE,
+  PAYOUT_LABEL,
+  PENDING_FACE_LABEL,
+  PENDING_FACE_TONE,
+  PENDING_MFA_LABEL,
+  PAYOUT_TONE,
+  WITHDRAWAL_LABEL,
+  WITHDRAWAL_TONE,
+} from './labels';
 import { useStaff } from './session';
 
 export const KycBadge = ({ status }: { status: KycStatus }) => <Badge tone={KYC_TONE[status]}>{t(KYC_LABEL[status])}</Badge>;
+/** What a Brazilian account still owes (face verification, authenticator): small text badges, nothing at all when nothing is pending. */
+export function PendingBadges({ pending }: { pending: AdminPendingDto }) {
+  if (!pending.face && !pending.mfa) return null;
+  return (
+    <>
+      {pending.face && <Badge tone={PENDING_FACE_TONE[pending.face]}>{t(PENDING_FACE_LABEL[pending.face])}</Badge>}
+      {pending.mfa && <Badge tone="warn">{t(PENDING_MFA_LABEL)}</Badge>}
+    </>
+  );
+}
 export const PayoutBadge = ({ status }: { status: PayoutAccountStatus }) => (
   <Badge tone={PAYOUT_TONE[status]}>{t(PAYOUT_LABEL[status])}</Badge>
 );

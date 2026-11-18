@@ -57,6 +57,7 @@ export const merchant = (over: Record<string, unknown> = {}) => ({
     lastLoginAt: '2026-04-01T08:00:00.000Z',
     createdAt: '2026-03-01T10:00:00.000Z',
   },
+  pending: { face: null, mfa: false },
   ...over,
 });
 
@@ -83,6 +84,20 @@ const rule = (slot: (typeof DE_COMPANY_RULES)[number]['slot']) => {
 };
 const REGISTRATION_RULE = rule('company_registration');
 const IDENTITY_RULE = rule('identity_document');
+
+/** The face verification of a verification detail (ADR-0031): by default, an application of a country that does not need it. */
+export const faceVerification = (over: Record<string, unknown> = {}) => ({
+  required: false,
+  status: 'none',
+  emailMasked: null,
+  sentAt: null,
+  openedAt: null,
+  recordedAt: null,
+  expiresAt: null,
+  sends: 0,
+  video: null,
+  ...over,
+});
 
 export const verificationDetail = (over: Record<string, unknown> = {}) => ({
   accountId: 'acct_merchant_0000001',
@@ -114,6 +129,7 @@ export const verificationDetail = (over: Record<string, unknown> = {}) => ({
   ],
   payoutAccounts: [payoutAccount()],
   ownerDetail: merchant().owner,
+  face: faceVerification(),
   ...over,
 });
 

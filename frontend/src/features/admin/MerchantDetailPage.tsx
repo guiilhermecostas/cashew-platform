@@ -20,7 +20,7 @@ import { rich, t, tn } from '../../i18n';
 import { MethodCell } from '../payments/MethodLogo';
 import { StatusBadge } from '../payments/meta';
 import { useMerchant } from './api';
-import { KeyValues, KycBadge, PayoutBadge, Person } from './components';
+import { KeyValues, KycBadge, PayoutBadge, PendingBadges, Person } from './components';
 import { AccountStatusCard } from './AccountStatusCard';
 import { MerchantPayoutTerms } from './MerchantPayoutTerms';
 import { MerchantReserveCard } from './MerchantReserveCard';
@@ -99,6 +99,7 @@ export function MerchantDetailPage() {
           <>
             {m.blockedAt && <Badge tone="bad">{t('Blocked')}</Badge>}
             <KycBadge status={m.kycStatus} />
+            <PendingBadges pending={m.pending} />
             {can('chargebacks:read') && (
               <LinkButton to={`/admin/chargebacks?accountId=${encodeURIComponent(m.accountId)}`}>{t('Chargebacks')}</LinkButton>
             )}

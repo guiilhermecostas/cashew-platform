@@ -35,6 +35,14 @@ export const serializeCsp = (d: Record<string, string[]>) =>
     .map(([k, v]) => (v.length ? `${k} ${v.join(' ')}` : k))
     .join('; ');
 
+/**
+ * Everything is denied, except that the face-verification page (`/face`, ADR-0031) may use the camera of its own origin. The microphone is never allowed:
+ * the page asks for video only. The `/face` match is exact on the path (or `/face/…`), never a prefix of another word.
+ */
+const FACE_PAGE = /^\/face(\/|$)/;
+export const permissionsPolicy = (path: string): string =>
+  `camera=${FACE_PAGE.test(path) ? '(self)' : '()'}, microphone=(), geolocation=(), payment=(), usb=()`;
+
 const NO_STORE_PATHS = new Set(['/healthz', '/readyz']);
 
 /**
@@ -57,7 +65,7 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
   });
   app.addHook('onSend', async (req, reply) => {
     const path = req.url.split('?')[0]!;
-    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    reply.header('permissions-policy', permissionsPolicy(path));
     reply.header('x-request-id', req.id);
     if (env.isProd && req.protocol === 'https')
       reply.header(
@@ -70,7 +78,9 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
     // The staff console is not for search engines (its API answers must not be indexed or cached either).
     // Judged by the matched route as well as by the request line: a percent-escaped spelling (`/%61pi/…`) reaches the same handlers.
     const routeUrl = req.routeOptions?.url ?? '';
-    if (/^\/(api\/)?admin(\/|$)/.test(path) || /^\/api\/admin(\/|$)/.test(routeUrl)) reply.header('x-robots-tag', 'noindex, nofollow');
+    // The face-verification page is reached from a private e-mail link only: never indexed.
+    if (FACE_PAGE.test(path) || /^\/(api\/)?admin(\/|$)/.test(path) || /^\/api\/admin(\/|$)/.test(routeUrl))
+      reply.header('x-robots-tag', 'noindex, nofollow');
     if (isMachinePath(req.url) || isMachinePath(routeUrl) || NO_STORE_PATHS.has(path)) {
       reply.header('cache-control', 'no-store');
       reply.header('pragma', 'no-cache');

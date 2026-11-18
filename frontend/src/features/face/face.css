@@ -1,0 +1,146 @@
+/* The public capture page (/face): mobile first, light, no decoration. Tokens only; nothing wider than the screen at 320px. */
+.face-card {
+  width: 100%;
+  max-width: 440px;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-5);
+  padding: var(--sp-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.face-card h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.face-card h1:focus {
+  outline: none;
+}
+.face-card h2 {
+  margin: 0;
+  font-size: var(--font-base);
+}
+.face-card p {
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.face-card ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: var(--sp-3);
+  color: var(--text-2);
+}
+.face-card li {
+  overflow-wrap: anywhere;
+}
+.face-card .btn {
+  min-height: 40px; /* a finger, not a cursor */
+}
+.face-msg {
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.face-msg-bad {
+  border-color: var(--bad);
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.face-msg-good {
+  border-color: var(--good);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.face-small {
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.face-actions {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.face-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 60vh;
+  overflow: hidden;
+  background: #101010;
+  border-radius: var(--radius);
+}
+.face-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* a mirror: moving left looks like moving left. The recording itself is NOT mirrored. */
+}
+.face-pill {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+.face-pill::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.face-pill[data-recording='true'] {
+  background: var(--bad);
+  color: var(--on-bad);
+}
+.face-pill[data-recording='true']::before {
+  background: var(--on-bad);
+}
+
+.face-guide {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  min-height: 44px;
+}
+.face-instruction {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.face-arrow {
+  display: inline-block;
+  min-width: 1.2em;
+  color: var(--accent-text);
+}
+.face-count {
+  font-size: 32px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+.face-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--brand);
+}

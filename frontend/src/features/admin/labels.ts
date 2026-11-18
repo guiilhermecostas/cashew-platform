@@ -1,5 +1,6 @@
 import {
   PAYOUT_NETWORK_META,
+  type AdminPendingDto,
   type KycStatus,
   type PayoutAccountStatus,
   type PayoutNetwork,
@@ -24,6 +25,17 @@ export const KYC_TONE: Record<KycStatus, Tone> = {
   approved: 'good',
   rejected: 'bad',
 };
+
+/** What a Brazilian account still owes (merchants list and page). The face states are the API's `pending.face` values. */
+type PendingFace = NonNullable<AdminPendingDto['face']>;
+export const PENDING_FACE_LABEL: Record<PendingFace, string> = {
+  sent: msg('Face: waiting'),
+  opened: msg('Face: link opened'),
+  expired: msg('Face: link expired'),
+  not_sent: msg('Face: e-mail not sent'),
+};
+export const PENDING_FACE_TONE: Record<PendingFace, Tone> = { sent: 'info', opened: 'info', expired: 'warn', not_sent: 'warn' };
+export const PENDING_MFA_LABEL = msg('2FA');
 
 export const PAYOUT_LABEL: Record<PayoutAccountStatus, string> = {
   in_review: msg('In review'),

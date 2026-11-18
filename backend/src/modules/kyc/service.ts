@@ -25,6 +25,7 @@ import {
 } from '../payout-accounts/accounts.js';
 import { approveWizardPayoutAccounts } from '../payout-accounts/review.js';
 import { checklistOf, DOC_COLUMNS, documentsComplete, rulesOf, slotsOf, toDocumentDto, type DocRow } from './requirements.js';
+import { faceStateOf, supersedeLiveLinks } from '../face-verification/state.js';
 import { systemNotify } from '../notifications/system.js';
 import { accountRecipients } from '../team/access.js';
 
@@ -169,6 +170,7 @@ export async function buildKycState(ctx: Ctx, accountId: string): Promise<KycSta
     payoutAccounts: banks.map(toPayoutAccountDto),
     requiredDocuments: required,
     documentRequirements: checklistOf(a, docs),
+    face: await faceStateOf(ctx, a),
   };
 }
 
@@ -264,6 +266,7 @@ export async function rejectKyc(
       accountId,
     );
     if (r.changes !== 1) throw new AppError('kyc_invalid_state', 'Only applications that are under review can be rejected.', 409);
+    await supersedeLiveLinks(ctx, accountId); // a face-verification link must not outlive the decision
     await ctx.audit.record(
       via === 'review' && reviewerId !== null ? 'admin.kyc.rejected' : 'kyc.rejected',
       { accountId },

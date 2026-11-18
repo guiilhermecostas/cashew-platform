@@ -12,6 +12,8 @@ export const ADMIN_ROUTES: [string, string, (typeof STAFF_PERMISSIONS)[number]][
   ['GET', '/api/admin/verifications', 'kyc:review'],
   ['GET', '/api/admin/verifications/:acct', 'kyc:review'],
   ['GET', '/api/admin/verifications/:acct/documents/:doc/download', 'kyc:review'],
+  ['GET', '/api/admin/verifications/:acct/face/video', 'kyc:review'],
+  ['POST', '/api/admin/verifications/:acct/face/resend', 'kyc:review'],
   ['POST', '/api/admin/verifications/:acct/approve', 'kyc:review'],
   ['POST', '/api/admin/verifications/:acct/reject', 'kyc:review'],
   ['GET', '/api/admin/payout-accounts', 'payout_accounts:read'],

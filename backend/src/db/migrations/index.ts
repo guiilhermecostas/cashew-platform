@@ -15,6 +15,7 @@ import { m0015 } from './0015_team.js';
 import { m0016 } from './0016_webhook_logs.js';
 import { m0017 } from './0017_chargebacks.js';
 import { m0018 } from './0018_reserves.js';
+import { m0019 } from './0019_face_verification.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -35,4 +36,5 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0016_webhook_logs', sql: m0016 },
   { id: '0017_chargebacks', sql: m0017 },
   { id: '0018_reserves', sql: m0018 },
+  { id: '0019_face_verification', sql: m0019 },
 ];

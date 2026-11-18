@@ -37,6 +37,7 @@ import { isMachinePath, registerWeb } from './plugins/web.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { accountRoutes } from './modules/account/routes.js';
 import { kycRoutes } from './modules/kyc/routes.js';
+import { faceRoutes } from './modules/face-verification/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { StaffSessionService } from './modules/admin/session.js';
 import { payoutAccountRoutes } from './modules/payout-accounts/routes.js';
@@ -232,6 +233,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(reserveRoutes);
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
   await app.register(kycRoutes, { prefix: '/api/kyc' });
+  await app.register(faceRoutes, { prefix: '/api/face' }); // public: the link in the e-mail (ADR-0031)
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });
   await app.register(paymentRoutes, { prefix: '/api' });
   await app.register(kpiRoutes, { prefix: '/api/kpi' });

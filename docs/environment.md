@@ -73,6 +73,14 @@ with a hint (no secrets) and **`/readyz` answers 503 until it works**, so a depl
 trouble only shows as `"mail":"degraded"` (still 200): a provider outage must not make the platform restart the service. The queue lives in memory: a crash loses messages
 that were not delivered yet (the user can ask for a new code).
 
+### Face verification (Brazil)
+
+| Name                | Required in production? | What it does                                                                                                                                                                                                                                                                | Typical value |
+| ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `FACE_VERIFICATION` | no (default `on`)       | `on`: after a Brazilian KYC application is submitted the person gets an e-mail with a 5-minute link to record a short video, and staff cannot approve before it exists. `off`: Brazilian KYC works as before. Default `off` when `NODE_ENV=test`. Anything else is refused. | `on`          |
+
+The link travels by **e-mail**, through the mailer above: it reaches people only once the mail provider is configured and the sender domain verified (SPF/DKIM). Needs migration `0019`. See [`face-verification.md`](face-verification.md).
+
 ### Staff console
 
 | Name                   | Required?                 | What it does                                                                                                                                                                                                                           | Typical value                  | Security notes                                                                                                                                                                 |

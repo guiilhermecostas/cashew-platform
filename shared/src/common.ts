@@ -62,6 +62,16 @@ export const ERROR_CODES = [
   'mbway_phone_invalid',
   'mbway_tax_id_invalid',
   'mbway_currency_must_be_eur',
+  /** Face verification (ADR-0031). The link in the e-mail is unknown, expired, replaced or malformed: one answer for all of them, so it reveals nothing. */
+  'face_link_invalid',
+  /** Staff cannot approve a Brazilian application before its face recording exists. */
+  'face_required',
+  /** The recording of this verification already exists (one per link), or there is nothing left to send. */
+  'face_already_recorded',
+  /** Face verification is not switched on (FACE_VERIFICATION=off) or does not apply to this account. */
+  'face_unavailable',
+  /** The mail transport did not accept the message with the link. Safe to try again. */
+  'face_mail_failed',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -4,6 +4,23 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Staff console: Brazilian accounts with pending items
+
+- **Merchants list**: a **Pending** column and filter show which Brazilian accounts still owe the face verification (**Face: waiting / link opened / link expired / e-mail not sent**) and/or the authenticator (**2FA**), to chase them. The same badges appear in the merchant's page header. Portuguese translated.
+- **API**: `GET /api/admin/merchants?pending=face|mfa|any` (a SQL condition: works with `q`, `kycStatus`, `blocked` and the cursor) and `pending: { face, mfa }` in every merchant of the list and of the detail (statuses only). Same permission as the list (`merchants:read`); a list view is not audited.
+- **Rules**: face is pending only while the application is under review and the latest verification of that submission is not recorded (accounts approved before the feature, other countries and `FACE_VERIFICATION=off` are never face-pending); 2FA is pending for any Brazilian account whose owner has no authenticator.
+- **No migration**: the lookup uses the existing index `idx_face_account`.
+
+### Face verification for Brazilian accounts ([ADR-0031](docs/adr/0031-face-verification.md), [`docs/face-verification.md`](docs/face-verification.md))
+
+- **After a Brazilian KYC application is submitted, the person gets an e-mail (Portuguese) with a link that works for 5 minutes.** It opens a page that records a short guided video (look to one side, to the other, smile). Staff watch it next to the documents (with buttons that jump to each movement) and **cannot approve before it exists** (`409 face_required`); they can always reject. A new submission after a rejection starts a new verification.
+- **A recording reviewed by people, not an automatic check.** No matching, no liveness claim.
+- **Switch:** `FACE_VERIFICATION=on|off` (default `on`, `off` under `NODE_ENV=test`); with `off`, Brazilian KYC works as before. The link is sent by the platform's mailer, so it needs the mail provider configured and verified.
+- **Security:** token in the URL fragment (never in a log), stored only as a SHA-256, 5-minute life checked on every call, one recording per link, one uniform answer for every invalid link, magic-byte and size checks before the body is read, consent required, resend cooldown (60 s) and 5 per hour; the video is envelope-encrypted like the identity documents, streamed to staff with `Range`, audited, erased with the account and re-wrapped by `crypto:reencrypt`. `Permissions-Policy` allows the camera only on `/face`; the microphone never.
+- **Database:** migration **`0019_face_verification`** (new table `face_verifications`, RLS, guard trigger, no DELETE). Apply it before the deploy.
+- **API:** `POST /api/face/open`, `POST /api/face/video` (public, token header); `POST /api/kyc/face/resend`; `GET /api/admin/verifications/:id/face/video`, `POST /api/admin/verifications/:id/face/resend`; `face` in the KYC state and in the verification detail. New error codes `face_link_invalid`, `face_required`, `face_already_recorded`, `face_unavailable`, `face_mail_failed`.
+- **Applications already waiting for review** (Brazil) have no verification: staff send the e-mail from the console before they can approve.
+
 ### Staff console in Portuguese
 
 - **The staff console has the same language switch as the merchant dashboard** (chip beside the person in the account menu): English and Português (Brasil), remembered in the browser. Every screen, dialog, label and the staff API's error messages are translated; ids, API terms, typed confirmation words (`LOCK`) and data stay as they are.

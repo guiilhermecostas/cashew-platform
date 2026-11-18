@@ -12,6 +12,8 @@ import {
 import { AppError, Errors, parse } from '../../lib/errors.js';
 import { UploadGuard } from '../../lib/upload-guard.js';
 import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
+import { faceRequiredFor } from '../face-verification/state.js';
+import { sendFaceLink } from '../face-verification/service.js';
 import { readDocument, removeDocument, storeDocument } from './documents.js';
 import {
   addPayoutAccount,
@@ -187,6 +189,22 @@ export async function kycRoutes(app: FastifyInstance) {
     await submitKyc(ctx, accountId);
     await audit.record('kyc.submitted', actorOf(req));
     if (env.KYC_AUTO_APPROVE && !env.isProd) scheduleAutoApprove(ctx, accountId, timers);
+    // Brazilian applications also need the face recording (ADR-0031): the e-mail goes to the person who submits. The application is already
+    // submitted, so a provider problem never undoes it: the failure is logged and audited by the service and the person can ask for another e-mail.
+    if (faceRequiredFor(ctx, await loadAccount(ctx, accountId))) {
+      try {
+        await sendFaceLink(ctx, { accountId, via: 'submit', userId: req.auth!.user.id, actor: actorOf(req) });
+      } catch (e) {
+        if (!(e instanceof AppError)) req.log.error({ err: e }, 'face verification could not be started');
+      }
+    }
+    return state(accountId);
+  });
+
+  // A new e-mail (the previous link stops working). The service enforces the cooldown and the hourly limit.
+  app.post('/face/resend', { preHandler: requireNotBlocked, config: lim(20, '1 hour') }, async (req) => {
+    const accountId = req.auth!.account.id;
+    await sendFaceLink(ctx, { accountId, via: 'merchant', actor: actorOf(req) });
     return state(accountId);
   });
 }

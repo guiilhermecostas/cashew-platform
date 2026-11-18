@@ -21,8 +21,8 @@ export type RoutePolicy = 'self' | 'owner' | { all: readonly TeamPermission[] } 
 
 const all = (...p: TeamPermission[]): RoutePolicy => ({ all: p });
 
-/** Routes that do not belong to the signed-in team member's account at all (sign-in, the hosted checkout, unsubscribe links, the dev mailbox). */
-export const PUBLIC_PREFIXES = ['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/'] as const;
+/** Routes that do not belong to the signed-in team member's account at all (sign-in, the hosted checkout, unsubscribe links, the face-verification link, the dev mailbox). */
+export const PUBLIC_PREFIXES = ['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/', '/api/face/'] as const;
 
 /** `METHOD /full/route/pattern` → who may call it. The pattern is the one Fastify matched (`:id` placeholders), without a trailing slash. */
 export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
@@ -103,6 +103,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'GET /api/kyc/documents/:id/download': all('verification:manage'),
   'DELETE /api/kyc/documents/:id': all('verification:manage'),
   'POST /api/kyc/submit': all('verification:manage'),
+  'POST /api/kyc/face/resend': all('verification:manage'),
   'POST /api/kyc/payout-accounts': all('wallets:manage'),
   'DELETE /api/kyc/payout-accounts/:id': all('wallets:manage'),
 
