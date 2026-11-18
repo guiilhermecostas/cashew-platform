@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import type { StaffPermission } from '@cashew/shared';
+import { t } from '../../i18n';
 import { EmptyState, LinkButton, PageSpinner } from '../../components/ui';
 import { useStaff } from './session';
 
@@ -10,7 +11,7 @@ export const ADMIN_PASSWORD = '/admin/password';
 
 const Full = () => (
   <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-    <PageSpinner label="Loading the staff console…" />
+    <PageSpinner label={t('Loading the staff console…')} />
   </div>
 );
 
@@ -68,8 +69,8 @@ export function ForbiddenPage() {
   return (
     <EmptyState
       icon="lock"
-      title="You do not have access to this section"
-      description="Your access does not include it. If you think this is a mistake, ask an administrator."
+      title={t('You do not have access to this section')}
+      description={t('Your access does not include it. If you think this is a mistake, ask an administrator.')}
       action={<BackHomeButton />}
     />
   );
@@ -81,7 +82,7 @@ function BackHomeButton() {
   const home = firstAllowedPath(can);
   return home ? (
     <LinkButton to={home} variant="primary">
-      Go to {home === ADMIN_HOME ? 'the overview' : 'your start page'}
+      {t(home === ADMIN_HOME ? 'Go to the overview' : 'Go to your start page')}
     </LinkButton>
   ) : null;
 }
@@ -91,8 +92,8 @@ export function NoAccessYet() {
   return (
     <EmptyState
       icon="lock"
-      title="Your account has no access yet"
-      description="You are signed in, but no section is enabled for you. Ask an administrator to give you access."
+      title={t('Your account has no access yet')}
+      description={t('You are signed in, but no section is enabled for you. Ask an administrator to give you access.')}
     />
   );
 }

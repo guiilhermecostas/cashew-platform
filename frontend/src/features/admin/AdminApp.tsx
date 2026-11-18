@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { EmptyState, LinkButton } from '../../components/ui';
+import { AdminTexts } from '../../i18n';
 import { AcquirerPage } from './AcquirerPage';
 import { AdminLayout } from './AdminLayout';
 import { AuditPage } from './AuditPage';
@@ -57,74 +58,76 @@ const AdminNotFound = () => (
 export default function AdminApp() {
   useNoIndex();
   return (
-    <StaffSessionProvider>
-      <Routes>
-        <Route index element={<AdminIndexRedirect />} />
-        <Route element={<AuthScreens />}>
-          <Route path="invite" element={<AcceptInvitePage />} />
-          <Route element={<StaffGuestOnly />}>
-            <Route path="login" element={<LoginPage />} />
+    <AdminTexts>
+      <StaffSessionProvider>
+        <Routes>
+          <Route index element={<AdminIndexRedirect />} />
+          <Route element={<AuthScreens />}>
+            <Route path="invite" element={<AcceptInvitePage />} />
+            <Route element={<StaffGuestOnly />}>
+              <Route path="login" element={<LoginPage />} />
+            </Route>
+            <Route element={<RequireStaff />}>
+              <Route path="password" element={<PasswordPage />} />
+            </Route>
           </Route>
           <Route element={<RequireStaff />}>
-            <Route path="password" element={<PasswordPage />} />
+            <Route element={<AdminLayout />}>
+              <Route path="overview" element={<StartPage overview={<OverviewPage />} />} />
+              <Route element={<RequirePermission permission="merchants:read" />}>
+                <Route path="merchants" element={<MerchantsPage />} />
+                <Route path="merchants/:accountId" element={<MerchantDetailPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="payments:read" />}>
+                <Route path="payments" element={<PaymentsPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="chargebacks:read" />}>
+                <Route path="chargebacks" element={<ChargebacksPage />} />
+                <Route path="chargebacks/:id" element={<ChargebackDetailPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="reserves:read" />}>
+                <Route path="reserves" element={<ReservesPage />} />
+                <Route path="reserves/:id" element={<ReserveDetailPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="kyc:review" />}>
+                <Route path="verifications" element={<VerificationsPage />} />
+                <Route path="verifications/:accountId" element={<VerificationDetailPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="payout_accounts:read" />}>
+                <Route path="payout-accounts" element={<PayoutAccountsPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="payouts:read" />}>
+                <Route path="withdrawals" element={<WithdrawalsPage />} />
+                <Route path="payout-settings" element={<PayoutSettingsPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="fees:read" />}>
+                <Route path="fees" element={<FeesPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="acquirer:read" />}>
+                <Route path="acquirer" element={<AcquirerPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="notifications:manage" />}>
+                <Route path="notifications" element={<NotificationsPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="marketing:manage" />}>
+                <Route path="marketing" element={<Navigate to="/admin/marketing/campaigns" replace />} />
+                <Route path="marketing/campaigns" element={<CampaignsPage />} />
+                <Route path="marketing/campaigns/new" element={<CampaignPage />} />
+                <Route path="marketing/campaigns/:id" element={<CampaignPage />} />
+                <Route path="marketing/limits" element={<MarketingLimitsPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="audit:read" />}>
+                <Route path="audit" element={<AuditPage />} />
+              </Route>
+              <Route element={<RequirePermission permission="staff:manage" />}>
+                <Route path="team" element={<TeamPage />} />
+              </Route>
+              <Route path="*" element={<AdminNotFound />} />
+            </Route>
           </Route>
-        </Route>
-        <Route element={<RequireStaff />}>
-          <Route element={<AdminLayout />}>
-            <Route path="overview" element={<StartPage overview={<OverviewPage />} />} />
-            <Route element={<RequirePermission permission="merchants:read" />}>
-              <Route path="merchants" element={<MerchantsPage />} />
-              <Route path="merchants/:accountId" element={<MerchantDetailPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="payments:read" />}>
-              <Route path="payments" element={<PaymentsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="chargebacks:read" />}>
-              <Route path="chargebacks" element={<ChargebacksPage />} />
-              <Route path="chargebacks/:id" element={<ChargebackDetailPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="reserves:read" />}>
-              <Route path="reserves" element={<ReservesPage />} />
-              <Route path="reserves/:id" element={<ReserveDetailPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="kyc:review" />}>
-              <Route path="verifications" element={<VerificationsPage />} />
-              <Route path="verifications/:accountId" element={<VerificationDetailPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="payout_accounts:read" />}>
-              <Route path="payout-accounts" element={<PayoutAccountsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="payouts:read" />}>
-              <Route path="withdrawals" element={<WithdrawalsPage />} />
-              <Route path="payout-settings" element={<PayoutSettingsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="fees:read" />}>
-              <Route path="fees" element={<FeesPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="acquirer:read" />}>
-              <Route path="acquirer" element={<AcquirerPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="notifications:manage" />}>
-              <Route path="notifications" element={<NotificationsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="marketing:manage" />}>
-              <Route path="marketing" element={<Navigate to="/admin/marketing/campaigns" replace />} />
-              <Route path="marketing/campaigns" element={<CampaignsPage />} />
-              <Route path="marketing/campaigns/new" element={<CampaignPage />} />
-              <Route path="marketing/campaigns/:id" element={<CampaignPage />} />
-              <Route path="marketing/limits" element={<MarketingLimitsPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="audit:read" />}>
-              <Route path="audit" element={<AuditPage />} />
-            </Route>
-            <Route element={<RequirePermission permission="staff:manage" />}>
-              <Route path="team" element={<TeamPage />} />
-            </Route>
-            <Route path="*" element={<AdminNotFound />} />
-          </Route>
-        </Route>
-        <Route path="*" element={<AdminIndexRedirect />} />
-      </Routes>
-    </StaffSessionProvider>
+          <Route path="*" element={<AdminIndexRedirect />} />
+        </Routes>
+      </StaffSessionProvider>
+    </AdminTexts>
   );
 }

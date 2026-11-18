@@ -17,6 +17,7 @@ import {
   Textarea,
 } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { t, tn } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { formatDateTime, humanize, money } from '../../lib/format';
 import { MethodCell } from '../payments/MethodLogo';
@@ -28,9 +29,10 @@ import {
   CB_REASON_LABEL,
   CB_SOURCE_LABEL,
   CB_STATUS_LABEL,
-  RATE_HELP,
   eventSentence,
   formatRate,
+  paymentStatusLabel,
+  rateHelp,
   rateTone,
 } from './chargebackLabels';
 import { useAdminTitle } from './hooks';
@@ -43,19 +45,28 @@ type Dialog = 'decision' | 'note' | null;
 function customerNotice(c: AdminChargebackDetailDto['signals']['customer']) {
   const others = Math.max(0, c.chargebacks - 1); // this chargeback is one of them
   if (others === 0 && c.merchants < 2) return null;
-  const parts: string[] = [];
-  if (others > 0) parts.push(`${others} other chargeback${others === 1 ? '' : 's'} on the platform`);
-  if (c.merchants >= 2) parts.push(`payments to ${c.merchants} different merchants`);
+  const merchants = c.merchants;
+  const body =
+    others > 0 && merchants >= 2
+      ? tn(
+          others,
+          '{n} other chargeback on the platform and payments to {merchants} different merchants.',
+          '{n} other chargebacks on the platform and payments to {merchants} different merchants.',
+          { merchants },
+        )
+      : others > 0
+        ? tn(others, '{n} other chargeback on the platform.', '{n} other chargebacks on the platform.')
+        : t('payments to {merchants} different merchants.', { merchants });
   return {
-    title: others > 0 ? 'This customer has charged back before' : 'This customer pays several merchants',
-    body: `${parts.join(' and ')}.`,
+    title: others > 0 ? t('This customer has charged back before') : t('This customer pays several merchants'),
+    body,
     hot: others > 0,
   };
 }
 
 export function ChargebackDetailPage() {
   const { id = '' } = useParams();
-  useAdminTitle('Chargeback');
+  useAdminTitle(t('Chargeback'));
   const { can } = useStaff();
   const qc = useQueryClient();
   const q = useChargeback(id);
@@ -67,31 +78,32 @@ export function ChargebackDetailPage() {
   const [noteError, setNoteError] = useState<string>();
   const mayManage = can('chargebacks:manage');
 
-  if (q.isPending) return <PageSpinner label="Loading the chargeback…" />;
+  if (q.isPending) return <PageSpinner label={t('Loading the chargeback…')} />;
   if (q.isError) {
     const missing = isApiError(q.error) && q.error.status === 404;
     return missing ? (
       <EmptyState
         icon={null}
-        title="Chargeback not found"
-        description="There is no chargeback with this id."
+        title={t('Chargeback not found')}
+        description={t('There is no chargeback with this id.')}
         action={
           <LinkButton to="/admin/chargebacks" variant="primary">
-            Back to chargebacks
+            {t('Back to chargebacks')}
           </LinkButton>
         }
       />
     ) : (
-      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load this chargeback" />
+      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load this chargeback')} />
     );
   }
   const { chargeback: c, payment: p, signals, events } = q.data;
   const decided = c.status === 'won' || c.status === 'lost';
   const merchantSignals = signals.merchant;
   const notice = customerNotice(signals.customer);
+  const help = rateHelp();
   const refresh = () => qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
   const kyc =
-    merchantSignals.kycStatus in KYC_LABEL ? KYC_LABEL[merchantSignals.kycStatus as KycStatus] : humanize(merchantSignals.kycStatus);
+    merchantSignals.kycStatus in KYC_LABEL ? t(KYC_LABEL[merchantSignals.kycStatus as KycStatus]) : humanize(merchantSignals.kycStatus);
   const closeDialog = () => {
     setDialog(null);
     setOutcome('');
@@ -104,36 +116,41 @@ export function ChargebackDetailPage() {
   return (
     <>
       <PageHeader
-        title={`Chargeback of ${money(c.amount, c.currency)}`}
+        title={t('Chargeback of {amount}', { amount: money(c.amount, c.currency) })}
         subtitle={
           <>
-            <span className="mono">{c.id}</span> · {CB_REASON_LABEL[c.reason]} · {c.mode === 'live' ? 'Live' : 'Test'}
+            <span className="mono">{c.id}</span> · {t(CB_REASON_LABEL[c.reason])} · {c.mode === 'live' ? t('Live') : t('Test')}
           </>
         }
         actions={
           <>
             <ChargebackStatusBadge c={c} />
-            <LinkButton to="/admin/chargebacks">All chargebacks</LinkButton>
+            <LinkButton to="/admin/chargebacks">{t('All chargebacks')}</LinkButton>
           </>
         }
       />
       <div className="stack">
         {c.status === 'needs_response' && c.overdue && (
-          <Banner tone="bad" title="The deadline passed and the merchant has not answered">
-            The merchant had until {formatDateTime(c.respondBy)}. The amount stays debited. You can still record the provider&apos;s
-            decision.
+          <Banner tone="bad" title={t('The deadline passed and the merchant has not answered')}>
+            {t("The merchant had until {when}. The amount stays debited. You can still record the provider's decision.", {
+              when: formatDateTime(c.respondBy),
+            })}
           </Banner>
         )}
         {c.status === 'needs_response' && !c.overdue && (
-          <Banner tone="info" title="Waiting for the merchant's answer">
-            The merchant must answer by {formatDateTime(c.respondBy)}.
+          <Banner tone="info" title={t("Waiting for the merchant's answer")}>
+            {t('The merchant must answer by {when}.', { when: formatDateTime(c.respondBy) })}
           </Banner>
         )}
         {decided && (
-          <Banner tone={c.status === 'won' ? 'good' : 'warn'} title={c.status === 'won' ? 'Decided: won' : 'Decided: lost'}>
+          <Banner tone={c.status === 'won' ? 'good' : 'warn'} title={c.status === 'won' ? t('Decided: won') : t('Decided: lost')}>
             {c.status === 'won'
-              ? `The amount was returned to the merchant's balance on ${c.resolvedAt ? formatDateTime(c.resolvedAt) : 'the decision date'}.`
-              : `The amount stays debited from the merchant's balance (decided ${c.resolvedAt ? formatDateTime(c.resolvedAt) : ''}).`}
+              ? t("The amount was returned to the merchant's balance on {when}.", {
+                  when: c.resolvedAt ? formatDateTime(c.resolvedAt) : t('the decision date'),
+                })
+              : t("The amount stays debited from the merchant's balance (decided {when}).", {
+                  when: c.resolvedAt ? formatDateTime(c.resolvedAt) : '',
+                })}
           </Banner>
         )}
         {notice && (
@@ -143,16 +160,16 @@ export function ChargebackDetailPage() {
         )}
 
         <div className="adm-detail">
-          <aside className="adm-detail-aside stack" aria-label="Summary">
-            <Card as="section" aria-label="Merchant">
-              <CardHeader title="Merchant" level={2} />
+          <aside className="adm-detail-aside stack" aria-label={t('Summary')}>
+            <Card as="section" aria-label={t('Merchant')}>
+              <CardHeader title={t('Merchant')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Name', value: c.merchantName },
-                    { label: 'E-mail', value: c.merchantEmail },
+                    { label: t('Name'), value: c.merchantName },
+                    { label: t('E-mail'), value: c.merchantEmail },
                     {
-                      label: 'Account',
+                      label: t('Account'),
                       value: can('merchants:read') ? (
                         <Link to={`/admin/merchants/${encodeURIComponent(c.accountId)}`} className="adm-link mono">
                           {c.accountId}
@@ -161,70 +178,70 @@ export function ChargebackDetailPage() {
                         <span className="mono">{c.accountId}</span>
                       ),
                     },
-                    { label: 'Verification', value: kyc },
+                    { label: t('Verification'), value: kyc },
                   ]}
                 />
               </CardBody>
             </Card>
-            <Card as="section" aria-label="Merchant signals">
-              <CardHeader title="Merchant signals" subtitle="The last 90 days, in this environment" level={2} />
+            <Card as="section" aria-label={t('Merchant signals')}>
+              <CardHeader title={t('Merchant signals')} subtitle={t('The last 90 days, in this environment')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Successful payments', value: String(merchantSignals.payments90d) },
-                    { label: 'Chargebacks', value: String(merchantSignals.chargebacks90d) },
+                    { label: t('Successful payments'), value: String(merchantSignals.payments90d) },
+                    { label: t('Chargebacks'), value: String(merchantSignals.chargebacks90d) },
                     {
-                      label: 'Chargeback rate',
+                      label: t('Chargeback rate'),
                       value: (
-                        <span title={RATE_HELP}>
+                        <span title={help}>
                           <Badge tone={rateTone(merchantSignals.rateBps)}>{formatRate(merchantSignals.rateBps)}</Badge>
                         </span>
                       ),
                     },
                     {
-                      label: 'Disputed',
+                      label: t('Disputed'),
                       value: merchantSignals.disputed90d.length
                         ? merchantSignals.disputed90d.map((d) => money(d.amount, d.currency)).join(' · ')
                         : null,
                     },
-                    { label: 'Waiting for an answer', value: String(merchantSignals.openNeedingResponse) },
-                    { label: 'Overdue', value: String(merchantSignals.overdue) },
+                    { label: t('Waiting for an answer'), value: String(merchantSignals.openNeedingResponse) },
+                    { label: t('Overdue'), value: String(merchantSignals.overdue) },
                   ]}
                 />
                 <p className="muted small" style={{ marginTop: 8 }}>
-                  {RATE_HELP}
+                  {help}
                 </p>
               </CardBody>
             </Card>
-            <Card as="section" aria-label="Customer">
-              <CardHeader title="Customer" subtitle="The same e-mail across the whole platform" level={2} />
+            <Card as="section" aria-label={t('Customer')}>
+              <CardHeader title={t('Customer')} subtitle={t('The same e-mail across the whole platform')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'E-mail', value: p.customerEmail },
-                    { label: 'Payments', value: p.customerEmail ? String(signals.customer.payments) : null },
-                    { label: 'Chargebacks', value: p.customerEmail ? String(signals.customer.chargebacks) : null },
-                    { label: 'Merchants paid', value: p.customerEmail ? String(signals.customer.merchants) : null },
+                    { label: t('E-mail'), value: p.customerEmail },
+                    { label: t('Payments'), value: p.customerEmail ? String(signals.customer.payments) : null },
+                    { label: t('Chargebacks'), value: p.customerEmail ? String(signals.customer.chargebacks) : null },
+                    { label: t('Merchants paid'), value: p.customerEmail ? String(signals.customer.merchants) : null },
                   ]}
                 />
               </CardBody>
             </Card>
-            <Card as="section" aria-label="Payment">
-              <CardHeader title="Payment" level={2} />
+            <Card as="section" aria-label={t('Payment')}>
+              <CardHeader title={t('Payment')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Payment', value: <span className="mono">{p.id}</span> },
-                    { label: 'Amount', value: `${money(p.amount, p.currency)} ${p.currency}` },
-                    { label: 'Fee', value: money(p.fee, p.currency) },
-                    { label: 'Net', value: money(p.net, p.currency) },
+                    { label: t('Payment'), value: <span className="mono">{p.id}</span> },
+                    { label: t('Amount'), value: `${money(p.amount, p.currency)} ${p.currency}` },
+                    { label: t('Fee'), value: money(p.fee, p.currency) },
+                    { label: t('Net'), value: money(p.net, p.currency) },
                     {
-                      label: 'Method',
+                      label: t('Method'),
                       value: <MethodCell method={p.method as PaymentMethod} brand={p.cardBrand as 'visa' | 'mastercard' | null} />,
                     },
-                    { label: 'Description', value: p.description },
-                    { label: 'Paid', value: formatDateTime(p.createdAt) },
-                    { label: 'Status', value: humanize(p.status) },
+                    { label: t('Description'), value: p.description },
+                    { label: t('Paid'), value: formatDateTime(p.createdAt) },
+                    { label: t('Status'), value: paymentStatusLabel(p.status) },
                   ]}
                 />
               </CardBody>
@@ -232,31 +249,31 @@ export function ChargebackDetailPage() {
           </aside>
 
           <div className="adm-detail-main stack">
-            <Card as="section" aria-label="The chargeback">
-              <CardHeader title="The chargeback" level={2} />
+            <Card as="section" aria-label={t('The chargeback')}>
+              <CardHeader title={t('The chargeback')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Status', value: CB_STATUS_LABEL[c.status] },
-                    { label: 'Disputed amount', value: `${money(c.amount, c.currency)} ${c.currency}` },
-                    { label: 'Reason', value: CB_REASON_LABEL[c.reason] },
-                    { label: 'Source', value: CB_SOURCE_LABEL[c.source] },
-                    { label: 'Registered by', value: c.registeredBy },
-                    { label: 'Opened', value: formatDateTime(c.openedAt) },
-                    { label: 'Respond by', value: formatDateTime(c.respondBy) },
-                    { label: 'Decided', value: c.resolvedAt ? formatDateTime(c.resolvedAt) : null },
+                    { label: t('Status'), value: t(CB_STATUS_LABEL[c.status]) },
+                    { label: t('Disputed amount'), value: `${money(c.amount, c.currency)} ${c.currency}` },
+                    { label: t('Reason'), value: t(CB_REASON_LABEL[c.reason]) },
+                    { label: t('Source'), value: t(CB_SOURCE_LABEL[c.source]) },
+                    { label: t('Registered by'), value: c.registeredBy },
+                    { label: t('Opened'), value: formatDateTime(c.openedAt) },
+                    { label: t('Respond by'), value: formatDateTime(c.respondBy) },
+                    { label: t('Decided'), value: c.resolvedAt ? formatDateTime(c.resolvedAt) : null },
                   ]}
                 />
               </CardBody>
             </Card>
 
-            <Card as="section" aria-label="The merchant's answer">
-              <CardHeader title="The merchant's answer" subtitle="Written by the merchant. Shown here as plain text." level={2} />
+            <Card as="section" aria-label={t("The merchant's answer")}>
+              <CardHeader title={t("The merchant's answer")} subtitle={t('Written by the merchant. Shown here as plain text.')} level={2} />
               <CardBody>
                 {c.response ? (
                   <div className="stack stack-2">
                     <div className="row" style={{ gap: 8 }}>
-                      <Badge tone={c.response.kind === 'contest' ? 'brand' : 'neutral'}>{CB_ANSWER_LABEL[c.response.kind]}</Badge>
+                      <Badge tone={c.response.kind === 'contest' ? 'brand' : 'neutral'}>{t(CB_ANSWER_LABEL[c.response.kind])}</Badge>
                       <span className="muted small">
                         {c.response.respondedBy} · {formatDateTime(c.response.respondedAt)}
                       </span>
@@ -266,19 +283,19 @@ export function ChargebackDetailPage() {
                         {c.response.text}
                       </p>
                     ) : (
-                      <p className="muted">The merchant gave no explanation.</p>
+                      <p className="muted">{t('The merchant gave no explanation.')}</p>
                     )}
                   </div>
                 ) : (
-                  <p className="muted">No answer yet.{c.overdue ? ' The deadline has passed.' : ''}</p>
+                  <p className="muted">{c.overdue ? t('No answer yet. The deadline has passed.') : t('No answer yet.')}</p>
                 )}
               </CardBody>
             </Card>
 
-            <Card as="section" aria-label="Timeline">
+            <Card as="section" aria-label={t('Timeline')}>
               <CardHeader
-                title="Timeline"
-                subtitle="Everything that happened, oldest first. Internal notes are for staff only."
+                title={t('Timeline')}
+                subtitle={t('Everything that happened, oldest first. Internal notes are for staff only.')}
                 level={2}
               />
               <CardBody>
@@ -287,7 +304,7 @@ export function ChargebackDetailPage() {
                     <li key={e.id}>
                       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                         <span className="muted small nowrap">{formatDateTime(e.at)}</span>
-                        {e.visibility === 'staff' && <Badge tone="neutral">Internal</Badge>}
+                        {e.visibility === 'staff' && <Badge tone="neutral">{t('Internal')}</Badge>}
                       </div>
                       <div>{eventSentence(e, c.currency)}</div>
                       {e.note && <p className="adm-answer adm-note">{e.note}</p>}
@@ -297,28 +314,30 @@ export function ChargebackDetailPage() {
               </CardBody>
             </Card>
 
-            <Card as="section" aria-label="Actions">
-              <CardHeader title="Actions" level={2} />
+            <Card as="section" aria-label={t('Actions')}>
+              <CardHeader title={t('Actions')} level={2} />
               <CardBody>
                 {mayManage ? (
                   <div className="stack stack-2">
                     <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                       {!decided && (
                         <Button variant="primary" onClick={() => setDialog('decision')}>
-                          Record the decision
+                          {t('Record the decision')}
                         </Button>
                       )}
-                      <Button onClick={() => setDialog('note')}>Add an internal note</Button>
+                      <Button onClick={() => setDialog('note')}>{t('Add an internal note')}</Button>
                     </div>
                     <p className="muted small">
                       {decided
-                        ? 'The decision is final. You can still add internal notes.'
-                        : 'Record what the provider decided. Won returns the amount to the merchant; Lost keeps it debited. Each action asks for a fresh authenticator code.'}
+                        ? t('The decision is final. You can still add internal notes.')
+                        : t(
+                            'Record what the provider decided. Won returns the amount to the merchant; Lost keeps it debited. Each action asks for a fresh authenticator code.',
+                          )}
                     </p>
                   </div>
                 ) : (
                   <p className="muted">
-                    Your role can look at chargebacks but not change them. Ask a team member with “Manage chargebacks”.
+                    {t('Your role can look at chargebacks but not change them. Ask a team member with “Manage chargebacks”.')}
                   </p>
                 )}
               </CardBody>
@@ -330,14 +349,14 @@ export function ChargebackDetailPage() {
       <StaffActionDialog
         open={dialog === 'decision'}
         onClose={closeDialog}
-        title="Record the decision"
-        description="Won returns the amount to the merchant's balance. Lost keeps it debited. This cannot be undone."
-        confirmLabel="Record decision"
+        title={t('Record the decision')}
+        description={t("Won returns the amount to the merchant's balance. Lost keeps it debited. This cannot be undone.")}
+        confirmLabel={t('Record decision')}
         danger={outcome === 'lost'}
-        successTitle="Decision recorded"
+        successTitle={t('Decision recorded')}
         validate={() => {
           if (!outcome) {
-            setOutcomeError('Choose the provider’s decision');
+            setOutcomeError(t('Choose the provider’s decision'));
             return false;
           }
           return true;
@@ -352,23 +371,23 @@ export function ChargebackDetailPage() {
       >
         <Select
           data-autofocus=""
-          label="Provider's decision"
+          label={t("Provider's decision")}
           value={outcome}
           onChange={(e) => {
             setOutcome(e.target.value as 'won' | 'lost' | '');
             setOutcomeError(undefined);
           }}
           options={[
-            { value: '', label: 'Choose…' },
-            { value: 'won', label: `Won: return ${money(c.amount, c.currency)} to the merchant` },
-            { value: 'lost', label: `Lost: keep ${money(c.amount, c.currency)} debited` },
+            { value: '', label: t('Choose…') },
+            { value: 'won', label: t('Won: return {amount} to the merchant', { amount: money(c.amount, c.currency) }) },
+            { value: 'lost', label: t('Lost: keep {amount} debited', { amount: money(c.amount, c.currency) }) },
           ]}
           error={outcomeError}
           required
         />
         <Textarea
-          label="Internal note (optional)"
-          hint="Only staff can read this. The merchant never sees it."
+          label={t('Internal note (optional)')}
+          hint={t('Only staff can read this. The merchant never sees it.')}
           rows={3}
           maxLength={CHARGEBACK_LIMITS.noteMaxChars}
           value={decisionNote}
@@ -379,13 +398,13 @@ export function ChargebackDetailPage() {
       <StaffActionDialog
         open={dialog === 'note'}
         onClose={closeDialog}
-        title="Add an internal note"
-        description="Only staff can read this. The merchant never sees it."
-        confirmLabel="Add note"
-        successTitle="Note added"
+        title={t('Add an internal note')}
+        description={t('Only staff can read this. The merchant never sees it.')}
+        confirmLabel={t('Add note')}
+        successTitle={t('Note added')}
         validate={() => {
           if (!note.trim()) {
-            setNoteError('Write a note');
+            setNoteError(t('Write a note'));
             return false;
           }
           return true;
@@ -397,7 +416,7 @@ export function ChargebackDetailPage() {
       >
         <Textarea
           data-autofocus=""
-          label="Note"
+          label={t('Note')}
           rows={4}
           maxLength={CHARGEBACK_LIMITS.noteMaxChars}
           value={note}

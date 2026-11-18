@@ -18,17 +18,18 @@ import {
   type Column,
 } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useDebouncedCallback, useSubmit } from '../../lib/hooks';
 import { KYC_LABEL, KYC_TONE, PAYOUT_LABEL, PAYOUT_TONE, WITHDRAWAL_LABEL, WITHDRAWAL_TONE } from './labels';
 import { useStaff } from './session';
 
-export const KycBadge = ({ status }: { status: KycStatus }) => <Badge tone={KYC_TONE[status]}>{KYC_LABEL[status]}</Badge>;
+export const KycBadge = ({ status }: { status: KycStatus }) => <Badge tone={KYC_TONE[status]}>{t(KYC_LABEL[status])}</Badge>;
 export const PayoutBadge = ({ status }: { status: PayoutAccountStatus }) => (
-  <Badge tone={PAYOUT_TONE[status]}>{PAYOUT_LABEL[status]}</Badge>
+  <Badge tone={PAYOUT_TONE[status]}>{t(PAYOUT_LABEL[status])}</Badge>
 );
 export const WithdrawalBadge = ({ status }: { status: PayoutStatus }) => (
-  <Badge tone={WITHDRAWAL_TONE[status]}>{WITHDRAWAL_LABEL[status]}</Badge>
+  <Badge tone={WITHDRAWAL_TONE[status]}>{t(WITHDRAWAL_LABEL[status])}</Badge>
 );
 
 /** A person: initials, then the name over the e-mail address. */
@@ -88,7 +89,7 @@ export function KpiTile({
         <span>{loading ? <Skeleton width={110} height={12} /> : caption}</span>
         {to && (
           <Link to={to} className="adm-queue-link">
-            Open queue →
+            {t('Open queue →')}
           </Link>
         )}
       </div>
@@ -142,7 +143,7 @@ export function PagedTable<T>({
         error={query.error}
         onRetry={() => void query.refetch()}
         retrying={query.isFetching}
-        title={`We could not load the ${noun}`}
+        title={t('We could not load the {noun}', { noun: t(noun) })}
       />
     );
   const stale = query.isPlaceholderData;
@@ -159,21 +160,31 @@ export function PagedTable<T>({
         />
       </div>
       {query.isError && (
-        <ErrorState error={query.error} onRetry={() => void query.fetchNextPage()} title={`We could not load more ${noun}`} />
+        <ErrorState
+          error={query.error}
+          onRetry={() => void query.fetchNextPage()}
+          title={t('We could not load more {noun}', { noun: t(noun) })}
+        />
       )}
       <div className="row between wrap">
         <p className={rows.length > 0 ? 'muted small' : 'sr-only'} role="status" aria-live="polite" aria-atomic="true">
           {query.isPending
             ? ''
             : stale
-              ? 'Updating…'
+              ? t('Updating…')
               : rows.length === 0
-                ? `No ${noun}`
-                : `${rows.length} ${noun} shown${query.hasNextPage ? ', more available' : ''}`}
+                ? t('No {noun}', { noun: t(noun) })
+                : query.hasNextPage
+                  ? t('{count} {noun} shown, more available', { count: rows.length, noun: t(noun) })
+                  : t('{count} {noun} shown', { count: rows.length, noun: t(noun) })}
         </p>
         {rows.length > 0 && query.hasNextPage && (
-          <Button onClick={() => void query.fetchNextPage()} loading={query.isFetchingNextPage} loadingLabel={`Loading more ${noun}`}>
-            Load more
+          <Button
+            onClick={() => void query.fetchNextPage()}
+            loading={query.isFetchingNextPage}
+            loadingLabel={t('Loading more {noun}', { noun: t(noun) })}
+          >
+            {t('Load more')}
           </Button>
         )}
       </div>
@@ -184,8 +195,8 @@ export function PagedTable<T>({
 export const NothingFound = ({ what, filtered }: { what: string; filtered: boolean }) => (
   <EmptyState
     icon={null}
-    title={filtered ? `No ${what} match your filters` : `No ${what} yet`}
-    description={filtered ? 'Try a different search or clear a filter.' : undefined}
+    title={filtered ? t('No {what} match your filters', { what: t(what) }) : t('No {what} yet', { what: t(what) })}
+    description={filtered ? t('Try a different search or clear a filter.') : undefined}
   />
 );
 
@@ -285,8 +296,8 @@ export function StaffActionDialog({
     if (validate && !validate()) return;
     const next: typeof errors = {};
     const why = text.trim();
-    if (reason && !why) next.reason = reason.missing ?? 'Give the merchant a reason';
-    if (needCode && !CODE_PATTERN.test(code.trim())) next.code = 'Enter the 6-digit code from your authenticator app';
+    if (reason && !why) next.reason = reason.missing ?? t('Give the merchant a reason');
+    if (needCode && !CODE_PATTERN.test(code.trim())) next.code = t('Enter the 6-digit code from your authenticator app');
     setErrors(next);
     if (next.reason || next.code) return;
     try {
@@ -294,7 +305,7 @@ export function StaffActionDialog({
         try {
           await reauth(code.trim());
         } catch (e) {
-          setErrors({ code: isApiError(e) ? e.message : 'We could not check that code. Try again.' });
+          setErrors({ code: isApiError(e) ? e.message : t('We could not check that code. Try again.') });
           setCode('');
           return;
         }
@@ -307,10 +318,10 @@ export function StaffActionDialog({
       if (isApiError(e) && e.code === 'recent_auth_required') {
         setNeedCode(true);
         setCode('');
-        setErrors({ code: 'Enter a new code from your authenticator app to continue' });
+        setErrors({ code: t('Enter a new code from your authenticator app to continue') });
         return;
       }
-      setFailure(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      setFailure(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -324,9 +335,15 @@ export function StaffActionDialog({
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} type="submit" form="staff-action-form" loading={pending} loadingLabel="Working…">
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            type="submit"
+            form="staff-action-form"
+            loading={pending}
+            loadingLabel={t('Working…')}
+          >
             {confirmLabel}
           </Button>
         </>
@@ -342,7 +359,7 @@ export function StaffActionDialog({
         }}
       >
         {failure && (
-          <Banner tone="bad" title="This was not saved">
+          <Banner tone="bad" title={t('This was not saved')}>
             {failure}
           </Banner>
         )}
@@ -366,8 +383,8 @@ export function StaffActionDialog({
         {needCode && (
           <Input
             {...(reason || children ? {} : { 'data-autofocus': '' })}
-            label="Authenticator code"
-            hint="A decision needs a fresh code. If you just signed in, wait for the next one: a code cannot be used twice."
+            label={t('Authenticator code')}
+            hint={t('A decision needs a fresh code. If you just signed in, wait for the next one: a code cannot be used twice.')}
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]*"

@@ -18,8 +18,9 @@ import {
 } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { isApiError } from '../../lib/api';
-import { formatDateTime, formatNumber, humanize } from '../../lib/format';
-import { CAMPAIGN_TONE } from './CampaignsPage';
+import { formatDateTime, formatNumber } from '../../lib/format';
+import { msg, t, tc } from '../../i18n';
+import { CAMPAIGN_TONE, campaignStatusLabel, campaignTypeLabel } from './CampaignsPage';
 import { CampaignSendDialog } from './CampaignSendDialog';
 import {
   CAMPAIGNS_KEY,
@@ -38,13 +39,14 @@ import { useAdminTitle } from './hooks';
 import { MarkupPreview } from './MarkupPreview';
 import './engagement.css';
 
+/** The formatting help: the markup samples stay as they are typed; only the prose around them is translated. */
 const HELP = [
-  'A blank line starts a new paragraph.',
-  '**bold** and *italic*.',
-  '[a link](https://example.com) — https only.',
-  'Lines starting with "- " make a bullet list.',
-  '[[button: Open Cash.ew | https://example.com]] — one button, on its own line.',
-  "{{first_name}} — the person's first name.",
+  msg('A blank line starts a new paragraph.'),
+  msg('**bold** and *italic*.'),
+  msg('[a link](https://example.com) — https only.'),
+  msg('Lines starting with "- " make a bullet list.'),
+  msg('[[button: Open Cash.ew | https://example.com]] — one button, on its own line.'),
+  msg("{{first_name}} — the person's first name."),
 ];
 
 interface Form {
@@ -67,24 +69,24 @@ const toForm = (c: CampaignDto): Form => ({
 
 const ACTIONS = {
   pause: {
-    title: 'Pause this campaign?',
-    text: 'Nothing more is sent until you resume it.',
-    label: 'Pause',
-    done: 'Campaign paused',
+    title: msg('Pause this campaign?'),
+    text: msg('Nothing more is sent until you resume it.'),
+    label: msg('Pause'),
+    done: msg('Campaign paused'),
     danger: false,
   },
   resume: {
-    title: 'Resume this campaign?',
-    text: 'Sending continues where it stopped.',
-    label: 'Resume',
-    done: 'Campaign resumed',
+    title: msg('Resume this campaign?'),
+    text: msg('Sending continues where it stopped.'),
+    label: msg('Resume'),
+    done: msg('Campaign resumed'),
     danger: false,
   },
   cancel: {
-    title: 'Cancel this campaign?',
-    text: 'The people who have not been e-mailed yet will not be. This cannot be undone.',
-    label: 'Cancel campaign',
-    done: 'Campaign canceled',
+    title: msg('Cancel this campaign?'),
+    text: msg('The people who have not been e-mailed yet will not be. This cannot be undone.'),
+    label: msg('Cancel campaign'),
+    done: msg('Campaign canceled'),
     danger: true,
   },
 } as const;
@@ -102,15 +104,15 @@ function Detail({ c }: { c: CampaignDto }) {
         <CardHeader
           title={
             <span className="row">
-              {c.name} <Badge tone={CAMPAIGN_TONE[c.status]}>{humanize(c.status)}</Badge>{' '}
-              <Badge tone={c.type === 'service' ? 'warn' : 'neutral'}>{c.type === 'service' ? 'Service' : 'Marketing'}</Badge>
+              {c.name} <Badge tone={CAMPAIGN_TONE[c.status]}>{campaignStatusLabel(c.status)}</Badge>{' '}
+              <Badge tone={c.type === 'service' ? 'warn' : 'neutral'}>{campaignTypeLabel(c.type)}</Badge>
             </span>
           }
           subtitle={
             c.scheduledAt && c.status === 'scheduled'
-              ? `Scheduled for ${formatDateTime(c.scheduledAt)}`
+              ? t('Scheduled for {date}', { date: formatDateTime(c.scheduledAt) })
               : c.startedAt
-                ? `Started ${formatDateTime(c.startedAt)}`
+                ? t('Started {date}', { date: formatDateTime(c.startedAt) })
                 : undefined
           }
         />
@@ -119,7 +121,7 @@ function Detail({ c }: { c: CampaignDto }) {
             <div
               className="adm-progress"
               role="progressbar"
-              aria-label="Sending progress"
+              aria-label={t('Sending progress')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={pct}
@@ -127,28 +129,28 @@ function Detail({ c }: { c: CampaignDto }) {
               <span style={{ width: `${pct}%` }} />
             </div>
             <dl className="adm-kv">
-              <dt>Recipients</dt>
+              <dt>{t('Recipients')}</dt>
               <dd>{formatNumber(total)}</dd>
-              <dt>Sent</dt>
+              <dt>{tc('campaign counts', 'Sent')}</dt>
               <dd>{formatNumber(sent)}</dd>
-              <dt>Waiting</dt>
+              <dt>{t('Waiting')}</dt>
               <dd>{formatNumber(queued)}</dd>
-              <dt>Skipped</dt>
-              <dd>{formatNumber(skipped)} (opted out or no longer eligible)</dd>
-              <dt>Failed</dt>
+              <dt>{t('Skipped')}</dt>
+              <dd>{t('{count} (opted out or no longer eligible)', { count: formatNumber(skipped) })}</dd>
+              <dt>{tc('campaign counts', 'Failed')}</dt>
               <dd>{formatNumber(failed)}</dd>
             </dl>
-            <p className="muted small">&quot;Sent&quot; means handed to the mail provider. Opens and clicks are not tracked.</p>
+            <p className="muted small">{t('"Sent" means handed to the mail provider. Opens and clicks are not tracked.')}</p>
             <div className="row">
-              {c.status === 'sending' && <Button onClick={() => setAction('pause')}>Pause</Button>}
+              {c.status === 'sending' && <Button onClick={() => setAction('pause')}>{t('Pause')}</Button>}
               {c.status === 'paused' && (
                 <Button variant="primary" onClick={() => setAction('resume')}>
-                  Resume
+                  {t('Resume')}
                 </Button>
               )}
               {['scheduled', 'sending', 'paused'].includes(c.status) && (
                 <Button variant="danger" onClick={() => setAction('cancel')}>
-                  Cancel campaign
+                  {t('Cancel campaign')}
                 </Button>
               )}
             </div>
@@ -156,7 +158,7 @@ function Detail({ c }: { c: CampaignDto }) {
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title="The message" />
+        <CardHeader title={t('The message')} />
         <CardBody>
           <MarkupPreview body={c.body} subject={c.subject} preheader={c.preheader} />
         </CardBody>
@@ -164,11 +166,11 @@ function Detail({ c }: { c: CampaignDto }) {
       <StaffActionDialog
         open={!!a}
         onClose={() => setAction(null)}
-        title={a?.title ?? ''}
-        description={a?.text}
-        confirmLabel={a?.label ?? ''}
+        title={a ? t(a.title) : ''}
+        description={a ? t(a.text) : undefined}
+        confirmLabel={a ? t(a.label) : ''}
         danger={!!a?.danger}
-        successTitle={a?.done ?? ''}
+        successTitle={a ? t(a.done) : ''}
         run={async () => {
           await campaignAction(c.id, action!);
           await qc.invalidateQueries({ queryKey: CAMPAIGNS_KEY });
@@ -197,12 +199,12 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
   useEffect(() => {
     if (!audience.ok) return;
     setCount(null);
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       countCampaignAudience(form.type, audience.audience)
         .then((r) => setCount(r.count))
         .catch(() => setCount('error'));
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [audience, form.type]);
 
   const markup = useMemo(() => parseCampaignMarkup(form.body), [form.body]);
@@ -232,23 +234,26 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
       if (!id) navigate(`/admin/marketing/campaigns/${saved.id}`, { replace: true });
       return saved.id;
     } catch (e) {
-      setErrors({ _: isApiError(e) ? e.message : 'We could not save the campaign.' });
+      setErrors({ _: isApiError(e) ? e.message : t('We could not save the campaign.') });
       return null;
     }
   };
 
   const checklist: Array<[boolean, string]> = [
-    [markup.errors.length === 0 && form.body.trim().length > 0, 'The message has no formatting problems'],
-    [form.subject.trim().length > 0 && form.subject.length <= 60, 'The subject is short enough to read in full (60 characters or fewer)'],
-    [!!settings.data?.footerAddress, 'A postal address is set for the footer (Sending limits)'],
+    [markup.errors.length === 0 && form.body.trim().length > 0, t('The message has no formatting problems')],
+    [
+      form.subject.trim().length > 0 && form.subject.length <= 60,
+      t('The subject is short enough to read in full (60 characters or fewer)'),
+    ],
+    [!!settings.data?.footerAddress, t('A postal address is set for the footer (Sending limits)')],
     [
       true,
       form.type === 'marketing'
-        ? 'Every e-mail carries a one-click unsubscribe (added automatically)'
-        : 'This message goes to every verified user: keep it to account notices',
+        ? t('Every e-mail carries a one-click unsubscribe (added automatically)')
+        : t('This message goes to every verified user: keep it to account notices'),
     ],
-    [typeof count === 'number' && count > 0, 'There is at least one recipient'],
-    [tested, 'You sent yourself a test'],
+    [typeof count === 'number' && count > 0, t('There is at least one recipient')],
+    [tested, t('You sent yourself a test')],
   ];
   const ready =
     markup.errors.length === 0 &&
@@ -262,7 +267,10 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
     <div className="adm-compose">
       <div className="stack">
         <Card>
-          <CardHeader title={id ? 'Edit draft' : 'New campaign'} subtitle="Write it, check the preview, send yourself a test, then send." />
+          <CardHeader
+            title={id ? t('Edit draft') : t('New campaign')}
+            subtitle={t('Write it, check the preview, send yourself a test, then send.')}
+          />
           <CardBody>
             <form className="stack stack-3" noValidate onSubmit={(e) => e.preventDefault()}>
               {errors._ && (
@@ -272,7 +280,7 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
               )}
               <div className="adm-form-grid">
                 <Input
-                  label="Name (internal)"
+                  label={t('Name (internal)')}
                   value={form.name}
                   maxLength={80}
                   onChange={(e) => set('name', e.target.value)}
@@ -280,17 +288,17 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                   required
                 />
                 <Select
-                  label="Type"
+                  label={t('Type')}
                   value={form.type}
                   onChange={(e) => set('type', e.target.value as CampaignType)}
-                  options={CAMPAIGN_TYPES.map((t) => ({
-                    value: t,
-                    label: t === 'marketing' ? 'Marketing (opt-in only)' : 'Service message (all verified users)',
+                  options={CAMPAIGN_TYPES.map((type) => ({
+                    value: type,
+                    label: type === 'marketing' ? t('Marketing (opt-in only)') : t('Service message (all verified users)'),
                   }))}
                 />
               </div>
               <Input
-                label="Subject"
+                label={t('Subject')}
                 value={form.subject}
                 maxLength={120}
                 onChange={(e) => set('subject', e.target.value)}
@@ -298,15 +306,15 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                 required
               />
               <Input
-                label="Preview text (optional)"
+                label={t('Preview text (optional)')}
                 value={form.preheader}
                 maxLength={140}
                 onChange={(e) => set('preheader', e.target.value)}
                 error={errors.preheader || undefined}
-                hint="The grey line some inboxes show after the subject."
+                hint={t('The grey line some inboxes show after the subject.')}
               />
               <Textarea
-                label="Message"
+                label={t('Message')}
                 rows={10}
                 maxLength={8000}
                 value={form.body}
@@ -315,15 +323,15 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                 required
               />
               {markup.errors.length > 0 && form.body.trim() && (
-                <Banner tone="warn" title="Fix this before sending">
+                <Banner tone="warn" title={t('Fix this before sending')}>
                   {markup.errors[0]}
                 </Banner>
               )}
               <details className="adm-meta">
-                <summary>Formatting help</summary>
+                <summary>{t('Formatting help')}</summary>
                 <ul className="adm-help">
                   {HELP.map((h) => (
-                    <li key={h}>{h}</li>
+                    <li key={h}>{t(h)}</li>
                   ))}
                 </ul>
               </details>
@@ -331,16 +339,16 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                 value={form.audience}
                 onChange={(a) => set('audience', a)}
                 count={count}
-                countLabel={form.type === 'service' ? 'verified users' : 'opted-in users'}
+                unit={form.type === 'service' ? 'verified' : 'opted-in'}
                 error={errors.audience}
               />
               <div className="row">
                 <Button
                   onClick={async () => {
-                    if (await save()) toast({ title: 'Draft saved', tone: 'good' });
+                    if (await save()) toast({ title: t('Draft saved'), tone: 'good' });
                   }}
                 >
-                  Save draft
+                  {t('Save draft')}
                 </Button>
                 <Button
                   onClick={async () => {
@@ -348,7 +356,7 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                   }}
                   disabled={markup.errors.length > 0 || !form.body.trim()}
                 >
-                  Send me a test
+                  {t('Send me a test')}
                 </Button>
                 <Button
                   variant="primary"
@@ -357,11 +365,11 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                     if (await save()) setSending(true);
                   }}
                 >
-                  Send campaign…
+                  {t('Send campaign…')}
                 </Button>
                 {id && (
                   <Button variant="ghost" onClick={() => setRemoving(true)}>
-                    Delete draft
+                    {t('Delete draft')}
                   </Button>
                 )}
               </div>
@@ -371,13 +379,13 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
       </div>
       <div className="adm-preview-col">
         <Card>
-          <CardHeader title="Preview" subtitle="What the recipient will read (the footer is added automatically)." />
+          <CardHeader title={t('Preview')} subtitle={t('What the recipient will read (the footer is added automatically).')} />
           <CardBody>
             <MarkupPreview body={form.body} subject={form.subject} preheader={form.preheader} />
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Before you send" />
+          <CardHeader title={t('Before you send')} />
           <CardBody>
             <ul className="adm-checklist">
               {checklist.map(([ok, text]) => (
@@ -385,7 +393,7 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
                   <span aria-hidden="true">{ok ? '✓' : '○'}</span>
                   <span>
                     {text}
-                    <span className="sr-only">{ok ? ' — done' : ' — not yet'}</span>
+                    <span className="sr-only">{ok ? t(' — done') : t(' — not yet')}</span>
                   </span>
                 </li>
               ))}
@@ -397,10 +405,10 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
       <StaffActionDialog
         open={testing}
         onClose={() => setTesting(false)}
-        title="Send yourself a test?"
-        description="The test goes to your own address only, marked as a test."
-        confirmLabel="Send test"
-        successTitle="Test sent: check your inbox"
+        title={t('Send yourself a test?')}
+        description={t('The test goes to your own address only, marked as a test.')}
+        confirmLabel={t('Send test')}
+        successTitle={t('Test sent: check your inbox')}
         run={async () => {
           await sendCampaignTest(id!);
           setTested(true);
@@ -415,18 +423,18 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
           count={count}
           onStarted={() => {
             void qc.invalidateQueries({ queryKey: CAMPAIGNS_KEY });
-            toast({ title: 'The campaign is on its way', tone: 'good' });
+            toast({ title: t('The campaign is on its way'), tone: 'good' });
           }}
         />
       )}
       <StaffActionDialog
         open={removing}
         onClose={() => setRemoving(false)}
-        title="Delete this draft?"
-        description="The draft is removed. Nothing was sent."
-        confirmLabel="Delete"
+        title={t('Delete this draft?')}
+        description={t('The draft is removed. Nothing was sent.')}
+        confirmLabel={t('Delete')}
         danger
-        successTitle="Draft deleted"
+        successTitle={t('Draft deleted')}
         run={async () => {
           await deleteCampaign(id!);
           await qc.invalidateQueries({ queryKey: CAMPAIGNS_KEY });
@@ -443,16 +451,18 @@ function Editor({ campaign }: { campaign: CampaignDto | null }) {
  */
 export function CampaignPage() {
   const { id } = useParams();
-  useAdminTitle('Campaign');
+  useAdminTitle(t('Campaign'));
   const startedNew = useRef(!id);
   const q = useCampaign(id);
   if (id && q.isError && !startedNew.current)
-    return <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load this campaign" />;
+    return (
+      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load this campaign')} />
+    );
   if (id && !q.data && !startedNew.current) return <Skeleton height={320} />;
   const c = id ? (q.data ?? null) : null;
   return (
     <>
-      <PageHeader title={c ? c.name : 'New campaign'} subtitle="Marketing › Campaigns" />
+      <PageHeader title={c ? c.name : t('New campaign')} subtitle={t('Marketing › Campaigns')} />
       {c && c.status !== 'draft' ? (
         <Detail c={c} />
       ) : (

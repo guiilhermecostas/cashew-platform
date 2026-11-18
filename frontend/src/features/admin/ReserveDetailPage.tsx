@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Banner, Button, Card, CardBody, CardHeader, EmptyState, LinkButton, PageHeader, PageSpinner } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
-import { formatDate, formatDateTime, humanize, money } from '../../lib/format';
+import { formatDate, formatDateTime, money } from '../../lib/format';
 import { useReserve } from './api';
 import { KeyValues } from './components';
 import { ReserveReleaseDialog, type ReleaseTarget } from './ReserveReleaseDialog';
 import { ReserveStatusBadge, isOverdue } from './ReservesPage';
+import { paymentMethodLabel, paymentStatusLabel } from './chargebackLabels';
 import { formatPercent, reserveEventSentence } from './reserveLabels';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
@@ -15,27 +17,27 @@ import { useStaff } from './session';
 /** One reserve: the sale it came from, the merchant, the terms it was held under and everything that happened to it, oldest first. */
 export function ReserveDetailPage() {
   const { id = '' } = useParams();
-  useAdminTitle('Reserve');
+  useAdminTitle(t('Reserve'));
   const { can } = useStaff();
   const q = useReserve(id);
   const [releasing, setReleasing] = useState<ReleaseTarget | null>(null);
 
-  if (q.isPending) return <PageSpinner label="Loading the reserve…" />;
+  if (q.isPending) return <PageSpinner label={t('Loading the reserve…')} />;
   if (q.isError) {
     const missing = isApiError(q.error) && q.error.status === 404;
     return missing ? (
       <EmptyState
         icon={null}
-        title="Reserve not found"
-        description="There is no reserve with this id."
+        title={t('Reserve not found')}
+        description={t('There is no reserve with this id.')}
         action={
           <LinkButton to="/admin/reserves" variant="primary">
-            Back to reserves
+            {t('Back to reserves')}
           </LinkButton>
         }
       />
     ) : (
-      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load this reserve" />
+      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load this reserve')} />
     );
   }
   const { reserve: r, payment: p, events } = q.data;
@@ -44,10 +46,11 @@ export function ReserveDetailPage() {
   return (
     <>
       <PageHeader
-        title={`Reserve of ${money(r.amount, r.currency)}`}
+        title={t('Reserve of {amount}', { amount: money(r.amount, r.currency) })}
         subtitle={
           <>
-            <span className="mono">{r.id}</span> · {formatPercent(r.percentBps)} of a {money(r.saleAmount, r.currency)} sale
+            <span className="mono">{r.id}</span> ·{' '}
+            {t('{percent} of a {amount} sale', { percent: formatPercent(r.percentBps), amount: money(r.saleAmount, r.currency) })}
           </>
         }
         actions={
@@ -55,35 +58,37 @@ export function ReserveDetailPage() {
             <ReserveStatusBadge r={r} />
             {canRelease && (
               <Button variant="primary" onClick={() => setReleasing({ kind: 'reserve', reserve: r })}>
-                Release held funds
+                {t('Release held funds')}
               </Button>
             )}
-            <LinkButton to="/admin/reserves">All reserves</LinkButton>
+            <LinkButton to="/admin/reserves">{t('All reserves')}</LinkButton>
           </>
         }
       />
       <div className="stack">
         {r.locked && (
-          <Banner tone="bad" title="This merchant’s reserve is locked permanently">
-            Fraud was found on the account. What is held stays held and nothing is released, by anyone.
+          <Banner tone="bad" title={t('This merchant’s reserve is locked permanently')}>
+            {t('Fraud was found on the account. What is held stays held and nothing is released, by anyone.')}
           </Banner>
         )}
         {!r.locked && isOverdue(r) && (
-          <Banner tone="warn" title="Past its release date and still held">
-            It was due on {formatDate(r.releaseOn)}. The platform releases it on its next sweep, unless the merchant has an open chargeback.
+          <Banner tone="warn" title={t('Past its release date and still held')}>
+            {t('It was due on {date}. The platform releases it on its next sweep, unless the merchant has an open chargeback.', {
+              date: formatDate(r.releaseOn),
+            })}
           </Banner>
         )}
         <div className="adm-detail">
-          <aside className="adm-detail-aside stack" aria-label="Summary">
-            <Card as="section" aria-label="Merchant">
-              <CardHeader title="Merchant" level={2} />
+          <aside className="adm-detail-aside stack" aria-label={t('Summary')}>
+            <Card as="section" aria-label={t('Merchant')}>
+              <CardHeader title={t('Merchant')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Name', value: r.merchantName },
-                    { label: 'E-mail', value: r.merchantEmail },
+                    { label: t('Name'), value: r.merchantName },
+                    { label: t('E-mail'), value: r.merchantEmail },
                     {
-                      label: 'Account',
+                      label: t('Account'),
                       value: can('merchants:read') ? (
                         <Link to={`/admin/merchants/${encodeURIComponent(r.accountId)}`} className="adm-link mono">
                           {r.accountId}
@@ -96,46 +101,50 @@ export function ReserveDetailPage() {
                 />
               </CardBody>
             </Card>
-            <Card as="section" aria-label="Sale">
-              <CardHeader title="Sale" level={2} />
+            <Card as="section" aria-label={t('Sale')}>
+              <CardHeader title={t('Sale')} level={2} />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Payment', value: <span className="mono">{p.id}</span> },
-                    { label: 'Amount', value: `${money(p.amount, r.currency)} ${r.currency}` },
-                    { label: 'Fee', value: money(p.fee, r.currency) },
-                    { label: 'Method', value: humanize(p.method) },
-                    { label: 'Customer', value: p.customerEmail },
-                    { label: 'Paid', value: formatDateTime(p.createdAt) },
-                    { label: 'Status', value: humanize(p.status) },
+                    { label: t('Payment'), value: <span className="mono">{p.id}</span> },
+                    { label: t('Amount'), value: `${money(p.amount, r.currency)} ${r.currency}` },
+                    { label: t('Fee'), value: money(p.fee, r.currency) },
+                    { label: t('Method'), value: paymentMethodLabel(p.method) },
+                    { label: t('Customer'), value: p.customerEmail },
+                    { label: t('Paid'), value: formatDateTime(p.createdAt) },
+                    { label: t('Status'), value: paymentStatusLabel(p.status) },
                   ]}
                 />
                 {can('payments:read') && (
                   <p className="muted small" style={{ marginTop: 8 }}>
-                    <Link to={`/admin/payments`}>Open the payments page</Link>
+                    <Link to={`/admin/payments`}>{t('Open the payments page')}</Link>
                   </p>
                 )}
               </CardBody>
             </Card>
           </aside>
           <div className="adm-detail-main stack">
-            <Card as="section" aria-label="The reserve">
-              <CardHeader title="The reserve" subtitle="Held under the terms the merchant had at the time of the sale" level={2} />
+            <Card as="section" aria-label={t('The reserve')}>
+              <CardHeader
+                title={t('The reserve')}
+                subtitle={t('Held under the terms the merchant had at the time of the sale')}
+                level={2}
+              />
               <CardBody>
                 <KeyValues
                   items={[
-                    { label: 'Percent of the sale', value: formatPercent(r.percentBps) },
-                    { label: 'Retained', value: `${money(r.amount, r.currency)} ${r.currency}` },
-                    { label: 'Released', value: money(r.released, r.currency) },
-                    { label: 'Still held', value: money(r.held, r.currency) },
-                    { label: 'Held since', value: formatDateTime(r.createdAt) },
-                    { label: 'Release on', value: formatDate(r.releaseOn) },
+                    { label: t('Percent of the sale'), value: formatPercent(r.percentBps) },
+                    { label: t('Retained'), value: `${money(r.amount, r.currency)} ${r.currency}` },
+                    { label: t('Released'), value: money(r.released, r.currency) },
+                    { label: t('Still held'), value: money(r.held, r.currency) },
+                    { label: t('Held since'), value: formatDateTime(r.createdAt) },
+                    { label: t('Release on'), value: formatDate(r.releaseOn) },
                   ]}
                 />
               </CardBody>
             </Card>
-            <Card as="section" aria-label="Timeline">
-              <CardHeader title="Timeline" subtitle="Everything that happened to this reserve, oldest first." level={2} />
+            <Card as="section" aria-label={t('Timeline')}>
+              <CardHeader title={t('Timeline')} subtitle={t('Everything that happened to this reserve, oldest first.')} level={2} />
               <CardBody>
                 <ol className="adm-timeline">
                   {events.map((e) => (
@@ -146,7 +155,7 @@ export function ReserveDetailPage() {
                       <div>{reserveEventSentence(e, r.currency)}</div>
                       {e.chargebackId && can('chargebacks:read') && (
                         <Link to={`/admin/chargebacks/${encodeURIComponent(e.chargebackId)}`} className="small">
-                          Open the chargeback
+                          {t('Open the chargeback')}
                         </Link>
                       )}
                       {e.note && <p className="adm-answer adm-note">{e.note}</p>}

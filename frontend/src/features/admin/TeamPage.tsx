@@ -1,16 +1,10 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  PERMISSION_META,
-  isFullAccess,
-  isSubset,
-  type AdminStaffMemberDto,
-  type StaffInviteDto,
-  type StaffInviteStatus,
-} from '@cashew/shared';
+import { isFullAccess, isSubset, type AdminStaffMemberDto, type StaffInviteDto, type StaffInviteStatus } from '@cashew/shared';
 import { Badge, Button, DataTable, EmptyState, PageHeader, Tabs, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { formatDate, formatDateTime } from '../../lib/format';
+import { msg, t } from '../../i18n';
 import { ADMIN_KEY, setStaffDisabled, useStaffList } from './api';
 import { StaffActionDialog } from './components';
 import { EditAccessDialog } from './EditAccessDialog';
@@ -18,28 +12,29 @@ import { InviteDialog } from './InviteDialog';
 import { ROLE_LABEL } from './labels';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
+import { permissionLabel } from './staffSharedTexts';
 import { INVITES_KEY, resendInvite, revokeInvite, useInvites } from './teamApi';
 import './team.css';
 
 const SHOWN_CHIPS = 3;
 const STATUS: Record<StaffInviteStatus, { label: string; tone: 'good' | 'warn' | 'neutral' | 'bad' }> = {
-  pending: { label: 'Pending', tone: 'warn' },
-  accepted: { label: 'Accepted', tone: 'good' },
-  expired: { label: 'Expired', tone: 'neutral' },
-  revoked: { label: 'Revoked', tone: 'bad' },
+  pending: { label: msg('Pending'), tone: 'warn' },
+  accepted: { label: msg('Accepted'), tone: 'good' },
+  expired: { label: msg('Expired'), tone: 'neutral' },
+  revoked: { label: msg('Revoked'), tone: 'bad' },
 };
 
 /** What someone may do: "Full access", or the first few permissions and a count (the full list is in Edit access). */
 function AccessChips({ permissions }: { permissions: AdminStaffMemberDto['permissions'] }) {
-  if (isFullAccess(permissions)) return <Badge tone="brand">Full access</Badge>;
+  if (isFullAccess(permissions)) return <Badge tone="brand">{t('Full access')}</Badge>;
   const shown = permissions.slice(0, SHOWN_CHIPS);
   const rest = permissions.length - shown.length;
   return (
-    <div className="team-chips" title={permissions.map((p) => PERMISSION_META[p].label).join(', ')}>
+    <div className="team-chips" title={permissions.map((p) => permissionLabel(p)).join(', ')}>
       {shown.map((p) => (
-        <Badge key={p}>{PERMISSION_META[p].label}</Badge>
+        <Badge key={p}>{permissionLabel(p)}</Badge>
       ))}
-      {rest > 0 && <Badge>+{rest} more</Badge>}
+      {rest > 0 && <Badge>{t('+{n} more', { n: rest })}</Badge>}
     </div>
   );
 }
@@ -47,7 +42,7 @@ function AccessChips({ permissions }: { permissions: AdminStaffMemberDto['permis
 type Tab = 'members' | 'invitations';
 
 export function TeamPage() {
-  useAdminTitle('Team');
+  useAdminTitle(t('Team'));
   const { staff: me, session } = useStaff();
   const mine = session?.permissions ?? [];
   const qc = useQueryClient();
@@ -66,48 +61,48 @@ export function TeamPage() {
   const memberColumns: Array<Column<AdminStaffMemberDto>> = [
     {
       key: 'member',
-      header: 'Member',
+      header: t('Member'),
       cell: (s) => (
         <div className="adm-cell">
           <span className="trunc">
             {s.name}
-            {s.id === me?.id && <span className="muted"> (you)</span>}
+            {s.id === me?.id && <span className="muted"> {t('(you)')}</span>}
           </span>
           <span className="muted small trunc">{s.email}</span>
         </div>
       ),
     },
-    { key: 'access', header: 'Access', cell: (s) => <AccessChips permissions={s.permissions} /> },
+    { key: 'access', header: t('Access'), cell: (s) => <AccessChips permissions={s.permissions} /> },
     {
       key: 'status',
-      header: 'Status',
-      cell: (s) => (s.disabledAt ? <Badge tone="bad">Disabled</Badge> : <Badge tone="good">Active</Badge>),
+      header: t('Status'),
+      cell: (s) => (s.disabledAt ? <Badge tone="bad">{t('Disabled')}</Badge> : <Badge tone="good">{t('Active')}</Badge>),
     },
     {
       key: 'last',
-      header: 'Last sign-in',
-      cell: (s) => (s.lastLoginAt ? <span className="nowrap">{formatDateTime(s.lastLoginAt)}</span> : 'Never'),
+      header: t('Last sign-in'),
+      cell: (s) => (s.lastLoginAt ? <span className="nowrap">{formatDateTime(s.lastLoginAt)}</span> : t('Never')),
     },
-    { key: 'added', header: 'Added', cell: (s) => <span className="nowrap">{formatDate(s.createdAt)}</span> },
+    { key: 'added', header: t('Added'), cell: (s) => <span className="nowrap">{formatDate(s.createdAt)}</span> },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{t('Actions')}</span>,
       align: 'right',
       cell: (s) =>
         s.id === me?.id ? null : !within(s.permissions) ? (
-          <span className="muted small">Higher access</span>
+          <span className="muted small">{t('Higher access')}</span>
         ) : (
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
-            <Button size="sm" onClick={() => setEditing(s)} aria-label={`Edit access of ${s.name}`}>
-              Edit access
+            <Button size="sm" onClick={() => setEditing(s)} aria-label={t('Edit access of {name}', { name: s.name })}>
+              {t('Edit access')}
             </Button>
             <Button
               size="sm"
               variant={s.disabledAt ? 'secondary' : 'danger'}
               onClick={() => setToggle(s)}
-              aria-label={`${s.disabledAt ? 'Enable' : 'Disable'} ${s.name}`}
+              aria-label={s.disabledAt ? t('Enable {name}', { name: s.name }) : t('Disable {name}', { name: s.name })}
             >
-              {s.disabledAt ? 'Enable' : 'Disable'}
+              {s.disabledAt ? t('Enable') : t('Disable')}
             </Button>
           </div>
         ),
@@ -115,32 +110,37 @@ export function TeamPage() {
   ];
 
   const inviteColumns: Array<Column<StaffInviteDto>> = [
-    { key: 'email', header: 'E-mail', cell: (i) => <span className="trunc">{i.email}</span> },
-    { key: 'access', header: 'Access', cell: (i) => <AccessChips permissions={i.permissions} /> },
+    { key: 'email', header: t('E-mail'), cell: (i) => <span className="trunc">{i.email}</span> },
+    { key: 'access', header: t('Access'), cell: (i) => <AccessChips permissions={i.permissions} /> },
     {
       key: 'status',
-      header: 'Status',
-      cell: (i) => <Badge tone={STATUS[i.status].tone}>{STATUS[i.status].label}</Badge>,
+      header: t('Status'),
+      cell: (i) => <Badge tone={STATUS[i.status].tone}>{t(STATUS[i.status].label)}</Badge>,
     },
-    { key: 'by', header: 'Invited by', cell: (i) => <span className="trunc">{i.invitedBy}</span> },
-    { key: 'sent', header: 'Last sent', cell: (i) => <span className="nowrap">{formatDateTime(i.lastSentAt)}</span> },
+    { key: 'by', header: t('Invited by'), cell: (i) => <span className="trunc">{i.invitedBy}</span> },
+    { key: 'sent', header: t('Last sent'), cell: (i) => <span className="nowrap">{formatDateTime(i.lastSentAt)}</span> },
     {
       key: 'expires',
-      header: 'Expires',
+      header: t('Expires'),
       cell: (i) => (i.status === 'accepted' ? '—' : <span className="nowrap">{formatDateTime(i.expiresAt)}</span>),
     },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{t('Actions')}</span>,
       align: 'right',
       cell: (i) =>
         (i.status === 'pending' || i.status === 'expired') && within(i.permissions) ? (
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
-            <Button size="sm" onClick={() => setResend(i)} aria-label={`Resend the invitation to ${i.email}`}>
-              Resend
+            <Button size="sm" onClick={() => setResend(i)} aria-label={t('Resend the invitation to {email}', { email: i.email })}>
+              {t('Resend')}
             </Button>
-            <Button size="sm" variant="danger" onClick={() => setRevoke(i)} aria-label={`Revoke the invitation to ${i.email}`}>
-              Revoke
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => setRevoke(i)}
+              aria-label={t('Revoke the invitation to {email}', { email: i.email })}
+            >
+              {t('Revoke')}
             </Button>
           </div>
         ) : null,
@@ -155,16 +155,16 @@ export function TeamPage() {
       error={members.error}
       onRetry={() => void members.refetch()}
       retrying={members.isFetching}
-      title="We could not load the team"
+      title={t('We could not load the team')}
     />
   ) : (
     <DataTable
-      caption="Staff members"
+      caption={t('Staff members')}
       columns={memberColumns}
       rows={members.data?.data}
       loading={members.isPending}
       rowKey={(s) => s.id}
-      empty={<EmptyState icon={null} title="No staff members" />}
+      empty={<EmptyState icon={null} title={t('No staff members')} />}
     />
   );
   const invitationsPanel = invites.isError ? (
@@ -172,11 +172,11 @@ export function TeamPage() {
       error={invites.error}
       onRetry={() => void invites.refetch()}
       retrying={invites.isFetching}
-      title="We could not load the invitations"
+      title={t('We could not load the invitations')}
     />
   ) : (
     <DataTable
-      caption="Invitations"
+      caption={t('Invitations')}
       columns={inviteColumns}
       rows={invites.data?.data}
       loading={invites.isPending}
@@ -184,11 +184,11 @@ export function TeamPage() {
       empty={
         <EmptyState
           icon={null}
-          title="No invitations yet"
-          description="Invite a colleague and choose exactly what they can do."
+          title={t('No invitations yet')}
+          description={t('Invite a colleague and choose exactly what they can do.')}
           action={
             <Button variant="primary" onClick={() => setInviting(true)}>
-              Invite a member
+              {t('Invite a member')}
             </Button>
           }
         />
@@ -199,21 +199,25 @@ export function TeamPage() {
   return (
     <>
       <PageHeader
-        title="Team"
-        subtitle="Who can sign in to the staff console, and exactly what each person can do."
+        title={t('Team')}
+        subtitle={t('Who can sign in to the staff console, and exactly what each person can do.')}
         actions={
           <Button variant="primary" onClick={() => setInviting(true)}>
-            Invite a member
+            {t('Invite a member')}
           </Button>
         }
       />
       <Tabs
-        label="Team"
+        label={t('Team')}
         value={tab}
         onChange={(id) => setTab(id as Tab)}
         items={[
-          { id: 'members', label: 'Members', content: membersPanel },
-          { id: 'invitations', label: pendingCount ? `Invitations (${pendingCount})` : 'Invitations', content: invitationsPanel },
+          { id: 'members', label: t('Members'), content: membersPanel },
+          {
+            id: 'invitations',
+            label: pendingCount ? t('Invitations ({n})', { n: pendingCount }) : t('Invitations'),
+            content: invitationsPanel,
+          },
         ]}
       />
 
@@ -230,17 +234,20 @@ export function TeamPage() {
       <StaffActionDialog
         open={!!toggle}
         onClose={() => setToggle(null)}
-        title={disabling ? 'Disable this member?' : 'Enable this member?'}
+        title={disabling ? t('Disable this member?') : t('Enable this member?')}
         description={
           toggle
             ? disabling
-              ? `${toggle.name} is signed out everywhere at once and cannot sign in again until the account is enabled.`
-              : `${toggle.name} will be able to sign in again with their password and authenticator. Their access is ${ROLE_LABEL[toggle.role].toLowerCase()}.`
+              ? t('{name} is signed out everywhere at once and cannot sign in again until the account is enabled.', { name: toggle.name })
+              : t('{name} will be able to sign in again with their password and authenticator. Their access is {role}.', {
+                  name: toggle.name,
+                  role: t(ROLE_LABEL[toggle.role]).toLowerCase(),
+                })
             : ''
         }
-        confirmLabel={disabling ? 'Disable member' : 'Enable member'}
+        confirmLabel={disabling ? t('Disable member') : t('Enable member')}
         danger={disabling}
-        successTitle={disabling ? 'Member disabled' : 'Member enabled'}
+        successTitle={disabling ? t('Member disabled') : t('Member enabled')}
         run={async () => {
           await setStaffDisabled(toggle!.id, disabling);
           await qc.invalidateQueries({ queryKey: [ADMIN_KEY, 'staff'] });
@@ -249,10 +256,12 @@ export function TeamPage() {
       <StaffActionDialog
         open={!!resend}
         onClose={() => setResend(null)}
-        title="Resend this invitation?"
-        description={resend ? `${resend.email} gets a new link and a fresh 72 hours. The earlier link stops working.` : ''}
-        confirmLabel="Resend invitation"
-        successTitle="Invitation sent again"
+        title={t('Resend this invitation?')}
+        description={
+          resend ? t('{email} gets a new link and a fresh 72 hours. The earlier link stops working.', { email: resend.email }) : ''
+        }
+        confirmLabel={t('Resend invitation')}
+        successTitle={t('Invitation sent again')}
         run={async () => {
           await resendInvite(resend!.id);
           await refreshInvites();
@@ -261,11 +270,13 @@ export function TeamPage() {
       <StaffActionDialog
         open={!!revoke}
         onClose={() => setRevoke(null)}
-        title="Revoke this invitation?"
-        description={revoke ? `The link sent to ${revoke.email} stops working at once. You can invite them again later.` : ''}
-        confirmLabel="Revoke invitation"
+        title={t('Revoke this invitation?')}
+        description={
+          revoke ? t('The link sent to {email} stops working at once. You can invite them again later.', { email: revoke.email }) : ''
+        }
+        confirmLabel={t('Revoke invitation')}
         danger
-        successTitle="Invitation revoked"
+        successTitle={t('Invitation revoked')}
         run={async () => {
           await revokeInvite(revoke!.id);
           await refreshInvites();

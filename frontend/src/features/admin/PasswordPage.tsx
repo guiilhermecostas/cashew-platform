@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { StaffPasswordChangeSchema } from '@cashew/shared';
 import { Banner, Button, Input, PasswordInput } from '../../components/ui';
+import { t, tServer } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { PasswordStrength } from '../auth/PasswordStrength';
@@ -12,7 +13,7 @@ import { useStaff } from './session';
 
 /** Shown before anything else after a first sign-in with a temporary password. */
 export function PasswordPage() {
-  useAdminTitle('Choose a new password');
+  useAdminTitle(t('Choose a new password'));
   const { staff, session, changePassword, logout } = useStaff();
   const navigate = useNavigate();
   const [current, setCurrent] = useState('');
@@ -25,13 +26,13 @@ export function PasswordPage() {
   const [submit, pending] = useSubmit(async () => {
     setFormError(null);
     const e: typeof errors = {};
-    if (!current) e.currentPassword = 'Enter your current password';
-    if (next !== confirm) e.confirm = 'The two passwords do not match';
+    if (!current) e.currentPassword = t('Enter your current password');
+    if (next !== confirm) e.confirm = t('The two passwords do not match');
     const parsed = StaffPasswordChangeSchema.safeParse({ currentPassword: current, newPassword: next, code: code.trim() });
     if (!parsed.success)
       for (const issue of parsed.error.issues) {
         const key = issue.path[0] === 'newPassword' ? 'newPassword' : issue.path[0] === 'code' ? 'code' : 'currentPassword';
-        e[key] ??= issue.message;
+        e[key] ??= tServer(issue.message);
       }
     setErrors(e);
     if (!parsed.success || Object.keys(e).length > 0) return;
@@ -49,22 +50,22 @@ export function PasswordPage() {
           ...(err.fields.code ? { code: err.fields.code } : {}),
         });
       }
-      setFormError(isApiError(err) ? err.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(err) ? err.message : t('Something went wrong. Please try again.'));
       setCode('');
     }
   });
 
   return (
     <StaffCard
-      title="Choose a new password"
+      title={t('Choose a new password')}
       subtitle={
         session?.mustChangePassword
-          ? 'You signed in with a temporary password. Replace it before you continue.'
-          : 'Confirm with your current password and a fresh authenticator code.'
+          ? t('You signed in with a temporary password. Replace it before you continue.')
+          : t('Confirm with your current password and a fresh authenticator code.')
       }
       footer={
         <button type="button" className="link-btn" onClick={() => void logout().then(() => navigate('/admin/login', { replace: true }))}>
-          Sign out
+          {t('Sign out')}
         </button>
       }
     >
@@ -78,7 +79,7 @@ export function PasswordPage() {
         }}
       >
         <PasswordInput
-          label="Current password"
+          label={t('Current password')}
           name="current-password"
           autoComplete="current-password"
           value={current}
@@ -88,7 +89,7 @@ export function PasswordPage() {
         />
         <div className="stack stack-2">
           <PasswordInput
-            label="New password"
+            label={t('New password')}
             name="new-password"
             autoComplete="new-password"
             value={next}
@@ -99,7 +100,7 @@ export function PasswordPage() {
           <PasswordStrength password={next} {...(staff ? { email: staff.email } : {})} />
         </div>
         <PasswordInput
-          label="Confirm new password"
+          label={t('Confirm new password')}
           name="confirm-password"
           autoComplete="new-password"
           value={confirm}
@@ -108,7 +109,7 @@ export function PasswordPage() {
           required
         />
         <Input
-          label="Authenticator code"
+          label={t('Authenticator code')}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -120,8 +121,8 @@ export function PasswordPage() {
           error={errors.code}
           required
         />
-        <Button type="submit" variant="primary" block loading={pending} loadingLabel="Saving…">
-          Save password
+        <Button type="submit" variant="primary" block loading={pending} loadingLabel={t('Saving…')}>
+          {t('Save password')}
         </Button>
       </form>
     </StaffCard>

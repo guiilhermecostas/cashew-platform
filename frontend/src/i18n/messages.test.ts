@@ -166,6 +166,24 @@ describe('real messages', () => {
     for (const [en, pt] of cases) expect(tServer(en), en).toBe(pt);
   });
 
+  it('messages of the staff API, with values in them', () => {
+    pt();
+    const cases: [string, string][] = [
+      ['Staff member not found.', 'Membro da equipe interna não encontrado.'],
+      ['Type RELEASE ALL to lock the reserve for good.', 'Digite RELEASE ALL para bloquear a retenção em definitivo.'],
+      [
+        'The audience changed: it is 1 account now. Review and confirm again.',
+        'O público mudou: agora são 1 conta. Revise e confirme novamente.',
+      ],
+      [
+        'The audience changed: 12 recipients now. Review and confirm again.',
+        'O público mudou: agora são 12 destinatários. Revise e confirme novamente.',
+      ],
+      ['A campaign that is paused cannot be canceled.', 'Uma campanha com status paused não pode ser cancelada.'],
+    ];
+    for (const [en, ptText] of cases) expect(tServer(en), en).toBe(ptText);
+  });
+
   it('an API error arrives translated with its code and status untouched, the field messages too, and the text typed by the person is never touched', async () => {
     pt();
     mockApi(() => ({

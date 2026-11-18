@@ -13,10 +13,12 @@ import {
 } from '@cashew/shared';
 import { Banner, Button, Checkbox } from '../../components/ui';
 import './team.css';
+import { t } from '../../i18n';
+import { areaText, permissionDescription, permissionLabel, presetText } from './staffSharedTexts';
 
 /** What a ticked permission also gives, in words ("Also gives: View merchants"). */
 const alsoGives = (p: StaffPermission, selected: readonly StaffPermission[]) =>
-  PERMISSION_META[p].implies.filter((q) => selected.includes(q)).map((q) => PERMISSION_META[q].label);
+  PERMISSION_META[p].implies.filter((q) => selected.includes(q)).map((q) => permissionLabel(q));
 
 /**
  * The access picker: presets, one checkbox group per area, plain descriptions. Ticking something also ticks what it needs; unticking something also
@@ -44,30 +46,30 @@ export function PermissionPicker({
   const [note, setNote] = useState('');
   const toggle = (p: StaffPermission, on: boolean) => {
     const gone = on ? [] : dependentsOf(value, p);
-    setNote(gone.length ? `Also removed, because it needs this: ${gone.map((q) => PERMISSION_META[q].label).join(', ')}.` : '');
+    setNote(gone.length ? t('Also removed, because it needs this: {list}.', { list: gone.map((q) => permissionLabel(q)).join(', ') }) : '');
     onChange(togglePermission(value, p, on));
   };
 
   return (
     <div className="pp" aria-describedby={error ? `${live}-err` : undefined}>
-      <div className="pp-presets" role="group" aria-label="Start from a preset">
+      <div className="pp-presets" role="group" aria-label={t('Start from a preset')}>
         {ACCESS_PRESETS.filter((x) => x.id !== 'full' || mayGiveAll)
           .filter((x) => isSubset(x.permissions, allowed))
           .map((x) => (
-            <Button key={x.id} size="sm" disabled={disabled} onClick={() => onChange([...x.permissions])} title={x.description}>
-              {x.label}
+            <Button key={x.id} size="sm" disabled={disabled} onClick={() => onChange([...x.permissions])} title={presetText(x).description}>
+              {presetText(x).label}
             </Button>
           ))}
         <Button size="sm" variant="ghost" disabled={disabled || value.length === 0} onClick={() => onChange([])}>
-          Clear
+          {t('Clear')}
         </Button>
       </div>
       <p className="pp-note muted small" role="status" aria-live="polite">
         {note}
       </p>
       {full && (
-        <Banner tone="warn" title="Full access">
-          This person will be able to do everything an administrator can: move money, change fees, keys and the team.
+        <Banner tone="warn" title={t('Full access')}>
+          {t('This person will be able to do everything an administrator can: move money, change fees, keys and the team.')}
         </Banner>
       )}
       <div className="pp-groups">
@@ -77,11 +79,10 @@ export function PermissionPicker({
           return (
             <fieldset key={area.id} className="pp-area" disabled={disabled}>
               <legend>
-                {area.label}
-                <span className="muted small"> · {area.description}</span>
+                {areaText(area).label}
+                <span className="muted small"> · {areaText(area).description}</span>
               </legend>
               {perms.map((p) => {
-                const meta = PERMISSION_META[p];
                 const on = value.includes(p);
                 const ok = grantable(p);
                 const extra = on ? alsoGives(p, value) : [];
@@ -91,12 +92,12 @@ export function PermissionPicker({
                     checked={on}
                     disabled={!ok && !on}
                     onChange={(e) => toggle(p, e.target.checked)}
-                    label={meta.label}
+                    label={permissionLabel(p)}
                     hint={
                       <>
-                        {meta.description}
-                        {!ok && <span className="muted"> You do not have this access yourself, so you cannot give it.</span>}
-                        {extra.length > 0 && <span className="pp-also"> Includes: {extra.join(', ')}.</span>}
+                        {permissionDescription(p)}
+                        {!ok && <span className="muted"> {t('You do not have this access yourself, so you cannot give it.')}</span>}
+                        {extra.length > 0 && <span className="pp-also"> {t('Includes: {list}.', { list: extra.join(', ') })}</span>}
                       </>
                     }
                   />
@@ -118,7 +119,7 @@ export function PermissionPicker({
 /** "Rita will be able to: View merchants, View payments" / "Full access". For the summary line under a picker. */
 export const accessSummary = (perms: readonly StaffPermission[]): string => {
   const closed = closePermissions(perms);
-  if (closed.length === 0) return 'Nothing yet: choose at least one permission.';
-  if (isFullAccess(closed)) return 'Full access: everything an administrator can do.';
-  return closed.map((p) => PERMISSION_META[p].label).join(', ');
+  if (closed.length === 0) return t('Nothing yet: choose at least one permission.');
+  if (isFullAccess(closed)) return t('Full access: everything an administrator can do.');
+  return closed.map((p) => permissionLabel(p)).join(', ');
 };

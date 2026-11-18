@@ -149,7 +149,7 @@ describe('languages', () => {
 });
 
 describe('the staff console', () => {
-  it('stays in English whatever the saved choice or the browser says, and never changes the saved choice', async () => {
+  it('follows the saved choice like the app, loads its own texts (a separate chunk) only there, and can be switched', async () => {
     saveLocale('pt-BR');
     window.history.pushState({}, '', '/admin/payments');
     try {
@@ -158,15 +158,23 @@ describe('the staff console', () => {
           <Probe />
         </I18nProvider>,
       );
-      expect(await screen.findByTestId('text')).toHaveTextContent('Sign out');
+      expect(await screen.findByTestId('current')).toHaveTextContent('pt-BR');
+      expect(screen.getByTestId('text')).toHaveTextContent('Sair');
+      expect(screen.getByTestId('staff')).toHaveTextContent('Console da equipe'); // from the staff catalogue
+      expect(document.documentElement.lang).toBe('pt-BR');
+      await userEvent.click(screen.getByText('en')); // and it can go back to English
       expect(screen.getByTestId('current')).toHaveTextContent('en');
-      expect(document.documentElement.lang).toBe('en');
-      await userEvent.click(screen.getByText('go')); // asking for Portuguese there is refused
-      expect(screen.getByTestId('current')).toHaveTextContent('en');
-      expect(storedLocale()).toBe('pt-BR');
+      expect(storedLocale()).toBe('en');
     } finally {
       window.history.pushState({}, '', '/');
+      saveLocale('en');
     }
+  });
+
+  it('the staff texts are NOT part of the app catalogue (merchants never download them)', async () => {
+    const staff = (await import('./pt-BR/admin/index')).default;
+    expect(staff['Staff console']).toBe('Console da equipe');
+    expect(ptApp['Staff console']).toBeUndefined();
   });
 });
 
@@ -227,7 +235,9 @@ function Probe() {
     <div>
       <span data-testid="current">{locale}</span>
       <span data-testid="text">{t('Sign out')}</span>
+      <span data-testid="staff">{t('Staff console')}</span>
       <button onClick={() => void setLocale('pt-BR')}>go</button>
+      <button onClick={() => void setLocale('en')}>en</button>
       <button onClick={() => void setLocale('xx' as never)}>bad</button>
     </div>
   );

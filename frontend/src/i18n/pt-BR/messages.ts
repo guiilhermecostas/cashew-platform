@@ -61,7 +61,7 @@ const catalogue: Catalogue = {
     'Os saldos em EUR ainda não podem ser sacados: a taxa de câmbio não foi definida. Entre em contato com o suporte.',
   'Event not found.': 'Evento não encontrado.',
   'Fee rule not found.': 'Regra de taxa não encontrada.',
-  'Give the merchant a reason': 'Informe um motivo ao comerciante',
+  'Give the merchant a reason': 'Informe um motivo ao lojista',
   'Includes access you do not have': 'Inclui acessos que você não tem',
   'Incorrect email or password.': 'E-mail ou senha incorretos.',
   'Incorrect password': 'Senha incorreta',
@@ -73,7 +73,7 @@ const catalogue: Catalogue = {
   'Invalid cursor': 'Cursor inválido',
   'Invalid cursor.': 'Cursor inválido.',
   'Invalid Idempotency-Key header.': 'Cabeçalho Idempotency-Key inválido.',
-  'Invalid merchant id': 'ID de comerciante inválido',
+  'Invalid merchant id': 'ID de lojista inválido',
   'Invalid payout account': 'Carteira de saque inválida',
   'Invalid request.': 'Requisição inválida.',
   'Invalid webhook request.': 'Requisição de webhook inválida.',
@@ -91,7 +91,7 @@ const catalogue: Catalogue = {
   'MB WAY is unavailable': 'O MB WAY está indisponível',
   'MB WAY payments cannot be refunded through the API. The money is returned outside Cash.ew: contact support to arrange it.':
     'Pagamentos MB WAY não podem ser reembolsados pela API. O dinheiro é devolvido fora do Cash.ew: entre em contato com o suporte para combinar.',
-  'Merchant not found.': 'Comerciante não encontrado.',
+  'Merchant not found.': 'Lojista não encontrado.',
   'Minimum amount is {MIN_CHARGE} (0.50)': 'O valor mínimo é {MIN_CHARGE} (0,50)',
   'Missing Origin header.': 'Cabeçalho Origin ausente.',
   'Must be different': 'Deve ser diferente',
@@ -199,7 +199,7 @@ const catalogue: Catalogue = {
   'This invitation was sent a moment ago. Wait a minute before sending it again.':
     'Este convite foi enviado há pouco. Aguarde um minuto antes de enviá-lo novamente.',
   'This merchant is blocked. Unblock it first, or fail the withdrawal to return the amount to its balance.':
-    'Este comerciante está bloqueado. Desbloqueie-o primeiro ou marque o saque como falho para devolver o valor ao saldo.',
+    'Este lojista está bloqueado. Desbloqueie-o primeiro ou marque o saque como falho para devolver o valor ao saldo.',
   'This password is too common. Choose something harder to guess.': 'Esta senha é muito comum. Escolha algo mais difícil de adivinhar.',
   'This payment has no provider reference.': 'Este pagamento não tem referência do provedor.',
   'This payment link can no longer be paid with MB WAY.': 'Este link de pagamento não pode mais ser pago com MB WAY.',
@@ -359,5 +359,97 @@ const catalogue: Catalogue = {
   'An amount can only be released from one reserve': 'Um valor só pode ser liberado de uma retenção',
   'Choose one reserve or one merchant': 'Escolha uma retenção ou um lojista',
   'Say why (at least 10 characters)': 'Diga o motivo (pelo menos 10 caracteres)',
+
+  // ── Staff console (/admin): acquirer credentials, reserves, staff, invitations, notifications, campaigns ──
+  'Type {ACQUIRER_LIVE_CONFIRMATION} to confirm a change of the MB WAY credentials.':
+    'Digite {ACQUIRER_LIVE_CONFIRMATION} para confirmar a alteração das credenciais do MB WAY.',
+  'Type {ACQUIRER_LIVE_CONFIRMATION} to confirm': 'Digite {ACQUIRER_LIVE_CONFIRMATION} para confirmar',
+  'The payment partner did not accept these credentials. Check the Client ID and the secret key.':
+    'O parceiro de pagamento não aceitou estas credenciais. Confira o Client ID e a chave secreta.',
+  'Check the Client ID': 'Confira o Client ID',
+  'The partner did not accept these credentials': 'O parceiro não aceitou estas credenciais',
+  'The payment partner could not be reached to verify the credentials. Nothing was saved. Try again.':
+    'Não foi possível conectar ao parceiro de pagamento para verificar as credenciais. Nada foi salvo. Tente novamente.',
+  'There are no MB WAY credentials saved in the console.': 'Não há credenciais do MB WAY salvas no console.',
+  'Type {ACQUIRER_LIVE_CONFIRMATION} to confirm a change of live keys.':
+    'Digite {ACQUIRER_LIVE_CONFIRMATION} para confirmar a alteração das chaves de produção.',
+  'Stripe could not be reached to verify the keys. Nothing was saved. Try again.':
+    'Não foi possível conectar à Stripe para verificar as chaves. Nada foi salvo. Tente novamente.',
+  'Stripe says this key belongs to test mode.': 'A Stripe informa que esta chave pertence ao modo de teste.',
+  'Stripe says this key belongs to live mode.': 'A Stripe informa que esta chave pertence ao modo de produção.',
+  'Stripe did not accept this secret key. Check it, and that a restricted key may read the balance.':
+    'A Stripe não aceitou esta chave secreta. Confira-a e verifique se uma chave restrita pode consultar o saldo.',
+  'Belongs to the other mode': 'Pertence ao outro modo',
+  'Stripe did not accept this key': 'A Stripe não aceitou esta chave',
+  'These keys belong to another Stripe account: enter its webhook signing secret':
+    'Estas chaves pertencem a outra conta Stripe: informe o segredo de assinatura do webhook dela',
+  'Enter the webhook signing secret': 'Informe o segredo de assinatura do webhook',
+  'There are no keys saved in the console for this mode.': 'Não há chaves salvas no console para este modo.',
+  'Not a valid account id': 'Identificador de conta inválido',
+  'Incorrect current password.': 'Senha atual incorreta.',
+  'Replace your temporary password to continue.': 'Troque sua senha temporária para continuar.',
+  'Enter a new authenticator code to continue.': 'Informe um novo código do app autenticador para continuar.',
+  'This invitation gives access you do not have yourself, so you cannot manage it.':
+    'Este convite dá um acesso que você mesmo não tem, então você não pode gerenciá-lo.',
+  'This address already belongs to a staff member.': 'Este e-mail já pertence a um membro da equipe interna.',
+  'There are already {MAX_PENDING_INVITES} pending invitations. Revoke some first.':
+    'Já existem {MAX_PENDING_INVITES} convites pendentes. Revogue alguns primeiro.',
+  'This invitation was already accepted. Disable the member instead.': 'Este convite já foi aceito. Desative o membro.',
+  'The expiry must be in the future.': 'A expiração deve ser no futuro.',
+  'Must be in the future': 'Deve ser no futuro',
+  'Only a draft can be edited.': 'Somente um rascunho pode ser editado.',
+  'This notification was already sent.': 'Esta notificação já foi enviada.',
+  'The audience changed: it is {now} account now. Review and confirm again.':
+    'O público mudou: agora são {now} conta. Revise e confirme novamente.',
+  'The audience changed: it is {now} accounts now. Review and confirm again.':
+    'O público mudou: agora são {now} contas. Revise e confirme novamente.',
+  'Nobody matches this audience.': 'Ninguém corresponde a este público.',
+  'This payout account was already rejected.': 'Esta carteira de saque já foi rejeitada.',
+  'Give either a role or a list of permissions, not both and not neither':
+    'Informe um perfil ou uma lista de permissões, não os dois nem nenhum',
+  'A staff member with this e-mail address already exists.': 'Já existe um membro da equipe interna com este e-mail.',
+  'No staff member with this e-mail address.': 'Não há membro da equipe interna com este e-mail.',
+  'Reserve not found.': 'Retenção não encontrada.',
+  'Nothing is held for this merchant.': 'Não há nada retido para este lojista.',
+  'This merchant’s reserve is locked permanently: nothing can be released.':
+    'A retenção deste lojista está bloqueada em definitivo: nada pode ser liberado.',
+  'Nothing is held from this sale any more.': 'Não há mais nada retido desta venda.',
+  'That is more than is held.': 'Isso é mais do que o valor retido.',
+  'At most {heldOf} is held': 'O máximo retido é {heldOf}',
+  'Type {RESERVE_LOCK_CONFIRMATION} to lock the reserve for good.':
+    'Digite {RESERVE_LOCK_CONFIRMATION} para bloquear a retenção em definitivo.',
+  'Type {RESERVE_LOCK_CONFIRMATION}': 'Digite {RESERVE_LOCK_CONFIRMATION}',
+  'This reserve is already locked.': 'Esta retenção já está bloqueada.',
+  'This member has access you do not have yourself, so you cannot manage them.':
+    'Este membro tem um acesso que você mesmo não tem, então você não pode gerenciá-lo.',
+  'Staff member not found.': 'Membro da equipe interna não encontrado.',
+  'You cannot disable your own account.': 'Você não pode desativar a sua própria conta.',
+  'This is the last active admin: the console must always keep one.':
+    'Este é o último administrador ativo: o console precisa sempre ter um.',
+  'This is the last full-access member: the console must always keep one.':
+    'Este é o último membro com acesso total: o console precisa sempre ter um.',
+  'Application not found.': 'Solicitação não encontrada.',
+  'Only an application that is under review can be approved.': 'Somente uma solicitação em análise pode ser aprovada.',
+  'Campaign not found.': 'Campanha não encontrada.',
+  'Only a draft can be deleted.': 'Somente um rascunho pode ser excluído.',
+  'Type {CAMPAIGN_CONFIRM_WORD} to confirm.': 'Digite {CAMPAIGN_CONFIRM_WORD} para confirmar.',
+  'Type {CAMPAIGN_CONFIRM_WORD}': 'Digite {CAMPAIGN_CONFIRM_WORD}',
+  'Schedule it at least a minute from now and within 30 days.': 'Agende para daqui a pelo menos 1 minuto e em até 30 dias.',
+  'Choose a time between 1 minute and 30 days from now': 'Escolha um horário entre 1 minuto e 30 dias a partir de agora',
+  'This campaign was already started.': 'Esta campanha já foi iniciada.',
+  'The audience changed: {now} recipient now. Review and confirm again.':
+    'O público mudou: agora é {now} destinatário. Revise e confirme novamente.',
+  'The audience changed: {now} recipients now. Review and confirm again.':
+    'O público mudou: agora são {now} destinatários. Revise e confirme novamente.',
+  'Nobody would receive this campaign.': 'Ninguém receberia esta campanha.',
+  'A campaign that is {status} cannot be canceled.': 'Uma campanha com status {status} não pode ser cancelada.',
+  'A campaign that is {status} cannot be paused.': 'Uma campanha com status {status} não pode ser pausada.',
+  'A campaign that is {status} cannot be resumed.': 'Uma campanha com status {status} não pode ser retomada.',
+  // campaign body problems (shared/src/campaign-markup.ts), sent as the message of a validation error
+  'The link "{label}" must be a valid https:// address.': 'O link "{label}" deve ser um endereço https:// válido.',
+  'The message is longer than {max} characters.': 'A mensagem tem mais de {max} caracteres.',
+  'Use only one button per message.': 'Use apenas um botão por mensagem.',
+  'The button address must be a valid https:// URL.': 'O endereço do botão deve ser uma URL https:// válida.',
+  'The message is empty.': 'A mensagem está vazia.',
 };
 export default catalogue;

@@ -1,5 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { setActiveLocale } from './catalogs';
+import { loadAdmin, setActiveLocale } from './catalogs';
 import { DEFAULT_LOCALE, initialLocale, isLocale, saveLocale, type LocaleCode } from './locales';
 import { currentLocale } from './runtime';
 
@@ -11,17 +11,12 @@ interface I18nValue {
 const Ctx = createContext<I18nValue>({ locale: DEFAULT_LOCALE, setLocale: async () => false });
 export const useLocale = (): I18nValue => useContext(Ctx);
 
-/** The staff console is internal and stays in English whatever a merchant chose or the browser prefers (it never touches the saved choice). */
-const isStaffConsole = (): boolean => typeof window !== 'undefined' && /^\/admin(\/|$)/.test(window.location.pathname);
-
 /**
  * Holds the language. The first paint waits only when the saved language is not English (one small chunk); switching loads the new catalogue FIRST and
  * then re-creates the tree below (`key`), so a language change is one clean render and never a mix of two languages. Tests start in English, synchronously.
  */
 export function I18nProvider({ children, initial }: { children: ReactNode; initial?: LocaleCode }) {
-  const [locale, setLocaleState] = useState<LocaleCode>(() =>
-    isStaffConsole() ? DEFAULT_LOCALE : initial && isLocale(initial) ? initial : initialLocale(),
-  );
+  const [locale, setLocaleState] = useState<LocaleCode>(() => (initial && isLocale(initial) ? initial : initialLocale()));
   const [ready, setReady] = useState(() => locale === DEFAULT_LOCALE || currentLocale() === locale);
 
   useEffect(() => {
@@ -43,7 +38,7 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
   }, [locale]);
 
   const setLocale = useCallback(async (code: LocaleCode) => {
-    if (!isLocale(code) || isStaffConsole()) return false;
+    if (!isLocale(code)) return false;
     try {
       await setActiveLocale(code);
     } catch {
@@ -61,4 +56,24 @@ export function I18nProvider({ children, initial }: { children: ReactNode; initi
       <Fragment key={locale}>{children}</Fragment>
     </Ctx.Provider>
   );
+}
+
+/**
+ * Wraps the staff console: makes sure its own texts (a separate chunk) are loaded for the active language before anything is painted. Needed when
+ * the console is opened from the app (the language was loaded without them); in English there is nothing to load.
+ */
+export function AdminTexts({ children }: { children: ReactNode }) {
+  const { locale } = useLocale();
+  const [ready, setReady] = useState(locale === DEFAULT_LOCALE);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    loadAdmin(locale)
+      .catch(() => undefined) // English is always there
+      .finally(() => live && setReady(true));
+    return () => {
+      live = false;
+    };
+  }, [locale, ready]);
+  return ready ? <>{children}</> : null;
 }

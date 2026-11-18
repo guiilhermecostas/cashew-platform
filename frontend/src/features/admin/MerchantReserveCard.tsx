@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { RESERVE_LIMITS } from '@cashew/shared';
 import { Badge, Button, Card, CardBody, CardHeader, Input, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { t, tn } from '../../i18n';
 import { money } from '../../lib/format';
 import { merchantReserveKey, saveReserveTerms, useMerchantReserve } from './api';
 import { KeyValues, StaffActionDialog } from './components';
@@ -32,7 +33,9 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
   const body = useRef<{ percentBps: number; holdDays: number } | null>(null);
 
   if (q.isError)
-    return <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the reserve" />;
+    return (
+      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load the reserve')} />
+    );
   const r = q.data;
   const locked = !!r?.terms.lockedAt;
 
@@ -47,8 +50,12 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
     const bps = parsePercentToBps(percent);
     const d = parseHoldDays(days);
     const e: { percent?: string; days?: string } = {};
-    if (bps === null) e.percent = 'Enter a percentage from 0 to 100, with at most two decimals (for example 10 or 12.5)';
-    if (d === null) e.days = `Enter a whole number of days from ${RESERVE_LIMITS.minHoldDays} to ${RESERVE_LIMITS.maxHoldDays}`;
+    if (bps === null) e.percent = t('Enter a percentage from 0 to 100, with at most two decimals (for example 10 or 12.5)');
+    if (d === null)
+      e.days = t('Enter a whole number of days from {min} to {max}', {
+        min: RESERVE_LIMITS.minHoldDays,
+        max: RESERVE_LIMITS.maxHoldDays,
+      });
     setErrors(e);
     if (bps === null || d === null) return false;
     body.current = { percentBps: bps, holdDays: d };
@@ -58,16 +65,18 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
   return (
     <Card>
       <CardHeader
-        title="Reserve terms"
-        subtitle="A percentage of each live sale, held back after the standard fees. 0 % unless it is set here."
+        title={t('Reserve terms')}
+        subtitle={t('A percentage of each live sale, held back after the standard fees. 0 % unless it is set here.')}
         {...(r
           ? {
               actions: (
                 <span className="row wrap" style={{ gap: 8 }}>
-                  {can('reserves:read') && <Link to={`/admin/reserves?accountId=${encodeURIComponent(accountId)}`}>View reserves</Link>}
+                  {can('reserves:read') && (
+                    <Link to={`/admin/reserves?accountId=${encodeURIComponent(accountId)}`}>{t('View reserves')}</Link>
+                  )}
                   {manage && (
                     <Button size="sm" onClick={open}>
-                      Edit terms
+                      {t('Edit terms')}
                     </Button>
                   )}
                 </span>
@@ -83,19 +92,23 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
             <KeyValues
               items={[
                 {
-                  label: 'Held back from each sale',
+                  label: t('Held back from each sale'),
                   value: (
                     <>
                       {formatPercent(r.terms.percentBps)}{' '}
-                      {r.terms.percentBps === 0 ? <Badge tone="neutral">No reserve</Badge> : <Badge tone="brand">Custom</Badge>}
+                      {r.terms.percentBps === 0 ? (
+                        <Badge tone="neutral">{t('No reserve')}</Badge>
+                      ) : (
+                        <Badge tone="brand">{t('Custom')}</Badge>
+                      )}
                     </>
                   ),
                 },
-                { label: 'Held for', value: `${r.terms.holdDays} ${r.terms.holdDays === 1 ? 'day' : 'days'}` },
-                ...(locked ? [{ label: 'Locked', value: <Badge tone="bad">Locked permanently</Badge> }] : []),
-                ...(locked && r.terms.lockReason ? [{ label: 'Reason', value: r.terms.lockReason }] : []),
+                { label: t('Held for'), value: tn(r.terms.holdDays, '{n} day', '{n} days') },
+                ...(locked ? [{ label: t('Locked'), value: <Badge tone="bad">{t('Locked permanently')}</Badge> }] : []),
+                ...(locked && r.terms.lockReason ? [{ label: t('Reason'), value: r.terms.lockReason }] : []),
                 {
-                  label: 'Held now',
+                  label: t('Held now'),
                   value: r.held.length ? (
                     <span data-testid="reserve-held">
                       {r.held.map((h) => `${money(h.held, h.currency)} ${h.currency} (${h.reserves})`).join(' · ')}
@@ -103,21 +116,21 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
                   ) : null,
                 },
                 {
-                  label: 'Released so far',
+                  label: t('Released so far'),
                   value: r.released.length ? r.released.map((x) => `${money(x.released, x.currency)} ${x.currency}`).join(' · ') : null,
                 },
               ]}
             />
-            <p className="muted small">New terms apply to future sales. What is already held keeps the terms of its sale.</p>
+            <p className="muted small">{t('New terms apply to future sales. What is already held keeps the terms of its sale.')}</p>
             {manage && !locked && (
               <div className="row wrap" style={{ gap: 8 }}>
                 {r.held.length > 0 && (
                   <Button onClick={() => setReleasing({ kind: 'merchant', accountId, name: merchantName, held: r.held })}>
-                    Release held funds
+                    {t('Release held funds')}
                   </Button>
                 )}
                 <Button variant="danger" onClick={() => setLocking(true)}>
-                  Lock permanently
+                  {t('Lock permanently')}
                 </Button>
               </div>
             )}
@@ -127,10 +140,10 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
       <StaffActionDialog
         open={editing}
         onClose={() => setEditing(false)}
-        title="Change this merchant’s reserve"
-        description="It applies to sales from now on. What is already held keeps the terms of its sale."
-        confirmLabel="Save reserve"
-        successTitle="Reserve terms saved"
+        title={t('Change this merchant’s reserve')}
+        description={t('It applies to sales from now on. What is already held keeps the terms of its sale.')}
+        confirmLabel={t('Save reserve')}
+        successTitle={t('Reserve terms saved')}
         validate={review}
         run={async () => {
           const saved = await saveReserveTerms(accountId, body.current!);
@@ -140,7 +153,7 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
         <div className="stack">
           <Input
             data-autofocus=""
-            label="Percent of each sale (%)"
+            label={t('Percent of each sale (%)')}
             name="percent"
             value={percent}
             onChange={(e) => {
@@ -148,12 +161,12 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
               setErrors((x) => ({ ...x, percent: undefined }));
             }}
             error={errors.percent}
-            hint="Of the ticket, after the standard fees: 10 on a $100.00 sale holds back $10.00. 0 means no reserve."
+            hint={t('Of the ticket, after the standard fees: 10 on a $100.00 sale holds back $10.00. 0 means no reserve.')}
             inputMode="decimal"
             autoComplete="off"
           />
           <Input
-            label="Hold for (days)"
+            label={t('Hold for (days)')}
             name="days"
             value={days}
             onChange={(e) => {
@@ -161,7 +174,7 @@ export function MerchantReserveCard({ accountId, merchantName }: { accountId: st
               setErrors((x) => ({ ...x, days: undefined }));
             }}
             error={errors.days}
-            hint={`Released after this many days. At most ${RESERVE_LIMITS.maxHoldDays}.`}
+            hint={t('Released after this many days. At most {max}.', { max: RESERVE_LIMITS.maxHoldDays })}
             inputMode="numeric"
             autoComplete="off"
           />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { InviteTokenSchema, nameSchema, passwordSchema, type InviteStartResponse } from '@cashew/shared';
 import { Banner, Button, CopyButton, Input, LinkButton, PageSpinner, PasswordInput } from '../../components/ui';
+import { msg, rich, t, tServer } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { PasswordStrength } from '../auth/PasswordStrength';
@@ -17,20 +18,20 @@ import './team.css';
 
 type Phase = 'loading' | 'invalid' | 'details' | 'authenticator' | 'done';
 const STEPS: Array<[Phase, string]> = [
-  ['details', '1. Your details'],
-  ['authenticator', '2. Authenticator'],
-  ['done', '3. Done'],
+  ['details', msg('1. Your details')],
+  ['authenticator', msg('2. Authenticator')],
+  ['done', msg('3. Done')],
 ];
 
 /** The same plain answer for every link that cannot be used (wrong, used, revoked, expired): the page never says which. */
 function InvalidLink() {
   return (
     <StaffCard
-      title="This invitation link cannot be used"
-      subtitle="It may have expired, been replaced by a newer one, been cancelled, or already been used."
-      footer={<LinkButton to={ADMIN_LOGIN}>Go to sign in</LinkButton>}
+      title={t('This invitation link cannot be used')}
+      subtitle={t('It may have expired, been replaced by a newer one, been cancelled, or already been used.')}
+      footer={<LinkButton to={ADMIN_LOGIN}>{t('Go to sign in')}</LinkButton>}
     >
-      <p className="muted small">Ask the person who invited you to send a new invitation.</p>
+      <p className="muted small">{t('Ask the person who invited you to send a new invitation.')}</p>
     </StaffCard>
   );
 }
@@ -41,7 +42,7 @@ function InvalidLink() {
  * Nothing is kept: no browser storage, and the password, key and code are dropped when the account is created.
  */
 export function AcceptInvitePage() {
-  useAdminTitle('Join the team');
+  useAdminTitle(t('Join the team'));
   const { hash, search } = useLocation();
   const navigate = useNavigate();
   const [initial] = useState(() => tokenFromLocation(hash, new URLSearchParams()));
@@ -78,8 +79,8 @@ export function AcceptInvitePage() {
     const p = passwordSchema.safeParse(password);
     const fb = passwordFeedback(password, { email: info?.email ?? '', firstName: name.trim().split(' ')[0] ?? '' });
     const next: typeof errors = {};
-    if (!n.success) next.name = name.trim() ? 'Enter your name' : 'Enter your full name';
-    if (!p.success) next.password = p.error.issues[0]?.message ?? 'Choose a stronger password';
+    if (!n.success) next.name = name.trim() ? t('Enter your name') : t('Enter your full name');
+    if (!p.success) next.password = tServer(p.error.issues[0]?.message ?? t('Choose a stronger password'));
     else if (fb.problem) next.password = fb.problem;
     setErrors(next);
     if (next.name || next.password) return;
@@ -91,7 +92,7 @@ export function AcceptInvitePage() {
     setFailure(null);
     const value = code.replace(/\s/g, '');
     if (!/^\d{6}$/.test(value)) {
-      setErrors({ code: 'Enter the 6-digit code from your authenticator app' });
+      setErrors({ code: t('Enter the 6-digit code from your authenticator app') });
       return;
     }
     const n = nameSchema.safeParse(name);
@@ -106,7 +107,7 @@ export function AcceptInvitePage() {
     } catch (err) {
       setCode('');
       if (!isApiError(err)) {
-        setFailure('Something went wrong. Please try again.');
+        setFailure(t('Something went wrong. Please try again.'));
         return;
       }
       if (err.code === 'token_invalid') setPhase('invalid');
@@ -121,7 +122,7 @@ export function AcceptInvitePage() {
   if (phase === 'loading')
     return (
       <div className="auth-card">
-        <PageSpinner label="Checking your invitation…" />
+        <PageSpinner label={t('Checking your invitation…')} />
       </div>
     );
   if (phase === 'invalid') return <InvalidLink />;
@@ -129,17 +130,17 @@ export function AcceptInvitePage() {
   if (phase === 'done')
     return (
       <StaffCard
-        title="Your account is ready"
-        subtitle="Sign in with your e-mail, your password and a code from your authenticator app."
+        title={t('Your account is ready')}
+        subtitle={t('Sign in with your e-mail, your password and a code from your authenticator app.')}
         footer={
           <LinkButton to={ADMIN_LOGIN} variant="primary">
-            Sign in
+            {t('Sign in')}
           </LinkButton>
         }
       >
         <Steps phase={phase} />
-        <Banner tone="good" title="You joined the team">
-          The people who manage the team were notified.
+        <Banner tone="good" title={t('You joined the team')}>
+          {t('The people who manage the team were notified.')}
         </Banner>
       </StaffCard>
     );
@@ -147,23 +148,23 @@ export function AcceptInvitePage() {
   const e = info!;
   return (
     <StaffCard
-      title="Join the team"
-      subtitle={
-        <>
-          <b>{e.invitedBy}</b> invited <b>{e.email}</b>. Access: {accessSummary(e.permissions)}
-        </>
-      }
+      title={t('Join the team')}
+      subtitle={rich(
+        '<b>{inviter}</b> invited <b>{email}</b>. Access: {access}',
+        { b: (c) => <b>{c}</b> },
+        { inviter: e.invitedBy, email: e.email, access: accessSummary(e.permissions) },
+      )}
     >
       <Steps phase={phase} />
       {failure && (
-        <Banner tone="bad" title="We could not finish">
+        <Banner tone="bad" title={t('We could not finish')}>
           {failure}
         </Banner>
       )}
       {phase === 'details' ? (
         <form className="auth-form" noValidate onSubmit={toAuthenticator}>
           <Input
-            label="Full name"
+            label={t('Full name')}
             name="name"
             autoComplete="name"
             value={name}
@@ -173,7 +174,7 @@ export function AcceptInvitePage() {
           />
           <div>
             <PasswordInput
-              label="Password"
+              label={t('Password')}
               name="new-password"
               autoComplete="new-password"
               value={password}
@@ -184,7 +185,7 @@ export function AcceptInvitePage() {
             <PasswordStrength password={password} email={e.email} firstName={name.trim().split(' ')[0] ?? ''} />
           </div>
           <Button type="submit" variant="primary" block>
-            Continue
+            {t('Continue')}
           </Button>
         </form>
       ) : (
@@ -197,17 +198,18 @@ export function AcceptInvitePage() {
           }}
         >
           <p className="muted small">
-            Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it
-            shows.
+            {t(
+              'Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it shows.',
+            )}
           </p>
-          <img className="invite-qr" src={e.enrolment.qr} width={200} height={200} alt="QR code for your authenticator app" />
+          <img className="invite-qr" src={e.enrolment.qr} width={200} height={200} alt={t('QR code for your authenticator app')} />
           <div className="stack stack-1">
-            <span className="muted small">Cannot scan? Enter this key by hand:</span>
+            <span className="muted small">{t('Cannot scan? Enter this key by hand:')}</span>
             <code className="invite-secret">{groupSecret(e.enrolment.secret)}</code>
-            <CopyButton value={e.enrolment.secret} label="Copy setup key" />
+            <CopyButton value={e.enrolment.secret} label={t('Copy setup key')} />
           </div>
           <Input
-            label="Authenticator code"
+            label={t('Authenticator code')}
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -219,11 +221,11 @@ export function AcceptInvitePage() {
             error={errors.code}
             required
           />
-          <Button type="submit" variant="primary" block loading={pending} loadingLabel="Creating your account…">
-            Create my account
+          <Button type="submit" variant="primary" block loading={pending} loadingLabel={t('Creating your account…')}>
+            {t('Create my account')}
           </Button>
           <button type="button" className="link-btn" onClick={() => setPhase('details')} disabled={pending}>
-            ← Back
+            {t('← Back')}
           </button>
         </form>
       )}
@@ -233,10 +235,10 @@ export function AcceptInvitePage() {
 
 function Steps({ phase }: { phase: Phase }) {
   return (
-    <ol className="invite-steps" aria-label="Progress">
+    <ol className="invite-steps" aria-label={t('Progress')}>
       {STEPS.map(([id, label]) => (
         <li key={id} {...(id === phase ? { 'aria-current': 'step' as const } : {})}>
-          {label}
+          {t(label)}
         </li>
       ))}
     </ol>

@@ -7,7 +7,7 @@
  *   - an entry is no longer used by the code (dead weight; entries of `messages.ts` are texts that come from the server and are exempt);
  *   - the `{placeholders}` of an entry differ from the English text, or the `<tags>` of a `rich()` text differ, or a plural has the wrong number of forms;
  *   - a text is ASSEMBLED at run time (`t(`a ${b}`)`, `t(a + b)`): it cannot be extracted. Use `{placeholders}`. (`t(LABELS[x])` is fine: the table's texts are marked with `msg('…')`.)
- * Strings inside tests, the staff console (`features/admin`, English only) and the i18n folder itself are not scanned.
+ * Strings inside tests and the i18n folder itself are not scanned. The staff console's texts live in `src/i18n/<code>/admin/*.ts` (their own chunk).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -21,7 +21,6 @@ const CONTEXT = '\u0004';
 const SKIP = [
   /\.test\.tsx?$/,
   /\.d\.ts$/,
-  /features\/admin\//,
   /^i18n\//,
   /^test\//,
   /features\/developers\/docs\/content\//,
@@ -128,7 +127,15 @@ for (const locale of locales) {
   const dir = join(src, 'i18n', locale);
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'index.ts' && f !== 'docs.ts');
   const entries = new Map<string, { value: string; file: string }>();
-  for (const f of files) {
+  const adminDir = join(dir, 'admin');
+  const adminFiles = (() => {
+    try {
+      return readdirSync(adminDir).filter((f) => f.endsWith('.ts') && f !== 'index.ts');
+    } catch {
+      return [];
+    }
+  })();
+  for (const f of [...files, ...adminFiles.map((a) => `admin/${a}`)]) {
     const mod = (await import(pathToFileURL(join(dir, f)).href)) as { default: Record<string, string> };
     for (const [k, v] of Object.entries(mod.default)) {
       const prior = entries.get(k);

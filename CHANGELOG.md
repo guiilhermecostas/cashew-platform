@@ -4,6 +4,11 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Staff console in Portuguese
+
+- **The staff console has the same language switch as the merchant dashboard** (chip beside the person in the account menu): English and Português (Brasil), remembered in the browser. Every screen, dialog, label and the staff API's error messages are translated; ids, API terms, typed confirmation words (`LOCK`) and data stay as they are.
+- **Own chunk**: the console's catalogue (`i18n/pt-BR/admin/*.ts`) loads only on `/admin`, so merchants download nothing extra. `npm run i18n:check` now covers `features/admin`; `i18n:check-server` covers the staff API.
+
 ### Terms of Service: describe what you sell (version 2026-11-16.2)
 
 - **New clause** (section "Card payments"): the original product or service must be stated in the API `description` field. If it is missing, or does not match what is really sold, Cash.ew may retain the affected amounts and refund the customers; repeated or deliberate mismatches can lead to suspension. A matching item was added to the prohibited uses.
@@ -28,7 +33,7 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 - **Dates, numbers and money follow the language** (`US$ 1.234,56`, `16 de nov. de 2026`, `há 2 horas`, country names); English keeps its formats.
 - **Not heavier**: English loads nothing extra; Portuguese is one on-demand chunk (≈50 kB compressed, fetched on the first switch or visit, warmed when the menu is hovered) plus one for the documentation; the runtime is ≈1.4 kB; switching loads first and then re-creates the screen in one render (no mix of languages). The entry chunk stays within its budget.
 - **Guards in CI**: `npm run i18n:check` (every text of the code has its translation; `{placeholders}`, `<tags>` and plural forms match; no text built at run time) and `npm run i18n:check-server` (every message the API or `shared` can produce has its translation).
-- **Not translated**: the staff console (internal, always English), the legal documents' body (needs legal review; a notice says so), the e-mails the server sends (next step: they need the person's language stored), `llms.txt`.
+- **Not translated**: the legal documents' body (needs legal review; a notice says so), the e-mails the server sends (next step: they need the person's language stored), `llms.txt`.
 
 ### Chargebacks: a tab for merchants, a desk for staff ([ADR-0029](docs/adr/0029-chargebacks.md), [`docs/chargebacks.md`](docs/chargebacks.md))
 

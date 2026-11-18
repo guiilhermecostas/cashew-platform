@@ -1,5 +1,6 @@
 import { FEE_LIMITS, MAX_CHARGE, type AdminFeeRuleUpsert, type FeeCurrency, type FeeMethod } from '@cashew/shared';
 import { bpsToText, currencyLabel, installmentsLabel, methodLabel, minorToText, rateText } from '../../lib/fees';
+import { msg, t } from '../../i18n';
 import { METHOD_LABEL } from '../payments/meta';
 
 /**
@@ -20,7 +21,7 @@ export function parseDecimal(text: string, decimals = 2): number | null {
 export { bpsToText, currencyLabel, installmentsLabel, methodLabel, minorToText, rateText };
 
 export const METHOD_CHOICES: Array<{ value: FeeMethod; label: string }> = [
-  { value: '*', label: 'Any method' },
+  { value: '*', label: msg('Any method') },
   { value: 'card', label: METHOD_LABEL.card },
   { value: 'apple_pay', label: METHOD_LABEL.apple_pay },
   { value: 'google_pay', label: METHOD_LABEL.google_pay },
@@ -28,7 +29,7 @@ export const METHOD_CHOICES: Array<{ value: FeeMethod; label: string }> = [
 export const CURRENCY_CHOICES: Array<{ value: FeeCurrency; label: string }> = [
   { value: 'USD', label: 'USD' },
   { value: 'EUR', label: 'EUR' },
-  { value: '*', label: 'Any currency' },
+  { value: '*', label: msg('Any currency') },
 ];
 
 export interface RuleForm {
@@ -55,15 +56,16 @@ export const emptyRuleForm = (over: Partial<RuleForm> = {}): RuleForm => ({
 export function validateRuleForm(f: RuleForm): { errors: RuleFormErrors; value?: Omit<AdminFeeRuleUpsert, 'accountId'> } {
   const errors: RuleFormErrors = {};
   const percentBps = f.percent.trim() === '' ? 0 : parseDecimal(f.percent, 2);
-  if (percentBps === null) errors.percent = 'Use a number with at most two decimals, like 2.9';
-  else if (percentBps > FEE_LIMITS.maxPercentBps) errors.percent = `The percentage cannot be more than ${FEE_LIMITS.maxPercentBps / 100}`;
+  if (percentBps === null) errors.percent = t('Use a number with at most two decimals, like 2.9');
+  else if (percentBps > FEE_LIMITS.maxPercentBps)
+    errors.percent = t('The percentage cannot be more than {max}', { max: String(FEE_LIMITS.maxPercentBps / 100) });
   const fixedAmount = f.fixed.trim() === '' ? 0 : parseDecimal(f.fixed, 2);
-  if (fixedAmount === null) errors.fixed = 'Use an amount with at most two decimals, like 0.30';
+  if (fixedAmount === null) errors.fixed = t('Use an amount with at most two decimals, like 0.30');
   else if (fixedAmount > FEE_LIMITS.maxFixedAmount)
-    errors.fixed = `The fixed amount cannot be more than ${FEE_LIMITS.maxFixedAmount / 100}`;
+    errors.fixed = t('The fixed amount cannot be more than {max}', { max: String(FEE_LIMITS.maxFixedAmount / 100) });
   const installments = /^\d{1,2}$/.test(f.installments.trim()) ? Number(f.installments) : null;
   if (installments === null || installments > FEE_LIMITS.maxInstallments)
-    errors.installments = `Use a whole number from 0 (any) to ${FEE_LIMITS.maxInstallments}`;
+    errors.installments = t('Use a whole number from 0 (any) to {max}', { max: String(FEE_LIMITS.maxInstallments) });
   if (Object.keys(errors).length) return { errors };
   return {
     errors,

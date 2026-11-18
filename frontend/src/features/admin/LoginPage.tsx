@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { emailSchema } from '@cashew/shared';
 import { Banner, Button, Input, PasswordInput } from '../../components/ui';
+import { rich, t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { mmss } from '../../lib/format';
 import { useCountdown, useSubmit } from '../../lib/hooks';
@@ -28,25 +29,25 @@ function CodeStep({ challenge, onBack }: { challenge: Challenge; onBack: (messag
   useEffect(() => ref.current?.focus(), []);
   // The challenge only lives a few minutes.
   useEffect(() => {
-    const t = setTimeout(
-      () => onBack('That sign-in attempt expired. Please start again.'),
+    const timer = setTimeout(
+      () => onBack(t('That sign-in attempt expired. Please start again.')),
       Math.max(0, Date.parse(challenge.expiresAt) - Date.now()),
     );
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [challenge.expiresAt, onBack]);
 
   const [submit, pending] = useSubmit(async () => {
     setError(null);
     const value = code.replace(/\s/g, '');
     if (!/^\d{6}$/.test(value)) {
-      setError('Enter the 6-digit code.');
+      setError(t('Enter the 6-digit code.'));
       return;
     }
     try {
       await verifyMfa({ challengeId: challenge.id, code: value });
       navigate(safeAdminNext(params.get('next')), { replace: true });
     } catch (err) {
-      if (!isApiError(err)) setError('Something went wrong. Please try again.');
+      if (!isApiError(err)) setError(t('Something went wrong. Please try again.'));
       else if (err.code === 'token_invalid') onBack(err.message);
       else if (err.code === 'account_locked' || err.code === 'rate_limited') {
         lock.start(err.retryAfter ?? 60);
@@ -60,17 +61,17 @@ function CodeStep({ challenge, onBack }: { challenge: Challenge; onBack: (messag
 
   return (
     <StaffCard
-      title="Two-step verification"
-      subtitle="Open your authenticator app and enter the 6-digit code."
+      title={t('Two-step verification')}
+      subtitle={t('Open your authenticator app and enter the 6-digit code.')}
       footer={
         <button type="button" className="link-btn" onClick={() => onBack()}>
-          ← Back to sign in
+          {t('← Back to sign in')}
         </button>
       }
     >
       {locked && (
-        <Banner tone="warn" title="Too many attempts">
-          Try again in <b className="num">{mmss(lock.left)}</b>.
+        <Banner tone="warn" title={t('Too many attempts')}>
+          {rich('Try again in <b>{time}</b>.', { b: (c) => <b className="num">{c}</b> }, { time: mmss(lock.left) })}
         </Banner>
       )}
       <form
@@ -83,7 +84,7 @@ function CodeStep({ challenge, onBack }: { challenge: Challenge; onBack: (messag
       >
         <Input
           ref={ref}
-          label="Authenticator code"
+          label={t('Authenticator code')}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -98,8 +99,8 @@ function CodeStep({ challenge, onBack }: { challenge: Challenge; onBack: (messag
           error={error ?? undefined}
           required
         />
-        <Button type="submit" variant="primary" block loading={pending} loadingLabel="Verifying…" disabled={locked}>
-          Verify and sign in
+        <Button type="submit" variant="primary" block loading={pending} loadingLabel={t('Verifying…')} disabled={locked}>
+          {t('Verify and sign in')}
         </Button>
       </form>
     </StaffCard>
@@ -107,7 +108,7 @@ function CodeStep({ challenge, onBack }: { challenge: Challenge; onBack: (messag
 }
 
 export function LoginPage() {
-  useAdminTitle('Sign in');
+  useAdminTitle(t('Sign in'));
   const { login, expired } = useStaff();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -123,8 +124,8 @@ export function LoginPage() {
     setFormError(null);
     const e = emailSchema.safeParse(email);
     const next: typeof errors = {};
-    if (!e.success) next.email = email.trim() ? 'Enter a valid email address' : 'Enter your email address';
-    if (!password) next.password = 'Enter your password';
+    if (!e.success) next.email = email.trim() ? t('Enter a valid email address') : t('Enter your email address');
+    if (!password) next.password = t('Enter your password');
     setErrors(next);
     if (next.email || next.password || !e.success) return;
     try {
@@ -136,7 +137,7 @@ export function LoginPage() {
         lock.start(err.retryAfter ?? 60);
         return;
       }
-      setFormError(isApiError(err) ? err.message : 'Something went wrong. Please try again.');
+      setFormError(isApiError(err) ? err.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -144,24 +145,24 @@ export function LoginPage() {
     return (
       <CodeStep
         challenge={challenge}
-        onBack={(msg) => {
+        onBack={(message) => {
           setChallenge(null);
-          setFormError(msg ?? null);
+          setFormError(message ?? null);
         }}
       />
     );
 
   const locked = lock.left > 0;
   return (
-    <StaffCard title="Sign in" subtitle="Use your staff account. You will be asked for an authenticator code next.">
+    <StaffCard title={t('Sign in')} subtitle={t('Use your staff account. You will be asked for an authenticator code next.')}>
       {expired && !formError && (
-        <Banner tone="info" title="You were signed out">
-          Your session ended. Sign in again to continue.
+        <Banner tone="info" title={t('You were signed out')}>
+          {t('Your session ended. Sign in again to continue.')}
         </Banner>
       )}
       {locked && (
-        <Banner tone="warn" title="Too many attempts">
-          Try again in <b className="num">{mmss(lock.left)}</b>.
+        <Banner tone="warn" title={t('Too many attempts')}>
+          {rich('Try again in <b>{time}</b>.', { b: (c) => <b className="num">{c}</b> }, { time: mmss(lock.left) })}
         </Banner>
       )}
       {formError && <Banner tone="bad">{formError}</Banner>}
@@ -175,7 +176,7 @@ export function LoginPage() {
       >
         <Input
           ref={emailRef}
-          label="Email"
+          label={t('Email')}
           name="email"
           type="email"
           autoComplete="username"
@@ -190,7 +191,7 @@ export function LoginPage() {
           required
         />
         <PasswordInput
-          label="Password"
+          label={t('Password')}
           name="password"
           autoComplete="current-password"
           value={password}
@@ -201,8 +202,8 @@ export function LoginPage() {
           error={errors.password}
           required
         />
-        <Button type="submit" variant="primary" block loading={pending} loadingLabel="Signing in…" disabled={locked}>
-          Continue
+        <Button type="submit" variant="primary" block loading={pending} loadingLabel={t('Signing in…')} disabled={locked}>
+          {t('Continue')}
         </Button>
       </form>
     </StaffCard>

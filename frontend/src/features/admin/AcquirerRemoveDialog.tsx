@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ACQUIRER_LIVE_CONFIRMATION, type AcquirerModeStatusDto, type AcquirerProvider } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, useToast } from '../../components/ui';
+import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
 import { ACQUIRER_KEY, removeAcquirerKeys } from './api';
@@ -43,19 +44,20 @@ export function AcquirerRemoveDialog({
   const [submit, pending] = useSubmit(async () => {
     setFailure(null);
     const next: typeof errors = {};
-    if (!/^\d{6}$/.test(code)) next.code = 'Enter the 6-digit code from your authenticator app';
-    if (live && confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION) next.confirm = `Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`;
+    if (!/^\d{6}$/.test(code)) next.code = t('Enter the 6-digit code from your authenticator app');
+    if (live && confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION)
+      next.confirm = t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION });
     setErrors(next);
     if (next.code || next.confirm) return;
     try {
       await removeAcquirerKeys(provider, status.mode, { totpCode: code, ...(live ? { confirm: confirm.trim() } : {}) });
       void qc.invalidateQueries({ queryKey: ACQUIRER_KEY });
-      toast({ title: `${label} ${status.mode} keys removed`, tone: 'good' });
+      toast({ title: live ? t('{label} live keys removed', { label }) : t('{label} test keys removed', { label }), tone: 'good' });
       onClose();
     } catch (e) {
       setCode('');
-      if (isApiError(e) && e.code === 'mfa_invalid') setErrors({ code: 'That code is not valid. Wait for the next one and try again.' });
-      else setFailure(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      if (isApiError(e) && e.code === 'mfa_invalid') setErrors({ code: t('That code is not valid. Wait for the next one and try again.') });
+      else setFailure(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -63,34 +65,36 @@ export function AcquirerRemoveDialog({
     <Dialog
       open={open}
       onClose={pending ? () => undefined : onClose}
-      title={`Remove the ${label} ${status.mode} keys?`}
+      title={live ? t('Remove the {label} live keys?', { label }) : t('Remove the {label} test keys?', { label })}
       description={
         live
-          ? 'Live payments stop being accepted until live keys are added again (unless the server still has legacy keys). Payments already made are not changed.'
-          : 'Test payments go back to the built-in sandbox (unless the server still has legacy keys).'
+          ? t(
+              'Live payments stop being accepted until live keys are added again (unless the server still has legacy keys). Payments already made are not changed.',
+            )
+          : t('Test payments go back to the built-in sandbox (unless the server still has legacy keys).')
       }
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="danger" type="submit" form="acquirer-remove-form" loading={pending} loadingLabel="Removing…">
-            Remove keys
+          <Button variant="danger" type="submit" form="acquirer-remove-form" loading={pending} loadingLabel={t('Removing…')}>
+            {t('Remove keys')}
           </Button>
         </>
       }
     >
       <form id="acquirer-remove-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
         {failure && (
-          <Banner tone="bad" title="The keys were not removed">
+          <Banner tone="bad" title={t('The keys were not removed')}>
             {failure}
           </Banner>
         )}
         {live && (
           <Input
             data-autofocus=""
-            label={`Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`}
+            label={t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION })}
             value={confirm}
             onChange={(e) => {
               setConfirm(e.target.value);
@@ -105,8 +109,8 @@ export function AcquirerRemoveDialog({
         )}
         <Input
           {...(live ? {} : { 'data-autofocus': '' })}
-          label="Authenticator code"
-          hint="A fresh code confirms this change. A code cannot be used twice."
+          label={t('Authenticator code')}
+          hint={t('A fresh code confirms this change. A code cannot be used twice.')}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]*"

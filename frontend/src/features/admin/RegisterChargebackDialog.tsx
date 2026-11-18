@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { CHARGEBACK_LIMITS, CHARGEBACK_REASONS, parseMajorToMinor, type ChargebackReason } from '@cashew/shared';
 import { Input, Select, Textarea } from '../../components/ui';
+import { t } from '../../i18n';
 import { ApiError, isApiError } from '../../lib/api';
 import { ADMIN_KEY, registerChargeback } from './api';
 import { StaffActionDialog } from './components';
@@ -13,11 +14,15 @@ const PAYMENT_ID = /^[A-Za-z0-9_-]{5,80}$/;
 /** What each refusal of the server means for the person at the desk. */
 function plain(e: unknown): unknown {
   if (!isApiError(e)) return e;
-  if (e.status === 404) return new ApiError(404, e.code, 'No payment has this id. Check it and try again.');
+  if (e.status === 404) return new ApiError(404, e.code, t('No payment has this id. Check it and try again.'));
   if (e.status === 409)
-    return new ApiError(409, e.code, `${e.message} A payment can have one chargeback, and only a succeeded payment can be disputed.`);
+    return new ApiError(
+      409,
+      e.code,
+      t('{message} A payment can have one chargeback, and only a succeeded payment can be disputed.', { message: e.message }),
+    );
   if (e.status === 400 && e.fields?.amount)
-    return new ApiError(400, e.code, 'The disputed amount cannot be more than the payment.', e.fields);
+    return new ApiError(400, e.code, t('The disputed amount cannot be more than the payment.'), e.fields);
   return e;
 }
 
@@ -50,17 +55,19 @@ export function RegisterChargebackDialog({ open, onClose }: { open: boolean; onC
     <StaffActionDialog
       open={open}
       onClose={close}
-      title="Register a chargeback"
-      description="The amount is debited from the merchant's balance right away, and the merchant is asked to answer. Use this when the provider told you about a dispute outside the usual notification."
-      confirmLabel="Register chargeback"
-      successTitle="Chargeback registered"
+      title={t('Register a chargeback')}
+      description={t(
+        "The amount is debited from the merchant's balance right away, and the merchant is asked to answer. Use this when the provider told you about a dispute outside the usual notification.",
+      )}
+      confirmLabel={t('Register chargeback')}
+      successTitle={t('Chargeback registered')}
       validate={() => {
         const next: typeof errors = {};
-        if (!PAYMENT_ID.test(paymentId.trim())) next.paymentId = 'Enter the payment id (it starts with pay_)';
-        if (!reason) next.reason = 'Choose a reason';
+        if (!PAYMENT_ID.test(paymentId.trim())) next.paymentId = t('Enter the payment id (it starts with pay_)');
+        if (!reason) next.reason = t('Choose a reason');
         if (amount.trim() && parseMajorToMinor(amount) === null)
-          next.amount = 'Enter an amount like 25.00, or leave it empty for the whole payment';
-        else if (amount.trim() && parseMajorToMinor(amount) === 0) next.amount = 'The amount must be more than zero';
+          next.amount = t('Enter an amount like 25.00, or leave it empty for the whole payment');
+        else if (amount.trim() && parseMajorToMinor(amount) === 0) next.amount = t('The amount must be more than zero');
         setErrors(next);
         return Object.keys(next).length === 0;
       }}
@@ -83,8 +90,8 @@ export function RegisterChargebackDialog({ open, onClose }: { open: boolean; onC
     >
       <Input
         data-autofocus=""
-        label="Payment id"
-        hint="The id of the disputed payment, from the Payments list."
+        label={t('Payment id')}
+        hint={t('The id of the disputed payment, from the Payments list.')}
         autoComplete="off"
         spellCheck={false}
         maxLength={80}
@@ -97,19 +104,22 @@ export function RegisterChargebackDialog({ open, onClose }: { open: boolean; onC
         required
       />
       <Select
-        label="Reason"
+        label={t('Reason')}
         value={reason}
         onChange={(e) => {
           setReason(e.target.value as ChargebackReason | '');
           setErrors((x) => ({ ...x, reason: undefined }));
         }}
-        options={[{ value: '', label: 'Choose a reason' }, ...CHARGEBACK_REASONS.map((r) => ({ value: r, label: CB_REASON_LABEL[r] }))]}
+        options={[
+          { value: '', label: t('Choose a reason') },
+          ...CHARGEBACK_REASONS.map((r) => ({ value: r, label: t(CB_REASON_LABEL[r]) })),
+        ]}
         error={errors.reason}
         required
       />
       <Input
-        label="Disputed amount (optional)"
-        hint="In the payment's currency. Leave empty to dispute the whole payment."
+        label={t('Disputed amount (optional)')}
+        hint={t("In the payment's currency. Leave empty to dispute the whole payment.")}
         inputMode="decimal"
         autoComplete="off"
         maxLength={14}
@@ -121,8 +131,8 @@ export function RegisterChargebackDialog({ open, onClose }: { open: boolean; onC
         error={errors.amount}
       />
       <Textarea
-        label="Internal note (optional)"
-        hint="Only staff can read this. The merchant never sees it."
+        label={t('Internal note (optional)')}
+        hint={t('Only staff can read this. The merchant never sees it.')}
         rows={3}
         maxLength={CHARGEBACK_LIMITS.noteMaxChars}
         value={note}

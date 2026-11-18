@@ -3,6 +3,8 @@
 The staff console is where Cash.ew staff see merchants and sales, review identity verifications, approve payout wallets and process USDT withdrawals. It lives at **`https://<your-app>/admin`** (same site as the dashboard,
 separate sign-in). Design and reasons: [ADR-0014](adr/0014-staff-console.md), invitations and permissions [ADR-0023](adr/0023-staff-invitations-and-permissions.md). API: [`api.md`](api.md#staff-console-apiadmin). Controls: [`security.md`](security.md) section 12.
 
+The console can be used in English or Português (Brasil): the language chip beside your name in the account menu (top right, or at the bottom of the sidebar) switches it, like in the dashboard.
+
 ## Access: permissions, presets and full access
 
 What a person can do in the console is a **list of permissions** chosen when they are invited (and changeable later). There is no fixed role to pick: the old names are now just shortcuts and labels

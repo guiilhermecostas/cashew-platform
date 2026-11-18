@@ -10,7 +10,7 @@ import { t } from '../i18n';
 
 /**
  * Split screen. Right: the Cash.ew brand, then the form of the current auth page (first in the DOM, so keyboard users reach the
- * form before anything else). Left: a rounded panel that says what Cash.ew stands for (large screens only; see AuthShowcase).
+ * form before anything else). Left: a rounded panel with a photograph (large screens only; decorative, see AuthShowcase).
  */
 export function AuthLayout() {
   return (
@@ -29,7 +29,7 @@ export function AuthLayout() {
           <Link to={LEGAL_PATHS.privacy}>{t('Privacy')}</Link>
         </nav>
       </main>
-      <aside className="auth-side" aria-label={t('About Cash.ew')}>
+      <aside className="auth-side" aria-hidden="true">
         <div className="auth-panel">
           <AuthShowcase />
         </div>

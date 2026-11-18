@@ -29,7 +29,9 @@ translated, with API terms (endpoints, fields, events, headers, error codes, cod
 - **A guard in CI** (`npm run i18n:check`, `frontend/scripts/i18n-check.ts`) extracts every text from the source with the TypeScript compiler and fails on a missing
   or unused entry, differing `{placeholders}` or `<tags>`, a wrong number of plural forms, or a text built at run time (which cannot be extracted).
 
-**Out of scope (for now).** The staff console (English, internal), the legal documents (Terms, Privacy: translation needs legal review), e-mails sent by the
+**The staff console is translatable too** (added later, same switch in its account menu): its texts are in a catalogue of their own, `i18n/<code>/admin/*.ts`, a separate chunk fetched only on `/admin` (merchants never download it); the staff API's error messages are in `messages.ts` like the merchant ones.
+
+**Out of scope (for now).** The legal documents (Terms, Privacy: translation needs legal review), e-mails sent by the
 server (they need the person's language stored and a catalogue on the server: next step), `llms.txt`.
 
 **Consequences.** Adding a language = a folder of catalogues, a row in `locales.ts`, a loader in `catalogs.ts`. A new text in the code needs its entry in each

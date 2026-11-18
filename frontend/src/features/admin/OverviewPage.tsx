@@ -4,7 +4,8 @@ import { CURRENCIES, type AdminAuditEventDto, type AdminOverviewDto, type Curren
 import { ChartLegend, LineChart } from '../../components/charts';
 import { Card, PageHeader, Segmented, Skeleton, Table } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
-import { formatDateTime, formatNumber, formatRelative, money } from '../../lib/format';
+import { dateFormatter, formatDateTime, formatNumber, formatRelative, money } from '../../lib/format';
+import { t } from '../../i18n';
 import { useAudit, useOverview } from './api';
 import { KpiTile } from './components';
 import { useAdminTitle } from './hooks';
@@ -13,8 +14,8 @@ import { useStaff } from './session';
 import '../home/home.css';
 
 const DAY = 86_400_000;
-const utcDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const utcLong = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const utcDay = () => dateFormatter({ day: 'numeric', month: 'short', timeZone: 'UTC' });
+const utcLong = () => dateFormatter({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const trimZeros = (s: string) => s.replace(/\.0+(?=\D|$)/, '');
 
 /** The last 30 UTC days (today included), one point per day, zero where nothing was paid. */
@@ -31,18 +32,23 @@ function VolumeCard({ d, loading }: { d: AdminOverviewDto | undefined; loading: 
   const best = useMemo(() => (d ? ([...d.volume30d].sort((a, b) => b.amount - a.amount)[0]?.currency ?? 'USD') : 'USD'), [d]);
   const currency = picked ?? best;
   const line = d ? dailySeries(d, currency) : null;
-  const series = line ? [{ name: 'Live volume', values: line.values, area: true }] : [];
+  const series = line ? [{ name: t('Live volume'), values: line.values, area: true }] : [];
   const hasData = !!d && d.volume30d.some((v) => v.currency === currency && v.payments > 0);
   return (
-    <Card as="section" aria-label="Live volume" className="tx-card adm-volume">
+    <Card as="section" aria-label={t('Live volume')} className="tx-card adm-volume">
       <div className="tx-head">
         <div>
-          <h2>Live volume, last 30 days</h2>
-          <p className="card-sub">Succeeded live payments, before refunds. Amounts in each currency&apos;s own units.</p>
+          <h2>{t('Live volume, last 30 days')}</h2>
+          <p className="card-sub">{t("Succeeded live payments, before refunds. Amounts in each currency's own units.")}</p>
         </div>
         <div className="row">
           {hasData && <ChartLegend series={series} />}
-          <Segmented label="Currency" value={currency} onChange={setPicked} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+          <Segmented
+            label={t('Currency')}
+            value={currency}
+            onChange={setPicked}
+            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+          />
         </div>
       </div>
       <div className="tx-body">
@@ -53,30 +59,30 @@ function VolumeCard({ d, loading }: { d: AdminOverviewDto | undefined; loading: 
             x={line.x}
             series={series}
             height={200}
-            ariaLabel={`Live volume per day in ${currency}, last 30 days. See the table below for the totals.`}
-            formatX={(t) => utcDay.format(t)}
-            formatTitle={(t) => utcLong.format(t)}
+            ariaLabel={t('Live volume per day in {currency}, last 30 days. See the table below for the totals.', { currency })}
+            formatX={(x) => utcDay().format(x)}
+            formatTitle={(x) => utcLong().format(x)}
             formatY={(v) => trimZeros(money(Math.round(v), currency, { compact: true }))}
             formatValue={(v) => money(Math.round(v), currency)}
             minimal
           />
         ) : (
-          <p className="muted adm-volume-empty">No live payments in {currency} in the last 30 days.</p>
+          <p className="muted adm-volume-empty">{t('No live payments in {currency} in the last 30 days.', { currency })}</p>
         )}
       </div>
       {d && d.volume30d.length > 0 && (
-        <Table caption="Live volume in the last 30 days, per currency">
+        <Table caption={t('Live volume in the last 30 days, per currency')}>
           <thead>
             <tr>
-              <th scope="col">Currency</th>
+              <th scope="col">{t('Currency')}</th>
               <th scope="col" className="right">
-                Payments
+                {t('Payments')}
               </th>
               <th scope="col" className="right">
-                Volume
+                {t('Volume')}
               </th>
               <th scope="col" className="right">
-                Fees
+                {t('Fees')}
               </th>
             </tr>
           </thead>
@@ -101,14 +107,14 @@ function ActivityCard() {
   const q = useAudit({ limit: 7 });
   const rows: AdminAuditEventDto[] = q.data?.pages[0]?.data ?? [];
   return (
-    <Card as="section" aria-label="Recent activity" className="tx-card adm-activity">
+    <Card as="section" aria-label={t('Recent activity')} className="tx-card adm-activity">
       <div className="tx-head">
         <div>
-          <h2>Recent activity</h2>
-          <p className="card-sub">The latest events in the audit log.</p>
+          <h2>{t('Recent activity')}</h2>
+          <p className="card-sub">{t('The latest events in the audit log.')}</p>
         </div>
         <Link to="/admin/audit" className="adm-queue-link">
-          View all
+          {t('View all')}
         </Link>
       </div>
       {q.isPending ? (
@@ -118,9 +124,9 @@ function ActivityCard() {
           <Skeleton height={14} width="60%" />
         </div>
       ) : q.isError ? (
-        <p className="muted small adm-activity-empty">The audit log could not be loaded.</p>
+        <p className="muted small adm-activity-empty">{t('The audit log could not be loaded.')}</p>
       ) : rows.length === 0 ? (
-        <p className="muted small adm-activity-empty">Nothing has been recorded yet.</p>
+        <p className="muted small adm-activity-empty">{t('Nothing has been recorded yet.')}</p>
       ) : (
         <ol className="adm-activity-list">
           {rows.map((e) => (
@@ -138,7 +144,7 @@ function ActivityCard() {
 }
 
 export function OverviewPage() {
-  useAdminTitle('Overview');
+  useAdminTitle(t('Overview'));
   const { can } = useStaff();
   const q = useOverview();
   const d = q.data;
@@ -147,59 +153,59 @@ export function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Overview" subtitle="What needs attention, and how live volume looks right now." />
+      <PageHeader title={t('Overview')} subtitle={t('What needs attention, and how live volume looks right now.')} />
       {q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the overview" />
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load the overview')} />
       ) : (
         <div className="adm-page">
-          <section aria-label="Waiting for a decision" className="adm-tiles adm-tiles-3">
+          <section aria-label={t('Waiting for a decision')} className="adm-tiles adm-tiles-3">
             <KpiTile
-              label="Verifications waiting"
+              label={t('Verifications waiting')}
               value={n(d?.queues.verificationsPending)}
               loading={q.isPending}
-              caption="Identity reviews in the queue"
+              caption={t('Identity reviews in the queue')}
               to={can('kyc:review') ? '/admin/verifications' : undefined}
               emphasis={!!d && d.queues.verificationsPending > 0}
             />
             <KpiTile
-              label="Payout wallets in review"
+              label={t('Payout wallets in review')}
               value={n(d?.queues.payoutAccountsInReview)}
               loading={q.isPending}
-              caption="USDT wallets waiting for approval"
+              caption={t('USDT wallets waiting for approval')}
               to={can('payout_accounts:read') ? '/admin/payout-accounts' : undefined}
               emphasis={!!d && d.queues.payoutAccountsInReview > 0}
             />
             <KpiTile
-              label="Withdrawals to send"
+              label={t('Withdrawals to send')}
               value={n(d?.queues.withdrawalsOpen)}
               loading={q.isPending}
-              caption="Live USDT withdrawals, pending or in transit"
+              caption={t('Live USDT withdrawals, pending or in transit')}
               to={can('payouts:read') ? '/admin/withdrawals' : undefined}
               emphasis={!!d && d.queues.withdrawalsOpen > 0}
             />
           </section>
-          <section aria-label="Merchants" className="adm-tiles adm-tiles-4">
-            <KpiTile label="Merchants" value={n(d?.merchants.total)} loading={q.isPending} caption="Accounts created" />
+          <section aria-label={t('Merchants')} className="adm-tiles adm-tiles-4">
+            <KpiTile label={t('Merchants')} value={n(d?.merchants.total)} loading={q.isPending} caption={t('Accounts created')} />
             <KpiTile
-              label="Verified merchants"
+              label={t('Verified merchants')}
               value={n(d?.merchants.verified)}
               loading={q.isPending}
-              chip={verifiedShare === null ? undefined : `${verifiedShare}% of all`}
-              caption="Identity approved"
+              chip={verifiedShare === null ? undefined : t('{percent}% of all', { percent: verifiedShare })}
+              caption={t('Identity approved')}
             />
             <KpiTile
-              label="New in the last 7 days"
+              label={t('New in the last 7 days')}
               value={n(d?.merchants.newLast7Days)}
               loading={q.isPending}
-              chip={d && d.merchants.newLast7Days > 0 ? { tone: 'up', text: 'New' } : undefined}
-              caption="Sign-ups this week"
+              chip={d && d.merchants.newLast7Days > 0 ? { tone: 'up', text: t('New') } : undefined}
+              caption={t('Sign-ups this week')}
             />
             <KpiTile
-              label="Blocked merchants"
+              label={t('Blocked merchants')}
               value={n(d?.merchants.blocked)}
               loading={q.isPending}
-              chip={d && d.merchants.blocked > 0 ? { tone: 'down', text: 'Blocked' } : undefined}
-              caption="Cannot withdraw or use the API"
+              chip={d && d.merchants.blocked > 0 ? { tone: 'down', text: t('Blocked') } : undefined}
+              caption={t('Cannot withdraw or use the API')}
             />
           </section>
           <div className={can('audit:read') ? 'adm-split' : undefined}>

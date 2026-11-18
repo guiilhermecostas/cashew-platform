@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
+import { t } from '../../i18n';
 
 /** Tab title of the console: a fixed section name only, never a person, an e-mail address or an id. */
 export function useAdminTitle(section: string) {
   useEffect(() => {
     const prev = document.title;
-    document.title = `${section} · Staff console`;
+    document.title = t('{section} · Staff console', { section });
     return () => {
       document.title = prev;
     };

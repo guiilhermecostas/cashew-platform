@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AdminFeeRuleDto } from '@cashew/shared';
 import { Input, Select } from '../../components/ui';
+import { msg, t } from '../../i18n';
 import { FEES_KEY, saveFeeRule } from './api';
 import { StaffActionDialog } from './components';
 import {
@@ -31,7 +32,7 @@ const formOf = (t: RuleDialogTarget): RuleForm =>
 
 const INSTALLMENT_CHOICES = Array.from({ length: 25 }, (_, n) => ({
   value: String(n),
-  label: n === 0 ? 'Any number' : n === 1 ? '1 (single payment)' : String(n),
+  label: n === 0 ? msg('Any number') : n === 1 ? msg('1 (single payment)') : String(n),
 }));
 
 /**
@@ -69,10 +70,10 @@ export function FeeRuleDialog({
     <StaffActionDialog
       open={!!target}
       onClose={onClose}
-      title={editing ? 'Change this rate' : 'Add a rate'}
-      description="Applies to payments created from now on. Payments that were already processed keep the rate they were charged."
-      confirmLabel="Save rate"
-      successTitle="Rate saved"
+      title={editing ? t('Change this rate') : t('Add a rate')}
+      description={t('Applies to payments created from now on. Payments that were already processed keep the rate they were charged.')}
+      confirmLabel={t('Save rate')}
+      successTitle={t('Rate saved')}
       validate={() => {
         const r = validateRuleForm(form);
         setErrors(r.errors);
@@ -87,28 +88,28 @@ export function FeeRuleDialog({
     >
       <div className="grid cols-2">
         <Select
-          label="Payment method"
-          options={METHOD_CHOICES}
+          label={t('Payment method')}
+          options={METHOD_CHOICES.map((o) => ({ ...o, label: t(o.label) }))}
           value={form.method}
           onChange={(e) => set('method', e.target.value as RuleForm['method'])}
           disabled={editing}
         />
         <Select
-          label="Currency"
-          options={CURRENCY_CHOICES}
+          label={t('Currency')}
+          options={CURRENCY_CHOICES.map((o) => ({ ...o, label: t(o.label) }))}
           value={form.currency}
           onChange={(e) => set('currency', e.target.value as RuleForm['currency'])}
           disabled={editing}
         />
       </div>
       <Select
-        label="Installments"
+        label={t('Installments')}
         hint={
           editing
-            ? 'To change the method, currency or installments, add a new rate and remove this one.'
-            : 'A rate for a number of installments only applies to payments with exactly that many.'
+            ? t('To change the method, currency or installments, add a new rate and remove this one.')
+            : t('A rate for a number of installments only applies to payments with exactly that many.')
         }
-        options={INSTALLMENT_CHOICES}
+        options={INSTALLMENT_CHOICES.map((o) => ({ ...o, label: t(o.label) }))}
         value={form.installments}
         onChange={(e) => set('installments', e.target.value)}
         error={errors.installments}
@@ -117,8 +118,8 @@ export function FeeRuleDialog({
       <div className="grid cols-2">
         <Input
           data-autofocus=""
-          label="Percentage (%)"
-          hint="Taken from the amount first, rounded to the cent."
+          label={t('Percentage (%)')}
+          hint={t('Taken from the amount first, rounded to the cent.')}
           inputMode="decimal"
           autoComplete="off"
           placeholder="2.9"
@@ -127,8 +128,8 @@ export function FeeRuleDialog({
           error={errors.percent}
         />
         <Input
-          label={form.currency === '*' ? 'Fixed amount (main unit)' : `Fixed amount (${form.currency})`}
-          hint="Added after the percentage."
+          label={form.currency === '*' ? t('Fixed amount (main unit)') : t('Fixed amount ({currency})', { currency: form.currency })}
+          hint={t('Added after the percentage.')}
           inputMode="decimal"
           autoComplete="off"
           placeholder="0.30"

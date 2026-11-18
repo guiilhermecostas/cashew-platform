@@ -4,6 +4,7 @@ import { PAYOUT_FEE_MAX_USD, PAYOUT_LIMIT_BOUNDS, parseMajorToMinor } from '@cas
 import { Badge, Button, Card, CardBody, CardHeader, Input, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { money } from '../../lib/format';
+import { t } from '../../i18n';
 import { minorToMajor } from '../payments/money';
 import { ADMIN_KEY, saveMerchantPayoutTerms, useMerchantPayoutTerms } from './api';
 import { KeyValues, StaffActionDialog } from './components';
@@ -18,7 +19,7 @@ const blankToNull = (text: string, min: number, max: number, label: string, erro
   if (!text.trim()) return null; // empty = the platform's own value
   const minor = parseMajorToMinor(text);
   if (minor === null || minor < min || minor > max) {
-    errors[key] = `${label}: between ${minorToMajor(min)} and ${minorToMajor(max)}, or leave it empty`;
+    errors[key] = t('{label}: between {min} and {max}, or leave it empty', { label, min: minorToMajor(min), max: minorToMajor(max) });
     return null;
   }
   return minor;
@@ -41,21 +42,27 @@ export function MerchantPayoutTerms({ accountId }: { accountId: string }) {
 
   if (q.isError)
     return (
-      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the withdrawal terms" />
+      <ErrorState
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        retrying={q.isFetching}
+        title={t('We could not load the withdrawal terms')}
+      />
     );
-  const t = q.data;
+  const terms = q.data;
   const line = (v: { overrideUsd: number | null; effectiveUsd: number }) => (
     <>
-      {money(v.effectiveUsd, 'USD')} {v.overrideUsd !== null ? <Badge tone="brand">Custom</Badge> : <Badge tone="neutral">Platform</Badge>}
+      {money(v.effectiveUsd, 'USD')}{' '}
+      {v.overrideUsd !== null ? <Badge tone="brand">{t('Custom')}</Badge> : <Badge tone="neutral">{t('Platform')}</Badge>}
     </>
   );
 
   const open = () => {
-    if (!t) return;
+    if (!terms) return;
     setDraft({
-      fee: t.fee.overrideUsd === null ? '' : minorToMajor(t.fee.overrideUsd),
-      maxWithdrawal: t.maxWithdrawal.overrideUsd === null ? '' : minorToMajor(t.maxWithdrawal.overrideUsd),
-      maxDaily: t.maxDaily.overrideUsd === null ? '' : minorToMajor(t.maxDaily.overrideUsd),
+      fee: terms.fee.overrideUsd === null ? '' : minorToMajor(terms.fee.overrideUsd),
+      maxWithdrawal: terms.maxWithdrawal.overrideUsd === null ? '' : minorToMajor(terms.maxWithdrawal.overrideUsd),
+      maxDaily: terms.maxDaily.overrideUsd === null ? '' : minorToMajor(terms.maxDaily.overrideUsd),
     });
     setErrors({});
     setEditing(true);
@@ -63,16 +70,16 @@ export function MerchantPayoutTerms({ accountId }: { accountId: string }) {
   const review = () => {
     const e: Record<string, string> = {};
     const next = {
-      feeUsd: blankToNull(draft.fee, 0, PAYOUT_FEE_MAX_USD, 'The fee', e, 'fee'),
+      feeUsd: blankToNull(draft.fee, 0, PAYOUT_FEE_MAX_USD, t('The fee'), e, 'fee'),
       maxWithdrawalUsd: blankToNull(
         draft.maxWithdrawal,
         PAYOUT_LIMIT_BOUNDS.min,
         PAYOUT_LIMIT_BOUNDS.max,
-        'The limit of one withdrawal',
+        t('The limit of one withdrawal'),
         e,
         'maxWithdrawal',
       ),
-      maxDailyUsd: blankToNull(draft.maxDaily, PAYOUT_LIMIT_BOUNDS.min, PAYOUT_LIMIT_BOUNDS.max, 'The daily limit', e, 'maxDaily'),
+      maxDailyUsd: blankToNull(draft.maxDaily, PAYOUT_LIMIT_BOUNDS.min, PAYOUT_LIMIT_BOUNDS.max, t('The daily limit'), e, 'maxDaily'),
     };
     setErrors(e);
     if (Object.keys(e).length) return false;
@@ -89,37 +96,41 @@ export function MerchantPayoutTerms({ accountId }: { accountId: string }) {
         setErrors((x) => ({ ...x, [k]: '' }));
       }}
       error={errors[k] || undefined}
-      hint={platform === undefined ? 'Empty = the platform’s value.' : `Empty = the platform’s value (${money(platform, 'USD')}).`}
+      hint={
+        platform === undefined
+          ? t('Empty = the platform’s value.')
+          : t('Empty = the platform’s value ({amount}).', { amount: money(platform, 'USD') })
+      }
       autoComplete="off"
       inputMode="decimal"
-      placeholder="Platform"
+      placeholder={t('Platform')}
     />
   );
 
   return (
     <Card>
       <CardHeader
-        title="Withdrawal terms"
-        subtitle="This merchant’s own fee and limits. Anything left empty follows the platform’s settings."
-        {...(manage && t
+        title={t('Withdrawal terms')}
+        subtitle={t('This merchant’s own fee and limits. Anything left empty follows the platform’s settings.')}
+        {...(manage && terms
           ? {
               actions: (
                 <Button size="sm" onClick={open}>
-                  Edit
+                  {t('Edit')}
                 </Button>
               ),
             }
           : {})}
       />
       <CardBody>
-        {!t ? (
+        {!terms ? (
           <Skeleton height={80} />
         ) : (
           <KeyValues
             items={[
-              { label: 'Fee per withdrawal', value: line(t.fee) },
-              { label: 'One withdrawal, at most', value: line(t.maxWithdrawal) },
-              { label: 'Rolling 24 hours, at most', value: line(t.maxDaily) },
+              { label: t('Fee per withdrawal'), value: line(terms.fee) },
+              { label: t('One withdrawal, at most'), value: line(terms.maxWithdrawal) },
+              { label: t('Rolling 24 hours, at most'), value: line(terms.maxDaily) },
             ]}
           />
         )}
@@ -127,10 +138,10 @@ export function MerchantPayoutTerms({ accountId }: { accountId: string }) {
       <StaffActionDialog
         open={editing}
         onClose={() => setEditing(false)}
-        title="Change this merchant’s withdrawal terms"
-        description="They apply to withdrawals requested from now on. Leave a field empty to follow the platform’s settings."
-        confirmLabel="Save terms"
-        successTitle="Withdrawal terms saved"
+        title={t('Change this merchant’s withdrawal terms')}
+        description={t('They apply to withdrawals requested from now on. Leave a field empty to follow the platform’s settings.')}
+        confirmLabel={t('Save terms')}
+        successTitle={t('Withdrawal terms saved')}
         validate={review}
         run={async () => {
           const saved = await saveMerchantPayoutTerms(accountId, body.current!);
@@ -138,9 +149,9 @@ export function MerchantPayoutTerms({ accountId }: { accountId: string }) {
         }}
       >
         <div className="stack">
-          {input('fee', 'Fee per withdrawal (USD)', t?.fee.defaultUsd)}
-          {input('maxWithdrawal', 'One withdrawal, at most (USD)', t?.maxWithdrawal.defaultUsd)}
-          {input('maxDaily', 'Rolling 24 hours, at most (USD)', t?.maxDaily.defaultUsd)}
+          {input('fee', t('Fee per withdrawal (USD)'), terms?.fee.defaultUsd)}
+          {input('maxWithdrawal', t('One withdrawal, at most (USD)'), terms?.maxWithdrawal.defaultUsd)}
+          {input('maxDaily', t('Rolling 24 hours, at most (USD)'), terms?.maxDaily.defaultUsd)}
         </div>
       </StaffActionDialog>
     </Card>

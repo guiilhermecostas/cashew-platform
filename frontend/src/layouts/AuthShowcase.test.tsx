@@ -1,39 +1,37 @@
-import { render, screen, within } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AuthShowcase } from './AuthShowcase';
 
 describe('AuthShowcase', () => {
-  it('is a labelled region with a heading and four assurances', () => {
-    render(<AuthShowcase />);
-    const region = screen.getByRole('region', { name: /accept card payments/i });
-    expect(within(region).getByRole('heading', { level: 2 })).toBeInTheDocument();
-    expect(within(region).getAllByRole('listitem')).toHaveLength(4);
+  it('is one decorative photograph: empty alt, fixed size (no layout shift), lazy, in three sizes', () => {
+    const { container } = render(<AuthShowcase />);
+    const img = container.querySelector('img')!;
+    expect(container.children).toHaveLength(1);
+    expect(img).not.toBeNull();
+    expect(img.getAttribute('alt')).toBe(''); // decorative: assistive technology skips it
+    expect(img).toHaveAttribute('loading', 'lazy'); // never downloaded where the panel is hidden
+    expect(img).toHaveAttribute('width', '960');
+    expect(img).toHaveAttribute('height', '1440');
+    expect(img.getAttribute('srcset')?.split(',')).toHaveLength(3);
+    expect(img.getAttribute('src')).toBeTruthy();
   });
 
-  it('has no icons: the only graphic is the decorative chart, hidden from assistive technology', () => {
+  it('carries no text, no icons and no claims: the words were replaced by the picture', () => {
     const { container } = render(<AuthShowcase />);
-    const graphics = [...container.querySelectorAll('svg')];
-    expect(graphics).toHaveLength(1);
-    expect(graphics[0]!.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(container.querySelector('.sc-icon')).toBeNull();
+    expect((container.textContent ?? '').trim()).toBe('');
+    expect(container.querySelector('svg, h2, ul, p')).toBeNull();
   });
 
-  it('only states things the platform really does: no certifications, guarantees or processor names', () => {
+  it('only loads files from this site (nothing external reaches the browser, in line with the img-src policy)', () => {
     const { container } = render(<AuthShowcase />);
-    const text = container.textContent ?? '';
-    for (const forbidden of [
-      /stripe/i,
-      /pci/i,
-      /soc ?2/i,
-      /iso ?27001/i,
-      /certified/i,
-      /guarantee/i,
-      /100 ?%/,
-      /bank-grade/i,
-      /military/i,
-    ]) {
-      expect(text, String(forbidden)).not.toMatch(forbidden);
-    }
-    expect(text).toMatch(/HMAC-SHA256/);
+    const img = container.querySelector('img')!;
+    const urls = [
+      img.getAttribute('src')!,
+      ...img
+        .getAttribute('srcset')!
+        .split(',')
+        .map((s) => s.trim().split(' ')[0]!),
+    ];
+    for (const u of urls) expect(u, u).not.toMatch(/^(https?:)?\/\//);
   });
 });

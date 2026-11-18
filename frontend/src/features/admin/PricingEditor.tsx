@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AdminFeeRateDto, AdminFeeRuleDto } from '@cashew/shared';
 import { Badge, Button, Card, CardHeader, DataTable, EmptyState, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { msg, t } from '../../i18n';
 import { formatDateTime } from '../../lib/format';
 import { FEES_KEY, deleteFeeRule, useFees } from './api';
 import { StaffActionDialog } from './components';
@@ -12,9 +13,9 @@ import { currencyLabel, installmentsLabel, methodLabel, rateText } from './feeFo
 import { useStaff } from './session';
 
 const SOURCE: Record<AdminFeeRateDto['source'], { label: string; tone: 'brand' | 'neutral' | 'warn' }> = {
-  merchant: { label: 'Custom', tone: 'brand' },
-  default: { label: 'Default', tone: 'neutral' },
-  fallback: { label: 'Built-in', tone: 'warn' },
+  merchant: { label: msg('Custom'), tone: 'brand' },
+  default: { label: msg('Default'), tone: 'neutral' },
+  fallback: { label: msg('Built-in'), tone: 'warn' },
 };
 
 /** The two catch-all platform rates (every method, one currency, any installments) are what everything falls back to: edited, never removed. */
@@ -34,16 +35,16 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
   const merchant = accountId !== null;
 
   if (q.isError)
-    return <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the fees" />;
+    return <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title={t('We could not load the fees')} />;
 
   const ruleColumns: Array<Column<AdminFeeRuleDto>> = [
-    { key: 'method', header: 'Method', cell: (r) => methodLabel(r.method) },
-    { key: 'currency', header: 'Currency', cell: (r) => currencyLabel(r.currency) },
-    { key: 'installments', header: 'Installments', cell: (r) => installmentsLabel(r.installments) },
-    { key: 'rate', header: 'Rate', cell: (r) => <strong>{rateText(r.percentBps, r.fixedAmount, r.currency)}</strong> },
+    { key: 'method', header: t('Method'), cell: (r) => methodLabel(r.method) },
+    { key: 'currency', header: t('Currency'), cell: (r) => currencyLabel(r.currency) },
+    { key: 'installments', header: t('Installments'), cell: (r) => installmentsLabel(r.installments) },
+    { key: 'rate', header: t('Rate'), cell: (r) => <strong>{rateText(r.percentBps, r.fixedAmount, r.currency)}</strong> },
     {
       key: 'updated',
-      header: 'Last changed',
+      header: t('Last changed'),
       cell: (r) => (
         <div className="adm-cell">
           <span className="nowrap">{formatDateTime(r.updatedAt)}</span>
@@ -55,16 +56,25 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
       ? [
           {
             key: 'actions',
-            header: <span className="sr-only">Actions</span>,
+            header: <span className="sr-only">{t('Actions')}</span>,
             align: 'right' as const,
             cell: (r: AdminFeeRuleDto) => (
               <span className="row">
-                <Button size="sm" onClick={() => setEditing({ rule: r })} aria-label={`Change the rate for ${describe(r)}`}>
-                  Change
+                <Button
+                  size="sm"
+                  onClick={() => setEditing({ rule: r })}
+                  aria-label={t('Change the rate for {what}', { what: describe(r) })}
+                >
+                  {t('Change')}
                 </Button>
                 {!isCatchAll(r) && (
-                  <Button size="sm" variant="danger" onClick={() => setRemoving(r)} aria-label={`Remove the rate for ${describe(r)}`}>
-                    Remove
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => setRemoving(r)}
+                    aria-label={t('Remove the rate for {what}', { what: describe(r) })}
+                  >
+                    {t('Remove')}
                   </Button>
                 )}
               </span>
@@ -75,38 +85,38 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
   ];
 
   const scheduleColumns: Array<Column<AdminFeeRateDto>> = [
-    { key: 'method', header: 'Method', cell: (r) => methodLabel(r.method) },
-    { key: 'currency', header: 'Currency', cell: (r) => r.currency },
-    { key: 'installments', header: 'Installments', cell: (r) => installmentsLabel(r.installments) },
-    { key: 'rate', header: 'Rate', cell: (r) => <strong>{rateText(r.percentBps, r.fixedAmount, r.currency)}</strong> },
+    { key: 'method', header: t('Method'), cell: (r) => methodLabel(r.method) },
+    { key: 'currency', header: t('Currency'), cell: (r) => r.currency },
+    { key: 'installments', header: t('Installments'), cell: (r) => installmentsLabel(r.installments) },
+    { key: 'rate', header: t('Rate'), cell: (r) => <strong>{rateText(r.percentBps, r.fixedAmount, r.currency)}</strong> },
     {
       key: 'source',
-      header: 'Applies from',
-      cell: (r) => <Badge tone={SOURCE[r.source].tone}>{SOURCE[r.source].label}</Badge>,
+      header: t('Applies from'),
+      cell: (r) => <Badge tone={SOURCE[r.source].tone}>{t(SOURCE[r.source].label)}</Badge>,
     },
   ];
 
   return (
     <div className="stack">
-      <Card as="section" aria-label={merchant ? 'Custom rates' : 'Platform rates'}>
+      <Card as="section" aria-label={merchant ? t('Custom rates') : t('Platform rates')}>
         <CardHeader
-          title={merchant ? 'Custom rates' : 'Platform default rates'}
+          title={merchant ? t('Custom rates') : t('Platform default rates')}
           subtitle={
             merchant
-              ? 'Rates set for this merchant. Anything not listed here is charged the platform rate.'
-              : 'Charged to every merchant that has no rate of its own. Percentage first, then the fixed amount.'
+              ? t('Rates set for this merchant. Anything not listed here is charged the platform rate.')
+              : t('Charged to every merchant that has no rate of its own. Percentage first, then the fixed amount.')
           }
           level={2}
           actions={
             manage ? (
               <Button variant="primary" onClick={() => setEditing({})}>
-                Add a rate
+                {t('Add a rate')}
               </Button>
             ) : undefined
           }
         />
         <DataTable
-          caption={merchant ? 'Custom rates of this merchant' : 'Platform default rates'}
+          caption={merchant ? t('Custom rates of this merchant') : t('Platform default rates')}
           columns={ruleColumns}
           rows={q.data?.rules}
           loading={q.isPending}
@@ -114,22 +124,22 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
           empty={
             <EmptyState
               icon={null}
-              title={merchant ? 'No custom rates' : 'No platform rates'}
-              description={merchant ? 'This merchant pays the platform rates.' : 'Payments fall back to the built-in rates.'}
+              title={merchant ? t('No custom rates') : t('No platform rates')}
+              description={merchant ? t('This merchant pays the platform rates.') : t('Payments fall back to the built-in rates.')}
             />
           }
         />
       </Card>
 
-      <section aria-label="Rates that apply" className="stack stack-2">
-        <h2 className="adm-h2">{merchant ? 'What this merchant pays' : 'What merchants without a custom rate pay'}</h2>
+      <section aria-label={t('Rates that apply')} className="stack stack-2">
+        <h2 className="adm-h2">{merchant ? t('What this merchant pays') : t('What merchants without a custom rate pay')}</h2>
         <DataTable
-          caption="Rates that apply to a single payment, and to the number of installments a rate names"
+          caption={t('Rates that apply to a single payment, and to the number of installments a rate names')}
           columns={scheduleColumns}
           rows={q.data?.schedule}
           loading={q.isPending}
           rowKey={(r) => `${r.method}|${r.currency}|${r.installments}`}
-          empty={<EmptyState icon={null} title="Nothing to show" />}
+          empty={<EmptyState icon={null} title={t('Nothing to show')} />}
         />
       </section>
 
@@ -139,15 +149,23 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
       <StaffActionDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
-        title="Remove this rate?"
+        title={t('Remove this rate?')}
         description={
           removing
-            ? `${merchant ? 'This merchant' : 'Merchants without a custom rate'} will be charged the next matching rate for ${describe(removing)} instead. Payments that were already processed keep the rate they were charged.`
+            ? merchant
+              ? t(
+                  'This merchant will be charged the next matching rate for {what} instead. Payments that were already processed keep the rate they were charged.',
+                  { what: describe(removing) },
+                )
+              : t(
+                  'Merchants without a custom rate will be charged the next matching rate for {what} instead. Payments that were already processed keep the rate they were charged.',
+                  { what: describe(removing) },
+                )
             : ''
         }
-        confirmLabel="Remove rate"
+        confirmLabel={t('Remove rate')}
         danger
-        successTitle="Rate removed"
+        successTitle={t('Rate removed')}
         run={async () => {
           await deleteFeeRule(removing!.id);
           await qc.invalidateQueries({ queryKey: [...FEES_KEY] });
@@ -158,4 +176,8 @@ export function PricingEditor({ accountId }: { accountId: string | null }) {
 }
 
 const describe = (r: AdminFeeRuleDto) =>
-  `${methodLabel(r.method).toLowerCase()}, ${currencyLabel(r.currency)}, ${r.installments === 0 ? 'any installments' : installmentsLabel(r.installments).toLowerCase()}`;
+  t('{method}, {currency}, {installments}', {
+    method: methodLabel(r.method).toLowerCase(),
+    currency: currencyLabel(r.currency),
+    installments: r.installments === 0 ? t('any installments') : installmentsLabel(r.installments).toLowerCase(),
+  });

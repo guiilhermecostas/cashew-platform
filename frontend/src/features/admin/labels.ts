@@ -7,14 +7,15 @@ import {
   type StaffRole,
 } from '@cashew/shared';
 import type { Tone } from '../../components/ui';
-import { humanize } from '../../lib/format';
+import { humanize, numberFormatter } from '../../lib/format';
+import { msg, t } from '../../i18n';
 
 export const KYC_LABEL: Record<KycStatus, string> = {
-  not_started: 'Not started',
-  in_progress: 'In progress',
-  pending_review: 'Pending review',
-  approved: 'Verified',
-  rejected: 'Rejected',
+  not_started: msg('Not started'),
+  in_progress: msg('In progress'),
+  pending_review: msg('Pending review'),
+  approved: msg('Verified'),
+  rejected: msg('Rejected'),
 };
 export const KYC_TONE: Record<KycStatus, Tone> = {
   not_started: 'neutral',
@@ -24,16 +25,20 @@ export const KYC_TONE: Record<KycStatus, Tone> = {
   rejected: 'bad',
 };
 
-export const PAYOUT_LABEL: Record<PayoutAccountStatus, string> = { in_review: 'In review', approved: 'Approved', rejected: 'Rejected' };
+export const PAYOUT_LABEL: Record<PayoutAccountStatus, string> = {
+  in_review: msg('In review'),
+  approved: msg('Approved'),
+  rejected: msg('Rejected'),
+};
 export const PAYOUT_TONE: Record<PayoutAccountStatus, Tone> = { in_review: 'warn', approved: 'good', rejected: 'bad' };
 
 /** The withdrawal lifecycle as the desk shows it. */
 export const WITHDRAWAL_LABEL: Record<PayoutStatus, string> = {
-  pending: 'Pending',
-  in_transit: 'In transit',
-  paid: 'Paid',
-  failed: 'Failed',
-  canceled: 'Canceled',
+  pending: msg('Pending'),
+  in_transit: msg('In transit'),
+  paid: msg('Paid'),
+  failed: msg('Failed'),
+  canceled: msg('Canceled'),
 };
 export const WITHDRAWAL_TONE: Record<PayoutStatus, Tone> = {
   pending: 'warn',
@@ -45,60 +50,90 @@ export const WITHDRAWAL_TONE: Record<PayoutStatus, Tone> = {
 export const networkLabel = (n: PayoutNetwork | null): string => (n ? PAYOUT_NETWORK_META[n].label : '—');
 
 export const ROLE_LABEL: Record<StaffRole, string> = {
-  support: 'Support',
-  reviewer: 'Reviewer',
-  admin: 'Administrator',
-  custom: 'Custom access',
+  support: msg('Support'),
+  reviewer: msg('Reviewer'),
+  admin: msg('Administrator'),
+  custom: msg('Custom access'),
 };
 
 export const DOCUMENT_LABEL: Record<string, string> = {
-  identity_document: 'Identity document',
-  proof_of_address: 'Proof of address',
-  company_registration: 'Company registration',
-  company_tax_registration: 'Tax registration',
+  identity_document: msg('Identity document'),
+  proof_of_address: msg('Proof of address'),
+  company_registration: msg('Company registration'),
+  company_tax_registration: msg('Tax registration'),
 };
 
-/** "legalFirstName" → "Legal first name". */
-export const fieldLabel = (key: string) => humanize(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+/** The details a merchant enters in the verification, by field name. */
+const FIELD_LABEL: Record<string, string> = {
+  businessType: msg('Business type'),
+  country: msg('Country'),
+  legalFirstName: msg('Legal first name'),
+  legalLastName: msg('Legal last name'),
+  dateOfBirth: msg('Date of birth'),
+  taxId: msg('Tax id'),
+  addressLine1: msg('Address line1'),
+  addressLine2: msg('Address line2'),
+  city: msg('City'),
+  state: msg('State'),
+  postalCode: msg('Postal code'),
+  legalName: msg('Legal name'),
+  registrationNumber: msg('Registration number'),
+  website: msg('Website'),
+  representativeFirstName: msg('Representative first name'),
+  representativeLastName: msg('Representative last name'),
+  representativeTitle: msg('Representative title'),
+  representativeDateOfBirth: msg('Representative date of birth'),
+};
+
+/** "legalFirstName" → "Legal first name" (a field the table does not know is spelled out from its name, in English). */
+export const fieldLabel = (key: string) => {
+  const known = FIELD_LABEL[key];
+  return known ? t(known) : humanize(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+};
 
 /** Fields a reviewer should not have lying open on a screen others may see: shown masked until asked for. */
 export const MASKED_FIELDS: ReadonlySet<string> = new Set(['registrationNumber', 'taxId']);
 
 export const formatBytes = (n: number) =>
-  n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+  n < 1024 * 1024
+    ? `${Math.max(1, Math.round(n / 1024))} KB`
+    : `${numberFormatter({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n / 1024 / 1024)} MB`;
 
 /** What an audit event type reads like on the overview. Unknown types fall back to their last two words ("kyc.approved" → "Kyc approved"). */
 const EVENT_LABEL: Record<string, string> = {
-  'admin.login.success': 'Staff signed in',
-  'admin.login.failed': 'Failed staff sign-in',
-  'admin.login.challenge': 'Staff sign-in started',
-  'admin.mfa.failed': 'Wrong authenticator code',
-  'admin.step_up': 'Fresh code confirmed',
-  'admin.step_up.failed': 'Wrong code for a decision',
-  'admin.password.changed': 'Staff password changed',
-  'admin.staff.created': 'Staff member added',
-  'admin.staff.invited': 'Team member invited',
-  'admin.staff.invite_resent': 'Invitation sent again',
-  'admin.staff.invite_revoked': 'Invitation revoked',
-  'admin.staff.invite_accepted': 'Invitation accepted',
-  'admin.staff.permissions_changed': 'Staff access changed',
-  'admin.kyc.approved': 'Verification approved',
-  'admin.kyc.rejected': 'Verification rejected',
-  'admin.kyc.details_viewed': 'Application opened',
-  'admin.kyc.document_viewed': 'Document opened',
-  'admin.payout_account.approved': 'Payout wallet approved',
-  'admin.payout_account.rejected': 'Payout wallet rejected',
-  'admin.merchant.blocked': 'Merchant blocked',
-  'admin.merchant.unblocked': 'Merchant unblocked',
-  'admin.acquirer.updated': 'Provider keys changed',
-  'admin.fees.rule_set': 'Fee rate changed',
-  'login.success': 'Merchant signed in',
-  'login.mfa_challenge': 'Merchant sign-in (code asked)',
-  'login.mfa_failed': 'Wrong merchant authenticator code',
-  'user.signup': 'Merchant signed up',
-  'signup.started': 'Sign-up started',
-  'login.failed': 'Failed merchant sign-in',
-  'kyc.submitted': 'Verification submitted',
-  'payout.created': 'Withdrawal requested',
+  'admin.login.success': msg('Staff signed in'),
+  'admin.login.failed': msg('Failed staff sign-in'),
+  'admin.login.challenge': msg('Staff sign-in started'),
+  'admin.mfa.failed': msg('Wrong authenticator code'),
+  'admin.step_up': msg('Fresh code confirmed'),
+  'admin.step_up.failed': msg('Wrong code for a decision'),
+  'admin.password.changed': msg('Staff password changed'),
+  'admin.staff.created': msg('Staff member added'),
+  'admin.staff.invited': msg('Team member invited'),
+  'admin.staff.invite_resent': msg('Invitation sent again'),
+  'admin.staff.invite_revoked': msg('Invitation revoked'),
+  'admin.staff.invite_accepted': msg('Invitation accepted'),
+  'admin.staff.permissions_changed': msg('Staff access changed'),
+  'admin.kyc.approved': msg('Verification approved'),
+  'admin.kyc.rejected': msg('Verification rejected'),
+  'admin.kyc.details_viewed': msg('Application opened'),
+  'admin.kyc.document_viewed': msg('Document opened'),
+  'admin.payout_account.approved': msg('Payout wallet approved'),
+  'admin.payout_account.rejected': msg('Payout wallet rejected'),
+  'admin.merchant.blocked': msg('Merchant blocked'),
+  'admin.merchant.unblocked': msg('Merchant unblocked'),
+  'admin.acquirer.updated': msg('Provider keys changed'),
+  'admin.fees.rule_set': msg('Fee rate changed'),
+  'login.success': msg('Merchant signed in'),
+  'login.mfa_challenge': msg('Merchant sign-in (code asked)'),
+  'login.mfa_failed': msg('Wrong merchant authenticator code'),
+  'user.signup': msg('Merchant signed up'),
+  'signup.started': msg('Sign-up started'),
+  'login.failed': msg('Failed merchant sign-in'),
+  'kyc.submitted': msg('Verification submitted'),
+  'payout.created': msg('Withdrawal requested'),
 };
-export const eventLabel = (type: string): string => EVENT_LABEL[type] ?? humanize(type.split('.').slice(-2).join(' ').replace(/_/g, ' '));
+export const eventLabel = (type: string): string => {
+  const known = EVENT_LABEL[type];
+  return known ? t(known) : humanize(type.split('.').slice(-2).join(' ').replace(/_/g, ' '));
+};

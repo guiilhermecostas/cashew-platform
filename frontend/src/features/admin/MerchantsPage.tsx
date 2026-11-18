@@ -1,46 +1,50 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { KYC_STATUSES, COUNTRIES, type AdminMerchantDto, type KycStatus } from '@cashew/shared';
+import { KYC_STATUSES, type AdminMerchantDto, type KycStatus } from '@cashew/shared';
 import { Badge, PageHeader, Select, type Column } from '../../components/ui';
 import { formatDate, humanize } from '../../lib/format';
+import { t } from '../../i18n';
+import { countryName } from '../../lib/countries';
 import { useMerchants } from './api';
 import { KycBadge, NothingFound, PagedTable, Person, SearchField } from './components';
 import { KYC_LABEL } from './labels';
 import { useAdminTitle } from './hooks';
 
-const countryName = (c: string | null) => (c ? ((COUNTRIES as Record<string, string>)[c] ?? c) : null);
-
-export const merchantColumns: Array<Column<AdminMerchantDto>> = [
+export const merchantColumns = (): Array<Column<AdminMerchantDto>> => [
   {
     key: 'merchant',
-    header: 'Merchant',
+    header: t('Merchant'),
     cell: (m) => (
-      <Link to={`/admin/merchants/${encodeURIComponent(m.accountId)}`} className="adm-link" aria-label={`Open merchant ${m.owner.name}`}>
+      <Link
+        to={`/admin/merchants/${encodeURIComponent(m.accountId)}`}
+        className="adm-link"
+        aria-label={t('Open merchant {name}', { name: m.owner.name })}
+      >
         <Person name={m.owner.name} email={m.owner.email} />
       </Link>
     ),
   },
-  { key: 'account', header: 'Account', cell: (m) => <span className="mono small">{m.accountId}</span> },
+  { key: 'account', header: t('Account'), cell: (m) => <span className="mono small">{m.accountId}</span> },
   {
     key: 'kyc',
-    header: 'Verification',
+    header: t('Verification'),
     cell: (m) => (
       <span className="row wrap">
         <KycBadge status={m.kycStatus} />
-        {m.blockedAt && <Badge tone="bad">Blocked</Badge>}
+        {m.blockedAt && <Badge tone="bad">{t('Blocked')}</Badge>}
       </span>
     ),
   },
   {
     key: 'business',
-    header: 'Business',
-    cell: (m) => (m.businessType ? `${humanize(m.businessType)}${m.country ? ` · ${countryName(m.country)}` : ''}` : '—'),
+    header: t('Business'),
+    cell: (m) => (m.businessType ? `${t(humanize(m.businessType))}${m.country ? ` · ${countryName(m.country)}` : ''}` : '—'),
   },
-  { key: 'created', header: 'Signed up', cell: (m) => <span className="nowrap">{formatDate(m.createdAt)}</span> },
+  { key: 'created', header: t('Signed up'), cell: (m) => <span className="nowrap">{formatDate(m.createdAt)}</span> },
 ];
 
 export function MerchantsPage() {
-  useAdminTitle('Merchants');
+  useAdminTitle(t('Merchants'));
   const [q, setQ] = useState('');
   const [kycStatus, setKycStatus] = useState<KycStatus | ''>('');
   const [account, setAccount] = useState<'' | 'blocked' | 'active'>('');
@@ -54,36 +58,36 @@ export function MerchantsPage() {
 
   return (
     <>
-      <PageHeader title="Merchants" subtitle="Everyone who has an account. Search by name, e-mail address or account id." />
+      <PageHeader title={t('Merchants')} subtitle={t('Everyone who has an account. Search by name, e-mail address or account id.')} />
       <div className="stack">
         <div className="adm-filters">
-          <SearchField label="Search merchants" placeholder="Search by name, e-mail or account id" onChange={setQ} />
+          <SearchField label={t('Search merchants')} placeholder={t('Search by name, e-mail or account id')} onChange={setQ} />
           <Select
-            label="Verification status"
+            label={t('Verification status')}
             hideLabel
             value={kycStatus}
             onChange={(e) => setKycStatus(e.target.value as KycStatus | '')}
-            options={[{ value: '', label: 'All statuses' }, ...KYC_STATUSES.map((s) => ({ value: s, label: KYC_LABEL[s] }))]}
+            options={[{ value: '', label: t('All statuses') }, ...KYC_STATUSES.map((s) => ({ value: s, label: t(KYC_LABEL[s]) }))]}
           />
           <Select
-            label="Account status"
+            label={t('Account status')}
             hideLabel
             value={account}
             onChange={(e) => setAccount(e.target.value as '' | 'blocked' | 'active')}
             options={[
-              { value: '', label: 'Active and blocked' },
-              { value: 'active', label: 'Active only' },
-              { value: 'blocked', label: 'Blocked only' },
+              { value: '', label: t('Active and blocked') },
+              { value: 'active', label: t('Active only') },
+              { value: 'blocked', label: t('Blocked only') },
             ]}
           />
         </div>
         <PagedTable
           query={query}
-          caption="Merchants"
-          noun="merchants"
-          columns={merchantColumns}
+          caption={t('Merchants')}
+          noun={t('merchants')}
+          columns={merchantColumns()}
           rowKey={(m) => m.accountId}
-          empty={<NothingFound what="merchants" filtered={filtered} />}
+          empty={<NothingFound what={t('merchants')} filtered={filtered} />}
         />
       </div>
     </>

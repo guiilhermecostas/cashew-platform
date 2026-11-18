@@ -26,13 +26,13 @@ describe('the language picker of the pages without the account menu', () => {
     expect(screen.getByText('Termos')).toBeInTheDocument();
     expect(screen.getByText('Privacidade')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Idioma' })).toHaveValue('pt-BR');
-    expect(screen.getByText('Infraestrutura de pagamentos segura')).toBeInTheDocument(); // the showcase panel
+    expect(screen.getByRole('heading', { level: 1, name: 'Entrar no Cash.ew' })).toBeInTheDocument(); // the form
     expect(document.documentElement.lang).toBe('pt-BR');
     expect(localStorage.getItem('cw_lang')).toBe('pt-BR');
-    expect(screen.queryByText('Secure payments infrastructure')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Sign in to Cash.ew' })).toBeNull();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Idioma' }), 'en');
-    expect(await screen.findByText('Secure payments infrastructure')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Cash.ew' })).toBeInTheDocument();
     expect(localStorage.getItem('cw_lang')).toBe('en');
   });
 

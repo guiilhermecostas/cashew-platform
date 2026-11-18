@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Banner, Button, Card, CardBody, CardHeader, Input, PageHeader, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { formatDateTime } from '../../lib/format';
+import { t } from '../../i18n';
 import { PAYOUT_SETTINGS_KEY, savePayoutSettings, usePayoutSettings } from './api';
 import { StaffActionDialog } from './components';
 import { useAdminTitle } from './hooks';
@@ -15,7 +16,7 @@ import { useStaff } from './session';
  * before and after, and only affects withdrawals requested afterwards.
  */
 export function PayoutSettingsPage() {
-  useAdminTitle('Payout settings');
+  useAdminTitle(t('Payout settings'));
   const { can } = useStaff();
   const manage = can('payout_settings:manage');
   const qc = useQueryClient();
@@ -30,7 +31,12 @@ export function PayoutSettingsPage() {
 
   if (q.isError)
     return (
-      <ErrorState error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} title="We could not load the payout settings" />
+      <ErrorState
+        error={q.error}
+        onRetry={() => void q.refetch()}
+        retrying={q.isFetching}
+        title={t('We could not load the payout settings')}
+      />
     );
   const s = q.data;
   const set = (k: keyof SettingsForm) => (e: { target: { value: string } }) => {
@@ -56,66 +62,71 @@ export function PayoutSettingsPage() {
   return (
     <>
       <PageHeader
-        title="Payout settings"
-        subtitle="What a USDT withdrawal costs and how it is protected. Changes apply to withdrawals requested afterwards."
+        title={t('Payout settings')}
+        subtitle={t('What a USDT withdrawal costs and how it is protected. Changes apply to withdrawals requested afterwards.')}
       />
       {!s || !form ? (
         <Skeleton height={320} />
       ) : (
         <div className="stack">
           {s.eurUsdRatePpm === null && (
-            <Banner tone="warn" title="EUR balances cannot be withdrawn yet">
-              Set the EUR to USD rate below. Until it is set, merchants with a euro balance can only withdraw USD.
+            <Banner tone="warn" title={t('EUR balances cannot be withdrawn yet')}>
+              {t('Set the EUR to USD rate below. Until it is set, merchants with a euro balance can only withdraw USD.')}
             </Banner>
           )}
           <Card>
             <CardHeader
-              title="Fee and minimums"
-              subtitle="The flat fee is deducted from every withdrawal, in US dollars. A merchant can have its own fee on its page."
+              title={t('Fee and minimums')}
+              subtitle={t('The flat fee is deducted from every withdrawal, in US dollars. A merchant can have its own fee on its page.')}
             />
             <CardBody>
               <div className="adm-form-grid">
-                {field('fee', 'Fee per withdrawal (USD)', 'For example 5.00. Deducted from the amount asked for.')}
-                {field('minUsd', 'Minimum, USD balances', 'The smallest withdrawal of a USD balance.')}
-                {field('minEur', 'Minimum, EUR balances', 'The smallest withdrawal of a EUR balance, before conversion.')}
+                {field('fee', t('Fee per withdrawal (USD)'), t('For example 5.00. Deducted from the amount asked for.'))}
+                {field('minUsd', t('Minimum, USD balances'), t('The smallest withdrawal of a USD balance.'))}
+                {field('minEur', t('Minimum, EUR balances'), t('The smallest withdrawal of a EUR balance, before conversion.'))}
               </div>
             </CardBody>
           </Card>
           <Card>
             <CardHeader
-              title="EUR to USD rate"
-              subtitle={s.rateUpdatedAt ? `Last set ${formatDateTime(s.rateUpdatedAt)}` : 'Not set yet'}
+              title={t('EUR to USD rate')}
+              subtitle={s.rateUpdatedAt ? t('Last set {date}', { date: formatDateTime(s.rateUpdatedAt) }) : t('Not set yet')}
             />
             <CardBody>
-              {field('rate', 'US dollars per 1 euro', 'For example 1.0850. Each withdrawal keeps the rate it was made with.', {
+              {field('rate', t('US dollars per 1 euro'), t('For example 1.0850. Each withdrawal keeps the rate it was made with.'), {
                 inputMode: 'decimal',
-                placeholder: 'Not set',
+                placeholder: t('Not set'),
               })}
             </CardBody>
           </Card>
           <Card>
             <CardHeader
-              title="Limits"
-              subtitle="In US dollars of the value of the withdrawal. Pending withdrawals count. A merchant can have its own limits on its page."
+              title={t('Limits')}
+              subtitle={t(
+                'In US dollars of the value of the withdrawal. Pending withdrawals count. A merchant can have its own limits on its page.',
+              )}
             />
             <CardBody>
               <div className="adm-form-grid">
-                {field('maxWithdrawal', 'One withdrawal (USD)', 'The most that can be withdrawn at once.')}
-                {field('maxDaily', 'Rolling 24 hours (USD)', 'The most that can be requested in any 24 hours.')}
+                {field('maxWithdrawal', t('One withdrawal (USD)'), t('The most that can be withdrawn at once.'))}
+                {field('maxDaily', t('Rolling 24 hours (USD)'), t('The most that can be requested in any 24 hours.'))}
               </div>
             </CardBody>
           </Card>
           <Card>
-            <CardHeader title="Waiting times" subtitle="Protection against someone who gets into an account: 0 turns a wait off." />
+            <CardHeader
+              title={t('Waiting times')}
+              subtitle={t('Protection against someone who gets into an account: 0 turns a wait off.')}
+            />
             <CardBody>
               <div className="adm-form-grid">
-                {field('cooloff', 'New wallet (hours)', 'How long after it was approved a wallet cannot receive a live withdrawal.', {
+                {field('cooloff', t('New wallet (hours)'), t('How long after it was approved a wallet cannot receive a live withdrawal.'), {
                   inputMode: 'numeric',
                 })}
                 {field(
                   'pause',
-                  'After a security change (hours)',
-                  'How long withdrawals are paused after the password or the two-factor authentication changed.',
+                  t('After a security change (hours)'),
+                  t('How long withdrawals are paused after the password or the two-factor authentication changed.'),
                   { inputMode: 'numeric' },
                 )}
               </div>
@@ -134,9 +145,9 @@ export function PayoutSettingsPage() {
                   }
                 }}
               >
-                Save settings
+                {t('Save settings')}
               </Button>
-              {s.updatedAt && <span className="muted small">Last changed {formatDateTime(s.updatedAt)}</span>}
+              {s.updatedAt && <span className="muted small">{t('Last changed {date}', { date: formatDateTime(s.updatedAt) })}</span>}
             </div>
           )}
         </div>
@@ -144,10 +155,12 @@ export function PayoutSettingsPage() {
       <StaffActionDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        title="Save the payout settings?"
-        description="They apply to withdrawals requested from now on. Withdrawals already requested keep the terms they were made with."
-        confirmLabel="Save settings"
-        successTitle="Payout settings saved"
+        title={t('Save the payout settings?')}
+        description={t(
+          'They apply to withdrawals requested from now on. Withdrawals already requested keep the terms they were made with.',
+        )}
+        confirmLabel={t('Save settings')}
+        successTitle={t('Payout settings saved')}
         run={async () => {
           if (!parsed || !parsed.ok) return;
           const saved = await savePayoutSettings(parsed.body);

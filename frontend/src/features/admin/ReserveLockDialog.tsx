@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { RESERVE_LIMITS, RESERVE_LOCK_CONFIRMATION } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, Textarea, useToast } from '../../components/ui';
+import { t } from '../../i18n';
 import { useSubmit } from '../../lib/hooks';
 import { ADMIN_KEY, lockReserve } from './api';
 import { explainReserveError, validateLockForm, type ReserveFormErrors } from './reserveForm';
@@ -48,7 +49,7 @@ export function ReserveLockDialog({
     try {
       await lockReserve(accountId, { reason: reason.trim(), confirm: confirm.trim(), totpCode: code.trim() });
       setCode('');
-      toast({ title: 'Reserve locked permanently', tone: 'good' });
+      toast({ title: t('Reserve locked permanently'), tone: 'good' });
       await qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
       onClose();
     } catch (e) {
@@ -63,34 +64,35 @@ export function ReserveLockDialog({
     <Dialog
       open={open}
       onClose={pending ? () => undefined : onClose}
-      title="Lock this reserve permanently"
-      description={`Use this when fraud was found on the account of ${merchantName}.`}
+      title={t('Lock this reserve permanently')}
+      description={t('Use this when fraud was found on the account of {name}.', { name: merchantName })}
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="danger" type="submit" form="reserve-lock-form" loading={pending} loadingLabel="Locking…">
-            Lock the reserve permanently
+          <Button variant="danger" type="submit" form="reserve-lock-form" loading={pending} loadingLabel={t('Locking…')}>
+            {t('Lock the reserve permanently')}
           </Button>
         </>
       }
     >
       <form id="reserve-lock-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
-        <Banner tone="warn" title="This cannot be undone">
-          Everything held for this merchant stays held and nothing more is released, by anyone. Fraudulent sales still have to be refunded
-          to the customers from the payments page.
+        <Banner tone="warn" title={t('This cannot be undone')}>
+          {t(
+            'Everything held for this merchant stays held and nothing more is released, by anyone. Fraudulent sales still have to be refunded to the customers from the payments page.',
+          )}
         </Banner>
         {failure && (
-          <Banner tone="bad" title="The reserve was not locked">
+          <Banner tone="bad" title={t('The reserve was not locked')}>
             {failure}
           </Banner>
         )}
         <Textarea
           data-autofocus=""
-          label="Why is it being locked?"
-          hint="An internal note for staff. The merchant never sees it. At least 10 characters."
+          label={t('Why is it being locked?')}
+          hint={t('An internal note for staff. The merchant never sees it. At least 10 characters.')}
           rows={3}
           maxLength={RESERVE_LIMITS.noteMaxChars}
           value={reason}
@@ -102,7 +104,7 @@ export function ReserveLockDialog({
           required
         />
         <Input
-          label={`Type ${RESERVE_LOCK_CONFIRMATION} to confirm`}
+          label={t('Type {word} to confirm', { word: RESERVE_LOCK_CONFIRMATION })}
           value={confirm}
           onChange={(e) => {
             setConfirm(e.target.value);
@@ -114,8 +116,8 @@ export function ReserveLockDialog({
           required
         />
         <Input
-          label="Your authenticator code"
-          hint="A fresh 6-digit code from your own authenticator app confirms this. A code cannot be used twice."
+          label={t('Your authenticator code')}
+          hint={t('A fresh 6-digit code from your own authenticator app confirms this. A code cannot be used twice.')}
           value={code}
           onChange={(e) => {
             setCode(e.target.value.replace(/\D/g, '').slice(0, 6));

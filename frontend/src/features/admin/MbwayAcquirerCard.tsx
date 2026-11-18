@@ -22,6 +22,7 @@ import {
   Skeleton,
   useToast,
 } from '../../components/ui';
+import { msg, t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { useSubmit } from '../../lib/hooks';
@@ -43,8 +44,9 @@ type Errors = Partial<Record<keyof Form, string>>;
 
 function validate(f: Form): Errors {
   const e: Errors = mbwayKeyProblems({ clientId: f.clientId.trim(), publicKey: f.publicKey.trim(), secretKey: f.secretKey.trim() });
-  if (f.confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION) e.confirm = `Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`;
-  if (!/^\d{6}$/.test(f.code.trim())) e.code = 'Enter the 6-digit code from your authenticator app';
+  if (f.confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION)
+    e.confirm = t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION });
+  if (!/^\d{6}$/.test(f.code.trim())) e.code = t('Enter the 6-digit code from your authenticator app');
   return e;
 }
 const toRequest = (f: Form): MbwayAcquirerKeysRequest => ({
@@ -56,8 +58,9 @@ const toRequest = (f: Form): MbwayAcquirerKeysRequest => ({
 });
 
 function explain(e: unknown): { errors: Errors; message: string | null } {
-  if (!isApiError(e)) return { errors: {}, message: 'Something went wrong. Please try again.' };
-  if (e.code === 'mfa_invalid') return { errors: { code: 'That code is not valid. Wait for the next one and try again.' }, message: null };
+  if (!isApiError(e)) return { errors: {}, message: t('Something went wrong. Please try again.') };
+  if (e.code === 'mfa_invalid')
+    return { errors: { code: t('That code is not valid. Wait for the next one and try again.') }, message: null };
   if (e.code === 'validation_error' && e.fields) {
     const errors: Errors = {};
     for (const k of ['clientId', 'publicKey', 'secretKey', 'confirm'] as const) if (e.fields[k]) errors[k] = e.fields[k];
@@ -117,35 +120,35 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
     <Dialog
       open={open}
       onClose={pending ? () => undefined : onClose}
-      title={`${replacing ? 'Replace' : 'Configure'} MB WAY credentials`}
+      title={replacing ? t('Replace MB WAY credentials') : t('Configure MB WAY credentials')}
       description={
         result
           ? undefined
-          : 'They are checked with the payment partner, then stored encrypted. They are never shown again, only their last characters.'
+          : t('They are checked with the payment partner, then stored encrypted. They are never shown again, only their last characters.')
       }
       dismissable={false}
       footer={
         result ? (
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         ) : (
           <>
             <Button onClick={onClose} disabled={pending}>
-              Cancel
+              {t('Cancel')}
             </Button>
-            <Button onClick={() => void check()} loading={checking} loadingLabel="Checking…" disabled={pending}>
-              Check only
+            <Button onClick={() => void check()} loading={checking} loadingLabel={t('Checking…')} disabled={pending}>
+              {t('Check only')}
             </Button>
             <Button
               variant="danger"
               type="submit"
               form="mbway-keys-form"
               loading={saving}
-              loadingLabel="Checking and saving…"
+              loadingLabel={t('Checking and saving…')}
               disabled={pending}
             >
-              {replacing ? 'Replace credentials' : 'Save credentials'}
+              {replacing ? t('Replace credentials') : t('Save credentials')}
             </Button>
           </>
         )
@@ -153,32 +156,35 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
     >
       {result ? (
         <div className="stack stack-3" role="status">
-          <Banner tone="good" title={result.saved ? 'Credentials saved' : 'Credentials accepted'}>
+          <Banner tone="good" title={result.saved ? t('Credentials saved') : t('Credentials accepted')}>
             {result.saved
-              ? 'The payment partner accepted them. They apply to new live MB WAY payments now.'
-              : 'The payment partner accepted them. Nothing was saved.'}
+              ? t('The payment partner accepted them. They apply to new live MB WAY payments now.')
+              : t('The payment partner accepted them. Nothing was saved.')}
           </Banner>
           {result.saved && (
             <>
-              <p className="muted small">Register this address as a webhook in the payment partner dashboard (Integrations, Webhooks):</p>
+              <p className="muted small">
+                {t('Register this address as a webhook in the payment partner dashboard (Integrations, Webhooks):')}
+              </p>
               <code className="adm-url">{result.status.webhookUrl}</code>
             </>
           )}
         </div>
       ) : (
         <form id="mbway-keys-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), save())}>
-          <Banner tone="warn" title="These credentials move real money">
-            MB WAY has no test environment at the partner: test mode uses Cash.ew’s built-in simulator. Changes apply to new live payments
-            immediately.
+          <Banner tone="warn" title={t('These credentials move real money')}>
+            {t(
+              'MB WAY has no test environment at the partner: test mode uses Cash.ew’s built-in simulator. Changes apply to new live payments immediately.',
+            )}
           </Banner>
           {failure && (
-            <Banner tone="bad" title="Nothing was saved">
+            <Banner tone="bad" title={t('Nothing was saved')}>
               {failure}
             </Banner>
           )}
           <Input
             data-autofocus=""
-            label="Client ID"
+            label={t('Client ID')}
             value={form.clientId}
             onChange={(e) => set('clientId')(e.target.value)}
             error={errors.clientId}
@@ -188,7 +194,7 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
             required
           />
           <PasswordInput
-            label="Public key"
+            label={t('Public key')}
             value={form.publicKey}
             onChange={(e) => set('publicKey')(e.target.value)}
             error={errors.publicKey}
@@ -196,7 +202,7 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
             {...SECRET_PROPS}
           />
           <PasswordInput
-            label="Secret key"
+            label={t('Secret key')}
             value={form.secretKey}
             onChange={(e) => set('secretKey')(e.target.value)}
             error={errors.secretKey}
@@ -204,7 +210,7 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
             {...SECRET_PROPS}
           />
           <Input
-            label={`Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`}
+            label={t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION })}
             value={form.confirm}
             onChange={(e) => set('confirm')(e.target.value)}
             error={errors.confirm}
@@ -214,8 +220,8 @@ function MbwayKeysDialog({ status, open, onClose }: { status: MbwayAcquirerStatu
             required
           />
           <Input
-            label="Authenticator code"
-            hint="A fresh code from your authenticator app. A code cannot be used twice: wait for the next one if you just used one."
+            label={t('Authenticator code')}
+            hint={t('A fresh code from your authenticator app. A code cannot be used twice: wait for the next one if you just used one.')}
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]*"
@@ -251,19 +257,20 @@ function MbwayRemoveDialog({ open, onClose }: { open: boolean; onClose: () => vo
   const [submit, pending] = useSubmit(async () => {
     setFailure(null);
     const next: typeof errors = {};
-    if (!/^\d{6}$/.test(code)) next.code = 'Enter the 6-digit code from your authenticator app';
-    if (confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION) next.confirm = `Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`;
+    if (!/^\d{6}$/.test(code)) next.code = t('Enter the 6-digit code from your authenticator app');
+    if (confirm.trim() !== ACQUIRER_LIVE_CONFIRMATION)
+      next.confirm = t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION });
     setErrors(next);
     if (next.code || next.confirm) return;
     try {
       await removeMbwayCredentials({ totpCode: code, confirm: confirm.trim() });
       void qc.invalidateQueries({ queryKey: MBWAY_ACQUIRER_KEY });
-      toast({ title: 'MB WAY credentials removed', tone: 'good' });
+      toast({ title: t('MB WAY credentials removed'), tone: 'good' });
       onClose();
     } catch (e) {
       setCode('');
-      if (isApiError(e) && e.code === 'mfa_invalid') setErrors({ code: 'That code is not valid. Wait for the next one and try again.' });
-      else setFailure(isApiError(e) ? e.message : 'Something went wrong. Please try again.');
+      if (isApiError(e) && e.code === 'mfa_invalid') setErrors({ code: t('That code is not valid. Wait for the next one and try again.') });
+      else setFailure(isApiError(e) ? e.message : t('Something went wrong. Please try again.'));
     }
   });
 
@@ -271,23 +278,25 @@ function MbwayRemoveDialog({ open, onClose }: { open: boolean; onClose: () => vo
     <Dialog
       open={open}
       onClose={pending ? () => undefined : onClose}
-      title="Remove the MB WAY credentials?"
-      description="Live MB WAY payments are refused until credentials are added again. Payments already made are not changed; charges already started are checked again once credentials exist. Test mode keeps working."
+      title={t('Remove the MB WAY credentials?')}
+      description={t(
+        'Live MB WAY payments are refused until credentials are added again. Payments already made are not changed; charges already started are checked again once credentials exist. Test mode keeps working.',
+      )}
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="danger" type="submit" form="mbway-remove-form" loading={pending} loadingLabel="Removing…">
-            Remove credentials
+          <Button variant="danger" type="submit" form="mbway-remove-form" loading={pending} loadingLabel={t('Removing…')}>
+            {t('Remove credentials')}
           </Button>
         </>
       }
     >
       <form id="mbway-remove-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
         {failure && (
-          <Banner tone="bad" title="The credentials were not removed">
+          <Banner tone="bad" title={t('The credentials were not removed')}>
             {failure}
           </Banner>
         )}
@@ -306,8 +315,8 @@ function MbwayRemoveDialog({ open, onClose }: { open: boolean; onClose: () => vo
           required
         />
         <Input
-          label="Authenticator code"
-          hint="A fresh code confirms this change. A code cannot be used twice."
+          label={t('Authenticator code')}
+          hint={t('A fresh code confirms this change. A code cannot be used twice.')}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]*"
@@ -334,70 +343,75 @@ export function MbwayAcquirerCard({ manage }: { manage: boolean }) {
   const badge = !s
     ? null
     : s.state === 'unreadable'
-      ? (['bad', 'Cannot be read'] as const)
+      ? (['bad', msg('Cannot be read')] as const)
       : s.source === 'admin'
-        ? (['good', 'Configured'] as const)
-        : (['neutral', 'Not configured'] as const);
+        ? (['good', msg('Configured')] as const)
+        : (['neutral', msg('Not configured')] as const);
 
   return (
     <Card>
       <CardHeader
         title={MBWAY_ACQUIRER_LABEL}
-        subtitle="MB WAY payments in Portugal (EUR). Test mode uses the built-in simulator; only live needs credentials."
+        subtitle={t('MB WAY payments in Portugal (EUR). Test mode uses the built-in simulator; only live needs credentials.')}
       />
       <CardBody>
         {q.isError ? (
-          <Banner tone="bad" title="We could not load the MB WAY settings">
-            <Button onClick={() => void q.refetch()}>Try again</Button>
+          <Banner tone="bad" title={t('We could not load the MB WAY settings')}>
+            <Button onClick={() => void q.refetch()}>{t('Try again')}</Button>
           </Banner>
         ) : !s ? (
           <Skeleton height={160} />
         ) : (
-          <section aria-label="MB WAY live credentials" className="adm-acq">
+          <section aria-label={t('MB WAY live credentials')} className="adm-acq">
             <div className="row adm-acq-head">
-              <h3>Live</h3>
-              {badge && <Badge tone={badge[0]}>{badge[1]}</Badge>}
+              <h3>{t('Live')}</h3>
+              {badge && <Badge tone={badge[0]}>{t(badge[1])}</Badge>}
             </div>
             {s.state === 'unreadable' && (
-              <Banner tone="bad" title="These credentials cannot be read">
-                They were stored with another encryption key. Live MB WAY is refused until they are entered again.
+              <Banner tone="bad" title={t('These credentials cannot be read')}>
+                {t('They were stored with another encryption key. Live MB WAY is refused until they are entered again.')}
               </Banner>
             )}
             {s.source === 'none' && (
-              <Banner tone="warn" title="Live MB WAY is off">
-                Add the credentials to accept real MB WAY payments. Until then, live requests answer “payments unavailable”; test mode is
-                not affected.
+              <Banner tone="warn" title={t('Live MB WAY is off')}>
+                {t(
+                  'Add the credentials to accept real MB WAY payments. Until then, live requests answer “payments unavailable”; test mode is not affected.',
+                )}
               </Banner>
             )}
             {s.source === 'admin' && (
               <KeyValues
                 items={[
-                  { label: 'Client ID', value: s.clientId ? <code>{s.clientId}</code> : null },
-                  { label: 'Public key', value: s.publicKeyHint ? <code>{s.publicKeyHint}</code> : null },
-                  { label: 'Secret key', value: s.secretKeyHint ? <code>{s.secretKeyHint}</code> : null },
-                  { label: 'Verified', value: s.verifiedAt ? formatDateTime(s.verifiedAt) : null },
+                  { label: t('Client ID'), value: s.clientId ? <code>{s.clientId}</code> : null },
+                  { label: t('Public key'), value: s.publicKeyHint ? <code>{s.publicKeyHint}</code> : null },
+                  { label: t('Secret key'), value: s.secretKeyHint ? <code>{s.secretKeyHint}</code> : null },
+                  { label: t('Verified'), value: s.verifiedAt ? formatDateTime(s.verifiedAt) : null },
                   {
-                    label: 'Last changed',
-                    value: s.updatedAt ? `${formatDateTime(s.updatedAt)}${s.updatedBy ? ` by ${s.updatedBy}` : ''}` : null,
+                    label: t('Last changed'),
+                    value: s.updatedAt
+                      ? s.updatedBy
+                        ? t('{date} by {name}', { date: formatDateTime(s.updatedAt), name: s.updatedBy })
+                        : formatDateTime(s.updatedAt)
+                      : null,
                   },
                 ]}
               />
             )}
             <div className="adm-acq-hook">
-              <span className="muted small">Webhook address to register in the payment partner dashboard</span>
+              <span className="muted small">{t('Webhook address to register in the payment partner dashboard')}</span>
               <span className="row">
                 <code className="adm-url">{s.webhookUrl}</code>
-                <CopyButton value={s.webhookUrl} label="Copy the MB WAY webhook address" />
+                <CopyButton value={s.webhookUrl} label={t('Copy the MB WAY webhook address')} />
               </span>
             </div>
             {manage && (
               <div className="row">
                 <Button variant={s.source === 'admin' ? 'secondary' : 'primary'} onClick={() => setDialog('keys')}>
-                  {s.source === 'admin' ? 'Replace credentials' : 'Configure credentials'}
+                  {s.source === 'admin' ? t('Replace credentials') : t('Configure credentials')}
                 </Button>
                 {s.source === 'admin' && (
                   <Button variant="danger" onClick={() => setDialog('remove')}>
-                    Remove credentials
+                    {t('Remove credentials')}
                   </Button>
                 )}
               </div>

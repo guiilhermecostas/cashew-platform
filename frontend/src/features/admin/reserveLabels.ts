@@ -1,17 +1,19 @@
 import { RESERVE_LIMITS, type AdminReserveDetailDto, type Currency, type ReserveStatus } from '@cashew/shared';
 import type { Tone } from '../../components/ui';
-import { money } from '../../lib/format';
+import { msg, t } from '../../i18n';
+import { money, numberFormatter } from '../../lib/format';
 
-/** How the staff console words reserves (English only: the console is internal). */
+/** How the staff console words reserves (texts marked with `msg`: translate them with `t()` where they are shown). */
 export const RESERVE_STATUS_LABEL: Record<ReserveStatus, string> = {
-  held: 'Held',
-  partly_released: 'Partly released',
-  released: 'Released',
+  held: msg('Held'),
+  partly_released: msg('Partly released'),
+  released: msg('Released'),
 };
 export const RESERVE_STATUS_TONE: Record<ReserveStatus, Tone> = { held: 'warn', partly_released: 'info', released: 'good' };
 
 /** 1000 → "10.00 %". */
-export const formatPercent = (bps: number): string => `${(bps / 100).toFixed(2)} %`;
+export const formatPercent = (bps: number): string =>
+  `${numberFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bps / 100)} %`;
 
 /**
  * What a person types into the percentage field ("12.5", "10", "0.25") → basis points. Plain decimal only, at most two places, 0 to 100:
@@ -36,10 +38,10 @@ export function parseHoldDays(input: string): number | null {
 }
 
 export const RELEASE_REASON_LABEL: Record<string, string> = {
-  scheduled: 'on schedule',
-  manual: 'by staff',
-  chargeback_lost: 'to cover a lost chargeback',
-  sale_refunded: 'because the sale was refunded',
+  scheduled: msg('on schedule'),
+  manual: msg('by staff'),
+  chargeback_lost: msg('to cover a lost chargeback'),
+  sale_refunded: msg('because the sale was refunded'),
 };
 
 type ReserveEvent = AdminReserveDetailDto['events'][number];
@@ -49,15 +51,16 @@ export function reserveEventSentence(e: Pick<ReserveEvent, 'kind' | 'amount' | '
   const amount = money(e.amount, currency);
   switch (e.kind) {
     case 'held':
-      return `${amount} was held back from the sale.`;
+      return t('{amount} was held back from the sale.', { amount });
     case 'released': {
-      if (e.reason === 'manual' || e.actor === 'staff') return `${amount} was released by ${e.by ?? 'staff'}.`;
-      if (e.reason === 'scheduled') return `${amount} was released on schedule.`;
-      return `${amount} was released.`;
+      if (e.reason === 'manual' || e.actor === 'staff')
+        return e.by ? t('{amount} was released by {by}.', { amount, by: e.by }) : t('{amount} was released by staff.', { amount });
+      if (e.reason === 'scheduled') return t('{amount} was released on schedule.', { amount });
+      return t('{amount} was released.', { amount });
     }
     case 'covered_chargeback':
-      return `${amount} was used to cover a lost chargeback.`;
+      return t('{amount} was used to cover a lost chargeback.', { amount });
     case 'sale_refunded':
-      return `${amount} was released because the sale was refunded.`;
+      return t('{amount} was released because the sale was refunded.', { amount });
   }
 }

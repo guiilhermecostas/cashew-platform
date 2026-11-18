@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Brand } from '../../components/Brand';
 import { SkipLink } from '../../components/SkipLink';
 import { Badge } from '../../components/ui';
+import { t } from '../../i18n';
 import { StaffShowcase } from './StaffShowcase';
 
 /**
@@ -17,12 +18,12 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <Brand size={34} />
         </div>
         <div className="adm-auth-label">
-          <Badge tone="brand">Staff console</Badge>
+          <Badge tone="brand">{t('Staff console')}</Badge>
         </div>
         {children}
-        <p className="adm-auth-note muted small">Authorised staff only. Sign-in attempts are recorded.</p>
+        <p className="adm-auth-note muted small">{t('Authorised staff only. Sign-in attempts are recorded.')}</p>
       </main>
-      <aside className="auth-side" aria-label="About the staff console">
+      <aside className="auth-side" aria-label={t('About the staff console')}>
         <div className="auth-panel">
           <StaffShowcase />
         </div>

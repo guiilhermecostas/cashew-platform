@@ -183,6 +183,7 @@ export async function updateMarketingSettings(
 export async function sendTest(ctx: Ctx, staff: StaffRow, id: string): Promise<void> {
   const c = await loadCampaign(ctx, id);
   const problems = parseCampaignMarkup(c.body).errors;
+  // i18n-server-ignore: the problems come from shared/src/campaign-markup.ts, whose messages are in the pt-BR catalogue
   if (problems.length) throw Errors.validation(problems[0]!, { body: problems[0]! });
   const settings = await marketingSettings(ctx);
   const mail = campaignMail(
@@ -223,6 +224,7 @@ export async function startCampaign(
 ): Promise<CampaignDto> {
   const c = await loadCampaign(ctx, id);
   const problems = parseCampaignMarkup(c.body).errors;
+  // i18n-server-ignore: the problems come from shared/src/campaign-markup.ts, whose messages are in the pt-BR catalogue
   if (problems.length) throw Errors.validation(problems[0]!, { body: problems[0]! });
   if (body.confirmWord !== CAMPAIGN_CONFIRM_WORD[c.type])
     throw Errors.validation(`Type ${CAMPAIGN_CONFIRM_WORD[c.type]} to confirm.`, { confirmWord: `Type ${CAMPAIGN_CONFIRM_WORD[c.type]}` });

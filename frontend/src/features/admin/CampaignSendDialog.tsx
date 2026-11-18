@@ -4,6 +4,7 @@ import { Banner, Button, Dialog, Input } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { formatNumber } from '../../lib/format';
 import { useSubmit } from '../../lib/hooks';
+import { rich, t } from '../../i18n';
 import { startCampaign } from './engagementApi';
 import { useStaff } from './session';
 
@@ -54,7 +55,7 @@ export function CampaignSendDialog({
     setFailure(null);
     const c = code.trim();
     if (!CODE.test(c)) {
-      setErrors({ code: 'Enter the 6-digit code from your authenticator app' });
+      setErrors({ code: t('Enter the 6-digit code from your authenticator app') });
       return;
     }
     if (!unlocked) {
@@ -64,23 +65,23 @@ export function CampaignSendDialog({
         setCode('');
         setErrors({});
       } catch (e) {
-        setErrors({ code: isApiError(e) ? e.message : 'We could not check that code.' });
+        setErrors({ code: isApiError(e) ? e.message : t('We could not check that code.') });
         setCode('');
       }
       return;
     }
     if (typed.trim() !== word) {
-      setErrors({ typed: `Type ${word} to confirm` });
+      setErrors({ typed: t('Type {word} to confirm', { word }) });
       return;
     }
     let scheduledAt: string | null = null;
     if (when) {
-      const t = new Date(when).getTime();
-      if (!(t >= Date.now() + 60_000)) {
-        setErrors({ when: 'Choose a time at least a minute from now' });
+      const at = new Date(when).getTime();
+      if (!(at >= Date.now() + 60_000)) {
+        setErrors({ when: t('Choose a time at least a minute from now') });
         return;
       }
-      scheduledAt = new Date(t).toISOString();
+      scheduledAt = new Date(at).toISOString();
     }
     try {
       await startCampaign(campaignId, { confirmCount: count, confirmWord: typed.trim(), totpCode: c, scheduledAt });
@@ -90,9 +91,9 @@ export function CampaignSendDialog({
       setCode('');
       if (isApiError(e) && e.code === 'recent_auth_required') {
         setUnlocked(false);
-        setErrors({ code: 'The confirmation window closed. Enter a code to unlock it.' });
+        setErrors({ code: t('The confirmation window closed. Enter a code to unlock it.') });
       } else if (isApiError(e) && e.code === 'mfa_invalid') setErrors({ code: e.message });
-      else setFailure(isApiError(e) ? e.message : 'Something went wrong. Nothing was sent.');
+      else setFailure(isApiError(e) ? e.message : t('Something went wrong. Nothing was sent.'));
     }
   });
 
@@ -100,20 +101,28 @@ export function CampaignSendDialog({
     <Dialog
       open={open}
       onClose={pending ? () => undefined : onClose}
-      title={type === 'service' ? 'Send this service message?' : 'Send this campaign?'}
+      title={type === 'service' ? t('Send this service message?') : t('Send this campaign?')}
       description={
-        <>
-          It will be e-mailed to <b>{formatNumber(count)}</b> {count === 1 ? 'person' : 'people'}. This cannot be undone once it starts.
-        </>
+        count === 1
+          ? rich(
+              'It will be e-mailed to <b>{count}</b> person. This cannot be undone once it starts.',
+              { b: (c) => <b>{c}</b> },
+              { count: formatNumber(count) },
+            )
+          : rich(
+              'It will be e-mailed to <b>{count}</b> people. This cannot be undone once it starts.',
+              { b: (c) => <b>{c}</b> },
+              { count: formatNumber(count) },
+            )
       }
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="campaign-send-form" loading={pending} loadingLabel="Working…">
-            {unlocked ? (when ? 'Schedule' : 'Send now') : 'Unlock'}
+          <Button variant="primary" type="submit" form="campaign-send-form" loading={pending} loadingLabel={t('Working…')}>
+            {unlocked ? (when ? t('Schedule') : t('Send now')) : t('Unlock')}
           </Button>
         </>
       }
@@ -128,20 +137,20 @@ export function CampaignSendDialog({
         }}
       >
         {failure && (
-          <Banner tone="bad" title="It was not sent">
+          <Banner tone="bad" title={t('It was not sent')}>
             {failure}
           </Banner>
         )}
         {type === 'service' && (
-          <Banner tone="warn" title="Service message">
-            It goes to every verified user, whatever their marketing choice. Use it only for security, legal or account notices.
+          <Banner tone="warn" title={t('Service message')}>
+            {t('It goes to every verified user, whatever their marketing choice. Use it only for security, legal or account notices.')}
           </Banner>
         )}
         {unlocked ? (
           <>
             <Input
               data-autofocus=""
-              label={`Type ${word} to confirm`}
+              label={t('Type {word} to confirm', { word })}
               value={typed}
               onChange={(e) => {
                 setTyped(e.target.value);
@@ -152,7 +161,7 @@ export function CampaignSendDialog({
               spellCheck={false}
             />
             <Input
-              label="Schedule (optional)"
+              label={t('Schedule (optional)')}
               type="datetime-local"
               value={when}
               onChange={(e) => {
@@ -160,18 +169,18 @@ export function CampaignSendDialog({
                 setErrors((x) => ({ ...x, when: '' }));
               }}
               error={errors.when || undefined}
-              hint="Leave empty to start now. Recipients are chosen when it starts."
+              hint={t('Leave empty to start now. Recipients are chosen when it starts.')}
             />
           </>
         ) : (
           <p className="muted small">
-            Your confirmation window is closed. Enter a code to unlock it; the send will then ask for the next code.
+            {t('Your confirmation window is closed. Enter a code to unlock it; the send will then ask for the next code.')}
           </p>
         )}
         <Input
           {...(unlocked ? {} : { 'data-autofocus': '' })}
-          label="Authenticator code"
-          hint={unlocked ? 'A fresh code, used only by this send.' : 'Wait for the next code if you just used one.'}
+          label={t('Authenticator code')}
+          hint={unlocked ? t('A fresh code, used only by this send.') : t('Wait for the next code if you just used one.')}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]*"

@@ -11,6 +11,7 @@ import {
 } from '@cashew/shared';
 import { Button, EmptyState, PageHeader, Select, Tabs, Tooltip, type Column } from '../../components/ui';
 import { formatDate } from '../../lib/format';
+import { msg, t } from '../../i18n';
 import { ADMIN_KEY, approvePayoutAccount, rejectPayoutAccount, usePayoutAccounts } from './api';
 import { KycBadge, NothingFound, PagedTable, PayoutBadge, Person, SearchField, StaffActionDialog } from './components';
 import { KYC_LABEL } from './labels';
@@ -18,15 +19,15 @@ import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
 
 const TABS: Array<{ id: PayoutAccountStatus; label: string }> = [
-  { id: 'in_review', label: 'In review' },
-  { id: 'approved', label: 'Approved' },
-  { id: 'rejected', label: 'Rejected' },
+  { id: 'in_review', label: msg('In review') },
+  { id: 'approved', label: msg('Approved') },
+  { id: 'rejected', label: msg('Rejected') },
 ];
 
 type Pending = { kind: 'approve' | 'reject'; account: AdminPayoutAccountDto } | null;
 
 export function PayoutAccountsPage() {
-  useAdminTitle('Payout wallets');
+  useAdminTitle(t('Payout wallets'));
   const { can } = useStaff();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PayoutAccountStatus>('in_review');
@@ -38,10 +39,10 @@ export function PayoutAccountsPage() {
   const done = () => qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
 
   const columns: Array<Column<AdminPayoutAccountDto>> = [
-    { key: 'network', header: 'Network', cell: (a) => PAYOUT_NETWORK_META[a.network].label },
+    { key: 'network', header: t('Network'), cell: (a) => PAYOUT_NETWORK_META[a.network].label },
     {
       key: 'account',
-      header: 'Wallet',
+      header: t('Wallet'),
       cell: (a) => (
         <div className="adm-cell">
           <span className="trunc">{a.name}</span>
@@ -51,22 +52,26 @@ export function PayoutAccountsPage() {
     },
     {
       key: 'merchant',
-      header: 'Merchant',
+      header: t('Merchant'),
       cell: (a) => (
-        <Link to={`/admin/merchants/${encodeURIComponent(a.accountId)}`} className="adm-link" aria-label={`Open merchant ${a.owner.name}`}>
+        <Link
+          to={`/admin/merchants/${encodeURIComponent(a.accountId)}`}
+          className="adm-link"
+          aria-label={t('Open merchant {name}', { name: a.owner.name })}
+        >
           <Person name={a.owner.name} email={a.owner.email} />
         </Link>
       ),
     },
-    { key: 'kyc', header: 'Merchant verification', cell: (a) => <KycBadge status={a.kycStatus} /> },
-    { key: 'status', header: 'Status', cell: (a) => <PayoutBadge status={a.status} /> },
-    { key: 'added', header: 'Added', cell: (a) => <span className="nowrap">{formatDate(a.createdAt)}</span> },
+    { key: 'kyc', header: t('Merchant verification'), cell: (a) => <KycBadge status={a.kycStatus} /> },
+    { key: 'status', header: t('Status'), cell: (a) => <PayoutBadge status={a.status} /> },
+    { key: 'added', header: t('Added'), cell: (a) => <span className="nowrap">{formatDate(a.createdAt)}</span> },
     ...(status === 'in_review'
       ? []
       : [
           {
             key: 'review',
-            header: 'Decision',
+            header: t('Decision'),
             cell: (a: AdminPayoutAccountDto) => (
               <div className="adm-cell">
                 <span className="trunc">{a.reviewedBy ?? '—'}</span>
@@ -79,7 +84,7 @@ export function PayoutAccountsPage() {
       ? [
           {
             key: 'actions',
-            header: <span className="sr-only">Decision</span>,
+            header: <span className="sr-only">{t('Decision')}</span>,
             align: 'right',
             cell: (a: AdminPayoutAccountDto) => {
               const blocked = a.kycStatus !== 'approved';
@@ -89,22 +94,32 @@ export function PayoutAccountsPage() {
                   variant="primary"
                   disabled={blocked}
                   onClick={() => setPending({ kind: 'approve', account: a })}
-                  aria-label={`Approve account ${a.label}`}
+                  aria-label={t('Approve account {label}', { label: a.label })}
                 >
-                  Approve
+                  {t('Approve')}
                 </Button>
               );
               return (
                 <div className="row end">
-                  <Button size="sm" onClick={() => setPending({ kind: 'reject', account: a })} aria-label={`Reject account ${a.label}`}>
-                    Reject
+                  <Button
+                    size="sm"
+                    onClick={() => setPending({ kind: 'reject', account: a })}
+                    aria-label={t('Reject account {label}', { label: a.label })}
+                  >
+                    {t('Reject')}
                   </Button>
                   {blocked ? (
-                    <Tooltip content={`The merchant's identity verification is ${KYC_LABEL[a.kycStatus].toLowerCase()}. Approve it first.`}>
+                    <Tooltip
+                      content={t("The merchant's identity verification is {status}. Approve it first.", {
+                        status: t(KYC_LABEL[a.kycStatus]).toLowerCase(),
+                      })}
+                    >
                       <span
                         className="adm-blocked"
                         tabIndex={0}
-                        aria-label={`Approve is unavailable: identity verification is ${KYC_LABEL[a.kycStatus].toLowerCase()}`}
+                        aria-label={t('Approve is unavailable: identity verification is {status}', {
+                          status: t(KYC_LABEL[a.kycStatus]).toLowerCase(),
+                        })}
                       >
                         {approve}
                       </span>
@@ -122,41 +137,46 @@ export function PayoutAccountsPage() {
 
   return (
     <>
-      <PageHeader title="Payout wallets" subtitle="USDT wallets merchants want to be paid out to. Only the masked address is shown." />
+      <PageHeader
+        title={t('Payout wallets')}
+        subtitle={t('USDT wallets merchants want to be paid out to. Only the masked address is shown.')}
+      />
       <div className="stack">
         <Tabs
-          label="Payout wallet status"
+          label={t('Payout wallet status')}
           value={status}
           onChange={(id) => setStatus(id as PayoutAccountStatus)}
-          items={TABS.map((t) => ({ id: t.id, label: t.label }))}
+          items={TABS.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
         />
         <div className="adm-filters">
-          <SearchField label="Search payout wallets" placeholder="Search by wallet name, merchant or id" onChange={setQ} />
+          <SearchField label={t('Search payout wallets')} placeholder={t('Search by wallet name, merchant or id')} onChange={setQ} />
           <Select
-            label="Network"
+            label={t('Network')}
             hideLabel
             value={network}
             onChange={(e) => setNetwork(isPayoutNetwork(e.target.value) ? e.target.value : '')}
             options={[
-              { value: '', label: 'All networks' },
+              { value: '', label: t('All networks') },
               ...PAYOUT_NETWORKS.map((n) => ({ value: n, label: PAYOUT_NETWORK_META[n].label })),
             ]}
           />
         </div>
         <PagedTable
           query={query}
-          caption={`Payout wallets: ${TABS.find((t) => t.id === status)?.label.toLowerCase()}`}
-          noun="payout wallets"
+          caption={t('Payout wallets: {status}', { status: t(TABS.find((tab) => tab.id === status)!.label).toLowerCase() })}
+          noun={t('payout wallets')}
           columns={columns}
           rowKey={(a) => a.id}
           empty={
             q || network ? (
-              <NothingFound what="payout wallets" filtered />
+              <NothingFound what={t('payout wallets')} filtered />
             ) : (
               <EmptyState
                 icon={null}
-                title={status === 'in_review' ? 'Nothing is waiting' : 'Nothing here'}
-                description={status === 'in_review' ? 'No payout wallet is waiting for a decision.' : 'No payout wallet has this status.'}
+                title={status === 'in_review' ? t('Nothing is waiting') : t('Nothing here')}
+                description={
+                  status === 'in_review' ? t('No payout wallet is waiting for a decision.') : t('No payout wallet has this status.')
+                }
               />
             )
           }
@@ -166,14 +186,17 @@ export function PayoutAccountsPage() {
       <StaffActionDialog
         open={pending?.kind === 'approve'}
         onClose={() => setPending(null)}
-        title="Approve this payout wallet?"
+        title={t('Approve this payout wallet?')}
         description={
           pending
-            ? `${pending.account.name} · ${pending.account.label}. Live withdrawals can go to this wallet (after the waiting period for new wallets).`
+            ? t('{name} · {label}. Live withdrawals can go to this wallet (after the waiting period for new wallets).', {
+                name: pending.account.name,
+                label: pending.account.label,
+              })
             : ''
         }
-        confirmLabel="Approve wallet"
-        successTitle="Payout wallet approved"
+        confirmLabel={t('Approve wallet')}
+        successTitle={t('Payout wallet approved')}
         run={async () => {
           await approvePayoutAccount(pending!.account.id);
           await done();
@@ -182,12 +205,19 @@ export function PayoutAccountsPage() {
       <StaffActionDialog
         open={pending?.kind === 'reject'}
         onClose={() => setPending(null)}
-        title="Reject this payout wallet?"
-        description={pending ? `${pending.account.name} · ${pending.account.label}. The merchant can add another wallet.` : ''}
-        confirmLabel="Reject wallet"
+        title={t('Reject this payout wallet?')}
+        description={
+          pending
+            ? t('{name} · {label}. The merchant can add another wallet.', { name: pending.account.name, label: pending.account.label })
+            : ''
+        }
+        confirmLabel={t('Reject wallet')}
         danger
-        reason={{ label: 'Reason', hint: 'The merchant reads this. Keep it factual and free of internal notes (300 characters at most).' }}
-        successTitle="Payout wallet rejected"
+        reason={{
+          label: t('Reason'),
+          hint: t('The merchant reads this. Keep it factual and free of internal notes (300 characters at most).'),
+        }}
+        successTitle={t('Payout wallet rejected')}
         run={async (reason) => {
           await rejectPayoutAccount(pending!.account.id, reason);
           await done();

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ACQUIRER_LIVE_CONFIRMATION, type AcquirerModeStatusDto, type AcquirerProvider, type AcquirerSaveResultDto } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, PasswordInput } from '../../components/ui';
+import { rich, t } from '../../i18n';
 import { useSubmit } from '../../lib/hooks';
 import { ACQUIRER_KEY, saveAcquirerKeys } from './api';
 import { emptyKeysForm, explain, toRequest, validateKeysForm, type KeysErrors, type KeysForm } from './acquirerForm';
@@ -68,7 +69,31 @@ export function AcquirerKeysDialog({
     }
   });
 
-  const title = `${replacing ? 'Replace' : 'Configure'} ${label} ${live ? 'live' : 'test'} keys`;
+  const title = replacing
+    ? live
+      ? t('Replace {label} live keys', { label })
+      : t('Replace {label} test keys', { label })
+    : live
+      ? t('Configure {label} live keys', { label })
+      : t('Configure {label} test keys', { label });
+  const account = result?.verification.providerAccount;
+  const confirmation = result
+    ? account
+      ? live
+        ? rich(
+            '{label} confirmed these live keys for the account <b>{account}</b>. They apply to new payments now.',
+            { b: (c) => <b>{c}</b> },
+            { label, account },
+          )
+        : rich(
+            '{label} confirmed these test keys for the account <b>{account}</b>. They apply to new payments now.',
+            { b: (c) => <b>{c}</b> },
+            { label, account },
+          )
+      : live
+        ? t('{label} confirmed these live keys (the account id is not visible to this key). They apply to new payments now.', { label })
+        : t('{label} confirmed these test keys (the account id is not visible to this key). They apply to new payments now.', { label })
+    : null;
   return (
     <Dialog
       open={open}
@@ -77,27 +102,27 @@ export function AcquirerKeysDialog({
       description={
         result
           ? undefined
-          : 'The keys are checked with the provider, then stored encrypted. They are never shown again, only their last characters.'
+          : t('The keys are checked with the provider, then stored encrypted. They are never shown again, only their last characters.')
       }
       dismissable={false}
       footer={
         result ? (
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         ) : (
           <>
             <Button onClick={onClose} disabled={pending}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               variant={live ? 'danger' : 'primary'}
               type="submit"
               form="acquirer-keys-form"
               loading={pending}
-              loadingLabel="Checking the keys…"
+              loadingLabel={t('Checking the keys…')}
             >
-              {replacing ? 'Replace keys' : 'Save keys'}
+              {replacing ? t('Replace keys') : t('Save keys')}
             </Button>
           </>
         )
@@ -105,39 +130,33 @@ export function AcquirerKeysDialog({
     >
       {result ? (
         <div className="stack stack-3" role="status">
-          <Banner tone="good" title="Keys saved">
-            {label} confirmed these {live ? 'live' : 'test'} keys
-            {result.verification.providerAccount ? (
-              <>
-                {' '}
-                for the account <b>{result.verification.providerAccount}</b>
-              </>
-            ) : (
-              ' (the account id is not visible to this key)'
-            )}
-            . They apply to new payments now.
+          <Banner tone="good" title={t('Keys saved')}>
+            {confirmation}
           </Banner>
           <p className="muted small">
-            Register this address as a webhook endpoint in the {label} dashboard, with the signing secret you just saved:
+            {t('Register this address as a webhook endpoint in the {label} dashboard, with the signing secret you just saved:', { label })}
           </p>
           <code className="adm-url">{result.status.webhookUrl}</code>
         </div>
       ) : (
         <form id="acquirer-keys-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
           {live && (
-            <Banner tone="warn" title="Live keys move real money">
-              Changes apply to new payments immediately. Payments already made keep working.
+            <Banner tone="warn" title={t('Live keys move real money')}>
+              {t('Changes apply to new payments immediately. Payments already made keep working.')}
             </Banner>
           )}
           {failure && (
-            <Banner tone="bad" title="The keys were not saved">
+            <Banner tone="bad" title={t('The keys were not saved')}>
               {failure}
             </Banner>
           )}
           <PasswordInput
             data-autofocus=""
-            label="Secret key"
-            hint={`Starts with sk_${mode}_ (or rk_${mode}_ for a restricted key that may read the balance).`}
+            label={t('Secret key')}
+            hint={t('Starts with {prefix} (or {restricted} for a restricted key that may read the balance).', {
+              prefix: `sk_${mode}_`,
+              restricted: `rk_${mode}_`,
+            })}
             value={form.secretKey}
             onChange={(e) => set('secretKey')(e.target.value)}
             error={errors.secretKey}
@@ -145,8 +164,8 @@ export function AcquirerKeysDialog({
             {...SECRET_PROPS}
           />
           <Input
-            label="Publishable key"
-            hint={`Starts with pk_${mode}_. It is public: customers' browsers use it at checkout.`}
+            label={t('Publishable key')}
+            hint={t("Starts with {prefix}. It is public: customers' browsers use it at checkout.", { prefix: `pk_${mode}_` })}
             value={form.publishableKey}
             onChange={(e) => set('publishableKey')(e.target.value)}
             error={errors.publishableKey}
@@ -156,11 +175,11 @@ export function AcquirerKeysDialog({
             required
           />
           <PasswordInput
-            label="Webhook signing secret"
+            label={t('Webhook signing secret')}
             hint={
               replacing
-                ? 'Starts with whsec_. Leave it empty to keep the current one when these keys belong to the same account.'
-                : 'Starts with whsec_. From the webhook endpoint you register in the provider dashboard.'
+                ? t('Starts with whsec_. Leave it empty to keep the current one when these keys belong to the same account.')
+                : t('Starts with whsec_. From the webhook endpoint you register in the provider dashboard.')
             }
             value={form.webhookSecret}
             onChange={(e) => set('webhookSecret')(e.target.value)}
@@ -170,7 +189,7 @@ export function AcquirerKeysDialog({
           />
           {live && (
             <Input
-              label={`Type ${ACQUIRER_LIVE_CONFIRMATION} to confirm`}
+              label={t('Type {ACQUIRER_LIVE_CONFIRMATION} to confirm', { ACQUIRER_LIVE_CONFIRMATION })}
               value={form.confirm}
               onChange={(e) => set('confirm')(e.target.value)}
               error={errors.confirm}
@@ -181,8 +200,10 @@ export function AcquirerKeysDialog({
             />
           )}
           <Input
-            label="Authenticator code"
-            hint="A fresh code from your authenticator app confirms this change. A code cannot be used twice: wait for the next one if you just used one."
+            label={t('Authenticator code')}
+            hint={t(
+              'A fresh code from your authenticator app confirms this change. A code cannot be used twice: wait for the next one if you just used one.',
+            )}
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9]*"

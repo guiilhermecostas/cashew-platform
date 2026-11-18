@@ -1,32 +1,33 @@
 import { useState } from 'react';
 import type { AdminAuditEventDto } from '@cashew/shared';
 import { Input, PageHeader, Select, type Column } from '../../components/ui';
+import { msg, t } from '../../i18n';
 import { formatDateTime } from '../../lib/format';
 import { useAudit } from './api';
 import { NothingFound, PagedTable } from './components';
 import { useAdminTitle } from './hooks';
 
 const FAMILIES = [
-  { value: '', label: 'All events' },
-  { value: 'admin.', label: 'Staff actions' },
-  { value: 'login.', label: 'Sign-ins' },
-  { value: 'kyc.', label: 'Verification' },
-  { value: 'payout_account.', label: 'Payout wallets' },
-  { value: 'payout.', label: 'Withdrawals' },
+  { value: '', label: msg('All events') },
+  { value: 'admin.', label: msg('Staff actions') },
+  { value: 'login.', label: msg('Sign-ins') },
+  { value: 'kyc.', label: msg('Verification') },
+  { value: 'payout_account.', label: msg('Payout wallets') },
+  { value: 'payout.', label: msg('Withdrawals') },
 ];
 
-const columns: Array<Column<AdminAuditEventDto>> = [
-  { key: 'ts', header: 'When', cell: (e) => <span className="nowrap">{formatDateTime(e.ts)}</span> },
-  { key: 'type', header: 'Event', cell: (e) => <span className="mono">{e.type}</span> },
-  { key: 'account', header: 'Merchant account', cell: (e) => <span className="mono small">{e.accountId ?? '—'}</span> },
-  { key: 'ip', header: 'IP address', cell: (e) => e.ip ?? '—' },
+const columns = (): Array<Column<AdminAuditEventDto>> => [
+  { key: 'ts', header: t('When'), cell: (e) => <span className="nowrap">{formatDateTime(e.ts)}</span> },
+  { key: 'type', header: t('Event'), cell: (e) => <span className="mono">{e.type}</span> },
+  { key: 'account', header: t('Merchant account'), cell: (e) => <span className="mono small">{e.accountId ?? '—'}</span> },
+  { key: 'ip', header: t('IP address'), cell: (e) => e.ip ?? '—' },
   {
     key: 'meta',
-    header: 'Details',
+    header: t('Details'),
     cell: (e) =>
       e.meta && Object.keys(e.meta).length > 0 ? (
         <details className="adm-meta">
-          <summary>View</summary>
+          <summary>{t('View')}</summary>
           <pre>{JSON.stringify(e.meta, null, 2)}</pre>
         </details>
       ) : (
@@ -36,7 +37,7 @@ const columns: Array<Column<AdminAuditEventDto>> = [
 ];
 
 export function AuditPage() {
-  useAdminTitle('Audit log');
+  useAdminTitle(t('Audit log'));
   const [family, setFamily] = useState('');
   const [account, setAccount] = useState('');
   const accountId = account.trim();
@@ -45,16 +46,22 @@ export function AuditPage() {
   return (
     <>
       <PageHeader
-        title="Audit log"
-        subtitle="The tamper-evident trail of security and staff events, newest first. It never holds secrets."
+        title={t('Audit log')}
+        subtitle={t('The tamper-evident trail of security and staff events, newest first. It never holds secrets.')}
       />
       <div className="stack">
         <div className="adm-filters">
-          <Select label="Event type" hideLabel value={family} onChange={(e) => setFamily(e.target.value)} options={FAMILIES} />
-          <Input
-            label="Merchant account id"
+          <Select
+            label={t('Event type')}
             hideLabel
-            placeholder="Filter by account id (acct_…)"
+            value={family}
+            onChange={(e) => setFamily(e.target.value)}
+            options={FAMILIES.map((f) => ({ ...f, label: t(f.label) }))}
+          />
+          <Input
+            label={t('Merchant account id')}
+            hideLabel
+            placeholder={t('Filter by account id (acct_…)')}
             className="adm-search"
             autoComplete="off"
             spellCheck={false}
@@ -65,11 +72,11 @@ export function AuditPage() {
         </div>
         <PagedTable
           query={query}
-          caption="Audit log"
-          noun="events"
-          columns={columns}
+          caption={t('Audit log')}
+          noun={t('events')}
+          columns={columns()}
           rowKey={(e) => String(e.id)}
-          empty={<NothingFound what="events" filtered={!!family || !!accountId} />}
+          empty={<NothingFound what={t('events')} filtered={!!family || !!accountId} />}
         />
       </div>
     </>

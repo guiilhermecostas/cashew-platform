@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { NOTIFICATION_KINDS, NotificationComposeSchema, type AdminNotificationDto, type NotificationKind } from '@cashew/shared';
 import { Badge, Button, Card, CardBody, CardHeader, Input, PageHeader, Select, Textarea, useToast, type Column } from '../../components/ui';
 import { isApiError } from '../../lib/api';
-import { formatDateTime, formatNumber, humanize } from '../../lib/format';
+import { formatDateTime, formatNumber } from '../../lib/format';
+import { rich, t, tc } from '../../i18n';
 import {
   NOTIFICATIONS_ADMIN_KEY,
   countNotificationAudience,
@@ -40,13 +41,19 @@ const toForm = (n: AdminNotificationDto): Form => ({
 });
 
 const STATUS_TONE = { draft: 'neutral', sent: 'good', deleted: 'bad' } as const;
+const statusLabel = (s: AdminNotificationDto['status']): string =>
+  ({ draft: tc('notification status', 'Draft'), sent: tc('notification status', 'Sent'), deleted: tc('notification status', 'Deleted') })[
+    s
+  ];
+const kindLabel = (k: NotificationKind): string =>
+  ({ info: t('Info'), success: t('Success'), warning: t('Warning'), important: t('Important') })[k];
 
 /**
  * In-app notifications (ADR-0020): write one, see exactly how it will look in the merchant's bell, choose who gets it with a live count, and send it.
  * Sending needs the step-up and the exact recipient count; what was sent stays in the history (it can be taken down, not edited).
  */
 export function NotificationsPage() {
-  useAdminTitle('Notifications');
+  useAdminTitle(t('Notifications'));
   const qc = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = useState<Form>(BLANK);
@@ -63,12 +70,12 @@ export function NotificationsPage() {
       return;
     }
     setCount(null);
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       countNotificationAudience(audience.audience)
         .then((r) => setCount(r.count))
         .catch(() => setCount('error'));
     }, 300);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [audience]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
@@ -109,33 +116,43 @@ export function NotificationsPage() {
       await qc.invalidateQueries({ queryKey: NOTIFICATIONS_ADMIN_KEY });
       return saved;
     } catch (e) {
-      setErrors({ _: isApiError(e) ? e.message : 'We could not save the draft.' });
+      setErrors({ _: isApiError(e) ? e.message : t('We could not save the draft.') });
       return null;
     }
   };
 
-  const kinds = NOTIFICATION_KINDS.map((k) => ({ value: k, label: humanize(k) }));
+  const shown = typeof count === 'number' ? formatNumber(count) : '…';
+  const kinds = NOTIFICATION_KINDS.map((k) => ({ value: k, label: kindLabel(k) }));
   const preview = (
-    <div className={`notif-item is-unread`} aria-label="Preview in the bell">
+    <div className={`notif-item is-unread`} aria-label={t('Preview in the bell')}>
       <span className={`notif-dot notif-${form.kind}`} aria-hidden="true" />
       <span className="notif-text">
-        <span className="notif-title">{form.title || 'Title'}</span>
-        <span className="notif-body">{form.body || 'The text of the notification.'}</span>
-        <span className="notif-time">just now</span>
+        <span className="notif-title">{form.title || t('Title')}</span>
+        <span className="notif-body">{form.body || t('The text of the notification.')}</span>
+        <span className="notif-time">{t('just now')}</span>
       </span>
     </div>
   );
 
   const columns: Array<Column<AdminNotificationDto>> = [
-    { key: 'title', header: 'Notification', cell: (n) => <span className="clip">{n.title}</span> },
-    { key: 'status', header: 'Status', cell: (n) => <Badge tone={STATUS_TONE[n.status]}>{humanize(n.status)}</Badge> },
+    { key: 'title', header: t('Notification'), cell: (n) => <span className="clip">{n.title}</span> },
+    { key: 'status', header: t('Status'), cell: (n) => <Badge tone={STATUS_TONE[n.status]}>{statusLabel(n.status)}</Badge> },
     {
       key: 'recipients',
-      header: 'Recipients',
+      header: t('Recipients'),
       cell: (n) =>
-        n.status === 'sent' ? `${formatNumber(n.recipients)} · ${n.recipients ? Math.round((n.read / n.recipients) * 100) : 0}% read` : '—',
+        n.status === 'sent'
+          ? t('{count} · {percent}% read', {
+              count: formatNumber(n.recipients),
+              percent: n.recipients ? Math.round((n.read / n.recipients) * 100) : 0,
+            })
+          : '—',
     },
-    { key: 'when', header: 'Sent', cell: (n) => (n.sentAt ? formatDateTime(n.sentAt) : `Drafted ${formatDateTime(n.createdAt)}`) },
+    {
+      key: 'when',
+      header: tc('notification date', 'Sent'),
+      cell: (n) => (n.sentAt ? formatDateTime(n.sentAt) : t('Drafted {date}', { date: formatDateTime(n.createdAt) })),
+    },
     {
       key: 'actions',
       header: '',
@@ -143,11 +160,11 @@ export function NotificationsPage() {
         <span className="row">
           {n.status === 'draft' && (
             <Button size="sm" onClick={() => setForm(toForm(n))}>
-              Edit
+              {t('Edit')}
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => setRemoving(n)}>
-            {n.status === 'draft' ? 'Delete' : 'Take down'}
+            {n.status === 'draft' ? t('Delete') : t('Take down')}
           </Button>
         </span>
       ),
@@ -156,11 +173,14 @@ export function NotificationsPage() {
 
   return (
     <>
-      <PageHeader title="Notifications" subtitle="Messages that appear in the bell of the merchant dashboard. Plain text only." />
+      <PageHeader title={t('Notifications')} subtitle={t('Messages that appear in the bell of the merchant dashboard. Plain text only.')} />
       <div className="stack">
         <div className="adm-compose">
           <Card>
-            <CardHeader title={form.id ? 'Edit draft' : 'New notification'} subtitle="Choose the audience, check the preview, then send." />
+            <CardHeader
+              title={form.id ? t('Edit draft') : t('New notification')}
+              subtitle={t('Choose the audience, check the preview, then send.')}
+            />
             <CardBody>
               <form
                 className="stack stack-3"
@@ -175,7 +195,7 @@ export function NotificationsPage() {
                   </p>
                 )}
                 <Input
-                  label="Title"
+                  label={t('Title')}
                   value={form.title}
                   maxLength={80}
                   onChange={(e) => set('title', e.target.value)}
@@ -183,33 +203,33 @@ export function NotificationsPage() {
                   required
                 />
                 <Textarea
-                  label="Text"
+                  label={t('Text')}
                   rows={4}
                   maxLength={600}
                   value={form.body}
                   onChange={(e) => set('body', e.target.value)}
                   error={errors.body || undefined}
                   required
-                  hint="Up to 600 characters. Shown as plain text."
+                  hint={t('Up to 600 characters. Shown as plain text.')}
                 />
                 <div className="adm-form-grid">
                   <Select
-                    label="Kind"
+                    label={t('Kind')}
                     value={form.kind}
                     onChange={(e) => set('kind', e.target.value as NotificationKind)}
                     options={kinds}
                   />
                   <Input
-                    label="Link (optional)"
+                    label={t('Link (optional)')}
                     value={form.link}
                     placeholder="/balances"
                     onChange={(e) => set('link', e.target.value)}
                     error={errors.link || undefined}
-                    hint="A page inside the dashboard, for example /balances."
+                    hint={t('A page inside the dashboard, for example /balances.')}
                     autoComplete="off"
                   />
                   <Input
-                    label="Hide after (optional)"
+                    label={t('Hide after (optional)')}
                     type="datetime-local"
                     value={form.expires}
                     onChange={(e) => set('expires', e.target.value)}
@@ -220,17 +240,17 @@ export function NotificationsPage() {
                   value={form.audience}
                   onChange={(a) => set('audience', a)}
                   count={count}
-                  countLabel="accounts"
+                  unit="accounts"
                   error={errors.audience}
                 />
                 <div className="row">
                   <Button
                     onClick={async () => {
                       const s = await saveDraft();
-                      if (s) toast({ title: 'Draft saved', tone: 'good' });
+                      if (s) toast({ title: t('Draft saved'), tone: 'good' });
                     }}
                   >
-                    Save draft
+                    {t('Save draft')}
                   </Button>
                   <Button
                     variant="primary"
@@ -239,11 +259,11 @@ export function NotificationsPage() {
                       if (validate()) setSending(true);
                     }}
                   >
-                    Send…
+                    {t('Send…')}
                   </Button>
                   {form.id && (
                     <Button variant="ghost" onClick={() => setForm(BLANK)}>
-                      Start a new one
+                      {t('Start a new one')}
                     </Button>
                   )}
                 </div>
@@ -252,21 +272,21 @@ export function NotificationsPage() {
           </Card>
           <div className="adm-preview-col">
             <Card>
-              <CardHeader title="How it looks" subtitle="In the merchant's bell." />
+              <CardHeader title={t('How it looks')} subtitle={t("In the merchant's bell.")} />
               <CardBody>{preview}</CardBody>
             </Card>
           </div>
         </div>
         <Card>
-          <CardHeader title="History" subtitle="Drafts and what was sent, newest first." />
+          <CardHeader title={t('History')} subtitle={t('Drafts and what was sent, newest first.')} />
           <CardBody>
             <PagedTable
               query={history}
-              caption="Notifications"
-              noun="notifications"
+              caption={t('Notifications')}
+              noun={t('notifications')}
               columns={columns}
               rowKey={(n) => n.id}
-              empty={<NothingFound what="notifications" filtered={false} />}
+              empty={<NothingFound what={t('notifications')} filtered={false} />}
             />
           </CardBody>
         </Card>
@@ -275,15 +295,22 @@ export function NotificationsPage() {
       <StaffActionDialog
         open={sending}
         onClose={() => setSending(false)}
-        title="Send this notification?"
+        title={t('Send this notification?')}
         description={
-          <>
-            It will appear in the bell of <b>{typeof count === 'number' ? formatNumber(count) : '…'}</b> account{count === 1 ? '' : 's'} and
-            cannot be edited afterwards.
-          </>
+          count === 1
+            ? rich(
+                'It will appear in the bell of <b>{count}</b> account and cannot be edited afterwards.',
+                { b: (c) => <b>{c}</b> },
+                { count: shown },
+              )
+            : rich(
+                'It will appear in the bell of <b>{count}</b> accounts and cannot be edited afterwards.',
+                { b: (c) => <b>{c}</b> },
+                { count: shown },
+              )
         }
-        confirmLabel={`Send to ${typeof count === 'number' ? formatNumber(count) : '…'}`}
-        successTitle="Notification sent"
+        confirmLabel={t('Send to {count}', { count: shown })}
+        successTitle={t('Notification sent')}
         run={async () => {
           const saved = await saveDraft();
           if (!saved || typeof count !== 'number') throw new Error('not saved');
@@ -295,15 +322,15 @@ export function NotificationsPage() {
       <StaffActionDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
-        title={removing?.status === 'draft' ? 'Delete this draft?' : 'Take this notification down?'}
+        title={removing?.status === 'draft' ? t('Delete this draft?') : t('Take this notification down?')}
         description={
           removing?.status === 'draft'
-            ? 'The draft is removed.'
-            : "It disappears from every merchant's bell at once. The history keeps a record."
+            ? t('The draft is removed.')
+            : t("It disappears from every merchant's bell at once. The history keeps a record.")
         }
-        confirmLabel={removing?.status === 'draft' ? 'Delete' : 'Take down'}
+        confirmLabel={removing?.status === 'draft' ? t('Delete') : t('Take down')}
         danger
-        successTitle="Done"
+        successTitle={t('Done')}
         run={async () => {
           await deleteNotification(removing!.id);
           if (form.id === removing!.id) setForm(BLANK);

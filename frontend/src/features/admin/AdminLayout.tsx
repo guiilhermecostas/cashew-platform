@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { StaffPermission } from '@cashew/shared';
+import { LanguageChip, LanguageList } from '../../components/LanguageMenu';
 import { SkipLink } from '../../components/SkipLink';
 import { Avatar, Badge, Icon, Menu, MenuHeader, MenuItem, MenuLabel, MenuSeparator, type IconName } from '../../components/ui';
+import { msg, t } from '../../i18n';
 import { useMediaQuery, usePersistentState } from '../../lib/hooks';
 import { beginShellAnimation } from '../../lib/shell';
 import { useTheme } from '../../lib/theme';
@@ -17,77 +19,77 @@ interface NavItem {
   permission?: StaffPermission;
 }
 const NAV: Array<{ label: string; items: NavItem[] }> = [
-  { label: 'Main menu', items: [{ to: '/admin/overview', label: 'Overview', icon: 'home', permission: 'merchants:read' }] },
+  { label: msg('Main menu'), items: [{ to: '/admin/overview', label: msg('Overview'), icon: 'home', permission: 'merchants:read' }] },
   {
-    label: 'Operations',
+    label: msg('Operations'),
     items: [
-      { to: '/admin/merchants', label: 'Merchants', icon: 'wallet', permission: 'merchants:read' },
-      { to: '/admin/payments', label: 'Payments', icon: 'payments', permission: 'payments:read' },
-      { to: '/admin/chargebacks', label: 'Chargebacks', icon: 'alert', permission: 'chargebacks:read' },
-      { to: '/admin/reserves', label: 'Reserves', icon: 'balances', permission: 'reserves:read' },
+      { to: '/admin/merchants', label: msg('Merchants'), icon: 'wallet', permission: 'merchants:read' },
+      { to: '/admin/payments', label: msg('Payments'), icon: 'payments', permission: 'payments:read' },
+      { to: '/admin/chargebacks', label: msg('Chargebacks'), icon: 'alert', permission: 'chargebacks:read' },
+      { to: '/admin/reserves', label: msg('Reserves'), icon: 'balances', permission: 'reserves:read' },
     ],
   },
   {
-    label: 'Reviews',
+    label: msg('Reviews'),
     items: [
-      { to: '/admin/verifications', label: 'Verifications', icon: 'shield', permission: 'kyc:review' },
-      { to: '/admin/withdrawals', label: 'Withdrawals', icon: 'balances', permission: 'payouts:read' },
-      { to: '/admin/payout-accounts', label: 'Payout wallets', icon: 'bank', permission: 'payout_accounts:read' },
+      { to: '/admin/verifications', label: msg('Verifications'), icon: 'shield', permission: 'kyc:review' },
+      { to: '/admin/withdrawals', label: msg('Withdrawals'), icon: 'balances', permission: 'payouts:read' },
+      { to: '/admin/payout-accounts', label: msg('Payout wallets'), icon: 'bank', permission: 'payout_accounts:read' },
     ],
   },
   {
-    label: 'Marketing',
+    label: msg('Marketing'),
     items: [
-      { to: '/admin/notifications', label: 'Notifications', icon: 'bell', permission: 'notifications:manage' },
-      { to: '/admin/marketing', label: 'Campaigns', icon: 'inbox', permission: 'marketing:manage' },
+      { to: '/admin/notifications', label: msg('Notifications'), icon: 'bell', permission: 'notifications:manage' },
+      { to: '/admin/marketing', label: msg('Campaigns'), icon: 'inbox', permission: 'marketing:manage' },
     ],
   },
   {
-    label: 'Administration',
+    label: msg('Administration'),
     items: [
-      { to: '/admin/fees', label: 'Fees', icon: 'payments', permission: 'fees:read' },
-      { to: '/admin/payout-settings', label: 'Payout settings', icon: 'bank', permission: 'payouts:read' },
-      { to: '/admin/acquirer', label: 'Acquirer', icon: 'key', permission: 'acquirer:read' },
-      { to: '/admin/audit', label: 'Audit log', icon: 'inbox', permission: 'audit:read' },
-      { to: '/admin/team', label: 'Team', icon: 'user', permission: 'staff:manage' },
+      { to: '/admin/fees', label: msg('Fees'), icon: 'payments', permission: 'fees:read' },
+      { to: '/admin/payout-settings', label: msg('Payout settings'), icon: 'bank', permission: 'payouts:read' },
+      { to: '/admin/acquirer', label: msg('Acquirer'), icon: 'key', permission: 'acquirer:read' },
+      { to: '/admin/audit', label: msg('Audit log'), icon: 'inbox', permission: 'audit:read' },
+      { to: '/admin/team', label: msg('Team'), icon: 'user', permission: 'staff:manage' },
     ],
   },
 ];
 const TITLES: Array<[string, string]> = [
-  ['/admin/overview', 'Overview'],
-  ['/admin/merchants', 'Merchants'],
-  ['/admin/payments', 'Payments'],
-  ['/admin/chargebacks', 'Chargebacks'],
-  ['/admin/reserves', 'Reserves'],
-  ['/admin/verifications', 'Verifications'],
-  ['/admin/withdrawals', 'Withdrawals'],
-  ['/admin/payout-accounts', 'Payout wallets'],
-  ['/admin/fees', 'Fees'],
-  ['/admin/payout-settings', 'Payout settings'],
-  ['/admin/acquirer', 'Acquirer'],
-  ['/admin/notifications', 'Notifications'],
-  ['/admin/marketing', 'Marketing'],
-  ['/admin/audit', 'Audit log'],
-  ['/admin/team', 'Team'],
+  ['/admin/overview', msg('Overview')],
+  ['/admin/merchants', msg('Merchants')],
+  ['/admin/payments', msg('Payments')],
+  ['/admin/chargebacks', msg('Chargebacks')],
+  ['/admin/reserves', msg('Reserves')],
+  ['/admin/verifications', msg('Verifications')],
+  ['/admin/withdrawals', msg('Withdrawals')],
+  ['/admin/payout-accounts', msg('Payout wallets')],
+  ['/admin/fees', msg('Fees')],
+  ['/admin/payout-settings', msg('Payout settings')],
+  ['/admin/acquirer', msg('Acquirer')],
+  ['/admin/notifications', msg('Notifications')],
+  ['/admin/marketing', msg('Marketing')],
+  ['/admin/audit', msg('Audit log')],
+  ['/admin/team', msg('Team')],
 ];
-const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? 'Staff console';
+const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? msg('Staff console');
 
 function SideNav({ onNavigate }: { onNavigate: () => void }) {
   const { can } = useAuthedStaff();
   return (
-    <nav aria-label="Staff console" className="nav">
+    <nav aria-label={t('Staff console')} className="nav">
       {NAV.map((g) => {
         const items = g.items.filter((i) => !i.permission || can(i.permission));
         if (items.length === 0) return null;
         return (
-          <div key={g.label} role="group" aria-label={g.label} className="nav-group">
+          <div key={g.label} role="group" aria-label={t(g.label)} className="nav-group">
             <div className="nav-sec" aria-hidden="true">
-              {g.label}
+              {t(g.label)}
             </div>
             {items.map((n) => (
               <NavLink key={n.to} to={n.to} onClick={onNavigate} className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}>
                 <Icon name={n.icon} size={18} />
-                <span>{n.label}</span>
+                <span>{t(n.label)}</span>
               </NavLink>
             ))}
           </div>
@@ -101,26 +103,28 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
   const { staff, logout } = useAuthedStaff();
   const [theme, setTheme] = useTheme();
   const navigate = useNavigate();
+  const [langOpen, setLangOpen] = useState(false);
   const items = (
     <>
-      <MenuHeader>
+      <MenuHeader aside={<LanguageChip open={langOpen} onToggle={() => setLangOpen((v) => !v)} />}>
         <b>{staff.name}</b>
         <span className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {staff.email}
         </span>
-        <span className="muted small">{ROLE_LABEL[staff.role]}</span>
+        <span className="muted small">{t(ROLE_LABEL[staff.role])}</span>
       </MenuHeader>
       <MenuSeparator />
+      <LanguageList open={langOpen} />
       <MenuItem to="/admin/password" icon={<Icon name="lock" />}>
-        Change password
+        {t('Change password')}
       </MenuItem>
       <MenuSeparator />
-      <MenuLabel>Theme</MenuLabel>
+      <MenuLabel>{t('Theme')}</MenuLabel>
       <MenuItem keepOpen checked={theme === 'light'} icon={<Icon name="sun" />} onSelect={() => setTheme('light')}>
-        Light
+        {t('Light')}
       </MenuItem>
       <MenuItem keepOpen checked={theme === 'dark'} icon={<Icon name="moon" />} onSelect={() => setTheme('dark')}>
-        Dark
+        {t('Dark')}
       </MenuItem>
       <MenuSeparator />
       <MenuItem
@@ -130,7 +134,7 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
           void logout().then(() => navigate('/admin/login', { replace: true }));
         }}
       >
-        Sign out
+        {t('Sign out')}
       </MenuItem>
     </>
   );
@@ -141,13 +145,13 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
         block
         align="left"
         triggerClassName="user-card"
-        label={`Account menu for ${staff.name}`}
+        label={t('Account menu for {name}', { name: staff.name })}
         trigger={
           <>
             <Avatar name={staff.name} src={null} />
             <span className="user-card-text">
               <span className="user-card-name">{staff.name}</span>
-              <span className="user-card-mail">{ROLE_LABEL[staff.role]}</span>
+              <span className="user-card-mail">{t(ROLE_LABEL[staff.role])}</span>
             </span>
             <Icon name="chevrons" size={16} />
           </>
@@ -157,7 +161,11 @@ function StaffMenu({ variant }: { variant: 'card' | 'avatar' }) {
       </Menu>
     );
   return (
-    <Menu triggerClassName="avatar-btn" label={`Account menu for ${staff.name}`} trigger={<Avatar name={staff.name} src={null} />}>
+    <Menu
+      triggerClassName="avatar-btn"
+      label={t('Account menu for {name}', { name: staff.name })}
+      trigger={<Avatar name={staff.name} src={null} />}
+    >
       {items}
     </Menu>
   );
@@ -200,15 +208,15 @@ export function AdminLayout() {
   return (
     <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
       <SkipLink />
-      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label="Sidebar">
+      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
         <div className="side-top">
-          <Link to="/admin/overview" className="side-brand" aria-label="Staff console home">
+          <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
             <img src="/logo.png" width={42} height={42} alt="" />
             <span className="side-brand-text">
               <span className="side-brand-name">
                 Cash<i>.</i>ew
               </span>
-              <span className="side-brand-sub">Staff console</span>
+              <span className="side-brand-sub">{t('Staff console')}</span>
             </span>
           </Link>
         </div>
@@ -223,7 +231,7 @@ export function AdminLayout() {
           <button
             type="button"
             className="icon-btn ghost"
-            aria-label={mobile ? 'Open navigation' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
             aria-expanded={expanded}
             aria-controls="sidebar"
             onClick={toggle}
@@ -231,10 +239,10 @@ export function AdminLayout() {
             <Icon name="sidebar" />
           </button>
           <span className="vr" aria-hidden="true" />
-          <span className="panel-title">{pageTitle(location.pathname)}</span>
+          <span className="panel-title">{t(pageTitle(location.pathname))}</span>
           <div className="head-actions">
-            <Badge tone="brand">Staff console</Badge>
-            <Badge>{ROLE_LABEL[staff.role]}</Badge>
+            <Badge tone="brand">{t('Staff console')}</Badge>
+            <Badge>{t(ROLE_LABEL[staff.role])}</Badge>
             <StaffMenu variant="avatar" />
           </div>
         </header>

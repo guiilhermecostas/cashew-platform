@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { parseCampaignMarkup, type Block, type Inline } from '@cashew/shared';
+import { t } from '../../i18n';
 
 /**
  * The preview of a campaign body. It is built from the SAME parsed tree the server turns into the e-mail (shared/campaign-markup.ts) and rendered
@@ -82,12 +83,12 @@ export function MarkupPreview({
 }) {
   const { blocks } = parseCampaignMarkup(body);
   return (
-    <div className="mk-mail" aria-label="Preview of the e-mail">
-      <div className="mk-subject">{subject || 'Subject'}</div>
+    <div className="mk-mail" aria-label={t('Preview of the e-mail')}>
+      <div className="mk-subject">{subject || t('Subject')}</div>
       {preheader && <div className="mk-pre">{preheader}</div>}
       <div className="mk-card">
         {blocks.length === 0 ? (
-          <p className="muted">The message will appear here.</p>
+          <p className="muted">{t('The message will appear here.')}</p>
         ) : (
           blocks.map((b, i) => <BlockView key={i} b={b} name={firstName} />)
         )}

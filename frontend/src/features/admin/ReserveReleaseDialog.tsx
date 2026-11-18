@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { RESERVE_LIMITS, parseMajorToMinor, type AdminReserveDto, type Currency } from '@cashew/shared';
 import { Banner, Button, Dialog, Input, Textarea, useToast } from '../../components/ui';
+import { t } from '../../i18n';
 import { money } from '../../lib/format';
 import { useSubmit } from '../../lib/hooks';
 import { ADMIN_KEY, releaseReserves } from './api';
@@ -64,7 +65,9 @@ export function ReserveReleaseDialog({ target, onClose }: { target: ReleaseTarge
       });
       setCode('');
       toast({
-        title: res.released.length ? `Released ${res.released.map((r) => money(r.amount, r.currency)).join(' + ')}` : 'Nothing to release',
+        title: res.released.length
+          ? t('Released {amounts}', { amounts: res.released.map((r) => money(r.amount, r.currency)).join(' + ') })
+          : t('Nothing to release'),
         tone: 'good',
       });
       await qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
@@ -77,7 +80,7 @@ export function ReserveReleaseDialog({ target, onClose }: { target: ReleaseTarge
     }
   });
 
-  const title = target?.kind === 'merchant' ? 'Release everything held for this merchant' : 'Release held funds';
+  const title = target?.kind === 'merchant' ? t('Release everything held for this merchant') : t('Release held funds');
   return (
     <Dialog
       open={open}
@@ -85,38 +88,40 @@ export function ReserveReleaseDialog({ target, onClose }: { target: ReleaseTarge
       title={title}
       description={
         target?.kind === 'merchant'
-          ? `The money held from every sale of ${target.name} goes back to its available balance now, instead of on schedule.`
-          : 'The money held from this sale goes back to the merchant’s available balance now, instead of on schedule.'
+          ? t('The money held from every sale of {name} goes back to its available balance now, instead of on schedule.', {
+              name: target.name,
+            })
+          : t('The money held from this sale goes back to the merchant’s available balance now, instead of on schedule.')
       }
       dismissable={false}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="reserve-release-form" loading={pending} loadingLabel="Releasing…">
-            Release funds
+          <Button variant="primary" type="submit" form="reserve-release-form" loading={pending} loadingLabel={t('Releasing…')}>
+            {t('Release funds')}
           </Button>
         </>
       }
     >
       <form id="reserve-release-form" className="stack stack-3" noValidate onSubmit={(e: FormEvent) => void (e.preventDefault(), submit())}>
         {failure && (
-          <Banner tone="bad" title="The funds were not released">
+          <Banner tone="bad" title={t('The funds were not released')}>
             {failure}
           </Banner>
         )}
         {preview.length > 0 && (
-          <Banner tone="info" title="You are releasing">
+          <Banner tone="info" title={t('You are releasing')}>
             <span data-testid="release-preview">{preview.map((p) => `${money(p.amount, p.currency)} ${p.currency}`).join(' + ')}</span>
-            {target?.kind === 'merchant' && ` from ${target.held.reduce((n, h) => n + h.reserves, 0)} reserve(s)`}
+            {target?.kind === 'merchant' && <> {t('from {n} reserve(s)', { n: target.held.reduce((n, h) => n + h.reserves, 0) })}</>}
           </Banner>
         )}
         {partial && (
           <Input
             data-autofocus=""
-            label="Amount (optional)"
-            hint={`Leave it empty to release everything held (${money(heldNow, target.reserve.currency)}).`}
+            label={t('Amount (optional)')}
+            hint={t('Leave it empty to release everything held ({amount}).', { amount: money(heldNow, target.reserve.currency) })}
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
@@ -128,8 +133,8 @@ export function ReserveReleaseDialog({ target, onClose }: { target: ReleaseTarge
           />
         )}
         <Textarea
-          label="Note (optional)"
-          hint="Only staff can read this. The merchant never sees it."
+          label={t('Note (optional)')}
+          hint={t('Only staff can read this. The merchant never sees it.')}
           rows={2}
           maxLength={RESERVE_LIMITS.noteMaxChars}
           value={note}
@@ -141,8 +146,8 @@ export function ReserveReleaseDialog({ target, onClose }: { target: ReleaseTarge
         />
         <Input
           {...(partial ? {} : { 'data-autofocus': '' })}
-          label="Your authenticator code"
-          hint="A fresh 6-digit code from your own authenticator app confirms this release. A code cannot be used twice."
+          label={t('Your authenticator code')}
+          hint={t('A fresh 6-digit code from your own authenticator app confirms this release. A code cannot be used twice.')}
           value={code}
           onChange={(e) => {
             setCode(e.target.value.replace(/\D/g, '').slice(0, 6));

@@ -28,9 +28,6 @@ const listOnly = process.argv.includes('--list');
 
 /** Folders (and files) whose messages do not reach a person who uses the dashboard, with the reason. Matched against the path from the repository root. */
 const EXEMPT_PATHS: [RegExp, string][] = [
-  [/^backend\/src\/modules\/admin\//, 'the staff console is English-only (ADR-0028)'],
-  [/^backend\/src\/modules\/acquirer\//, 'provider keys are managed in the staff console only'],
-  [/^backend\/src\/modules\/campaigns\/(service|routes|worker)\.ts$/, 'campaigns are composed in the staff console only'],
   [/^backend\/src\/(dev|scripts|config)\//, 'development tools, the command line and start-up checks'],
   [/^backend\/src\/modules\/dev\//, 'development routes, not registered in production'],
   [
@@ -410,7 +407,7 @@ function scan(file: string, area: Area): void {
 // ── run ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const files: (readonly [string, Area])[] = [
   ...[...walk(join(repo, 'frontend/src'))]
-    .filter((f) => !/\/(features\/admin|i18n|test)\//.test(f.split(sep).join('/')) && !/(^|\/)admin\.tsx?$/.test(f))
+    .filter((f) => !/\/(i18n|test)\//.test(f.split(sep).join('/')))
     .map((f) => [f, 'frontend'] as const),
   ...[...walk(join(repo, 'backend/src'))].map((f) => [f, 'backend'] as const),
   ...[...walk(join(repo, 'shared/src'))].map((f) => [f, 'shared'] as const),

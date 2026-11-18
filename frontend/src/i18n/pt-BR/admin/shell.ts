@@ -1,0 +1,151 @@
+import type { Catalogue } from '../../runtime';
+
+/** pt-BR: the staff console, area "shell". Keys are the English texts of the code. */
+const catalogue: Catalogue = {
+  // ── Sidebar, header, page titles ──
+  'Staff console': 'Console da equipe',
+  'Staff console home': 'Início do console da equipe',
+  'About the staff console': 'Sobre o console da equipe',
+  '{section} · Staff console': '{section} · Console da equipe',
+  Operations: 'Operações',
+  Merchants: 'Lojistas',
+  Reserves: 'Retenções',
+  Reviews: 'Análises',
+  Verifications: 'Verificações',
+  Marketing: 'Marketing',
+  Campaigns: 'Campanhas',
+  Administration: 'Administração',
+  'Payout settings': 'Configurações de saque',
+  Acquirer: 'Adquirente',
+  'Audit log': 'Registro de auditoria',
+
+  // ── Sign-in, password, invitation ──
+  'Too many attempts': 'Muitas tentativas',
+  'Use your staff account. You will be asked for an authenticator code next.':
+    'Use sua conta da equipe. Em seguida, pediremos um código do app autenticador.',
+  'Your session ended. Sign in again to continue.': 'Sua sessão terminou. Entre novamente para continuar.',
+  'Authorised staff only. Sign-in attempts are recorded.': 'Somente equipe autorizada. As tentativas de login são registradas.',
+  'The two passwords do not match': 'As duas senhas não são iguais',
+  'You signed in with a temporary password. Replace it before you continue.':
+    'Você entrou com uma senha temporária. Troque-a antes de continuar.',
+  'Confirm with your current password and a fresh authenticator code.':
+    'Confirme com sua senha atual e um código novo do app autenticador.',
+  'Save password': 'Salvar senha',
+  'Join the team': 'Entrar para a equipe',
+  'Enter your name': 'Informe seu nome',
+  'Choose a stronger password': 'Escolha uma senha mais forte',
+  'Your account is ready': 'Sua conta está pronta',
+  'You joined the team': 'Você entrou para a equipe',
+  'The people who manage the team were notified.': 'As pessoas que gerenciam a equipe foram avisadas.',
+  '<b>{inviter}</b> invited <b>{email}</b>. Access: {access}': '<b>{inviter}</b> convidou <b>{email}</b>. Acesso: {access}',
+  'Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it shows.':
+    'Leia o QR code com um app autenticador, como 1Password, Authy ou Google Authenticator, e digite o código de 6 dígitos que ele mostrar.',
+  'Create my account': 'Criar minha conta',
+
+  // ── Sign-in showcase ──
+  'An authenticator at every sign-in': 'Um autenticador em cada login',
+  'A password is never enough: each sign-in asks for a code from your authenticator app.':
+    'A senha nunca basta: cada login pede um código do seu app autenticador.',
+  'A fresh code for decisions': 'Um código novo para cada decisão',
+  'Approvals, blocks and key changes ask for a new code each time.':
+    'Aprovações, bloqueios e trocas de chave pedem um código novo a cada vez.',
+  'Access by role': 'Acesso por função',
+  'Support, reviewer and administrator roles see and do only what they need.':
+    'As funções de suporte, analista e administrador veem e fazem apenas o necessário.',
+  'Everything is recorded': 'Tudo fica registrado',
+  'Sign-ins and decisions are written to a tamper-evident audit log.':
+    'Logins e decisões são gravados em um registro de auditoria à prova de adulteração.',
+  'Identity verification': 'Verificação de identidade',
+  'Pending review': 'Aguardando análise',
+  'Payout wallet': 'Carteira de saque',
+  'In review': 'Em análise',
+  Withdrawal: 'Saque',
+  'To send': 'A enviar',
+  'Review queue': 'Fila de análise',
+  Example: 'Exemplo',
+  'Every decision needs a fresh code': 'Toda decisão pede um código novo',
+  required: 'obrigatório',
+  'Decision recorded': 'Decisão registrada',
+  'Review, approve and operate Cash.ew, with every action on the record.': 'Analise, aprove e opere a Cash.ew, com cada ação registrada.',
+  'Access is limited by role. Sensitive decisions ask for a fresh authenticator code and are written to the audit log.':
+    'O acesso é limitado por função. Decisões sensíveis pedem um código novo do app autenticador e ficam no registro de auditoria.',
+  'Sessions end after 15 minutes without activity.': 'As sessões terminam após 15 minutos sem atividade.',
+
+  // ── Shared pieces: tables, dialogs, guards ──
+  'Open queue →': 'Abrir fila →',
+  'We could not load the {noun}': 'Não foi possível carregar {noun}',
+  'We could not load more {noun}': 'Não foi possível carregar mais {noun}',
+  'No {noun}': 'Sem {noun}',
+  '{count} {noun} shown, more available': 'Exibindo {count} {noun}, há mais',
+  '{count} {noun} shown': 'Exibindo {count} {noun}',
+  'Loading more {noun}': 'Carregando mais {noun}',
+  'No {what} match your filters': 'Não há {what} com esses filtros',
+  'No {what} yet': 'Ainda não há {what}',
+  'Try a different search or clear a filter.': 'Tente outra busca ou limpe um filtro.',
+  'We could not check that code. Try again.': 'Não foi possível verificar esse código. Tente novamente.',
+  'Enter a new code from your authenticator app to continue': 'Digite um código novo do seu app autenticador para continuar',
+  'This was not saved': 'Não foi salvo',
+  'A decision needs a fresh code. If you just signed in, wait for the next one: a code cannot be used twice.':
+    'Uma decisão pede um código novo. Se você acabou de entrar, aguarde o próximo: um código não pode ser usado duas vezes.',
+  'Loading the staff console…': 'Carregando o console da equipe…',
+  'You do not have access to this section': 'Você não tem acesso a esta seção',
+  'Your access does not include it. If you think this is a mistake, ask an administrator.':
+    'Seu acesso não inclui esta seção. Se acha que é um engano, fale com um administrador.',
+  'Go to the overview': 'Ir para a visão geral',
+  'Go to your start page': 'Ir para sua página inicial',
+  'Your account has no access yet': 'Sua conta ainda não tem acesso',
+  'You are signed in, but no section is enabled for you. Ask an administrator to give you access.':
+    'Você está conectado, mas nenhuma seção foi liberada para você. Peça acesso a um administrador.',
+
+  // ── Status, role and field labels ──
+  'Not started': 'Não iniciado',
+  'In progress': 'Em andamento',
+  Rejected: 'Rejeitado',
+  'In transit': 'Em trânsito',
+  Paid: 'Pago',
+  Failed: 'Falhou',
+  Canceled: 'Cancelado',
+  Administrator: 'Administrador',
+  'Custom access': 'Acesso personalizado',
+  'Business type': 'Tipo de negócio',
+  'Tax id': 'CPF/CNPJ',
+  'Address line1': 'Endereço, linha 1',
+  'Address line2': 'Endereço, linha 2',
+  State: 'Estado',
+  'Legal name': 'Razão social',
+  'Registration number': 'Número de registro',
+  'Representative first name': 'Nome do representante',
+  'Representative last name': 'Sobrenome do representante',
+  'Representative title': 'Cargo do representante',
+  'Representative date of birth': 'Data de nascimento do representante',
+
+  // ── Audit events (overview activity) ──
+  Reviewer: 'Analista',
+  'Staff signed in': 'Equipe entrou',
+  'Failed staff sign-in': 'Falha no login da equipe',
+  'Wrong code for a decision': 'Código incorreto para uma decisão',
+  'Provider keys changed': 'Chaves do provedor alteradas',
+  'Merchant signed up': 'Lojista criou conta',
+  'Sign-up started': 'Criação de conta iniciada',
+  'Failed merchant sign-in': 'Falha no login do lojista',
+  'Staff sign-in started': 'Login da equipe iniciado',
+  'Wrong authenticator code': 'Código do autenticador incorreto',
+  'Fresh code confirmed': 'Código novo confirmado',
+  'Staff password changed': 'Senha da equipe alterada',
+  'Staff member added': 'Membro da equipe adicionado',
+  'Team member invited': 'Membro da equipe convidado',
+  'Invitation accepted': 'Convite aceito',
+  'Staff access changed': 'Acesso da equipe alterado',
+  'Verification approved': 'Verificação aprovada',
+  'Verification rejected': 'Verificação rejeitada',
+  'Application opened': 'Solicitação aberta',
+  'Document opened': 'Documento aberto',
+  'Merchant blocked': 'Lojista bloqueado',
+  'Merchant unblocked': 'Lojista desbloqueado',
+  'Fee rate changed': 'Taxa alterada',
+  'Merchant signed in': 'Lojista entrou',
+  'Merchant sign-in (code asked)': 'Login do lojista (código solicitado)',
+  'Wrong merchant authenticator code': 'Código do autenticador do lojista incorreto',
+  'Verification submitted': 'Verificação enviada',
+};
+export default catalogue;

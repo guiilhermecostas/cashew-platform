@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AdminMerchantDetailDto } from '@cashew/shared';
 import { Badge, Button, Card, CardBody, CardHeader } from '../../components/ui';
 import { formatDateTime } from '../../lib/format';
+import { t } from '../../i18n';
 import { ADMIN_KEY, blockMerchant, unblockMerchant } from './api';
 import { KeyValues, StaffActionDialog } from './components';
 import { useStaff } from './session';
@@ -25,18 +26,18 @@ export function AccountStatusCard({
 
   return (
     <>
-      <Card as="section" aria-label="Account status">
+      <Card as="section" aria-label={t('Account status')}>
         <CardHeader
-          title="Account status"
-          subtitle="A blocked account cannot request payouts, create payments or use the payments API."
+          title={t('Account status')}
+          subtitle={t('A blocked account cannot request payouts, create payments or use the payments API.')}
           level={2}
           actions={
             can('merchants:block') ? (
               blocked ? (
-                <Button onClick={() => setDialog('unblock')}>Unblock account</Button>
+                <Button onClick={() => setDialog('unblock')}>{t('Unblock account')}</Button>
               ) : (
                 <Button variant="danger" onClick={() => setDialog('block')}>
-                  Block account
+                  {t('Block account')}
                 </Button>
               )
             ) : undefined
@@ -45,19 +46,19 @@ export function AccountStatusCard({
         <CardBody>
           <KeyValues
             items={[
-              { label: 'Status', value: <Badge tone={blocked ? 'bad' : 'good'}>{blocked ? 'Blocked' : 'Active'}</Badge> },
+              { label: t('Status'), value: <Badge tone={blocked ? 'bad' : 'good'}>{blocked ? t('Blocked') : t('Active')}</Badge> },
               ...(blocked
                 ? [
-                    { label: 'Blocked since', value: m.blockedAt ? formatDateTime(m.blockedAt) : null },
-                    { label: 'Blocked by', value: m.blockedBy },
-                    { label: 'Internal note', value: m.blockReason },
+                    { label: t('Blocked since'), value: m.blockedAt ? formatDateTime(m.blockedAt) : null },
+                    { label: t('Blocked by'), value: m.blockedBy },
+                    { label: t('Internal note'), value: m.blockReason },
                   ]
                 : []),
             ]}
           />
           {blocked && (
             <p className="muted small">
-              The note is only visible to the team. The merchant sees that the account is blocked and is pointed to support.
+              {t('The note is only visible to the team. The merchant sees that the account is blocked and is pointed to support.')}
             </p>
           )}
         </CardBody>
@@ -66,16 +67,19 @@ export function AccountStatusCard({
       <StaffActionDialog
         open={dialog === 'block'}
         onClose={() => setDialog(null)}
-        title="Block this account?"
-        description={`${m.owner.name} will not be able to request payouts or create payments, the payments API stops answering for this account, and a notice appears in their dashboard. They can still sign in, see their balances and refund payments. The merchant is e-mailed.`}
-        confirmLabel="Block account"
+        title={t('Block this account?')}
+        description={t(
+          '{name} will not be able to request payouts or create payments, the payments API stops answering for this account, and a notice appears in their dashboard. They can still sign in, see their balances and refund payments. The merchant is e-mailed.',
+          { name: m.owner.name },
+        )}
+        confirmLabel={t('Block account')}
         danger
         reason={{
-          label: 'Internal note',
-          hint: 'For the team only (300 characters at most). The merchant is not told the reason.',
-          missing: 'Write why the account is being blocked',
+          label: t('Internal note'),
+          hint: t('For the team only (300 characters at most). The merchant is not told the reason.'),
+          missing: t('Write why the account is being blocked'),
         }}
-        successTitle="Account blocked"
+        successTitle={t('Account blocked')}
         run={async (reason) => {
           await blockMerchant(m.accountId, reason);
           await refresh();
@@ -84,10 +88,15 @@ export function AccountStatusCard({
       <StaffActionDialog
         open={dialog === 'unblock'}
         onClose={() => setDialog(null)}
-        title="Unblock this account?"
-        description={`${m.owner.name} can request payouts and create payments again, and the payments API answers again. The merchant is e-mailed.`}
-        confirmLabel="Unblock account"
-        successTitle="Account unblocked"
+        title={t('Unblock this account?')}
+        description={t(
+          '{name} can request payouts and create payments again, and the payments API answers again. The merchant is e-mailed.',
+          {
+            name: m.owner.name,
+          },
+        )}
+        confirmLabel={t('Unblock account')}
+        successTitle={t('Account unblocked')}
         run={async () => {
           await unblockMerchant(m.accountId);
           await refresh();
