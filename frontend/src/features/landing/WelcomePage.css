@@ -328,17 +328,20 @@
   .landing-bar-inner {
     padding: var(--sp-3) 16px;
   }
+  /* One tidy row on a phone: the brand and the two ways in. The documentation is the second button of the hero and the language select is in the footer. */
+  .landing-bar-inner {
+    flex-wrap: nowrap;
+  }
   .landing-nav {
     gap: var(--sp-4);
-    order: 3;
-    width: 100%;
+    margin-left: auto;
   }
-  .landing-bar .lang-select select {
-    width: 128px;
-    text-overflow: ellipsis;
+  .landing-bar .landing-lang {
+    display: none;
   }
+  /* room below the buttons for the showpiece that rises over the bottom of the hero (--lp-overlap), so it never covers them on a short screen */
   .landing-hero-inner {
-    padding: 112px 16px 40px;
+    padding: 96px 16px calc(var(--lp-overlap) + 32px);
   }
   .landing-copy::before {
     inset: -12px -12px;
@@ -353,6 +356,26 @@
   .lp-foot-nav {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 32px 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .landing-nav a:not(.btn):first-child {
+    display: none;
+  }
+}
+/* the narrowest phones (320 to 360 px): a tighter pill, so the button stays inside it */
+@media (max-width: 380px) {
+  .landing-bar-inner {
+    gap: var(--sp-2);
+    padding: var(--sp-3) 12px;
+  }
+  .landing-nav {
+    gap: var(--sp-3);
+  }
+  .landing-bar .brand {
+    transform-origin: left center;
+    transform: scale(0.9);
   }
 }
 

@@ -9,6 +9,8 @@ const catalogue: Catalogue = {
   'Create a payment from your server and send your customer to a hosted checkout that takes cards, with Apple Pay and Google Pay, and MB WAY. You read the result through a simple API or a signed webhook.':
     'Crie o pagamento no seu servidor e envie o cliente para um checkout hospedado que aceita cartões, com Apple Pay e Google Pay, e MB WAY. Você lê o resultado por uma API simples ou por um webhook assinado.',
   'Read the documentation': 'Ler a documentação',
+  // the staff catalogue has this word too, but people outside /admin never load it (npm run i18n:check now says so)
+  Account: 'Conta',
   'How it works': 'Como funciona',
   'Create a payment': 'Crie um pagamento',
   'Your server calls the API with the amount, the currency and your secret key, and gets back the address of a hosted checkout.':

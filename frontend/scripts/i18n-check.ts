@@ -42,6 +42,8 @@ interface Found {
   /** Found in the documentation's own components: checked against the documentation catalogue (`docs/chrome.ts`) as well as the app's. */
   docs: boolean;
   kind: 't' | 'tc' | 'tn' | 'rich' | 'msg';
+  /** Found in the staff console (`features/admin`). Its texts may live in the staff catalogue (`admin/`, a chunk only /admin loads); every other screen needs them in the app's. */
+  staff: boolean;
 }
 const found: Found[] = [];
 const problems: string[] = [];
@@ -75,7 +77,13 @@ for (const file of walk(src)) {
       } else if (a[0] && ts.isConditionalExpression(a[0]) && literal(a[0].whenTrue) !== null && literal(a[0].whenFalse) !== null) {
         // `t(cond ? 'one text' : 'another text')`: both branches are texts of the code
         for (const branch of [a[0].whenTrue, a[0].whenFalse])
-          found.push({ key: literal(branch)!, at, kind, docs: rel.startsWith('features/developers/docs/') });
+          found.push({
+            key: literal(branch)!,
+            at,
+            kind,
+            docs: rel.startsWith('features/developers/docs/'),
+            staff: rel.startsWith('features/admin/'),
+          });
         ts.forEachChild(n, visit);
         return;
       } else key = literal(a[0]);
@@ -95,7 +103,7 @@ for (const file of walk(src)) {
           problems.push(
             `${at}  ${kind}(…) is built at run time and cannot be extracted: use a literal text, {placeholders}, or msg('…') for a table of labels (or // i18n-ignore)`,
           );
-      } else found.push({ key, at, kind, docs: rel.startsWith('features/developers/docs/') });
+      } else found.push({ key, at, kind, docs: rel.startsWith('features/developers/docs/'), staff: rel.startsWith('features/admin/') });
     }
     ts.forEachChild(n, visit);
   };
@@ -106,7 +114,13 @@ const keys = new Map<string, Found>();
 for (const f of found) {
   const seen = keys.get(f.key);
   if (!seen) keys.set(f.key, { ...f });
-  else if (f.docs) seen.docs = true; // a text used in the documentation AND elsewhere counts as used by the documentation
+  else {
+    if (f.docs) seen.docs = true; // a text used in the documentation AND elsewhere counts as used by the documentation
+    if (!f.staff) {
+      seen.staff = false; // used outside the staff console too: it must be in the app's catalogue
+      seen.at = f.at;
+    }
+  }
 }
 
 const placeholders = (s: string) =>
@@ -127,6 +141,7 @@ for (const locale of locales) {
   const dir = join(src, 'i18n', locale);
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts') && f !== 'index.ts' && f !== 'docs.ts');
   const entries = new Map<string, { value: string; file: string }>();
+  const appKeys = new Set<string>(); // the entries of the app's catalogue (not the staff one): what every screen but the staff console can use
   const adminDir = join(dir, 'admin');
   const adminFiles = (() => {
     try {
@@ -144,6 +159,7 @@ for (const locale of locales) {
           `[${locale}] ${f}: "${k.slice(0, 60)}" is also in ${prior.file} with a DIFFERENT translation (the same text must read the same everywhere: keep it in ONE file, ui.ts for common words)`,
         );
       entries.set(k, { value: v, file: f });
+      if (!f.startsWith('admin/')) appKeys.add(k);
     }
   }
   const chromeFile = join(dir, 'docs', 'chrome.ts');
@@ -161,6 +177,10 @@ for (const locale of locales) {
       problems.push(`[${locale}] missing ${shown(k)}  (${f.at})`);
       continue;
     }
+    if (!f.staff && !appKeys.has(k) && !(f.docs && chrome.has(k)))
+      problems.push(
+        `[${locale}] ${shown(k)} is used outside the staff console (${f.at}) but is only in the STAFF catalogue (${e.file}): people who are not in /admin never load it, so they would see English. Add it to the app's catalogue.`,
+      );
     if (e.value.trim() === '') problems.push(`[${locale}] ${e.file}: empty translation for ${shown(k)}`);
     if (f.kind === 'tn') {
       const forms = e.value.split('|');

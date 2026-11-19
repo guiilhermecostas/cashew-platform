@@ -272,9 +272,13 @@
   .lp-show {
     padding: 0 16px;
   }
+  /* On a phone the code wraps instead of hiding its right side behind a scroll nobody sees. */
   .lp-window pre {
     padding: 16px;
     font-size: 12px;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
   .lp-window-bar {
     padding: 0 14px;
