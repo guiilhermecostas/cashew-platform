@@ -138,7 +138,7 @@ describe('/welcome', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Receba pagamentos com cartão e MB WAY com uma única integração' }),
     ).toBeInTheDocument();
-    expect(document.title).toBe('Cash.ew · Receba pagamentos com cartão e MB WAY');
+    await waitFor(() => expect(document.title).toBe('Cash.ew · Receba pagamentos com cartão e MB WAY')); // the title is set by an effect, a moment after the text
     expect(router.state.location.pathname).toBe('/welcome');
     expect(api.calls).toEqual([]);
   });

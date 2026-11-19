@@ -4,7 +4,9 @@ import { LanguageSelect } from '../../components/LanguageSelect';
 import { SkipLink } from '../../components/SkipLink';
 import { t } from '../../i18n';
 import { useMediaQuery } from '../../lib/hooks';
+import GlassSurface from './GlassSurface';
 import { GradientASCII } from './GradientASCII';
+import { HEADER_GLASS } from './headerGlass';
 import { useDocumentHead } from './useDocumentHead';
 import './WelcomePage.css';
 
@@ -93,20 +95,32 @@ export default function WelcomePage() {
     <div className="landing">
       <SkipLink />
       <header className="landing-bar">
-        <div className="landing-bar-inner">
-          <a href="/welcome" className="landing-brand" aria-label={t('Cash.ew home')}>
-            <Brand size={28} />
-          </a>
-          <span className="spacer" />
-          <nav className="landing-nav" aria-label={t('Main menu')}>
-            <a href="/docs">{t('Documentation')}</a>
-            <a href="/login">{t('Sign in')}</a>
-            <a className="btn btn-primary btn-sm" href="/signup">
-              {t('Create account')}
+        {/* A pane of glass over the animation: it bends what is behind it where the browser can (Chromium) and is frosted elsewhere. */}
+        <GlassSurface
+          className="landing-glass"
+          width="100%"
+          height="auto"
+          borderRadius={HEADER_GLASS.radius}
+          distortionScale={HEADER_GLASS.distortion}
+          displace={HEADER_GLASS.displace}
+          saturation={HEADER_GLASS.saturation}
+          backgroundOpacity={HEADER_GLASS.tint}
+        >
+          <div className="landing-bar-inner">
+            <a href="/welcome" className="landing-brand" aria-label={t('Cash.ew home')}>
+              <Brand size={28} />
             </a>
-          </nav>
-          <LanguageSelect className="landing-lang" />
-        </div>
+            <span className="spacer" />
+            <nav className="landing-nav" aria-label={t('Main menu')}>
+              <a href="/docs">{t('Documentation')}</a>
+              <a href="/login">{t('Sign in')}</a>
+              <a className="btn btn-primary btn-sm" href="/signup">
+                {t('Create account')}
+              </a>
+            </nav>
+            <LanguageSelect className="landing-lang" />
+          </div>
+        </GlassSurface>
       </header>
 
       <main id="main" tabIndex={-1} className="landing-main">

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { HEADER_GLASS } from './headerGlass';
 
 /**
  * The text of the dark hero sits over an ANIMATED background, so its contrast is checked against the worst background it can have, not against one
@@ -36,7 +37,9 @@ const WORST: Array<[string, Rgb]> = [
 describe('landing hero contrast (WCAG AA)', () => {
   it('reads sane values from the CSS', () => {
     expect(token('lp-scrim')).toMatch(/^0?\.\d+$/);
-    expect(token('lp-bar-scrim')).toMatch(/^0?\.\d+$/);
+    expect(token('lp-glass-fallback-tint')).toMatch(/^0?\.\d+$/);
+    expect(HEADER_GLASS.tint).toBeGreaterThan(0);
+    expect(HEADER_GLASS.tint).toBeLessThanOrEqual(1);
     expect(token('lp-text')).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
@@ -54,13 +57,21 @@ describe('landing hero contrast (WCAG AA)', () => {
     });
   });
 
-  describe.each(WORST)('over %s behind the header bar', (_name, worst) => {
-    const behind = over(Number(token('lp-bar-scrim')), BASE, worst);
-    it.each([
-      ['links', 'lp-on-dark-2'],
-      ['brand', 'lp-on-dark'],
-    ])('%s (--%s) is at least 4.5:1', (_label, name) => {
-      expect(ratio(hex(token(name)), behind)).toBeGreaterThanOrEqual(4.5);
+  // Two looks of the header glass: where the browser bends the light the tint is black (GlassSurface in a dark colour scheme), elsewhere it is frosted
+  // with the dark tint of the stylesheet.
+  const GLASS: Array<[string, (worst: Rgb) => Rgb]> = [
+    ['bending glass (Chromium)', (worst) => over(HEADER_GLASS.tint, [0, 0, 0], worst)],
+    ['frosted glass (Safari, Firefox)', (worst) => over(Number(token('lp-glass-fallback-tint')), BASE, worst)],
+  ];
+  describe.each(WORST)('over %s behind the header glass', (_name, worst) => {
+    describe.each(GLASS)('%s', (_look, behindOf) => {
+      const behind = behindOf(worst);
+      it.each([
+        ['links', 'lp-on-dark-2'],
+        ['brand', 'lp-on-dark'],
+      ])('%s (--%s) is at least 4.5:1', (_label, name) => {
+        expect(ratio(hex(token(name)), behind)).toBeGreaterThanOrEqual(4.5);
+      });
     });
     it('the orange "Create account" button keeps its dark label (the button is opaque)', () => {
       expect(ratio([26, 18, 5], [245, 154, 35])).toBeGreaterThanOrEqual(4.5); // --on-brand on --brand (tokens.css)

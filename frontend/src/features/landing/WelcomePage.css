@@ -13,25 +13,31 @@
 /* ───────────── Header (over the hero) ───────────── */
 .landing-bar {
   position: absolute;
-  inset: 0 0 auto 0;
+  inset: 12px 16px auto 16px;
   z-index: 3;
+  max-width: 1120px;
+  margin: 0 auto;
   color-scheme: dark;
   --lp-on-dark: #ffffff;
   --lp-on-dark-2: #e4e4e7;
-  /* a dark bar over the animation, so the links always have contrast (landing.contrast.test.ts) */
-  --lp-bar-scrim: 0.86;
+  /* The tint of the glass lives in headerGlass.ts (where the browser bends the light) and here (the frosted look of Safari and Firefox); both keep the
+     links readable over any frame of the animation (landing.contrast.test.ts). */
+  --lp-glass-fallback-tint: 0.72;
   color: var(--lp-on-dark);
-  background: rgb(14 15 17 / var(--lp-bar-scrim));
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
+}
+.landing-bar .glass-surface--fallback {
+  background: rgb(14 15 17 / var(--lp-glass-fallback-tint));
+}
+.landing-bar .glass-surface__content {
+  padding: 0;
 }
 .landing-bar-inner {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-4) var(--sp-5);
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: var(--sp-5) 24px;
+  gap: var(--sp-3) var(--sp-5);
+  width: 100%;
+  padding: var(--sp-4) 28px;
 }
 .landing-bar .brand {
   color: var(--lp-on-dark);
@@ -283,8 +289,11 @@
   }
 }
 @media (max-width: 640px) {
+  .landing-bar {
+    inset: 8px 8px auto 8px;
+  }
   .landing-bar-inner {
-    padding: var(--sp-4) 16px;
+    padding: var(--sp-3) 16px;
   }
   .landing-nav {
     gap: var(--sp-4);
