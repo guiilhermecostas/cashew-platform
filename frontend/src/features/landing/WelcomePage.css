@@ -1,13 +1,53 @@
-/* Landing page (/welcome). The hero is a fixed dark palette in both themes (like the sign-in showcase); everything below it follows the theme tokens.
-   The hero colours are custom properties on purpose: landing.contrast.test.ts reads them and checks the text against the worst background it can have. */
+/* Landing page (/welcome). ONE continuous dark page in both themes (like the sign-in showcase): the hero, the sections under it and the footer share the
+   palette below. The colours are custom properties on purpose: landing.contrast.test.ts reads them (from this file and from Showpiece.css and
+   LandingSections.css) and checks every text/background pair, including text over the glows, against WCAG AA. */
 .landing {
+  /* palette: one near-black, white text in three weights, ONE orange accent and the warm yellow of the animation for highlights */
+  --lp-bg: #0e0f11;
+  --lp-bg-deep: #0a0b0d; /* code windows */
+  --lp-text: #ffffff;
+  --lp-text-2: #e4e4e7;
+  --lp-soft: #c3c3ca; /* calm secondary text */
+  --lp-dim: #b0b0b9; /* labels, captions */
+  --lp-accent: #f59a23;
+  --lp-accent-hi: #ffb347;
+  --lp-warm: #fde68a; /* the warm yellow, used sparingly */
+  /* code: plain text, numbers, keywords and punctuation (strings use --lp-warm, keys --lp-accent) */
+  --lp-code-text: #d4d4d8;
+  --lp-code-num: #fdba74;
+  --lp-code-kw: #fb923c;
+  --lp-code-pun: #8b8b95;
+  --lp-line: rgb(255 255 255 / 9%);
+  --lp-line-strong: rgb(255 255 255 / 16%);
+  /* depth: cards are white at this opacity over the page; glows are orange at AT MOST this opacity behind any text */
+  --lp-card-a: 0.035;
+  --lp-card-hover-a: 0.06;
+  --lp-glow-a: 0.16;
+  --lp-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --lp-overlap: clamp(48px, 8vw, 104px); /* how far the showpiece rises over the bottom of the hero */
+  /* the app's tokens, dark, so shared components (buttons, the language select, the copy button) look right here whatever theme the app is in */
+  --bg: var(--lp-bg);
+  --surface: #17181b;
+  --surface-2: #1f2023;
+  --text: #f5f5f5;
+  --text-2: #d4d4d8;
+  --muted: #a1a1aa;
+  --border: var(--lp-line);
+  --border-strong: rgb(255 255 255 / 20%);
+  --brand-h: #ffb04a;
+  --accent-text: #f7b24f;
+  --neutral-bg: rgb(255 255 255 / 8%);
+  color-scheme: dark;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   position: relative;
-  background: var(--bg);
+  overflow-x: clip;
+  background: var(--lp-bg);
   color: var(--text);
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 /* ───────────── Header (over the hero) ───────────── */
@@ -70,9 +110,6 @@
 
 /* ───────────── Hero ───────────── */
 .landing-hero {
-  --lp-bg: #0e0f11;
-  --lp-text: #ffffff;
-  --lp-text-2: #e4e4e7;
   /* the scrim behind the text block: its opacity is the weakest it ever is behind a letter */
   --lp-scrim: 0.8;
   position: relative;
@@ -99,6 +136,16 @@
 }
 .landing-hero .landing-bg[data-gl='ready'] {
   background: var(--lp-bg);
+}
+/* The bottom of the hero melts into the page, so the hero and the sections under it read as one surface (behind the text, above the animation). */
+.landing-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0 0;
+  height: clamp(96px, 16vw, 200px);
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--lp-bg));
 }
 .landing-hero-inner {
   width: 100%;
@@ -159,133 +206,119 @@
   --btn-bg: rgb(255 255 255 / 16%);
 }
 
-/* ───────────── Sections below the hero (theme tokens) ───────────── */
+/* ───────────── Under the hero ───────────── */
 .landing-main {
   flex: 1;
   outline: none;
 }
-.landing-section {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 48px 24px 0;
+.landing-below {
+  position: relative;
+  isolation: isolate;
 }
-.landing-section h2 {
-  margin: 0 0 var(--sp-5);
-  font-size: 20px;
-  letter-spacing: -0.02em;
+/* A very faint grid that fades out at the top and the bottom: depth without a picture. */
+.landing-below::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(90deg, rgb(255 255 255 / 3.2%) 1px, transparent 1px),
+    linear-gradient(180deg, rgb(255 255 255 / 3.2%) 1px, transparent 1px);
+  background-size: 64px 64px;
+  background-position: center top;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 280px, #000 calc(100% - 520px), transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 280px, #000 calc(100% - 520px), transparent 100%);
 }
-.landing-steps,
-.landing-features {
+/* The room the sections reserve while their chunk loads. */
+.lp-placeholder {
+  min-height: 80vh;
+}
+
+/* ───────────── Footer ───────────── */
+.lp-foot {
+  position: relative;
+  border-top: 1px solid var(--lp-line);
+  background: var(--lp-bg);
+}
+.lp-foot-inner {
   display: grid;
-  gap: var(--gap);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr);
+  gap: var(--sp-7) 64px;
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: 64px 24px 40px;
+}
+.lp-foot-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+.lp-foot-brand .brand {
+  color: var(--lp-text);
+}
+.lp-foot-brand p {
+  max-width: 34ch;
+  color: var(--lp-soft);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lp-foot-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-7);
+}
+.lp-foot-label {
+  margin-bottom: 16px;
+  color: var(--lp-dim);
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lp-foot-nav ul {
+  display: grid;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.landing-steps {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  counter-reset: step;
+.lp-foot-nav a {
+  color: var(--lp-text-2);
+  font-size: 15px;
 }
-.landing-steps li,
-.landing-features li {
-  padding: var(--card-pad);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+.lp-foot-nav a:hover {
+  color: var(--lp-accent-hi);
+  text-decoration: none;
 }
-.landing-steps li::before {
-  counter-increment: step;
-  content: counter(step);
-  display: block;
-  margin-bottom: var(--sp-3);
-  color: var(--accent-text);
-  font: 600 var(--font-sm) var(--mono);
+.lp-foot-copy {
+  grid-column: 1 / -1;
+  padding-top: 28px;
+  border-top: 1px solid var(--lp-line);
+  color: var(--lp-dim);
+  font-size: 13px;
 }
-.landing-features {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.landing-steps h3,
-.landing-features h3 {
-  margin: 0 0 var(--sp-2);
-  font-size: 14px;
-}
-.landing-steps p,
-.landing-features p {
-  margin: 0;
-  color: var(--text-2);
-  line-height: 1.55;
-}
-.landing-band {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--sp-5);
-  padding: var(--sp-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-.landing-band h2 {
-  margin-bottom: var(--sp-3);
-}
-.landing-band p {
-  margin: 0;
-  max-width: 62ch;
-  color: var(--text-2);
-  line-height: 1.55;
-}
-.landing-band-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-4);
-}
-.landing-closing {
-  padding-bottom: 56px;
-  text-align: center;
-}
-.landing-closing p {
-  margin: 0 auto;
-  max-width: 56ch;
-  color: var(--text-2);
-}
-.landing-closing .landing-actions {
-  justify-content: center;
+.lp-foot .lang-select select {
+  background-color: rgb(255 255 255 / 6%);
 }
 
-/* ───────────── Footer ───────────── */
-.landing-foot {
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-}
-.landing-foot-inner {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-4) var(--sp-6);
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: var(--sp-5) 24px;
-  font-size: var(--font-sm);
-}
-.landing-foot nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3) var(--sp-6);
-  margin-right: auto;
-}
-.landing-foot nav a {
-  color: var(--text-2);
-}
-.landing-foot small {
-  color: var(--muted);
-  font-size: var(--font-sm);
+/* ───────────── Motion ───────────── */
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ───────────── Responsive ───────────── */
 @media (max-width: 900px) {
-  .landing-steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .lp-foot-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
   }
 }
 @media (max-width: 640px) {
@@ -314,22 +347,16 @@
   .landing-actions .btn {
     flex: 1 1 100%;
   }
-  .landing-section {
-    padding: 36px 16px 0;
+  .lp-foot-inner {
+    padding: 48px 16px 32px;
   }
-  .landing-steps,
-  .landing-features {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .landing-band {
-    padding: var(--sp-5);
-  }
-  .landing-foot-inner {
-    padding: var(--sp-5) 16px;
+  .lp-foot-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 24px;
   }
 }
 
-/* Reduced motion: the page itself never animates (the background freezes on its own, see GradientASCII). */
+/* Reduced motion: no entrance, no movement (the background freezes on its own, see GradientASCII). */
 @media (prefers-reduced-motion: reduce) {
   .landing .btn {
     transition: none;

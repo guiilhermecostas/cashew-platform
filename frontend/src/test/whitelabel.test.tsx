@@ -325,10 +325,12 @@ describe('white-label guard: landing page (/welcome)', () => {
       mockApi(() => undefined);
       renderApp('/welcome');
       await screen.findByRole('heading', { level: 1 });
+      await screen.findByRole('heading', { level: 2, name: 'Try a payment in test mode' }); // the sections under the showpiece load as a second chunk
       expectClean('landing page', readable());
       cleanup();
       await renderAppIn('/welcome', 'pt-BR');
       await screen.findByRole('heading', { level: 1 });
+      await screen.findByRole('heading', { level: 2, name: 'Experimente um pagamento no modo de teste' });
       expectClean('landing page (pt-BR)', readable());
       expect(document.body.textContent).not.toMatch(/\b(sk|pk)_(test|live)_/);
     } finally {

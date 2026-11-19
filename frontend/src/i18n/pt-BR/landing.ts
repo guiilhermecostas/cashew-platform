@@ -56,5 +56,38 @@ const catalogue: Catalogue = {
     'Crie uma conta e rode todo o fluxo com pagamentos simulados. Nada é cobrado no modo de teste.',
   Footer: 'Rodapé',
   '© {year} Cash.ew': '© {year} Cash.ew',
+  'From one API call to a confirmed payment': 'De uma chamada à API a um pagamento confirmado',
+  'Your server talks to the API. Cash.ew takes care of the checkout, the card and the confirmation.':
+    'Seu servidor fala com a API. A Cash.ew cuida do checkout, do cartão e da confirmação.',
+  'Everything behind a payment, in one place': 'Tudo o que há por trás de um pagamento, em um só lugar',
+  'Cards and MB WAY, webhooks, a test mode, and the tools to run an account with a team.':
+    'Cartões e MB WAY, webhooks, modo de teste e as ferramentas para tocar uma conta com uma equipe.',
+  'Card details never pass through your server.': 'Os dados do cartão nunca passam pelo seu servidor.',
+  'You send the customer to the checkout address you get back.': 'Você envia o cliente ao endereço do checkout que recebe de volta.',
+  'A payment is final when our servers confirm it.': 'O pagamento só vale quando os nossos servidores o confirmam.',
+  Events: 'Eventos',
+  'Headers and body of a signed webhook': 'Cabeçalhos e corpo de um webhook assinado',
+  Portugal: 'Portugal',
+  'Test keys': 'Chaves de teste',
+  Roles: 'Funções',
+  'Live mode': 'Modo de produção',
+  Records: 'Registros',
+  'Start with one request': 'Comece com uma requisição',
+  'Test and live secret keys': 'Chaves secretas de teste e de produção',
+  'Safe retries with the Idempotency-Key header': 'Novas tentativas seguras com o cabeçalho Idempotency-Key',
+  'Signed webhooks with automatic retries': 'Webhooks assinados com novas tentativas automáticas',
+  'Language of the example': 'Linguagem do exemplo',
+  'Example code: {language}': 'Código de exemplo: {language}',
+  'A payment, from the API call to the hosted checkout': 'Um pagamento, da chamada à API ao checkout hospedado',
+  'Request that creates a payment session': 'Requisição que cria uma sessão de pagamento',
+  'Response with the address of the hosted checkout': 'Resposta com o endereço do checkout hospedado',
+  'Illustration of the hosted checkout of a shop called Example Shop: an order of €19.99 with the choice of Card, Apple Pay, Google Pay or MB WAY, and a Pay button.':
+    'Ilustração do checkout hospedado de uma loja chamada Example Shop: um pedido de €19,99 com a escolha entre Cartão, Apple Pay, Google Pay ou MB WAY e um botão Pagar.',
+  Illustration: 'Ilustração',
+  'Security code': 'Código de segurança',
+  'Card number': 'Número do cartão',
+  'Card and MB WAY payments through a hosted checkout and a simple API.':
+    'Pagamentos com cartão e MB WAY por meio de um checkout hospedado e de uma API simples.',
+  Product: 'Produto',
 };
 export default catalogue;

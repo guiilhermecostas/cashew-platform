@@ -1,0 +1,573 @@
+/* The sections under the showpiece: how it works (a timeline), what you get (a bento grid), for developers (tabbed code) and the closing call to action.
+   Palette: .landing in WelcomePage.css. Code windows, chips and tags: Showpiece.css. */
+.lp-sections {
+  position: relative;
+}
+.lp-section {
+  position: relative;
+  max-width: 1168px;
+  margin: 0 auto;
+  padding: clamp(80px, 11vw, 144px) 24px 0;
+}
+/* soft orange glows that sit behind the sections (never brighter than --lp-glow-a behind any text) */
+.lp-how::before,
+.lp-what::before,
+.lp-dev::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12% auto -12%;
+  height: 640px;
+  pointer-events: none;
+  background: radial-gradient(ellipse 50% 50% at 50% 0%, rgb(245 154 35 / 12%), transparent 70%);
+}
+.lp-what::before {
+  background: radial-gradient(ellipse 46% 50% at 12% 22%, rgb(245 154 35 / 13%), transparent 70%);
+}
+.lp-dev::before {
+  background: radial-gradient(ellipse 46% 50% at 90% 40%, rgb(234 179 8 / 9%), transparent 70%);
+}
+
+/* ───────────── Section heads ───────────── */
+.lp-head {
+  max-width: 720px;
+  margin-bottom: clamp(40px, 6vw, 72px);
+}
+.lp-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  color: var(--lp-accent);
+  font: 500 12px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lp-eyebrow::before {
+  content: '';
+  width: 32px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--lp-accent));
+}
+.lp-sections h2 {
+  margin: 0 0 20px;
+  color: var(--lp-text);
+  font-size: clamp(30px, 4.4vw, 52px);
+  font-weight: 620;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.lp-lead {
+  max-width: 58ch;
+  color: var(--lp-soft);
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.65;
+}
+.lp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+  margin-top: 32px;
+}
+.lp-sections .btn:not(.btn-primary) {
+  --btn-bg: rgb(255 255 255 / 6%);
+  --btn-fg: var(--lp-text);
+  --btn-bd: rgb(255 255 255 / 24%);
+  box-shadow: none;
+}
+.lp-sections .btn:not(.btn-primary):hover {
+  --btn-bg: rgb(255 255 255 / 13%);
+}
+.lp-points {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--lp-text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.lp-points li::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 2px;
+  margin-top: 10px;
+  border-radius: 1px;
+  background: var(--lp-accent);
+}
+
+/* ───────────── Entrance (progressive: see useReveal.ts) ───────────── */
+[data-reveal-state='pending'] .rv {
+  opacity: 0;
+}
+[data-reveal-state='in'] .rv {
+  animation: lp-rise 0.85s var(--lp-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+/* ───────────── How it works: the timeline ───────────── */
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-step {
+  position: relative;
+  padding-top: 36px;
+}
+/* the dot on the line */
+.lp-step::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lp-accent);
+  box-shadow:
+    0 0 0 5px rgb(245 154 35 / 16%),
+    0 0 22px 2px rgb(245 154 35 / 55%);
+}
+/* the line to the next step (it fades out after the last one) */
+.lp-step::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 24px;
+  right: -32px;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(245 154 35 / 80%), rgb(245 154 35 / 18%));
+  transform-origin: left center;
+}
+.lp-step:last-child::after {
+  right: 0;
+  background: linear-gradient(90deg, rgb(245 154 35 / 50%), transparent);
+}
+.lp-step-num {
+  display: block;
+  margin-bottom: 24px;
+  color: transparent;
+  -webkit-text-stroke: 1px rgb(245 154 35 / 80%);
+  font-size: clamp(56px, 6.4vw, 88px);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lp-step h3 {
+  margin: 0 0 12px;
+  color: var(--lp-text);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.lp-step p {
+  color: var(--lp-soft);
+  font-size: 15px;
+  line-height: 1.65;
+}
+[data-reveal-state='pending'] .lp-step::after {
+  transform: scaleX(0);
+}
+[data-reveal-state='in'] .lp-step::after {
+  animation: lp-draw 1s var(--lp-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 260ms + 250ms);
+}
+@keyframes lp-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes lp-draw-down {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* ───────────── What you get: the bento grid ───────────── */
+.lp-bento {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 28px;
+  border: 1px solid var(--lp-line);
+  border-radius: 22px;
+  background: rgb(255 255 255 / var(--lp-card-a));
+  transition:
+    transform 0.4s var(--lp-ease),
+    background-color 0.4s var(--lp-ease);
+}
+.lp-card > * {
+  position: relative;
+  z-index: 1;
+}
+.lp-card h3 {
+  margin: 8px 0 0;
+  color: var(--lp-text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.lp-card p:not(.lp-tag) {
+  color: var(--lp-soft);
+  font-size: 15px;
+  line-height: 1.65;
+}
+/* the border glow follows the pointer (--mx, --my are set by LandingSections.tsx), and a faint spotlight lights the surface */
+.lp-card::before,
+.lp-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s var(--lp-ease);
+}
+.lp-card::before {
+  padding: 1px;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 0%),
+    rgb(245 154 35 / 85%),
+    rgb(234 179 8 / 30%) 40%,
+    transparent 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.lp-card::after {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(245 154 35 / 9%), transparent 65%);
+}
+.lp-card:hover,
+.lp-card:focus-within {
+  transform: translateY(-3px);
+  background-color: rgb(255 255 255 / var(--lp-card-hover-a));
+}
+.lp-card:hover::before,
+.lp-card:hover::after,
+.lp-card:focus-within::before,
+.lp-card:focus-within::after {
+  opacity: 1;
+}
+.lp-card--checkout {
+  grid-column: span 2;
+  grid-row: span 2;
+  justify-content: flex-start;
+  padding: 36px;
+  background:
+    radial-gradient(ellipse 90% 70% at 100% 100%, rgb(245 154 35 / var(--lp-glow-a)), transparent 70%), rgb(255 255 255 / var(--lp-card-a));
+}
+.lp-card--checkout h3 {
+  font-size: clamp(26px, 3vw, 34px);
+  letter-spacing: -0.035em;
+}
+.lp-card--checkout p:not(.lp-tag) {
+  max-width: 44ch;
+  font-size: 16px;
+}
+.lp-card--checkout .lp-chips {
+  margin-top: 8px;
+}
+.lp-card--checkout .lp-points {
+  margin-top: auto;
+  padding-top: 28px;
+}
+.lp-card--webhooks {
+  grid-column: span 2;
+}
+/* the address the checkout is reached at, as the API returns it (code: not translated) */
+.lp-card .lp-url {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: var(--lp-bg-deep);
+  color: var(--lp-warm);
+  font: 400 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.lp-card .lp-url span {
+  margin-right: 8px;
+  color: var(--lp-accent);
+}
+.lp-card .lp-chips {
+  margin-top: 4px;
+}
+.lp-snippet {
+  margin-top: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: var(--lp-bg-deep);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* ───────────── For developers ───────────── */
+.lp-dev-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: clamp(32px, 6vw, 80px);
+  align-items: center;
+}
+.lp-dev-copy .lp-lead {
+  max-width: 46ch;
+}
+.lp-tabs .lp-window-bar {
+  min-height: 52px;
+  padding: 0 10px 0 8px;
+}
+.lp-tablist {
+  display: flex;
+  gap: 4px;
+}
+.lp-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--lp-dim);
+  font: 500 13px/1 var(--mono);
+  cursor: pointer;
+  transition:
+    color 0.2s var(--lp-ease),
+    background-color 0.2s var(--lp-ease);
+}
+.lp-tab:hover {
+  color: var(--lp-text);
+}
+.lp-tab[aria-selected='true'] {
+  border-color: var(--lp-line-strong);
+  background: rgb(255 255 255 / 8%);
+  color: var(--lp-text);
+}
+.lp-tab:focus-visible {
+  outline: 2px solid var(--lp-accent);
+  outline-offset: 1px;
+}
+.lp-copy {
+  display: inline-flex;
+}
+.lp-copy .btn {
+  --btn-fg: var(--lp-text-2);
+}
+.lp-tabs pre {
+  height: 460px; /* both tabs are as tall as each other: switching never moves the page */
+}
+
+/* ───────────── Closing call to action ───────────── */
+.lp-cta {
+  padding-bottom: clamp(80px, 11vw, 144px);
+}
+/* two glows peek out from behind the band, so the glass has light to bend at its edges */
+.lp-cta-glow {
+  position: absolute;
+  z-index: -1;
+  inset: 14% -2% 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 36% 62% at 20% 62%, rgb(245 154 35 / 38%), transparent 72%),
+    radial-gradient(ellipse 32% 58% at 82% 36%, rgb(234 179 8 / 28%), transparent 72%);
+}
+.lp-cta-glass {
+  --lp-cta-fallback-tint: 0.5;
+  border: 1px solid var(--lp-line-strong);
+}
+.lp-cta .glass-surface--fallback {
+  background: rgb(14 15 17 / var(--lp-cta-fallback-tint));
+  /* a lighter blur than the default: nothing sharp sits behind the band and a wide, strong blur costs frames while scrolling */
+  -webkit-backdrop-filter: blur(6px) saturate(1.3);
+  backdrop-filter: blur(6px) saturate(1.3);
+}
+.lp-cta .glass-surface__content {
+  padding: 0;
+}
+.lp-cta-inner {
+  width: 100%;
+  padding: clamp(48px, 7vw, 88px) clamp(24px, 6vw, 80px);
+  text-align: center;
+}
+.lp-cta-inner h2 {
+  margin: 0 auto 20px;
+  max-width: 18ch;
+}
+.lp-cta-inner p:not(.lp-tag) {
+  max-width: 52ch;
+  margin: 0 auto;
+  color: var(--lp-text-2);
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.65;
+}
+.lp-cta-inner .lp-actions {
+  justify-content: center;
+}
+/* the primary call to action: a slow sheen moves across the orange */
+.lp-btn-glow {
+  background-image: linear-gradient(100deg, #f59a23 0%, #ffc15e 48%, #f59a23 96%);
+  background-size: 220% 100%;
+  background-position: 0% 0;
+  box-shadow: 0 10px 32px -8px rgb(245 154 35 / 65%);
+  animation: lp-sheen 5s ease-in-out infinite alternate;
+}
+@keyframes lp-sheen {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+/* ───────────── Responsive ───────────── */
+@media (max-width: 1000px) {
+  .lp-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lp-card--checkout,
+  .lp-card--webhooks {
+    grid-column: span 2;
+  }
+  .lp-card--checkout {
+    grid-row: auto;
+  }
+  .lp-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 56px 32px;
+  }
+  .lp-step:nth-child(2)::after {
+    right: 0;
+    background: linear-gradient(90deg, rgb(245 154 35 / 50%), transparent);
+  }
+  .lp-dev-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-dev-copy .lp-lead {
+    max-width: 58ch;
+  }
+}
+@media (max-width: 640px) {
+  .lp-section {
+    padding-inline: 16px;
+  }
+  .lp-bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-card,
+  .lp-card--checkout {
+    padding: 24px;
+  }
+  .lp-card--checkout,
+  .lp-card--webhooks {
+    grid-column: auto;
+  }
+  /* the timeline turns vertical: the line runs down from each dot */
+  .lp-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .lp-step {
+    padding: 0 0 44px 40px;
+  }
+  .lp-step:last-child {
+    padding-bottom: 0;
+  }
+  .lp-step::before {
+    top: 12px;
+  }
+  .lp-step::after,
+  .lp-step:nth-child(2)::after {
+    top: 30px;
+    bottom: -6px;
+    left: 4px;
+    right: auto;
+    width: 1px;
+    height: auto;
+    background: linear-gradient(180deg, rgb(245 154 35 / 80%), rgb(245 154 35 / 18%));
+    transform-origin: center top;
+  }
+  .lp-step:last-child::after {
+    display: none;
+  }
+  .lp-step-num {
+    margin-bottom: 12px;
+    font-size: 48px;
+  }
+  [data-reveal-state='pending'] .lp-step::after {
+    transform: scaleY(0);
+  }
+  [data-reveal-state='in'] .lp-step::after {
+    animation-name: lp-draw-down;
+    animation-delay: calc(var(--i, 0) * 200ms + 200ms);
+  }
+  .lp-actions .btn {
+    flex: 1 1 100%;
+  }
+  .lp-tabs pre {
+    height: 380px;
+  }
+  .lp-cta-inner {
+    padding: 48px 20px;
+  }
+}
+
+/* ───────────── Reduced motion: content is there at once, nothing moves ───────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal-state] .rv,
+  [data-reveal-state] .lp-step::after,
+  .lp-btn-glow {
+    animation: none !important;
+  }
+  [data-reveal-state='pending'] .rv {
+    opacity: 1;
+  }
+  [data-reveal-state='pending'] .lp-step::after {
+    transform: none;
+  }
+  .lp-card,
+  .lp-tab {
+    transition: none;
+  }
+  .lp-card:hover,
+  .lp-card:focus-within {
+    transform: none;
+  }
+}
+@media print {
+  [data-reveal-state='pending'] .rv {
+    opacity: 1;
+  }
+}
