@@ -5,13 +5,10 @@ const catalogue: Catalogue = {
   'Cash.ew · Accept card and MB WAY payments': 'Cash.ew · Receba pagamentos com cartão e MB WAY',
   'Accept card payments, with Apple Pay and Google Pay, and MB WAY through a hosted checkout and a simple API. Test mode, signed webhooks and payouts in USDT.':
     'Receba pagamentos com cartão, com Apple Pay e Google Pay, e com MB WAY por meio de um checkout hospedado e de uma API simples. Modo de teste, webhooks assinados e saques em USDT.',
-  'Payments for your business': 'Pagamentos para o seu negócio',
   'Accept card and MB WAY payments with one integration': 'Receba pagamentos com cartão e MB WAY com uma única integração',
   'Create a payment from your server and send your customer to a hosted checkout that takes cards, with Apple Pay and Google Pay, and MB WAY. You read the result through a simple API or a signed webhook.':
     'Crie o pagamento no seu servidor e envie o cliente para um checkout hospedado que aceita cartões, com Apple Pay e Google Pay, e MB WAY. Você lê o resultado por uma API simples ou por um webhook assinado.',
   'Read the documentation': 'Ler a documentação',
-  'Test mode is open as soon as you sign up. Live mode opens after your identity is verified.':
-    'O modo de teste fica disponível assim que você cria a conta. O modo de produção é liberado depois que sua identidade for verificada.',
   'How it works': 'Como funciona',
   'Create a payment': 'Crie um pagamento',
   'Your server calls the API with the amount, the currency and your secret key, and gets back the address of a hosted checkout.':

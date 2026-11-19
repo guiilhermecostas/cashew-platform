@@ -123,7 +123,6 @@ export default function WelcomePage() {
           />
           <div className="landing-hero-inner">
             <div className="landing-copy">
-              <p className="landing-eyebrow">{t('Payments for your business')}</p>
               <h1 id="landing-title">{t('Accept card and MB WAY payments with one integration')}</h1>
               <p className="landing-lead">
                 {t(
@@ -138,9 +137,6 @@ export default function WelcomePage() {
                   {t('Read the documentation')}
                 </a>
               </div>
-              <p className="landing-note">
-                {t('Test mode is open as soon as you sign up. Live mode opens after your identity is verified.')}
-              </p>
             </div>
           </div>
         </section>

@@ -44,8 +44,7 @@ describe('landing hero contrast (WCAG AA)', () => {
     const behind = over(Number(token('lp-scrim')), BASE, worst);
     it.each([
       ['headline', 'lp-text', 4.5],
-      ['lead paragraph and note', 'lp-text-2', 4.5],
-      ['eyebrow (orange, small)', 'lp-accent', 4.5],
+      ['lead paragraph', 'lp-text-2', 4.5],
     ])('%s (--%s) is at least %d:1', (_label, name, min) => {
       expect(ratio(hex(token(name)), behind)).toBeGreaterThanOrEqual(min as number);
     });

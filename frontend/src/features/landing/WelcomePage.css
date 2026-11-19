@@ -67,7 +67,6 @@
   --lp-bg: #0e0f11;
   --lp-text: #ffffff;
   --lp-text-2: #e4e4e7;
-  --lp-accent: #f9a63a;
   /* the scrim behind the text block: its opacity is the weakest it ever is behind a letter */
   --lp-scrim: 0.8;
   position: relative;
@@ -121,14 +120,6 @@
   background: rgb(14 15 17 / var(--lp-scrim));
   box-shadow: 0 0 72px 44px rgb(14 15 17 / var(--lp-scrim));
 }
-.landing-eyebrow {
-  margin: 0 0 var(--sp-4);
-  color: var(--lp-accent);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
 .landing-copy h1 {
   margin: 0;
   font-size: clamp(28px, 4.6vw, 44px);
@@ -150,11 +141,6 @@
   justify-content: center;
   gap: var(--sp-4);
   margin-top: var(--sp-6);
-}
-.landing-note {
-  margin: var(--sp-5) 0 0;
-  color: var(--lp-text-2);
-  font-size: var(--font-sm);
 }
 /* buttons on the dark hero: the primary keeps the orange fill; the other one is an outline */
 .landing-hero .btn:not(.btn-primary) {
