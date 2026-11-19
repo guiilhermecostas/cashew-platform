@@ -99,12 +99,16 @@
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 96px 24px 64px;
+  /* The header bar sits over the top of the hero: more room above than below puts the text in the middle of what is left under the bar. */
+  padding: 96px 24px 34px;
 }
+/* The text block is centred in the hero (horizontally by the auto margins and the centred text, vertically by the flex box of the hero). */
 .landing-copy {
   position: relative;
   z-index: 0;
-  max-width: 600px;
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
 }
 /* A soft dark panel behind the text only: flat where the letters are, fading out beyond them, so the animation stays visible around it. */
 .landing-copy::before {
@@ -134,7 +138,7 @@
   text-wrap: balance;
 }
 .landing-lead {
-  margin: var(--sp-5) 0 0;
+  margin: var(--sp-5) auto 0;
   max-width: 54ch;
   color: var(--lp-text-2);
   font-size: 16px;
@@ -143,6 +147,7 @@
 .landing-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--sp-4);
   margin-top: var(--sp-6);
 }
