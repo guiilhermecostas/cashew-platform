@@ -146,7 +146,8 @@ describe('StripeGateway and SandboxGateway', () => {
     expect(a).toEqual(b);
     const call = fake.created[0]!;
     expect(call.options).toEqual({ idempotencyKey: 'cashew_pi_pay_abc' });
-    expect(call.params).toMatchObject({ amount: 1_234, currency: 'eur', payment_method_types: ['card'], description: 'Order 7' });
+    expect(call.params).toMatchObject({ amount: 1_234, currency: 'eur', description: 'Order 7' });
+    expect(call.params).not.toHaveProperty('payment_method_types');
     expect(call.params.metadata).toMatchObject({
       cashew_payment_id: 'pay_abc',
       cashew_account_id: 'acct_1',

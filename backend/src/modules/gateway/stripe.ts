@@ -18,7 +18,6 @@ export interface StripeApi {
       params: {
         amount: number;
         currency: string;
-        payment_method_types: string[];
         description?: string;
         metadata: Record<string, string>;
       },
@@ -100,7 +99,7 @@ export class StripeGateway implements PaymentGateway {
         {
           amount: i.amount,
           currency: i.currency.toLowerCase(),
-          payment_method_types: ['card'],
+          // Stripe resolves payment methods from the account's Dashboard settings.
           ...(i.description ? { description: i.description } : {}),
           metadata,
         },
