@@ -93,7 +93,8 @@ created by the sandbox gateway in test mode; anything else answers `404`.
    STRIPE_TEST_PUBLISHABLE_KEY=pk_test_…
    STRIPE_TEST_WEBHOOK_SECRET=whsec_…
    ```
-5. For live: repeat in live mode with `https://<your-api-host>/webhooks/stripe/live` and `STRIPE_LIVE_*`, **only after** the
+5. In [Stripe Dashboard → Payment methods](https://dashboard.stripe.com/settings/payment_methods), enable Cards in the configuration used by Cash.ew. Stripe uses these settings for the Payment Element. Keep methods outside the Cash.ew card flow disabled in that configuration, separately for test and live.
+6. For live: repeat in live mode with `https://<your-api-host>/webhooks/stripe/live` and `STRIPE_LIVE_*`, **only after** the
    "Before production" items below.
 
 The API logs which gateway each mode uses at boot, with masked keys (`sk_test_…ab12`). Without any Stripe variable everything still
@@ -193,7 +194,7 @@ All state changes (webhook, sandbox confirmation, expiry, refunds) go through `a
 
 ## Apple Pay and Google Pay (wallets)
 
-They are **card payments made with a wallet**, so nothing changes for merchants or for the money: the hosted checkout's card form (Stripe's Payment Element, `frontend/src/features/checkout/StripeForm.tsx`) offers them with `wallets: { applePay: 'auto', googlePay: 'auto' }`, the same PaymentIntent (`payment_method_types: ['card']`) is confirmed, and the same webhook books the sale (recorded as a card payment with its network; fees are the card fees). Stripe shows a wallet only where the customer's browser and wallet support it (Apple Pay: Safari / iOS with a card in Wallet; Google Pay: Chrome / Android with a saved card), so an unsupported device simply sees the card form.
+They are **card payments made with a wallet**, so nothing changes for merchants or for the money: the hosted checkout's card form (Stripe's Payment Element, `frontend/src/features/checkout/StripeForm.tsx`) offers them with `wallets: { applePay: 'auto', googlePay: 'auto' }`, the same PaymentIntent (using the Stripe account's payment-method settings) is confirmed, and the same webhook books the sale (recorded as a card payment with its network; fees are the card fees). Stripe shows a wallet only where the customer's browser and wallet support it (Apple Pay: Safari / iOS with a card in Wallet; Google Pay: Chrome / Android with a saved card), so an unsupported device simply sees the card form.
 
 What the platform must have (a one-time set-up by the platform owner, not by merchants):
 
