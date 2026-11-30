@@ -8,6 +8,7 @@
  *   [[button: Label | https://…]]  → ONE call-to-action button (alone on its line)
  *   {{first_name}}        → the recipient's first name ("there" when unknown)
  */
+import { BRAND } from './brand.js';
 export const CAMPAIGN_BODY_MAX = 8000;
 
 export type Inline =
@@ -112,7 +113,7 @@ const inlineHtml = (xs: Inline[], v: RenderVars): string =>
       if (x.t === 'bold') return `<strong>${inlineHtml(x.c, v)}</strong>`;
       if (x.t === 'italic') return `<em>${inlineHtml(x.c, v)}</em>`;
       if (x.t === 'var') return escapeHtml(nameOf(v));
-      return `<a href="${escapeHtml(x.url)}" style="color:#c2410c;" rel="noopener noreferrer">${escapeHtml(x.label)}</a>`;
+      return `<a href="${escapeHtml(x.url)}" style="color:${BRAND.textOnLight};" rel="noopener noreferrer">${escapeHtml(x.label)}</a>`;
     })
     .join('');
 
@@ -133,7 +134,7 @@ export function renderCampaignBodyHtml(blocks: Block[], v: RenderVars = {}): str
       if (b.t === 'p') return `<p style="margin:0 0 16px;color:#262626;">${inlineHtml(b.c, v)}</p>`;
       if (b.t === 'ul')
         return `<ul style="margin:0 0 16px;padding-left:20px;color:#262626;">${b.items.map((i) => `<li style="margin:0 0 6px;">${inlineHtml(i, v)}</li>`).join('')}</ul>`;
-      return `<p style="margin:0 0 20px;"><a href="${escapeHtml(b.url)}" rel="noopener noreferrer" style="display:inline-block;background:#f59a23;color:#ffffff;text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">${escapeHtml(b.label)}</a></p>`;
+      return `<p style="margin:0 0 20px;"><a href="${escapeHtml(b.url)}" rel="noopener noreferrer" style="display:inline-block;background:${BRAND.fill};color:${BRAND.onFill};text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">${escapeHtml(b.label)}</a></p>`;
     })
     .join('\n      ');
 }

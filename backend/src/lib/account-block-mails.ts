@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL } from '@cashew/shared';
+import { BRAND, SUPPORT_EMAIL } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -9,7 +9,7 @@ import type { MailMessage } from './mailer.js';
 const sign = '\n\n— The Cash.ew team';
 const p = (html: string, extra = '') => `<p style="margin:0 0 ${extra || '12px'};color:#525252;">${html}</p>`;
 const h = (t: string) => `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">${esc(t)}</p>`;
-const support = `<a href="mailto:${SUPPORT_EMAIL}" style="color:#c2410c;">${SUPPORT_EMAIL}</a>`;
+const support = `<a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.textOnLight};">${SUPPORT_EMAIL}</a>`;
 
 export const accountBlockedMail = (to: string, name: string, origin: string): MailMessage => ({
   kind: 'account_blocked',

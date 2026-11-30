@@ -11,7 +11,7 @@
   --tk-str: #a7d8ae;
   --tk-key: #ffd7a0;
   --tk-num: #f2c879;
-  --tk-kw: #f59a23;
+  --tk-kw: #ff8a5b; /* the brand orange, light enough for the dark code panel */
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4) var(--sp-6);

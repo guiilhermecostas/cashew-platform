@@ -107,8 +107,8 @@ describe('the dark surfaces (the calculator and the footer)', () => {
 });
 
 describe('the feature cards (inline colours of landing-sections.css)', () => {
-  const base = hex('#2a221a'); // the darker end of the card gradient
-  const glow = over(0.38, hex('#f59a23'), base); // the brightest point of the orange glow
+  const base = hex('#2c1a12'); // the darker end of the card gradient
+  const glow = over(0.4, hex('#f25a1d'), base); // the brightest point of the orange glow
   const box = over(0.08, WHITE, glow); // a translucent box on top of it
   const tag = over(0.12, WHITE, glow);
   it.each([
@@ -117,15 +117,15 @@ describe('the feature cards (inline colours of landing-sections.css)', () => {
     ['soft white mono text in a box', hex('#f1ede8'), box],
     ['white on a neutral tag', WHITE, tag],
     ['green tag: #dcfce7 on #14532d', hex('#dcfce7'), hex('#14532d')],
-    ['amber tag: #fde7c4 on #78350f', hex('#fde7c4'), hex('#78350f')],
+    ['warm tag: #ffe3d2 on #7a2c0c', hex('#ffe3d2'), hex('#7a2c0c')],
     ['the chip: ink on the soft orange', T('lp-ink'), T('lp-accent-soft')],
   ])('%s', (_label, fg, bg) => expect(ratio(fg, bg)).toBeGreaterThanOrEqual(AA));
 });
 
 describe('the phone with the chat', () => {
-  const screen = hex('#1c1a18');
+  const screen = hex('#1f130d');
   it.each([
-    ['message on its bubble', WHITE, hex('#2f2c29')],
+    ['message on its bubble', WHITE, hex('#34211a')],
     ['reply on the screen', hex('#e7e2dc'), screen],
     ['status bar on the screen', WHITE, screen],
   ])('%s', (_label, fg, bg) => expect(ratio(fg, bg)).toBeGreaterThanOrEqual(AA));
@@ -133,10 +133,10 @@ describe('the phone with the chat', () => {
 
 describe('the final call', () => {
   it('ink text sits on every point of the gradient; the orange words of the heading sit in its light upper half (the bottom is only the picture)', () => {
-    for (const bg of ['#ffffff', '#fff7ea', '#ffe9c7'] as const) {
+    for (const bg of ['#ffffff', '#fff5ef', '#ffe4d6'] as const) {
       expect(ratio(T('lp-ink'), hex(bg))).toBeGreaterThanOrEqual(AA);
       expect(ratio(T('lp-ink-2'), hex(bg))).toBeGreaterThanOrEqual(AA);
     }
-    for (const bg of ['#ffffff', '#fff7ea'] as const) expect(ratio(T('lp-accent-text'), hex(bg))).toBeGreaterThanOrEqual(AA);
+    for (const bg of ['#ffffff', '#fff5ef'] as const) expect(ratio(T('lp-accent-text'), hex(bg))).toBeGreaterThanOrEqual(AA);
   });
 });

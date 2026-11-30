@@ -1,4 +1,4 @@
-import { PAYOUT_REQUEST_TTL_MINUTES } from '@cashew/shared';
+import { BRAND, PAYOUT_REQUEST_TTL_MINUTES } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -45,7 +45,7 @@ export const payoutAccountCodeMail = (
         ['Wallet', info.label],
         ['Requested', utc(at)],
       ])}
-      <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
+      <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:${BRAND.soft};border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
       ${p(`The code expires in ${PAYOUT_REQUEST_TTL_MINUTES} minutes and works once.`)}
       ${p('<b>If this was not you</b>, do not share the code and change your password right away: someone may be trying to redirect your withdrawals.', '0')}`,
   ),

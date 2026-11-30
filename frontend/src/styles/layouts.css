@@ -203,9 +203,9 @@
   text-decoration: none;
 }
 .side-brand img {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   flex: none;
   object-fit: contain;
 }
@@ -287,7 +287,7 @@
 }
 .nav-link.on,
 .nav-link.on:hover {
-  background: var(--brand);
+  background: var(--brand-deep); /* white text: the deeper orange keeps it AA */
   color: #fff;
   font-weight: 600;
 }

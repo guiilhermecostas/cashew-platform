@@ -1,3 +1,4 @@
+import { BRAND } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -10,7 +11,7 @@ const sign = '\n\n— Equipe Cash.ew\nSe você não pediu isto, ignore este e-ma
 const p = (html: string, extra = '') => `<p style="margin:0 0 ${extra || '12px'};color:#525252;">${html}</p>`;
 const h = (t: string) => `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">${esc(t)}</p>`;
 const button = (href: string, label: string) =>
-  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:#f59a23;border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
+  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:${BRAND.fill};border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
 
 export const FACE_MAIL_FOOTER =
   'A Cash.ew nunca pedirá sua senha, o número completo do cartão ou um código por telefone, chat ou e-mail.<br>Você recebeu esta mensagem porque este endereço foi usado em uma verificação de identidade na Cash.ew.';

@@ -13,8 +13,8 @@ function Line() {
     <svg viewBox="0 0 300 120" preserveAspectRatio="none" role="presentation">
       <defs>
         <linearGradient id="dm-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#f59a23" stopOpacity="0.28" />
-          <stop offset="1" stopColor="#f59a23" stopOpacity="0" />
+          <stop offset="0" stopColor="#f25a1d" stopOpacity="0.28" />
+          <stop offset="1" stopColor="#f25a1d" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[20, 55, 90].map((y) => (
@@ -24,7 +24,7 @@ function Line() {
       <path
         d="M0 96 40 88 80 92 120 70 160 74 200 48 240 54 300 22"
         fill="none"
-        stroke="#f59a23"
+        stroke="#f25a1d"
         strokeWidth="2.5"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -40,7 +40,7 @@ function Bars() {
         <path key={y} d={`M0 ${y}H300`} stroke="#e7e2dc" strokeWidth="1" />
       ))}
       {h.map((v, i) => (
-        <rect key={i} x={14 + i * 41} y={120 - v} width="24" height={v} rx="4" fill={i === h.length - 1 ? '#f59a23' : '#fbd49b'} />
+        <rect key={i} x={14 + i * 41} y={120 - v} width="24" height={v} rx="4" fill={i === h.length - 1 ? '#f25a1d' : '#f9bda3'} />
       ))}
     </svg>
   );

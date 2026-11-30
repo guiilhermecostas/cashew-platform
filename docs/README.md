@@ -25,6 +25,7 @@
 | [payments.md](payments.md)                                       | Card payments through Stripe, the sandbox gateway, USDT withdrawals                                                                     |
 | [webhooks.md](webhooks.md)                                       | Merchant webhooks: events, signature, retries                                                                                           |
 | [kpi.md](kpi.md)                                                 | KPI dashboard definitions                                                                                                               |
+| [brand.md](brand.md)                                             | **Logo and colours**: the palette taken from the logo, where each colour is used, the AA checks, how to change it                       |
 | [geo-locale.md](geo-locale.md)                                   | **Language by country** (first visit at the front door): the rule, the two sources, privacy, how to refresh the Brazilian address table |
 | [landing.md](landing.md)                                         | **Landing page** (`/welcome`, and `/` for guests): routes, structure, the calculator, tokens, contrast, robots.txt                      |
 | [developer-portal.md](developer-portal.md)                       | The Developers page, documentation content and the example project                                                                      |

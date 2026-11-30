@@ -1,4 +1,4 @@
-import { INVITE_TTL_HOURS, PERMISSION_META, isFullAccess, type StaffPermission } from '@cashew/shared';
+import { BRAND, INVITE_TTL_HOURS, PERMISSION_META, isFullAccess, type StaffPermission } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -35,7 +35,7 @@ export const staffInviteMail = (
       ${p(`<b>${esc(d.inviterName)}</b> invited you to the Cash.ew staff console. You will be able to:`, '8px')}
       ${list(lines)}
       ${p('Accepting takes two minutes: you choose a password and set up an authenticator app on your phone.', '16px')}
-      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:#f59a23;border-radius:8px;"><a href="${esc(d.link)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">Accept the invitation</a></td></tr></table>
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:${BRAND.fill};border-radius:8px;"><a href="${esc(d.link)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">Accept the invitation</a></td></tr></table>
       ${p(`The link works once and expires in ${INVITE_TTL_HOURS} hours (${esc(when)}). If you did not expect this invitation, ignore this message: nothing happens until the link is used.`, '0')}`,
     ),
     links: [d.link],

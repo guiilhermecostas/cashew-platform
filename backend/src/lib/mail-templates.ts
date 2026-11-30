@@ -1,4 +1,4 @@
-import { SIGNUP_CODE_TTL_MINUTES } from '@cashew/shared';
+import { BRAND, SIGNUP_CODE_TTL_MINUTES } from '@cashew/shared';
 import type { MailMessage } from './mailer.js';
 
 const sign = '\n\n— The Cash.ew team\nIf you did not expect this email, you can ignore it.';
@@ -51,7 +51,7 @@ export function shell(origin: string, title: string, body: string, opts: { lang?
     <tr><td style="padding:0 0 20px 4px;">
       <table role="presentation" cellspacing="0" cellpadding="0"><tr>
         <td style="vertical-align:middle;"><img src="${esc(logo)}" width="32" height="32" alt="" style="display:block;border:0;"></td>
-        <td style="vertical-align:middle;padding-left:10px;font:700 20px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;letter-spacing:-0.02em;">Cash<span style="color:#f59a23;">.</span>ew</td>
+        <td style="vertical-align:middle;padding-left:10px;font:700 20px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;letter-spacing:-0.02em;">Cash<span style="color:${BRAND.fill};">.</span>ew</td>
       </tr></table>
     </td></tr>
     <tr><td style="background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px 28px 24px;font:400 15px/1.55 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#262626;">
@@ -80,7 +80,7 @@ export const signupCodeMail = (to: string, _name: string, code: string, origin: 
     'Your Cash.ew verification code',
     `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">Verify your email</p>
       <p style="margin:0 0 20px;">Hi, enter this code in the sign-up window to create your Cash.ew account.</p>
-      <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
+      <p style="margin:0 0 20px;text-align:center;"><span style="display:inline-block;background:${BRAND.soft};border:1px solid #fed7aa;border-radius:10px;padding:14px 22px;font:700 32px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0.28em;color:#171717;">${esc(code)}</span></p>
       <p style="margin:0 0 12px;color:#525252;">The code expires in ${SIGNUP_CODE_TTL_MINUTES} minutes and works once.</p>
       <p style="margin:0;color:#525252;">Never share this code. If you did not try to sign up, you can safely ignore this email — no account was created.</p>`,
   ),
@@ -101,8 +101,8 @@ export const accountExistsMail = (to: string, name: string, origin: string): Mai
       'You already have a Cash.ew account',
       `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">You already have an account</p>
       <p style="margin:0 0 16px;">Hi ${esc(name)}, someone tried to sign up for Cash.ew with this email address.</p>
-      <p style="margin:0 0 20px;"><a href="${esc(login)}" style="display:inline-block;background:#f59a23;color:#ffffff;text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">Sign in</a></p>
-      <p style="margin:0;color:#525252;">Forgot your password? <a href="${esc(reset)}" style="color:#c2410c;">Reset it here</a>. If this was not you, nothing changed and no action is needed.</p>`,
+      <p style="margin:0 0 20px;"><a href="${esc(login)}" style="display:inline-block;background:${BRAND.fill};color:${BRAND.onFill};text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">Sign in</a></p>
+      <p style="margin:0;color:#525252;">Forgot your password? <a href="${esc(reset)}" style="color:${BRAND.textOnLight};">Reset it here</a>. If this was not you, nothing changed and no action is needed.</p>`,
     ),
   };
 };
@@ -120,7 +120,7 @@ export function htmlFromText(origin: string, title: string, text: string, links:
   const body = paragraphs
     .map((para) => {
       if (links.includes(para) && /^https?:\/\//.test(para))
-        return `<p style="margin:0 0 20px;"><a href="${esc(para)}" style="display:inline-block;background:#f59a23;color:#ffffff;text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">Open Cash.ew</a></p><p style="margin:0 0 16px;font-size:12px;color:#737373;word-break:break-all;">${esc(para)}</p>`;
+        return `<p style="margin:0 0 20px;"><a href="${esc(para)}" style="display:inline-block;background:${BRAND.fill};color:${BRAND.onFill};text-decoration:none;font-weight:600;border-radius:8px;padding:10px 18px;">Open Cash.ew</a></p><p style="margin:0 0 16px;font-size:12px;color:#737373;word-break:break-all;">${esc(para)}</p>`;
       return `<p style="margin:0 0 16px;color:#262626;">${esc(para).replace(/\n/g, '<br>')}</p>`;
     })
     .join('\n      ');

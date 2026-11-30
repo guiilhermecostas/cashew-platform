@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CardBrand, PaymentMethod } from '@cashew/shared';
 import { METHOD_LABEL } from './meta';
+import { BRAND } from '@cashew/shared';
 
 /**
  * Small payment-method marks drawn as inline SVG (no external assets, CSP-safe). They are simplified, recognisable
@@ -16,7 +17,7 @@ const GLYPHS: Record<PaymentMethod, ReactNode> = {
   card: (
     <g fill="none" style={{ stroke: 'var(--mlogo-ink, #404040)' }} strokeWidth="1.4" strokeLinecap="round">
       <rect x="9" y="6.5" width="22" height="13" rx="2.4" />
-      <path d="M9 10.6h22" strokeWidth="2.6" stroke="#f59a23" />
+      <path d="M9 10.6h22" strokeWidth="2.6" stroke={BRAND.fill} />
       <path d="M12.5 15.8h5" />
     </g>
   ),

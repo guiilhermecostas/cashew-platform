@@ -1,4 +1,4 @@
-import { formatMoney, type Currency, type Mode } from '@cashew/shared';
+import { BRAND, formatMoney, type Currency, type Mode } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -10,7 +10,7 @@ const p = (html: string, extra = '') => `<p style="margin:0 0 ${extra || '12px'}
 const h = (t: string) => `<p style="margin:0 0 6px;font-size:18px;font-weight:600;color:#171717;">${esc(t)}</p>`;
 const when = (iso: string) => iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 const button = (href: string, label: string) =>
-  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:#f59a23;border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
+  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:${BRAND.fill};border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
 const test = (mode: Mode) => (mode === 'test' ? ' (test mode)' : '');
 
 export const chargebackOpenedMail = (

@@ -8,6 +8,7 @@ import { makeQueryClient } from '../../app/providers';
 import { mockApi, renderApp } from '../../test/helpers';
 import CompletePage from './CompletePage';
 import { checkoutState, failureMessage, safeReturnUrl } from './api';
+import { BRAND } from '@cashew/shared';
 
 vi.setConfig({ testTimeout: 20000 });
 configure({ asyncUtilTimeout: 6000 });
@@ -188,7 +189,7 @@ describe('Stripe payment form', () => {
     expect(stripe.loadStripe).toHaveBeenCalledWith('pk_test_unique_key');
     const opts = stripe.elementsProps.at(-1) as { clientSecret: string; appearance: { variables: Record<string, string> } };
     expect(opts.clientSecret).toBe('pi_x_secret_y');
-    expect(opts.appearance.variables.colorPrimary).toBe('#f59a23');
+    expect(opts.appearance.variables.colorPrimary).toBe(BRAND.fill);
     expect(opts.appearance.variables.borderRadius).toBe('8px');
     await user.click(pay);
     expect(stripe.confirmPayment).toHaveBeenCalledTimes(1);

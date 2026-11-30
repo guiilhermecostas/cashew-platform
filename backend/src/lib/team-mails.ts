@@ -1,4 +1,4 @@
-import { TEAM_INVITE_TTL_HOURS, TEAM_PERMISSION_META, isFullTeamAccess, type TeamPermission } from '@cashew/shared';
+import { BRAND, TEAM_INVITE_TTL_HOURS, TEAM_PERMISSION_META, isFullTeamAccess, type TeamPermission } from '@cashew/shared';
 import { esc, shell } from './mail-templates.js';
 import type { MailMessage } from './mailer.js';
 
@@ -12,7 +12,7 @@ const list = (lines: string[]) =>
   `<ul style="margin:0 0 16px;padding-left:20px;color:#525252;">${lines.map((l) => `<li style="margin:0 0 4px;">${esc(l)}</li>`).join('')}</ul>`;
 const when = (iso: string) => iso.replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
 const button = (href: string, label: string) =>
-  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:#f59a23;border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
+  `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 16px;"><tr><td style="background:${BRAND.fill};border-radius:8px;"><a href="${esc(href)}" style="display:inline-block;padding:11px 20px;font:600 15px/1 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#171717;text-decoration:none;">${esc(label)}</a></td></tr></table>`;
 
 /** "Full access", or the labels of what the person can do. */
 export const teamAccessLines = (permissions: readonly TeamPermission[]): string[] =>

@@ -16,14 +16,15 @@
   --muted: #626262;
   --placeholder: #757575;
 
-  /* brand (orange accent) */
-  --brand: #f59a23;
-  --brand-h: #e08a14;
-  --brand-soft: #fff4e0;
-  --brand-ink: #92400e;
-  --on-brand: #1a1205; /* dark text on orange fills */
-  --accent: #f59a23;
-  --accent-text: #b45309; /* orange used as TEXT / links on light surfaces (AA) */
+  /* brand: the red-orange of the logo (values in shared/src/brand.ts; brand.test.ts keeps them in step) */
+  --brand: #f25a1d;
+  --brand-h: #e5531b;
+  --brand-soft: #ffede3;
+  --brand-ink: #a8330a;
+  --on-brand: #1a1205; /* dark text on the fill: white on this orange is below AA */
+  --brand-deep: #d6420f; /* the deeper orange for surfaces with WHITE text (active sidebar item, badges): white on it is AA */
+  --accent: #f25a1d;
+  --accent-text: #b5360b; /* the orange used as TEXT / links on light surfaces (AA) */
 
   /* status */
   --good: #137a4b;
@@ -80,7 +81,7 @@
   --thumb: #ffffff;
 
   /* chart palette (categorical, validated order) */
-  --s1: #f59a23;
+  --s1: #f25a1d;
   --s2: #404040;
   --s3: #a3a3a3;
   --s4: #92400e;
@@ -89,7 +90,7 @@
   --s7: #a21caf;
   --s8: #57534e;
   --grid: #e8e8e8;
-  --line-main: #f59a23;
+  --line-main: #f25a1d;
   --chart-text: #626262;
 }
 
@@ -107,10 +108,10 @@
   --muted: #a3a3a3;
   --placeholder: #7a7a7a;
 
-  --brand-h: #ffb04a;
-  --brand-soft: #2a1d08;
-  --brand-ink: #fbbf5a;
-  --accent-text: #f7b24f;
+  --brand-h: #ff7a45;
+  --brand-soft: #2e140a;
+  --brand-ink: #ffa079;
+  --accent-text: #ff9163;
 
   --good: #5fd49a;
   --good-bg: #10331f;
@@ -129,12 +130,12 @@
   --shadow-2: 0 12px 32px rgb(0 0 0 / 55%);
   --scrim: rgb(0 0 0 / 60%);
 
-  --s1: #f59a23;
+  --s1: #f25a1d;
   --s2: #d4d4d4;
   --s3: #8a8a8a;
-  --s4: #c2763a;
+  --s4: #caa24a;
   --s5: #84b13a;
-  --s6: #e0607e;
+  --s6: #e067a6;
   --s7: #c26ad0;
   --s8: #a8a29e;
   --grid: #222222;

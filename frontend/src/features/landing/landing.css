@@ -14,20 +14,20 @@
 
 .landing {
   /* palette: warm near-black ink, warm greys, ONE orange */
-  --lp-ink: #221d18; /* headings, body, the dark panels */
+  --lp-ink: #231915; /* headings, body: a warm near-black, one step from the logo's brown outline */
   --lp-ink-2: #57534e; /* secondary text on white and on the hero */
   --lp-ink-3: #6b655e; /* captions, never smaller than 14px */
   --lp-bg: #ffffff;
   --lp-bg-weak: #f7f5f2; /* the hero and soft panels */
   --lp-line: #e7e2dc;
   --lp-line-2: #d6d0c8;
-  --lp-accent: #f59a23; /* buttons (ink text on top) */
-  --lp-accent-hover: #ffab40;
-  --lp-accent-text: #b45309; /* orange as TEXT on white / the hero (AA) */
-  --lp-accent-soft: #fff1dc; /* pills, chips */
-  --lp-accent-hi: #ffb347; /* orange as text on the dark panels */
-  --lp-dark: #221d18; /* the calculator panel and the footer */
-  --lp-dark-2: #2d2721; /* raised surfaces on the dark panels */
+  --lp-accent: #f25a1d; /* the logo's orange: buttons (ink text on top). Same value as shared/src/brand.ts */
+  --lp-accent-hover: #e5531b;
+  --lp-accent-text: #b5360b; /* orange as TEXT on white / the hero (AA) */
+  --lp-accent-soft: #ffede3; /* pills, chips */
+  --lp-accent-hi: #ff8a5b; /* orange as text on the dark panels */
+  --lp-dark: #26170f; /* the calculator panel and the footer: the logo's deep brown */
+  --lp-dark-2: #33201a; /* raised surfaces on the dark panels */
   --lp-on-dark: #ffffff;
   --lp-on-dark-2: #d9d4cd;
   --lp-on-dark-3: #bdb7af;

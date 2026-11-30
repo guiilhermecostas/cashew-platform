@@ -1,4 +1,4 @@
-import { escapeHtml, parseCampaignMarkup, renderCampaignBodyHtml, renderCampaignBodyText, type CampaignType } from '@cashew/shared';
+import { BRAND, escapeHtml, parseCampaignMarkup, renderCampaignBodyHtml, renderCampaignBodyText, type CampaignType } from '@cashew/shared';
 import type { MailMessage } from '../../lib/mailer.js';
 
 export interface RenderableCampaign {
@@ -42,7 +42,7 @@ export function campaignMail(origin: string, c: RenderableCampaign, r: Recipient
     <tr><td style="padding:0 0 20px 4px;">
       <table role="presentation" cellspacing="0" cellpadding="0"><tr>
         <td style="vertical-align:middle;"><img src="${escapeHtml(`${origin}/email-logo.png`)}" width="32" height="32" alt="" style="display:block;border:0;"></td>
-        <td style="vertical-align:middle;padding-left:10px;font:700 20px/1 ${FONT};color:#171717;letter-spacing:-0.02em;">Cash<span style="color:#f59a23;">.</span>ew</td>
+        <td style="vertical-align:middle;padding-left:10px;font:700 20px/1 ${FONT};color:#171717;letter-spacing:-0.02em;">Cash<span style="color:${BRAND.fill};">.</span>ew</td>
       </tr></table>
     </td></tr>
     <tr><td style="background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:28px 28px 12px;font:400 15px/1.55 ${FONT};color:#262626;">
