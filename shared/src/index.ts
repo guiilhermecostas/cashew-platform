@@ -19,6 +19,8 @@ export * from './brand.js';
 export * from './geo-locale.js';
 export * from './mbway.js';
 export * from './pix.js';
+export * from './pix-keys.js';
+export * from './pix-out.js';
 export * from './pix-test.js';
 export * from './legal.js';
 export * from './kpi.js';

@@ -1726,5 +1726,89 @@ const catalogue: Catalogue = {
   'Enter the payer’s e-mail: Pix needs one.': 'Informe o e-mail de quem paga: o Pix exige um.',
   'Offers the ways the link allows: the card form, MB WAY for a link in EUR that offers it ([MB WAY](#mbway)), or Pix for a link in BRL, with the QR code and the code to copy ([Pix](#pix)).':
     'Oferece as formas que o link permite: o formulário de cartão, o MB WAY em um link em EUR que o ofereça ([MB WAY](#mbway)), ou o Pix em um link em BRL, com o QR code e o código para copiar ([Pix](#pix)).',
+  'PIX OUT (Pix withdrawals)': 'PIX OUT (saques por Pix)',
+  'Let your own server send a withdrawal of your BRL balance to any Pix key, with a secret API key. It is off until Cash.ew and you have both switched it on.':
+    'Deixe o seu próprio servidor enviar um saque do seu saldo em BRL para qualquer chave Pix, com uma chave secreta de API. Fica desativado até a Cash.ew e você ativarem.',
+  'Request a Pix withdrawal of your BRL balance to a Pix key. The recipient receives `amount`; the fee is added on top.':
+    'Solicite um saque por Pix do seu saldo em BRL para uma chave Pix. O destinatário recebe `amount`; a taxa é somada por cima.',
+  '10 requests/min per key': '10 requisições/min por chave',
+  'This moves real money out of your balance': 'Isto tira dinheiro de verdade do seu saldo',
+  'Anyone who holds a key with the PIX OUT permission can send your available balance to any Pix key. Keep it on one server, never in client-side code, and revoke it if it may have leaked. A Pix payment cannot be undone once it is sent.':
+    'Quem tiver uma chave com a permissão PIX OUT pode enviar o seu saldo disponível para qualquer chave Pix. Mantenha-a em um único servidor, nunca em código do lado do cliente, e revogue-a se ela puder ter vazado. Um pagamento Pix não pode ser desfeito depois de enviado.',
+  'Switching it on': 'Como ativar',
+  'Ask Cash.ew to allow PIX OUT for your account (contact support). Our team switches it on after a check.':
+    'Peça à Cash.ew para liberar o PIX OUT na sua conta (fale com o suporte). Nossa equipe o libera depois de uma conferência.',
+  'The account **owner** switches it on in Settings › Withdrawals › PIX OUT, with a code from the authenticator app and the password. Everyone on the account gets an e-mail.':
+    'O **titular** da conta o ativa em Configurações › Saques › PIX OUT, com um código do aplicativo autenticador e a senha. Todas as pessoas da conta recebem um e-mail.',
+  'The owner creates a **live secret key with the PIX OUT permission** in Developers. Keys you already have never get it.':
+    'O titular cria uma **chave secreta de produção com a permissão PIX OUT** em Desenvolvedores. As chaves que você já tem nunca recebem essa permissão.',
+  'After switching it on, and after creating such a key, there is a short waiting period (24 hours by default) before the API accepts anything.':
+    'Depois de ativar, e depois de criar uma chave assim, há um curto período de espera (24 horas por padrão) antes de a API aceitar qualquer pedido.',
+  'Either side can switch it off at any time. If **Cash.ew** switches it off, everything stops at once and your own switch is cleared too: you have to switch it on again. A **test** key (`sk_test_`) always works as a simulation and moves no money.':
+    'Qualquer um dos lados pode desativá-lo a qualquer momento. Se a **Cash.ew** o desativar, tudo para na hora e a sua própria chave também é desligada: você precisa ativá-lo de novo. Uma chave de **teste** (`sk_test_`) sempre funciona como simulação e não move dinheiro.',
+  'Request a withdrawal': 'Solicitar um saque',
+  'One of `cpf`, `cnpj`, `email`, `phone`, `random`. The key is read as the type you send: a CPF is never taken for a phone number.':
+    'Um entre `cpf`, `cnpj`, `email`, `phone`, `random`. A chave é lida como o tipo que você enviar: um CPF nunca é tomado por um telefone.',
+  'The Pix key of the recipient, in the usual way of writing it ("529.982.247-25" works). It is checked for its type and never returned in full.':
+    'A chave Pix do destinatário, escrita do jeito de sempre ("529.982.247-25" funciona). Ela é conferida pelo tipo e nunca é devolvida por inteiro.',
+  'What the **recipient receives**, in centavos: 50000 = R$500.00. The fee is added on top and both leave your balance.':
+    'O que o **destinatário recebe**, em centavos: 50000 = R$500.00. A taxa é somada por cima e as duas saem do seu saldo.',
+  'Up to 140 characters, for you.': 'Até 140 caracteres, para você.',
+  'Your own data, echoed back. Never put secrets in it.': 'Seus próprios dados, devolvidos como vieram. Nunca coloque segredos nele.',
+  'The **`Idempotency-Key` header is required** (16 to 64 characters: letters, digits, `-` and `_`). Use a new one for every withdrawal and **reuse it when you retry** after a timeout: the same key with the same request returns the first withdrawal (`200`, header `idempotent-replayed: true`) and never sends money twice. The same key with a different request is a `409 idempotency_conflict`.':
+    'O **cabeçalho `Idempotency-Key` é obrigatório** (16 a 64 caracteres: letras, dígitos, `-` e `_`). Use um novo para cada saque e **reutilize-o ao tentar de novo** depois de um timeout: a mesma chave com a mesma requisição devolve o primeiro saque (`200`, cabeçalho `idempotent-replayed: true`) e nunca envia o dinheiro duas vezes. A mesma chave com outra requisição é um `409 idempotency_conflict`.',
+  'Request a Pix withdrawal': 'Solicitar um saque por Pix',
+  'What the recipient receives (centavos).': 'O que o destinatário recebe (centavos).',
+  'The flat fee, added on top.': 'A taxa fixa, somada por cima.',
+  'What left your balance: `amount + fee`.': 'O que saiu do seu saldo: `amount + fee`.',
+  'The key, masked. The full key is never returned.': 'A chave, mascarada. A chave inteira nunca é devolvida.',
+  'The bank’s id of the Pix payment, once it is `paid`.': 'O id do banco para o pagamento Pix, quando ele está `paid`.',
+  'The life of a Pix withdrawal': 'A vida de um saque por Pix',
+  'A large amount waits for a member of our team to approve it. You can cancel it in the dashboard meanwhile.':
+    'Um valor alto espera uma pessoa da nossa equipe aprová-lo. Enquanto isso, você pode cancelá-lo no painel.',
+  'Requested and debited. Our team sends it next. Cancelable in the dashboard until it starts.':
+    'Solicitado e debitado. Nossa equipe o envia em seguida. Pode ser cancelado no painel até começar.',
+  'Being sent.': 'Sendo enviado.',
+  'Sent. `endToEndId` is the bank’s proof.': 'Enviado. `endToEndId` é a prova do banco.',
+  'It could not be sent. The **whole** amount, fee included, is back in your balance. `failureReason` says why.':
+    'Não foi possível enviar. O valor **inteiro**, taxa incluída, voltou ao seu saldo. `failureReason` diz o motivo.',
+  'Canceled by you while it was `pending`: everything is back in your balance.':
+    'Cancelado por você enquanto estava `pending`: tudo voltou ao seu saldo.',
+  'Read one withdrawal': 'Consultar um saque',
+  '`GET /v1/pix-payouts` lists them (`status`, `limit`, `cursor`). You are also told by the webhooks you already have: `payout.paid` and `payout.failed` carry the same fields (`rail: "pix"`, `netAmount`, `endToEndId`).':
+    '`GET /v1/pix-payouts` os lista (`status`, `limit`, `cursor`). Você também é avisado pelos webhooks que já tem: `payout.paid` e `payout.failed` trazem os mesmos campos (`rail: "pix"`, `netAmount`, `endToEndId`).',
+  'Limits and checks': 'Limites e conferências',
+  'What you may ask for right now': 'O que você pode pedir agora',
+  'What is checked before any money moves': 'O que é conferido antes de qualquer dinheiro se mover',
+  Check: 'Conferência',
+  'Smallest amount the recipient can receive': 'Menor valor que o destinatário pode receber',
+  'Fee per withdrawal (added on top)': 'Taxa por saque (somada por cima)',
+  'Most debited by one withdrawal (`amount + fee`)': 'Máximo debitado por um saque (`amount + fee`)',
+  'Most debited in a rolling 24 hours (pending ones count)': 'Máximo debitado em 24 horas corridas (os pendentes contam)',
+  'Withdrawals per hour': 'Saques por hora',
+  'From this total, our team approves it first': 'A partir deste total, nossa equipe aprova antes',
+  'The terms can differ for your account. The balance is checked to the centavo at the moment of the request, and the same recipient and amount asked again within two minutes under **another** idempotency key is refused as a probable duplicate (`409 duplicate_payout`).':
+    'As condições podem ser diferentes para a sua conta. O saldo é conferido até o centavo no momento do pedido, e o mesmo destinatário e valor pedidos de novo em até dois minutos com **outra** chave de idempotência são recusados como provável duplicidade (`409 duplicate_payout`).',
+  'Answers to expect': 'Respostas esperadas',
+  'The answers to expect': 'As respostas esperadas',
+  'PIX OUT is off (Cash.ew or the owner has not switched it on, it is in its waiting period, the account is paused), or this key does not carry the permission. Nothing was debited.':
+    'O PIX OUT está desativado (a Cash.ew ou o titular não o ativou, ele está no período de espera, a conta está pausada) ou esta chave não tem a permissão. Nada foi debitado.',
+  'The key is missing, revoked or wrong.': 'A chave está ausente, revogada ou errada.',
+  'The body or the `Idempotency-Key` is not valid (a key that is not what its type says, an amount below the minimum…). `fields` names what.':
+    'O corpo ou o `Idempotency-Key` não é válido (uma chave que não é do tipo informado, um valor abaixo do mínimo…). `fields` diz o quê.',
+  'Your available balance cannot cover `amount + fee`.': 'O seu saldo disponível não cobre `amount + fee`.',
+  'Above the limit of one withdrawal or of 24 hours.': 'Acima do limite de um saque ou de 24 horas.',
+  'Too many withdrawals in the last hour (`429`, `retry-after`).': 'Saques demais na última hora (`429`, `retry-after`).',
+  'The same recipient and amount a moment ago under another idempotency key.':
+    'O mesmo destinatário e valor há instantes, com outra chave de idempotência.',
+  'This `Idempotency-Key` was used for a different request.': 'Este `Idempotency-Key` foi usado para outra requisição.',
+  'The account is blocked.': 'A conta está bloqueada.',
+  'PIX OUT is not on': 'O PIX OUT não está ativado',
+  'Sending a new `Idempotency-Key` when you retry: you may pay twice. Reuse the key of the first attempt.':
+    'Enviar um `Idempotency-Key` novo ao tentar de novo: você pode pagar duas vezes. Reutilize a chave da primeira tentativa.',
+  'Treating a timeout as a failure: read the withdrawal (or retry with the **same** key) before sending another.':
+    'Tratar um timeout como falha: consulte o saque (ou tente de novo com a **mesma** chave) antes de enviar outro.',
+  'Putting the key in a mobile app or a web page: anyone can then empty your balance.':
+    'Colocar a chave em um aplicativo de celular ou em uma página web: qualquer pessoa poderá então esvaziar o seu saldo.',
 };
 export default catalogue;

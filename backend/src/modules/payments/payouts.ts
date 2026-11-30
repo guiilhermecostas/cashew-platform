@@ -3,12 +3,14 @@ import {
   formatRate,
   formatWithdrawalAmount,
   isConvertedForWithdrawal,
+  normalizeEndToEndId,
   normalizeTxHash,
   quoteWithdrawal,
   type Currency,
   type Mode,
   type PayoutDto,
   type PayoutNetwork,
+  type PixKeyType,
   type WithdrawalQuote,
 } from '@cashew/shared';
 import { assertAccountActive, isAccountBlocked } from '../../lib/account-block.js';
@@ -57,6 +59,19 @@ export interface PayoutRow {
   processed_by: string | null;
   idempotency_key: string | null;
   request_hash: string | null;
+  // The Pix rail (ADR-0034). Absent or 'usdt' on a USDT withdrawal.
+  rail?: 'usdt' | 'pix';
+  source?: 'dashboard' | 'api';
+  pix_key_type?: PixKeyType | null;
+  destination_hash?: string | null;
+  net_amount?: number | null;
+  end_to_end_id?: string | null;
+  description?: string | null;
+  metadata?: string | null;
+  needs_approval?: boolean;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  api_key_id?: string | null;
 }
 
 /**
@@ -80,10 +95,20 @@ export const toPayoutDto = (r: PayoutRow): PayoutDto => ({
   network: r.network,
   fee: Number(r.fee),
   usdtAmount: Number(r.usdt_amount),
-  exchangeRate: isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
+  exchangeRate: r.rail !== 'pix' && isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
   txHash: r.tx_hash,
   createdAt: r.created_at,
   failureReason: r.failure_reason,
+  ...(r.rail === 'pix'
+    ? {
+        rail: 'pix' as const,
+        pixKeyType: r.pix_key_type ?? null,
+        netAmount: r.net_amount == null ? null : Number(r.net_amount),
+        endToEndId: r.end_to_end_id ?? null,
+        source: r.source ?? 'dashboard',
+        awaitingApproval: !!r.needs_approval && !r.approved_at,
+      }
+    : {}),
 });
 
 /** A refused quote as the API tells it. */
@@ -102,7 +127,7 @@ export function quoteError(q: Extract<WithdrawalQuote, { ok: false }>, currency:
 }
 
 // ── e-mail to the account's users (never blocks, never fails a request) ─────
-function notifyOwners(ctx: Ctx, accountId: string, build: (to: string, name: string, origin: string) => MailMessage): void {
+export function notifyOwners(ctx: Ctx, accountId: string, build: (to: string, name: string, origin: string) => MailMessage): void {
   void (async () => {
     try {
       const origin = ctx.env.origins[0]!;
@@ -113,7 +138,7 @@ function notifyOwners(ctx: Ctx, accountId: string, build: (to: string, name: str
     }
   })();
 }
-const notifyLive = (
+export const notifyLive = (
   ctx: Ctx,
   p: PayoutDto,
   accountId: string,
@@ -172,6 +197,7 @@ export async function findIdempotent(ctx: Ctx, accountId: string, key: string, h
 
 interface WalletRow {
   id: string;
+  kind: 'wallet' | 'pix';
   network: PayoutNetwork;
   label: string;
   status: 'in_review' | 'approved' | 'rejected';
@@ -210,12 +236,14 @@ export async function createPayout(ctx: Ctx, p: NewPayout): Promise<Created> {
       // query, so another merchant's wallet is exactly "not found".
       wallet =
         (await ctx.db.one<WalletRow>(
-          `SELECT id, network, label, status, rejection_reason, details_enc, COALESCE(reviewed_at, created_at) AS approved_at
+          `SELECT id, kind, network, label, status, rejection_reason, details_enc, COALESCE(reviewed_at, created_at) AS approved_at
              FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL FOR UPDATE`,
           p.walletId,
           p.accountId,
         )) ?? null;
       if (!wallet) throw Errors.notFound('Payout account not found.');
+      // A Pix key is paid by the Pix rail (createPixPayout), never as a USDT withdrawal.
+      if (wallet.kind === 'pix') throw Errors.validation('This payout account is a Pix key.', { payoutAccountId: 'Choose a wallet' });
     }
     const nowMs = Date.now();
     if (p.mode === 'live') {
@@ -388,19 +416,33 @@ async function advancePayout(ctx: Ctx, p: PayoutRow, now: Date): Promise<void> {
   const next = payoutStatusAt(p, now.getTime());
   if (next === p.status) return;
   await ctx.db.tx(async () => {
-    // a fake transaction hash: the simulation has to look like the real thing, and carries no money
-    const hash = next === 'paid' ? randomBytes(32).toString('hex') : null;
+    // a fake transaction hash (or, on the Pix rail, a fake end-to-end id): the simulation has to look like the real thing, and carries no money
+    const pix = p.rail === 'pix';
+    const hash = next === 'paid' && !pix ? randomBytes(32).toString('hex') : null;
+    const e2e = next === 'paid' && pix ? fakeEndToEndId(now) : null;
     const r = await ctx.db.run(
-      "UPDATE payouts SET status = ?, tx_hash = COALESCE(?, tx_hash) WHERE id = ? AND account_id = ? AND status = ? AND mode = 'test'",
+      "UPDATE payouts SET status = ?, tx_hash = COALESCE(?, tx_hash), end_to_end_id = COALESCE(?, end_to_end_id) WHERE id = ? AND account_id = ? AND status = ? AND mode = 'test'",
       next,
       hash,
+      e2e,
       p.id,
       p.account_id,
       p.status,
     );
     if (r.changes === 1 && next === 'paid')
-      await emitPayoutEvent(ctx, 'payout.paid', p.account_id, toPayoutDto({ ...p, status: next, tx_hash: hash }));
+      await emitPayoutEvent(ctx, 'payout.paid', p.account_id, toPayoutDto({ ...p, status: next, tx_hash: hash, end_to_end_id: e2e }));
   });
+}
+
+/** The end-to-end id of a SIMULATED Pix payment: the right shape (`E`, an ISPB of zeros, the minute, 11 random characters) and obviously nobody's bank. */
+export function fakeEndToEndId(now: Date): string {
+  const stamp = now.toISOString().replace(/\D/g, '').slice(0, 12);
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const alphabet = letters + letters.toLowerCase() + '0123456789';
+  const bytes = randomBytes(11);
+  let tail = '';
+  for (const b of bytes) tail += alphabet[b % alphabet.length];
+  return `E00000000${stamp}${tail}`;
 }
 
 export async function syncPayoutStatuses(ctx: Ctx, accountId: string, now: Date = new Date()): Promise<void> {
@@ -470,6 +512,12 @@ async function creditBack(ctx: Ctx, p: PayoutRow, at: Date): Promise<void> {
 
 const stateConflict = (message: string) => new AppError('conflict', message, 409);
 
+/** A large Pix withdrawal waits for a staff member's approval: it cannot be started or paid before (the database refuses it too). */
+function assertApproved(r: Pick<PayoutRow, 'needs_approval' | 'approved_at'>): void {
+  if (r.needs_approval && !r.approved_at)
+    throw new AppError('approval_required', 'This withdrawal is large and needs to be approved first.', 409);
+}
+
 /**
  * A blocked merchant (ADR-0016) is paid nothing: staff cannot START a withdrawal, send its address out or record it as paid while the account is
  * blocked. They can still FAIL it (the whole amount goes back to the balance), and one that was already started may be completed, because the USDT
@@ -505,6 +553,7 @@ export function startPayout(ctx: Ctx, id: string, by: Mover): Promise<Moved> {
     const r = await lockPayout(ctx, id, { live: true });
     if (r.status === 'in_transit') return { payout: toPayoutDto(r), changed: false };
     if (r.status !== 'pending') throw stateConflict('Only a pending withdrawal can be started.');
+    assertApproved(r);
     await assertMerchantNotBlocked(ctx, r.account_id);
     const now = new Date().toISOString();
     await transition(ctx, id, 'pending', "status = 'in_transit', processed_at = ?, processed_by = ?", now, by.staffId);
@@ -514,41 +563,64 @@ export function startPayout(ctx: Ctx, id: string, by: Mover): Promise<Moved> {
 }
 
 /** Staff: `pending` | `in_transit` → `paid`, with the transaction hash (checked for the withdrawal's network, shape only). Announces `payout.paid`. */
-export async function completePayout(ctx: Ctx, id: string, txHashRaw: string, by: Mover): Promise<Moved> {
+export async function completePayout(ctx: Ctx, id: string, proofRaw: string, by: Mover): Promise<Moved> {
   const moved = await ctx.db.tx(async () => {
     const r = await lockPayout(ctx, id, { live: true });
-    const hash = r.network ? normalizeTxHash(r.network, txHashRaw) : null;
+    // The proof of payment: a transaction hash (USDT) or the bank's end-to-end id (Pix). Both are checked for their SHAPE only, never against the chain or the bank.
+    const pix = r.rail === 'pix';
+    const hash = pix ? normalizeEndToEndId(proofRaw) : r.network ? normalizeTxHash(r.network, proofRaw) : null;
     if (!hash)
-      throw Errors.validation('Enter a valid transaction hash for this network.', {
-        txHash: 'Not a valid transaction hash for this network',
-      });
+      throw pix
+        ? Errors.validation('Enter a valid end-to-end id of the Pix payment.', { endToEndId: 'Not a valid end-to-end id' })
+        : Errors.validation('Enter a valid transaction hash for this network.', {
+            txHash: 'Not a valid transaction hash for this network',
+          });
+    const proofColumn = pix ? 'end_to_end_id' : 'tx_hash';
+    const current = pix ? r.end_to_end_id : r.tx_hash;
     if (r.status === 'paid') {
-      if (r.tx_hash === hash) return { payout: toPayoutDto(r), changed: false };
-      throw stateConflict('This withdrawal was already completed with a different transaction hash.');
+      if (current === hash) return { payout: toPayoutDto(r), changed: false };
+      throw stateConflict(`This withdrawal was already completed with a different ${pix ? 'end-to-end id' : 'transaction hash'}.`);
     }
     if (r.status !== 'pending' && r.status !== 'in_transit')
       throw stateConflict('Only a pending or in-transit withdrawal can be completed.');
+    assertApproved(r);
     if (r.status === 'pending') await assertMerchantNotBlocked(ctx, r.account_id); // never started: nothing may have been sent
-    if (await ctx.db.one('SELECT 1 FROM payouts WHERE tx_hash = ? AND id <> ?', hash, id))
-      throw stateConflict('This transaction hash is already attached to another withdrawal.');
+    if (await ctx.db.one(`SELECT 1 FROM payouts WHERE ${proofColumn} = ? AND id <> ?`, hash, id))
+      throw stateConflict(
+        pix
+          ? 'This end-to-end id is already attached to another withdrawal.'
+          : 'This transaction hash is already attached to another withdrawal.',
+      );
     const now = new Date().toISOString();
     await transition(
       ctx,
       id,
       r.status,
-      "status = 'paid', tx_hash = ?, processed_at = ?, processed_by = ?, failure_reason = NULL",
+      `status = 'paid', ${proofColumn} = ?, processed_at = ?, processed_by = ?, failure_reason = NULL`,
       hash,
       now,
       by.staffId,
     );
-    const paid: PayoutRow = { ...r, status: 'paid', tx_hash: hash, processed_at: now, processed_by: by.staffId };
+    const paid: PayoutRow = {
+      ...r,
+      status: 'paid',
+      ...(pix ? { end_to_end_id: hash } : { tx_hash: hash }),
+      processed_at: now,
+      processed_by: by.staffId,
+    };
     await ctx.audit.record(
       'admin.withdrawal.paid',
       { ...by.actor, accountId: r.account_id },
-      { staffId: by.staffId, payoutId: id, network: r.network, txHash: hash },
+      {
+        staffId: by.staffId,
+        payoutId: id,
+        ...(pix ? { rail: 'pix' } : {}),
+        network: r.network,
+        ...(pix ? { endToEndId: hash } : { txHash: hash }),
+      },
     );
     await emitPayoutEvent(ctx, 'payout.paid', r.account_id, toPayoutDto(paid));
-    if (r.mode === 'live') await systemNotify(ctx, r.account_id, 'payout.paid'); // the bell, in the same transaction
+    if (r.mode === 'live') await systemNotify(ctx, r.account_id, pix ? 'pix_payout.paid' : 'payout.paid'); // the bell, in the same transaction
     return { payout: toPayoutDto(paid), changed: true, accountId: r.account_id };
   });
   if (moved.changed)
@@ -581,7 +653,7 @@ export async function failPayout(ctx: Ctx, id: string, reason: string, by: Mover
       { staffId: by.staffId, payoutId: id, amount: Number(r.amount), currency: r.currency },
     );
     await emitPayoutEvent(ctx, 'payout.failed', r.account_id, toPayoutDto(failed));
-    if (r.mode === 'live') await systemNotify(ctx, r.account_id, 'payout.failed');
+    if (r.mode === 'live') await systemNotify(ctx, r.account_id, r.rail === 'pix' ? 'pix_payout.failed' : 'payout.failed');
     return { payout: toPayoutDto(failed), changed: true, accountId: r.account_id };
   });
   if (moved.changed) notifyLive(ctx, moved.payout, moved.accountId, withdrawalFailedMail, { at: new Date().toISOString() });
@@ -637,21 +709,55 @@ export async function cancelPayout(
   return moved;
 }
 
+/**
+ * Staff: a held (large) Pix withdrawal is approved, so it can be started and paid. Only `pending`, only one that needs it, once: repeating the approval is a no-op.
+ * A blocked merchant's withdrawal is never approved (fail it instead). The approval is a separate act from sending, so a second pair of eyes can be asked for.
+ */
+export function approvePayout(ctx: Ctx, id: string, by: Mover): Promise<Moved> {
+  return ctx.db.tx(async () => {
+    const r = await lockPayout(ctx, id, { live: true });
+    if (r.rail !== 'pix' || !r.needs_approval) throw stateConflict('This withdrawal does not need an approval.');
+    if (r.approved_at) return { payout: toPayoutDto(r), changed: false };
+    if (r.status !== 'pending') throw stateConflict('Only a pending withdrawal can be approved.');
+    await assertMerchantNotBlocked(ctx, r.account_id);
+    const now = new Date().toISOString();
+    const res = await ctx.db.run(
+      "UPDATE payouts SET approved_at = ?, approved_by = ? WHERE id = ? AND status = 'pending' AND approved_at IS NULL",
+      now,
+      by.staffId,
+      id,
+    );
+    if (res.changes !== 1) throw stateConflict('This withdrawal was changed by someone else. Reload and try again.');
+    await ctx.audit.record(
+      'admin.withdrawal.approved',
+      { ...by.actor, accountId: r.account_id },
+      { staffId: by.staffId, payoutId: id, amount: Number(r.amount), currency: r.currency },
+    );
+    return { payout: toPayoutDto({ ...r, approved_at: now, approved_by: by.staffId }), changed: true };
+  });
+}
+
 /** Staff: the address to send the USDT to. Decrypted only here, and every reveal is an audit event (the address itself is never written to the audit trail). */
-export async function revealWithdrawalAddress(ctx: Ctx, id: string, by: Mover): Promise<{ network: PayoutNetwork; address: string }> {
+export async function revealWithdrawalAddress(
+  ctx: Ctx,
+  id: string,
+  by: Mover,
+): Promise<{ network: PayoutNetwork | null; address: string; pixKeyType?: PixKeyType }> {
   return ctx.db.tx(async () => {
     const r = await ctx.db.one<PayoutRow>("SELECT * FROM payouts WHERE id = ? AND mode = 'live'", id);
-    if (!r || !r.address_enc || !r.network) throw Errors.notFound('Withdrawal not found.');
+    if (!r || !r.address_enc || (!r.network && r.rail !== 'pix')) throw Errors.notFound('Withdrawal not found.');
     // Only a withdrawal that still has to be sent needs its address: a finished one (paid, failed, canceled) has nothing left to show.
     if (r.status !== 'pending' && r.status !== 'in_transit')
       throw stateConflict('Only a pending or in-transit withdrawal has an address to send to.');
+    // A large Pix withdrawal's key is shown only once it has been approved: nobody pays something that was not cleared.
+    assertApproved(r);
     if (r.status === 'pending') await assertMerchantNotBlocked(ctx, r.account_id);
     const address = (JSON.parse(decryptField(ctx.env.encryptionKey, r.address_enc, `payout:${id}`)) as { address: string }).address;
     await ctx.audit.record(
       'admin.withdrawal.address_revealed',
       { ...by.actor, accountId: r.account_id },
-      { staffId: by.staffId, payoutId: id, network: r.network },
+      { staffId: by.staffId, payoutId: id, ...(r.rail === 'pix' ? { rail: 'pix' } : {}), network: r.network },
     );
-    return { network: r.network, address };
+    return { network: r.network, address, ...(r.rail === 'pix' && r.pix_key_type ? { pixKeyType: r.pix_key_type } : {}) };
   });
 }

@@ -4,16 +4,27 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   PAYOUT_NETWORKS,
   PAYOUT_NETWORK_META,
+  PIX_KEY_TYPE_LABEL,
   isPayoutNetwork,
+  normalizeEndToEndId,
   normalizeTxHash,
   type AdminWithdrawalDto,
   type PayoutNetwork,
   type PayoutStatus,
 } from '@cashew/shared';
-import { Button, CopyButton, Dialog, EmptyState, Input, PageHeader, Select, Tabs, type Column } from '../../components/ui';
+import { Badge, Button, CopyButton, Dialog, EmptyState, Input, PageHeader, Select, Tabs, type Column } from '../../components/ui';
 import { formatDateTime, money, numberFormatter } from '../../lib/format';
 import { msg, t } from '../../i18n';
-import { ADMIN_KEY, failWithdrawal, payWithdrawal, revealWithdrawalAddress, startWithdrawal, useWithdrawals } from './api';
+import {
+  ADMIN_KEY,
+  approveWithdrawal,
+  failWithdrawal,
+  payPixWithdrawal,
+  payWithdrawal,
+  revealWithdrawalAddress,
+  startWithdrawal,
+  useWithdrawals,
+} from './api';
 import { NothingFound, PagedTable, Person, SearchField, StaffActionDialog, WithdrawalBadge } from './components';
 import { useAdminTitle } from './hooks';
 import { networkLabel } from './labels';
@@ -30,7 +41,10 @@ const TABS: Array<{ id: PayoutStatus; label: string }> = [
 const usdt = (cents: number) => `${numberFormatter({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)} USDT`;
 const usd = (cents: number) => money(cents, 'USD');
 
-type Pending = { kind: 'start' | 'paid' | 'failed' | 'address'; w: AdminWithdrawalDto } | null;
+type Pending = { kind: 'start' | 'paid' | 'failed' | 'address' | 'approve'; w: AdminWithdrawalDto } | null;
+
+const isPix = (w: Pick<AdminWithdrawalDto, 'rail'>) => w.rail === 'pix';
+const awaiting = (w: AdminWithdrawalDto) => !!w.needsApproval && !w.approvedAt;
 
 /**
  * The withdrawal desk (ADR-0017): live withdrawals waiting for the team. Staff see the MASKED destination in the list; the address to send the USDT to
@@ -41,15 +55,22 @@ export function WithdrawalsPage() {
   const { can } = useStaff();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PayoutStatus>('pending');
-  const [network, setNetwork] = useState<PayoutNetwork | ''>('');
+  // '' = everything, a network = the USDT withdrawals of that network, 'pix' = the Pix withdrawals (ADR-0034)
+  const [network, setNetwork] = useState<PayoutNetwork | 'pix' | ''>('');
   const [q, setQ] = useState('');
   const [pending, setPending] = useState<Pending>(null);
-  const [txHash, setTxHash] = useState('');
+  const [txHash, setTxHash] = useState(''); // the transaction hash (USDT) or the end-to-end id (Pix)
   const [txError, setTxError] = useState<string>();
   // The address lives only here, only while its own dialog is open, and is never put in the query cache.
   const [revealed, setRevealed] = useState<{ w: AdminWithdrawalDto; address: string } | null>(null);
-  const query = useWithdrawals({ status, limit: 25, ...(network ? { network } : {}), ...(q ? { q } : {}) });
+  const query = useWithdrawals({
+    status,
+    limit: 25,
+    ...(network === 'pix' ? { rail: 'pix' as const } : network ? { network } : {}),
+    ...(q ? { q } : {}),
+  });
   const mayProcess = can('payouts:process');
+  const mayApprove = can('pix_out:manage');
   const done = () => qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
   const close = () => {
     setPending(null);
@@ -88,11 +109,17 @@ export function WithdrawalsPage() {
       className: 'num',
       cell: (w) => (
         <div className="adm-cell">
-          <b className="nowrap">{usdt(w.usdtAmount)}</b>
+          <b className="nowrap">{isPix(w) ? money(w.netAmount ?? 0, 'BRL') : usdt(w.usdtAmount)}</b>
           <span className="muted small nowrap">
-            {w.exchangeRate
-              ? t('{amount} at {rate} − fee {fee}', { amount: money(w.amount, w.currency), rate: w.exchangeRate, fee: usd(w.fee) })
-              : t('{amount} − fee {fee}', { amount: money(w.amount, w.currency), fee: usd(w.fee) })}
+            {isPix(w)
+              ? t('{amount} = {total} − fee {fee}', {
+                  amount: money(w.netAmount ?? 0, 'BRL'),
+                  total: money(w.amount, 'BRL'),
+                  fee: money(w.fee, 'BRL'),
+                })
+              : w.exchangeRate
+                ? t('{amount} at {rate} − fee {fee}', { amount: money(w.amount, w.currency), rate: w.exchangeRate, fee: usd(w.fee) })
+                : t('{amount} − fee {fee}', { amount: money(w.amount, w.currency), fee: usd(w.fee) })}
           </span>
         </div>
       ),
@@ -103,7 +130,22 @@ export function WithdrawalsPage() {
       cell: (w) => (
         <div className="adm-cell">
           <span className="mono trunc">{w.destination}</span>
-          <span className="muted small">{networkLabel(w.network)}</span>
+          <span className="muted small">
+            {isPix(w)
+              ? t('Pix · {type}{source}', {
+                  type: w.pixKeyType ? PIX_KEY_TYPE_LABEL[w.pixKeyType] : '',
+                  source: w.source === 'api' ? ` · ${t('via API')}` : '',
+                })
+              : networkLabel(w.network)}
+          </span>
+          {w.endToEndId && (
+            <span className="muted small row" style={{ gap: 4 }}>
+              <span className="mono trunc" title={w.endToEndId}>
+                {w.endToEndId}
+              </span>
+              <CopyButton value={w.endToEndId} label={t('Copy end-to-end id')} size="sm" />
+            </span>
+          )}
           {w.txHash && (
             <span className="muted small row" style={{ gap: 4 }}>
               <span className="mono trunc" title={w.txHash}>
@@ -120,7 +162,7 @@ export function WithdrawalsPage() {
       header: t('Status'),
       cell: (w) => (
         <div className="adm-cell">
-          <WithdrawalBadge status={w.status} />
+          {awaiting(w) ? <Badge tone="warn">{t('Awaiting approval')}</Badge> : <WithdrawalBadge status={w.status} />}
           {w.failureReason && <span className="muted small">{w.failureReason}</span>}
           {w.processedBy && w.processedAt && (
             <span className="muted small">
@@ -139,6 +181,30 @@ export function WithdrawalsPage() {
             cell: (w) => {
               const open = w.status === 'pending' || w.status === 'in_transit';
               if (!open) return null;
+              // A large Pix withdrawal can only be approved (by an administrator) or failed until it is approved.
+              if (awaiting(w))
+                return (
+                  <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                    {mayApprove && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => setPending({ kind: 'approve', w })}
+                        aria-label={t('Approve {id}', { id: w.id })}
+                      >
+                        {t('Approve')}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPending({ kind: 'failed', w })}
+                      aria-label={t('Mark {id} as failed', { id: w.id })}
+                    >
+                      {t('Fail')}
+                    </Button>
+                  </div>
+                );
               return (
                 <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   <Button
@@ -178,13 +244,19 @@ export function WithdrawalsPage() {
   ];
 
   const w = pending?.w;
-  const send = w ? { amount: usdt(w.usdtAmount), network: networkLabel(w.network), destination: w.destination } : null;
+  const send = w
+    ? isPix(w)
+      ? { amount: money(w.netAmount ?? 0, 'BRL'), network: t('Pix'), destination: w.destination }
+      : { amount: usdt(w.usdtAmount), network: networkLabel(w.network), destination: w.destination }
+    : null;
 
   return (
     <>
       <PageHeader
         title={t('Withdrawals')}
-        subtitle={t('Live USDT withdrawals waiting for the team. The address is only shown while you send the funds.')}
+        subtitle={t(
+          'Live withdrawals waiting for the team, in USDT and by Pix. The address or key is only shown while you send the funds.',
+        )}
       />
       <div className="stack">
         <Tabs
@@ -199,10 +271,11 @@ export function WithdrawalsPage() {
             label={t('Network')}
             hideLabel
             value={network}
-            onChange={(e) => setNetwork(isPayoutNetwork(e.target.value) ? e.target.value : '')}
+            onChange={(e) => setNetwork(isPayoutNetwork(e.target.value) ? e.target.value : e.target.value === 'pix' ? 'pix' : '')}
             options={[
               { value: '', label: t('All networks') },
               ...PAYOUT_NETWORKS.map((n) => ({ value: n, label: PAYOUT_NETWORK_META[n].label })),
+              { value: 'pix', label: t('Pix') },
             ]}
           />
         </div>
@@ -241,11 +314,36 @@ export function WithdrawalsPage() {
         }}
       />
       <StaffActionDialog
+        open={pending?.kind === 'approve'}
+        onClose={close}
+        title={t('Approve this withdrawal?')}
+        description={
+          send
+            ? t(
+                '{amount} by Pix to {destination}. It is a large amount: once approved it can be sent. Approving is recorded in the audit log.',
+                send,
+              )
+            : ''
+        }
+        confirmLabel={t('Approve withdrawal')}
+        successTitle={t('Withdrawal approved')}
+        run={async () => {
+          await approveWithdrawal(w!.id);
+          await done();
+        }}
+      />
+      <StaffActionDialog
         open={pending?.kind === 'address'}
         onClose={close}
-        title={t('Show the wallet address')}
-        description={send ? t('{amount} on {network} to {destination}. Showing the address is recorded in the audit log.', send) : ''}
-        confirmLabel={t('Show address')}
+        title={w && isPix(w) ? t('Show the Pix key') : t('Show the wallet address')}
+        description={
+          send
+            ? w && isPix(w)
+              ? t('{amount} by Pix to {destination}. Showing the key is recorded in the audit log.', send)
+              : t('{amount} on {network} to {destination}. Showing the address is recorded in the audit log.', send)
+            : ''
+        }
+        confirmLabel={w && isPix(w) ? t('Show key') : t('Show address')}
         successTitle={t('Address shown')}
         run={async () => {
           const r = await revealWithdrawalAddress(w!.id);
@@ -255,13 +353,17 @@ export function WithdrawalsPage() {
       <Dialog
         open={!!revealed}
         onClose={() => setRevealed(null)}
-        title={t('Send the USDT to this address')}
+        title={revealed && isPix(revealed.w) ? t('Pay this Pix key') : t('Send the USDT to this address')}
         description={
           revealed
-            ? t('{amount} on {network}. Close this window when you are done: the address is not kept.', {
-                amount: usdt(revealed.w.usdtAmount),
-                network: networkLabel(revealed.w.network),
-              })
+            ? isPix(revealed.w)
+              ? t('{amount} by Pix. Close this window when you are done: the key is not kept.', {
+                  amount: money(revealed.w.netAmount ?? 0, 'BRL'),
+                })
+              : t('{amount} on {network}. Close this window when you are done: the address is not kept.', {
+                  amount: usdt(revealed.w.usdtAmount),
+                  network: networkLabel(revealed.w.network),
+                })
             : undefined
         }
         footer={
@@ -273,13 +375,23 @@ export function WithdrawalsPage() {
         {revealed && (
           <div className="stack stack-2" role="status">
             <span className="muted small">
-              {t('Network: {network}. A transfer on another network cannot be recovered.', { network: networkLabel(revealed.w.network) })}
+              {isPix(revealed.w)
+                ? t('A Pix payment cannot be undone. Pay exactly {amount} and keep the end-to-end id of the payment.', {
+                    amount: money(revealed.w.netAmount ?? 0, 'BRL'),
+                  })
+                : t('Network: {network}. A transfer on another network cannot be recovered.', {
+                    network: networkLabel(revealed.w.network),
+                  })}
             </span>
             <div className="row" style={{ gap: 6 }}>
               <code className="mono" style={{ overflowWrap: 'anywhere' }}>
                 {revealed.address}
               </code>
-              <CopyButton value={revealed.address} label={t('Copy wallet address')} size="sm" />
+              <CopyButton
+                value={revealed.address}
+                label={w && isPix(revealed.w) ? t('Copy Pix key') : t('Copy wallet address')}
+                size="sm"
+              />
             </div>
           </div>
         )}
@@ -288,25 +400,35 @@ export function WithdrawalsPage() {
         open={pending?.kind === 'paid'}
         onClose={close}
         title={t('Mark this withdrawal as paid')}
-        description={send ? t('{amount} on {network} to {destination}. Enter the blockchain transaction hash of the transfer.', send) : ''}
+        description={
+          send
+            ? w && isPix(w)
+              ? t('{amount} by Pix to {destination}. Enter the end-to-end id of the Pix payment.', send)
+              : t('{amount} on {network} to {destination}. Enter the blockchain transaction hash of the transfer.', send)
+            : ''
+        }
         confirmLabel={t('Mark as paid')}
         successTitle={t('Withdrawal marked as paid')}
         validate={() => {
-          const ok = !!w?.network && normalizeTxHash(w.network, txHash) !== null;
+          const pix = !!w && isPix(w);
+          const ok = pix ? normalizeEndToEndId(txHash) !== null : !!w?.network && normalizeTxHash(w.network, txHash) !== null;
           setTxError(
             ok
               ? undefined
-              : t('Not a valid {network} transaction hash', { network: w?.network ? PAYOUT_NETWORK_META[w.network].name : '' }),
+              : pix
+                ? t('Not a valid end-to-end id: it starts with E and has 32 characters')
+                : t('Not a valid {network} transaction hash', { network: w?.network ? PAYOUT_NETWORK_META[w.network].name : '' }),
           );
           return ok;
         }}
         run={async () => {
-          await payWithdrawal(w!.id, txHash.trim());
+          if (isPix(w!)) await payPixWithdrawal(w!.id, txHash.trim());
+          else await payWithdrawal(w!.id, txHash.trim());
           await done();
         }}
       >
         <Input
-          label={t('Transaction hash')}
+          label={w && isPix(w) ? t('End-to-end id') : t('Transaction hash')}
           name="txHash"
           autoComplete="off"
           spellCheck={false}
@@ -317,7 +439,11 @@ export function WithdrawalsPage() {
             setTxError(undefined);
           }}
           error={txError}
-          hint={t('Copy it from the wallet or the block explorer. It is shown to the merchant.')}
+          hint={
+            w && isPix(w)
+              ? t('Copy it from the bank receipt of the Pix payment. It is shown to the merchant.')
+              : t('Copy it from the wallet or the block explorer. It is shown to the merchant.')
+          }
           required
         />
       </StaffActionDialog>

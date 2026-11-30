@@ -23,6 +23,7 @@ import { useMerchant } from './api';
 import { KeyValues, KycBadge, PayoutBadge, PendingBadges, Person } from './components';
 import { AccountStatusCard } from './AccountStatusCard';
 import { MerchantPayoutTerms } from './MerchantPayoutTerms';
+import { MerchantPixOutCard } from './PixOutAdmin';
 import { MerchantReserveCard } from './MerchantReserveCard';
 import { PricingEditor } from './PricingEditor';
 import { useAdminTitle } from './hooks';
@@ -207,6 +208,13 @@ export function MerchantDetailPage() {
             <section aria-label={t('Withdrawal terms')} className="stack stack-2">
               <h2 className="adm-h2">{t('Withdrawals')}</h2>
               <MerchantPayoutTerms accountId={m.accountId} />
+            </section>
+          )}
+
+          {can('payouts:read') && (
+            <section aria-label={t('PIX OUT')} className="stack stack-2">
+              <h2 className="adm-h2">{t('PIX OUT')}</h2>
+              <MerchantPixOutCard accountId={m.accountId} />
             </section>
           )}
 

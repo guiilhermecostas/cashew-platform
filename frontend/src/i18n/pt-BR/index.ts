@@ -13,6 +13,7 @@ import notifications from './notifications';
 import onboarding from './onboarding';
 import payments from './payments';
 import pix from './pix';
+import pixOut from './pix-out';
 import reserves from './reserves';
 import settings from './settings';
 import shell from './shell';
@@ -30,6 +31,7 @@ const catalogue: Catalogue = {
   ...home,
   ...payments,
   ...pix,
+  ...pixOut,
   ...balances,
   ...reserves,
   ...kpi,

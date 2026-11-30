@@ -22,7 +22,9 @@ import { buildOverview } from './overview.js';
 import { assertIdentityVerified, assertTwoStepEnabled, payoutReadiness } from './payout-requirements.js';
 import { withdrawalTermsFor } from './payout-settings.js';
 import { assertModeAllowed, createTestPayment, getPayment, listPayments, refundPayment } from './payments.js';
-import { cancelPayout, createPayout, findIdempotent, listPayouts, requestHashOf } from './payouts.js';
+import { cancelPayout, createPayout, findIdempotent, listPayouts, requestHashOf, toPayoutDto } from './payouts.js';
+import { createPixPayout, findPixIdempotent, pixRequestHash } from '../pix-out/create.js';
+import { pixTermsFor, publicTerms } from '../pix-out/terms.js';
 import { verifyFreshCode } from './withdrawal-auth.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -110,6 +112,9 @@ export async function paymentRoutes(app: FastifyInstance) {
     withdrawalTermsFor(db, req.auth!.account.id),
   );
 
+  /** What a Pix withdrawal costs and allows THIS merchant right now (ADR-0034): the preview is computed from it with the shared `quotePixPayout`. */
+  app.get('/payouts/pix-terms', { config: lim(120, '1 minute') }, async (req) => publicTerms(await pixTermsFor(db, req.auth!.account.id)));
+
   /**
    * THE most hardened route of the system (ADR-0017): it moves money out of the platform. In this order, nothing before the first line costs the caller
    * a code: a dashboard session (cookie) + Origin + CSRF token (the global hook; there is no origin-only exemption here) → not blocked → a required
@@ -140,9 +145,23 @@ export async function paymentRoutes(app: FastifyInstance) {
           },
         );
       const body = parse(CreatePayoutRequestSchema, req.body);
-      const hash = requestHashOf({ mode: body.mode, currency: body.currency, amount: body.amount, walletId: body.payoutAccountId });
+      // The rail: a Pix key (or `rail: 'pix'`) is the Pix rail (ADR-0034), anything else is USDT. The account id is part of the query: another merchant's key is "not found".
+      const chosen = body.payoutAccountId
+        ? await db.one<{ kind: 'wallet' | 'pix' }>(
+            'SELECT kind FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
+            body.payoutAccountId,
+            a.account.id,
+          )
+        : null;
+      const pix = body.rail === 'pix' || chosen?.kind === 'pix';
+      const hash = pix
+        ? pixRequestHash(env, { mode: body.mode, net: body.amount, destination: `account:${body.payoutAccountId ?? ''}` })
+        : requestHashOf({ mode: body.mode, currency: body.currency, amount: body.amount, walletId: body.payoutAccountId });
 
-      const prior = await findIdempotent(ctx, a.account.id, key, hash); // a double click, a retry after a timeout: the first withdrawal, never a second one
+      // a double click, a retry after a timeout: the first withdrawal, never a second one
+      const prior = pix
+        ? await findPixIdempotent(ctx, a.account.id, key, hash).then((r) => (r ? toPayoutDto(r) : null))
+        : await findIdempotent(ctx, a.account.id, key, hash);
       if (prior) return reply.status(200).header('idempotent-replayed', 'true').send(prior);
 
       let totp: Awaited<ReturnType<typeof verifyFreshCode>> | undefined;
@@ -155,18 +174,36 @@ export async function paymentRoutes(app: FastifyInstance) {
         totp = await verifyFreshCode(ctx, a.user, a.account.id, body.totpCode);
       }
 
-      const { payout, replayed } = await createPayout(ctx, {
-        accountId: a.account.id,
-        mode: body.mode,
-        currency: body.currency,
-        amount: body.amount,
-        walletId: body.payoutAccountId ?? null,
-        idempotencyKey: key,
-        requestHash: hash,
-        ip: req.ip,
-        ...(body.expectedUsdtAmount !== undefined ? { expectedUsdtAmount: body.expectedUsdtAmount } : {}),
-        ...(totp ? { totp } : {}),
-      });
+      // Said only now, after every gate: before the authenticator code is right, nothing about the account ids of this merchant can be learned.
+      if (pix && body.currency !== 'BRL')
+        throw Errors.validation('Pix withdrawals are in BRL.', { currency: 'Pix withdrawals are in BRL' });
+      if (pix && body.rail === 'usdt') throw Errors.validation('This payout account is a Pix key.', { rail: 'Choose a wallet' });
+
+      const { payout, replayed } = pix
+        ? await createPixPayout(ctx, {
+            accountId: a.account.id,
+            mode: body.mode,
+            net: body.amount,
+            destination: { via: 'account', payoutAccountId: body.payoutAccountId ?? null },
+            source: 'dashboard',
+            idempotencyKey: key,
+            requestHash: hash,
+            ip: req.ip,
+            ...(body.expectedTotal !== undefined ? { expectedTotal: body.expectedTotal } : {}),
+            ...(totp ? { totp } : {}),
+          })
+        : await createPayout(ctx, {
+            accountId: a.account.id,
+            mode: body.mode,
+            currency: body.currency,
+            amount: body.amount,
+            walletId: body.payoutAccountId ?? null,
+            idempotencyKey: key,
+            requestHash: hash,
+            ip: req.ip,
+            ...(body.expectedUsdtAmount !== undefined ? { expectedUsdtAmount: body.expectedUsdtAmount } : {}),
+            ...(totp ? { totp } : {}),
+          });
       if (replayed) return reply.status(200).header('idempotent-replayed', 'true').send(payout); // lost a race to an identical request
       await audit.record('payout.created', actorOf(req), {
         requestId: req.id,
@@ -177,6 +214,7 @@ export async function paymentRoutes(app: FastifyInstance) {
         fee: payout.fee,
         usdtAmount: payout.usdtAmount,
         network: payout.network,
+        ...(pix ? { rail: 'pix', netAmount: payout.netAmount } : {}),
       });
       return reply.status(201).send(payout);
     } catch (e) {

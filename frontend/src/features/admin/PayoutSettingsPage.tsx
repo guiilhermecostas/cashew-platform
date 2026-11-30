@@ -6,6 +6,7 @@ import { formatDateTime } from '../../lib/format';
 import { t } from '../../i18n';
 import { PAYOUT_SETTINGS_KEY, savePayoutSettings, usePayoutSettings } from './api';
 import { StaffActionDialog } from './components';
+import { PixPlatformSettings } from './PixOutAdmin';
 import { useAdminTitle } from './hooks';
 import { parseForm, toForm, type SettingsForm } from './payoutSettingsForm';
 import { useStaff } from './session';
@@ -190,6 +191,9 @@ export function PayoutSettingsPage() {
           setForm(toForm(saved));
         }}
       />
+      <div style={{ marginTop: 16 }}>
+        <PixPlatformSettings />
+      </div>
     </>
   );
 }

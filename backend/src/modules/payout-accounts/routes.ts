@@ -3,6 +3,8 @@ import {
   PayoutAccountConfirmSchema,
   PayoutAccountRemoveSchema,
   PayoutAccountRequestBodySchema,
+  PixKeyAccountRequestBodySchema,
+  isPixAccountBody,
   type PayoutAccountList,
   type PayoutAccountRequestResponse,
 } from '@cashew/shared';
@@ -36,7 +38,9 @@ export async function payoutAccountRoutes(app: FastifyInstance) {
     const p = who(req);
     svc.assertAllowed(p); // identity, then two-factor, then the password step-up, then validation: the UI can tell the user exactly what is missing
     await requireRecentAuth.call(app, req, reply);
-    const body = parse(PayoutAccountRequestBodySchema, req.body);
+    const body = isPixAccountBody(req.body)
+      ? parse(PixKeyAccountRequestBodySchema, req.body)
+      : parse(PayoutAccountRequestBodySchema, req.body);
     reply.status(201);
     return svc.start(p, body, actorOf(req));
   });

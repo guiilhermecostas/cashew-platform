@@ -17,6 +17,7 @@ import { m0017 } from './0017_chargebacks.js';
 import { m0018 } from './0018_reserves.js';
 import { m0019 } from './0019_face_verification.js';
 import { m0020 } from './0020_pix_brl.js';
+import { m0021 } from './0021_pix_payouts.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -39,4 +40,5 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0018_reserves', sql: m0018 },
   { id: '0019_face_verification', sql: m0019 },
   { id: '0020_pix_brl', sql: m0020 },
+  { id: '0021_pix_payouts', sql: m0021 },
 ];

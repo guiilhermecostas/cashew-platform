@@ -4,6 +4,7 @@ import { chooseSections } from './choose';
 import { mbwaySections } from './mbway';
 import { operateSections } from './operate';
 import { pixSections } from './pix';
+import { pixOutSections } from './pixout';
 import { sessionSections } from './sessions';
 import { startSections } from './start';
 import { toolsSections } from './tools';
@@ -41,6 +42,7 @@ export const SECTION_SOURCES: ReadonlyArray<(base: string) => DocSection[]> = [
   () => cardsSections(),
   () => mbwaySections(),
   () => pixSections(),
+  () => pixOutSections(),
   operateSections,
   () => toolsSections(),
   () => webhookSections(),
@@ -56,7 +58,7 @@ export const GROUPS: ReadonlyArray<{ id: string; title: string; topics: readonly
   { id: 'cards', title: 'Cards', topics: ['cards'] },
   { id: 'local-payments', title: 'Local payments', topics: ['mbway', 'pix'] },
   { id: 'payments', title: 'Payments API', topics: ['create-payment', 'retrieve-payment', 'hosted-checkout', 'idempotency', 'refunds'] },
-  { id: 'account', title: 'Account', topics: ['balance'] },
+  { id: 'account', title: 'Account', topics: ['balance', 'pix-out'] },
   {
     id: 'merchant-webhooks',
     title: 'Webhooks',

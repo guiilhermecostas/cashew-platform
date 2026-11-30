@@ -31,15 +31,21 @@ export function PayoutAccountsPage() {
   const { can } = useStaff();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PayoutAccountStatus>('in_review');
-  const [network, setNetwork] = useState<PayoutNetwork | ''>('');
+  // '' = everything, a network = the wallets of that network, 'pix' = the Pix keys (ADR-0034)
+  const [network, setNetwork] = useState<PayoutNetwork | 'pix' | ''>('');
   const [q, setQ] = useState('');
   const [pending, setPending] = useState<Pending>(null);
-  const query = usePayoutAccounts({ status, limit: 25, ...(network ? { network } : {}), ...(q ? { q } : {}) });
+  const query = usePayoutAccounts({
+    status,
+    limit: 25,
+    ...(network === 'pix' ? { kind: 'pix' as const } : network ? { network } : {}),
+    ...(q ? { q } : {}),
+  });
   const mayReview = can('payout_accounts:review');
   const done = () => qc.invalidateQueries({ queryKey: [ADMIN_KEY] });
 
   const columns: Array<Column<AdminPayoutAccountDto>> = [
-    { key: 'network', header: t('Network'), cell: (a) => PAYOUT_NETWORK_META[a.network].label },
+    { key: 'network', header: t('Network'), cell: (a) => (a.network ? PAYOUT_NETWORK_META[a.network].label : t('Pix key')) },
     {
       key: 'account',
       header: t('Wallet'),
@@ -154,10 +160,11 @@ export function PayoutAccountsPage() {
             label={t('Network')}
             hideLabel
             value={network}
-            onChange={(e) => setNetwork(isPayoutNetwork(e.target.value) ? e.target.value : '')}
+            onChange={(e) => setNetwork(isPayoutNetwork(e.target.value) ? e.target.value : e.target.value === 'pix' ? 'pix' : '')}
             options={[
               { value: '', label: t('All networks') },
               ...PAYOUT_NETWORKS.map((n) => ({ value: n, label: PAYOUT_NETWORK_META[n].label })),
+              { value: 'pix', label: t('Pix keys') },
             ]}
           />
         </div>

@@ -85,6 +85,12 @@ export const PERMISSION_META: Record<StaffPermission, PermissionMeta> = {
     description: 'Set the withdrawal fee, the minimum, the limits, the EUR to USD rate and a merchant’s own terms.',
     implies: ['payouts:read'],
   },
+  'pix_out:manage': {
+    area: 'withdrawals',
+    label: 'Manage PIX OUT',
+    description: 'Allow or stop PIX OUT for a merchant, set its Pix terms and approve a large Pix withdrawal.',
+    implies: ['payouts:read'],
+  },
   'fees:read': { area: 'fees', label: 'View fees', description: 'See the platform’s fees and each merchant’s pricing.', implies: [] },
   'fees:manage': {
     area: 'fees',

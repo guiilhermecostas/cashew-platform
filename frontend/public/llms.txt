@@ -19,6 +19,7 @@ Amounts are integers in minor units, secret keys are server-side only, and test 
 - Idempotency & retries: Make creating a session safe to retry.
 - Refunds: Return money for a succeeded payment.
 - Balance: Your available and pending funds per currency, for the mode of your key.
+- PIX OUT (Pix withdrawals): Let your own server send a withdrawal of your BRL balance to any Pix key, with a secret API key. It is off until Cash.ew and you have both switched it on.
 - Webhooks overview: Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
 - Set up an endpoint: Register a public HTTPS URL, pick the events, and store the signing secret.
 - Events: Every event type, when it fires and which object it carries.

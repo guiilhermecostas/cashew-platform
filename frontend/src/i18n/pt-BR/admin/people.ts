@@ -132,6 +132,9 @@ const catalogue: Catalogue = {
   'Change withdrawal settings': 'Alterar configurações de saque',
   'Set the withdrawal fee, the minimum, the limits, the EUR to USD rate and a merchant’s own terms.':
     'Defina a taxa de saque, o mínimo, os limites, a cotação de EUR para USD e as condições próprias de um lojista.',
+  'Manage PIX OUT': 'Gerenciar PIX OUT',
+  'Allow or stop PIX OUT for a merchant, set its Pix terms and approve a large Pix withdrawal.':
+    'Liberar ou interromper o PIX OUT de um lojista, definir as condições de Pix dele e aprovar um saque Pix de valor alto.',
   'View fees': 'Ver taxas',
   'See the platform’s fees and each merchant’s pricing.': 'Veja as taxas da plataforma e os preços de cada lojista.',
   'Change fees': 'Alterar taxas',

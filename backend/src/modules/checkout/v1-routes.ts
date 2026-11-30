@@ -12,6 +12,7 @@ import { AppError, Errors, parse } from '../../lib/errors.js';
 import { clientKey } from '../../lib/client-key.js';
 import { parseWithMbwayCodes } from './mbway-parse.js';
 import { registerApiKeyAuth } from '../../plugins/api-key.js';
+import { registerPixOutV1 } from '../pix-out/v1-routes.js';
 import { SETTLEMENT_DAYS, balancesFor } from '../payments/ledger.js';
 import { IDEMPOTENCY_KEY_RE, IdempotencyStore, requestHash } from './idempotency.js';
 import {
@@ -136,4 +137,7 @@ export async function v1Routes(app: FastifyInstance) {
     const { accountId, mode } = req.apiKey!;
     return { mode, balances: await balancesFor(db, accountId, mode), settlementDays: SETTLEMENT_DAYS };
   });
+
+  // PIX OUT (ADR-0034): withdrawals to any Pix key. A tighter ceiling than payment sessions: it moves money out.
+  registerPixOutV1(app, ctx, { creating: limiter(10), off: OFF });
 }

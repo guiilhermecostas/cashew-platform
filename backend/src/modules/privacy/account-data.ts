@@ -109,7 +109,7 @@ export async function exportAccount(ctx: Ctx, accountId: string): Promise<Record
       erasedAt: f.erased_at,
     })),
     payoutWallets: await ctx.db.all(
-      'SELECT id, network, account_holder AS name, label, status, created_at, reviewed_at, deleted_at FROM bank_accounts WHERE account_id = ? ORDER BY created_at',
+      'SELECT id, kind, network, pix_key_type, account_holder AS name, label, status, created_at, reviewed_at, deleted_at FROM bank_accounts WHERE account_id = ? ORDER BY created_at',
       accountId,
     ),
     payments: await ctx.db.all(
@@ -117,7 +117,7 @@ export async function exportAccount(ctx: Ctx, accountId: string): Promise<Record
       accountId,
     ),
     withdrawals: await ctx.db.all(
-      'SELECT id, mode, currency, amount, fee, usdt_amount, network, status, tx_hash, created_at FROM payouts WHERE account_id = ? ORDER BY created_at',
+      'SELECT id, mode, rail, currency, amount, fee, net_amount, usdt_amount, network, pix_key_type, destination_label, status, tx_hash, end_to_end_id, created_at FROM payouts WHERE account_id = ? ORDER BY created_at',
       accountId,
     ),
     apiKeys: await ctx.db.all(

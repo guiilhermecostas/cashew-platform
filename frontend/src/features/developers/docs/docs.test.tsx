@@ -133,7 +133,7 @@ describe('navigation', () => {
     expect(n.getByRole('link', { name: 'Overview' })).not.toHaveAccessibleDescription();
     // exactly the topics that document an endpoint carry a badge
     const badged = TOPICS.filter((t) => t.method).map((t) => t.id);
-    expect(badged).toEqual(['mbway', 'pix', 'create-payment', 'retrieve-payment', 'refunds', 'balance']);
+    expect(badged).toEqual(['mbway', 'pix', 'create-payment', 'retrieve-payment', 'refunds', 'balance', 'pix-out']);
     expect(document.querySelectorAll('.docs-nav .docs-method')).toHaveLength(badged.length);
   });
 

@@ -76,6 +76,10 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'GET /api/payouts': all('balances:read'),
   'GET /api/payouts/readiness': all('balances:read'),
   'GET /api/payouts/terms': all('balances:read'),
+  'GET /api/payouts/pix-terms': all('balances:read'),
+  // PIX OUT (ADR-0034): anyone who sees balances sees its state; switching it is also a withdrawal permission AND, in the handler, the OWNER's alone.
+  'GET /api/pix-out': all('balances:read'),
+  'POST /api/pix-out/switch': all('payouts:request'),
   'POST /api/payouts': all('payouts:request'),
   'POST /api/payouts/:id/cancel': all('payouts:request'),
   'GET /api/payout-accounts': all('wallets:read'),

@@ -4,6 +4,7 @@ import { CURRENCIES, type Currency } from './currency.js';
 import { CardBrandSchema, ModeSchema, PaymentMethodSchema, PaymentStatusSchema, PayoutStatusSchema } from './enums.js';
 import { PixStatusSchema } from './pix.js';
 import { PayoutNetworkSchema } from './payout-networks.js';
+import { PixKeyTypeSchema } from './pix-keys.js';
 import { PayoutAccountSchema } from './payout-accounts.js';
 import { optionalText, totpCodeSchema } from './validators.js';
 import { PAYMENT_MAX_RANGE_DAYS, PaymentFilterMethodSchema, PaymentSearchSchema } from './payment-search.js';
@@ -170,6 +171,21 @@ export const PayoutSchema = z.object({
   txHash: z.string().nullable(),
   createdAt: IsoDate,
   failureReason: z.string().nullable(),
+  /**
+   * The rail: `usdt` (the default, absent on older records) or `pix` (BRL to a Pix key, ADR-0034). On a Pix withdrawal `amount` is what left the balance
+   * (`netAmount + fee`), `fee` is in centavos, `usdtAmount` is 0, `exchangeRate` and `txHash` are null and `network` is null.
+   */
+  rail: z.enum(['usdt', 'pix']).optional(),
+  /** Pix only: the kind of key it goes to (the key itself is only ever shown masked in `destination`). */
+  pixKeyType: PixKeyTypeSchema.nullable().optional(),
+  /** Pix only: what the recipient receives, in centavos. */
+  netAmount: z.number().int().nullable().optional(),
+  /** Pix only: the bank's end-to-end id, once the withdrawal is `paid`. */
+  endToEndId: z.string().nullable().optional(),
+  /** Pix only: where it was requested from (`dashboard` or the `api`). */
+  source: z.enum(['dashboard', 'api']).optional(),
+  /** Pix only: a large amount waits for a staff member's approval before it can be sent. */
+  awaitingApproval: z.boolean().optional(),
 });
 export type PayoutDto = z.infer<typeof PayoutSchema>;
 export const ListPayoutsQuerySchema = z.object({
@@ -191,6 +207,13 @@ export const CreatePayoutRequestSchema = z
       .optional(),
     /** What the merchant was shown they would receive (USDT cents). A changed fee or rate refuses the request (409) rather than send something else. */
     expectedUsdtAmount: z.number().int().min(1).optional(),
+    /**
+     * `pix` = a withdrawal to a Pix key (BRL only, ADR-0034): then `amount` is what the RECIPIENT receives and the fee is added on top (the balance is debited
+     * `amount + fee`). Implied when `payoutAccountId` is a Pix key. Omitted or `usdt` = the USDT rail described above.
+     */
+    rail: z.enum(['usdt', 'pix']).optional(),
+    /** Pix only: what the merchant was shown they would pay in total (`amount + fee`). A changed fee refuses the request (409). */
+    expectedTotal: z.number().int().min(1).optional(),
     /** A FRESH authenticator code. Required for a live withdrawal (single use: a code that was already used is refused); test withdrawals ignore it. */
     totpCode: totpCodeSchema.optional(),
   })

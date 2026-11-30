@@ -8,6 +8,8 @@ import { useAuthedSession } from '../../lib/session';
 import { getKyc, kycKey } from '../onboarding/api';
 import { WalletList } from '../payout-wallets/WalletList';
 import { suggestedWalletName } from '../payout-wallets/wallet';
+import { suggestedPixName } from '../pix-out/pixKeyTypes';
+import { PixOutCard } from '../pix-out/PixOutCard';
 import { AddPayoutAccountDialog } from './AddPayoutAccountDialog';
 import { listPayoutAccounts, payoutAccountsKey } from './payoutAccountsApi';
 import { RemovePayoutAccountDialog } from './RemovePayoutAccountDialog';
@@ -26,15 +28,20 @@ export function PayoutAccountsPanel() {
   const q = useQuery({ queryKey: payoutAccountsKey, queryFn: listPayoutAccounts, staleTime: 0 });
   // the name from the verification details (suggested wallet name); best effort
   const kyc = useQuery({ queryKey: kycKey, queryFn: getKyc, staleTime: 60_000, enabled: session.kycStatus === 'approved' && mayVerify });
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<'wallet' | 'pix' | null>(null);
   const [toRemove, setToRemove] = useState<PayoutAccountDto | null>(null);
 
   const verified = session.kycStatus === 'approved';
   const twoFactor = user.mfaEnabled;
-  const accounts = q.data?.data ?? [];
+  const all = q.data?.data ?? [];
+  // Wallets and Pix keys are two lists with a place count of their own (ADR-0034).
+  const accounts = all.filter((a) => a.kind !== 'pix');
+  const pixKeys = all.filter((a) => a.kind === 'pix');
   const active = accounts.filter((a) => a.status !== 'rejected').length;
   const full = active >= MAX_ACTIVE_PAYOUT_ACCOUNTS;
   const canAdd = mayManage && verified && twoFactor && !full;
+  const pixFull = pixKeys.filter((a) => a.status !== 'rejected').length >= MAX_ACTIVE_PAYOUT_ACCOUNTS;
+  const canAddPix = mayManage && verified && twoFactor && !pixFull;
 
   return (
     <div className="settings">
@@ -101,7 +108,7 @@ export function PayoutAccountsPanel() {
             {q.data && accounts.length === 0 && <p className="muted small payout-slot-note">{t('No payout wallet yet.')}</p>}
             {q.data && verified && mayManage && (
               <div className="payout-slot-add">
-                <Button variant="primary" size="sm" onClick={() => setAdding(true)} disabled={!canAdd}>
+                <Button variant="primary" size="sm" onClick={() => setAdding('wallet')} disabled={!canAdd}>
                   {t('Add a wallet')}
                 </Button>
                 {full && (
@@ -129,11 +136,55 @@ export function PayoutAccountsPanel() {
         </CardBody>
       </Card>
 
+      <Card>
+        <CardHeader
+          title={t('Pix keys')}
+          subtitle={t(
+            'Where your live BRL withdrawals can be sent by Pix. You can have up to 5 keys. Keys are encrypted and only ever shown masked.',
+          )}
+        />
+        <CardBody>
+          <div className="stack">
+            {q.data && pixKeys.length > 0 && (
+              <WalletList
+                accounts={pixKeys}
+                detailed
+                label={t('Saved Pix keys')}
+                {...(verified && mayManage ? { onRemove: setToRemove } : {})}
+              />
+            )}
+            {q.data && pixKeys.length === 0 && <p className="muted small payout-slot-note">{t('No Pix key yet.')}</p>}
+            {q.data && verified && mayManage && (
+              <div className="payout-slot-add">
+                <Button variant="primary" size="sm" onClick={() => setAdding('pix')} disabled={!canAddPix}>
+                  {t('Add a Pix key')}
+                </Button>
+                {pixFull && (
+                  <span className="muted small">
+                    {t('You have {n} Pix keys. Remove one to add another.', { n: MAX_ACTIVE_PAYOUT_ACCOUNTS })}
+                  </span>
+                )}
+              </div>
+            )}
+            {q.data && (
+              <p className="muted small" style={{ margin: 0 }}>
+                {t(
+                  'A new key is checked by Cash.ew before it can receive live withdrawals, like a wallet, and it needs to be approved for a while before the first one. Pix withdrawals are in BRL, with no exchange. Test withdrawals are simulated: nothing is sent.',
+                )}
+              </p>
+            )}
+          </div>
+        </CardBody>
+      </Card>
+
+      {can('balances:read') && <PixOutCard />}
+
       {mayManage && (
         <AddPayoutAccountDialog
-          open={adding}
-          defaultName={suggestedWalletName(kyc.data?.details ?? null)}
-          onClose={() => setAdding(false)}
+          open={adding !== null}
+          kind={adding ?? 'wallet'}
+          defaultName={adding === 'pix' ? suggestedPixName(kyc.data?.details ?? null) : suggestedWalletName(kyc.data?.details ?? null)}
+          onClose={() => setAdding(null)}
         />
       )}
       {mayManage && <RemovePayoutAccountDialog account={toRemove} onClose={() => setToRemove(null)} />}

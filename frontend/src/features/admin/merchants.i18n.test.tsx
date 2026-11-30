@@ -91,7 +91,7 @@ describe('Staff console › Merchants in Portuguese', () => {
     });
     await renderAppIn('/admin/withdrawals', 'pt-BR');
     expect(await screen.findByRole('heading', { name: 'Saques' })).toBeInTheDocument();
-    expect(screen.getByText(/^Saques em USDT em produção aguardando a equipe/)).toBeInTheDocument();
+    expect(screen.getByText(/^Saques em produção à espera da equipe, em USDT e por Pix/)).toBeInTheDocument();
     expect(await screen.findByText('Tron (TRC20) · TXyz12…9aBc')).toBeInTheDocument();
     expect(screen.getByText('po_0000000000000001')).toBeInTheDocument();
     for (const tab of ['Pendente', 'Em trânsito', 'Pago', 'Falhou', 'Cancelado'])

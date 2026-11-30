@@ -18,6 +18,7 @@ import { sectionText } from './text';
 import { searchTopics } from '../SearchResults';
 
 const BASE = 'https://app.example.test';
+const PIX_OUT_CODES: string[] = ['pix_out_not_enabled', 'pix_key_cooling_off', 'pix_velocity_exceeded'];
 const TREE = buildDocTree(BASE);
 const TOPICS = TREE.flatMap((g) => g.topics);
 const topic = (id: string) => TOPICS.find((t) => t.id === id)!;
@@ -107,7 +108,8 @@ describe('the Pix topic', () => {
     const text = everything('pix');
     for (const s of PIX_STATUSES) expect(text, s).toContain(`\`${s}\``);
     for (const c of PIX_FAILURE_CODES) expect(text, c).toContain(c);
-    const pixCodes = ERROR_CODES.filter((c) => c.startsWith('pix_') || c === 'brl_requires_pix');
+    // the codes of PIX OUT (withdrawals) are documented in their own topic: see pixout.test.ts
+    const pixCodes = ERROR_CODES.filter((c) => (c.startsWith('pix_') && !PIX_OUT_CODES.includes(c)) || c === 'brl_requires_pix');
     expect(pixCodes.length).toBeGreaterThanOrEqual(4);
     for (const c of pixCodes) expect(text, c).toContain(c);
   });

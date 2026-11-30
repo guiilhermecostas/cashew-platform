@@ -21,10 +21,17 @@ export function classifyPayoutError(err: unknown, mode: Mode): PayoutFailure {
     return { kind: 'field', field: 'amount', message: t('Your available balance changed. Check the amount and try again.') };
   if ((err.code === 'validation_error' || err.code === 'withdrawal_limit_exceeded') && err.fields?.amount)
     return { kind: 'field', field: 'amount', message: err.fields.amount };
-  if (err.code === 'withdrawal_limit_exceeded' || err.code === 'withdrawals_paused' || err.code === 'wallet_cooling_off')
+  if (
+    err.code === 'withdrawal_limit_exceeded' ||
+    err.code === 'withdrawals_paused' ||
+    err.code === 'wallet_cooling_off' ||
+    err.code === 'pix_key_cooling_off'
+  )
     return { kind: 'banner', message: err.message, refreshTerms: true };
+  // Pix withdrawals (ADR-0034): the server says exactly what happened; nothing was sent
+  if (err.code === 'duplicate_payout' || err.code === 'pix_velocity_exceeded') return { kind: 'banner', message: err.message };
   if (err.code === 'fx_rate_unavailable') return { kind: 'banner', message: err.message, refreshTerms: true };
-  if (err.code === 'conflict' && /fee or the exchange rate changed/i.test(err.sourceMessage))
+  if (err.code === 'conflict' && /fee (or the exchange rate )?changed/i.test(err.sourceMessage))
     return { kind: 'banner', message: err.message, refreshTerms: true };
   if (err.code === 'idempotency_conflict')
     return { kind: 'banner', message: t('This request was already used for something else. Close the window and try again.') };

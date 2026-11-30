@@ -422,3 +422,10 @@ Pipeline and supply chain (OPS-01…04, -06, -07, -13, -20, -21):
 
 Residual risks and what needs the owner: [`runbooks/hardening-checklist.md`](runbooks/hardening-checklist.md). Not done here: CAPTCHA / bot scoring on sign-up and
 sign-in (needs the owner's provider keys), mandatory MFA before live API keys (a product decision), a shared rate-limit store (needed with a second instance).
+
+## Money out by Pix (ADR-0034)
+
+A Pix withdrawal is debited in the same transaction as its row under the account lock; the database refuses a Pix debit that takes the balance below zero (`cashew_pix_balance_guard`), a second debit or credit-back of
+one withdrawal, a status that goes backwards, and the start or payment of a held (large) withdrawal before its approval. PIX OUT needs two switches (staff + owner, each with a fresh authenticator code), a live key
+created with the `pix_out` permission, waiting periods and a required `Idempotency-Key`; staff off stops it at once. A Pix key or CPF is encrypted at rest, masked everywhere, and never in a log, an audit event, a
+webhook or the request hash. Tests: `backend/test/pix-payouts.test.ts`, `pix-out-api.test.ts`.

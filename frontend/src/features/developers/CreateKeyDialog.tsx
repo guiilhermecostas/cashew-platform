@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CreateApiKeyRequestSchema, type ApiKeyDto, type Mode } from '@cashew/shared';
-import { Banner, Button, Dialog, Input } from '../../components/ui';
+import { Banner, Button, Checkbox, Dialog, Input } from '../../components/ui';
 import { ReauthDialog } from '../../components/ui/ReauthDialog';
 import { t } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { useSubmit } from '../../lib/hooks';
+import { useAccess } from '../../lib/access';
+import { usePixOutState } from '../pix-out/api';
 import { validate } from '../auth/useZodForm';
 import { createKey } from './api';
 import { modeInSentence } from './modeText';
@@ -35,10 +37,20 @@ export function CreateKeyDialog({
   const [error, setError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [reauth, setReauth] = useState(false);
+  const [pixOut, setPixOut] = useState(false);
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState<string | undefined>();
+  // The PIX OUT permission can only be given by the owner, to a live key, while PIX OUT is on (staff allowed it and the owner switched it on).
+  const { isOwner } = useAccess();
+  const pixState = usePixOutState(open && mode === 'live' && isOwner);
+  const canPixOut = mode === 'live' && isOwner && !!pixState.data?.staffEnabled && !!pixState.data?.merchantEnabled;
 
   useEffect(() => {
     if (open) {
       setName('');
+      setPixOut(false);
+      setCode('');
+      setCodeError(undefined);
       setError(undefined);
       setFormError(null);
       setReauth(false);
@@ -47,7 +59,13 @@ export function CreateKeyDialog({
 
   const attempt = async () => {
     setFormError(null);
-    const parsed = validate(CreateApiKeyRequestSchema, { name, mode });
+    const wantsPixOut = canPixOut && pixOut;
+    if (wantsPixOut && !/^\d{6}$/.test(code)) {
+      setCodeError(t('Enter the 6-digit code from your authenticator app'));
+      return;
+    }
+    setCodeError(undefined);
+    const parsed = validate(CreateApiKeyRequestSchema, { name, mode, ...(wantsPixOut ? { pixOut: true, totpCode: code } : {}) });
     if (parsed.errors) {
       setError(name.trim().length > 60 ? t('Use at most 60 characters') : t('Give your key a name so you can recognise it later'));
       return;
@@ -61,6 +79,11 @@ export function CreateKeyDialog({
         return;
       }
       if (isApiError(e) && e.fields?.name) setError(e.fields.name);
+      if (isApiError(e) && e.code === 'code_invalid') {
+        setCodeError(t('That code is not correct. Wait for a new code in your app and try again.'));
+        setCode('');
+        return;
+      }
       setFormError(
         isApiError(e)
           ? e.code === 'kyc_required'
@@ -114,6 +137,39 @@ export function CreateKeyDialog({
             error={error}
             required
           />
+          {canPixOut && (
+            <Checkbox
+              label={t('Allow this key to request Pix withdrawals (PIX OUT)')}
+              hint={t(
+                'Anyone holding this key can send your balance to any Pix key. Give it only to the server that must do it. Keys created before cannot be given this permission.',
+              )}
+              checked={pixOut}
+              onChange={(e) => {
+                setPixOut(e.target.checked);
+                setCodeError(undefined);
+              }}
+            />
+          )}
+          {canPixOut && pixOut && (
+            <Input
+              label={t('Authenticator code')}
+              name="totpCode"
+              className="control-code mono"
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={6}
+              placeholder="000000"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, ''));
+                setCodeError(undefined);
+              }}
+              error={codeError}
+              hint={t('The 6-digit code your authenticator app shows right now.')}
+              required
+            />
+          )}
           <p className="mode-note">
             {mode === 'live'
               ? t('Live keys move real money. We’ll ask you to confirm your password.')

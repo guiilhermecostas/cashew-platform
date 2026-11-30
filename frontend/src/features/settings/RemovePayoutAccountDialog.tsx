@@ -18,6 +18,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
   const qc = useQueryClient();
   const { toast } = useToast();
   const needsCode = account.status !== 'rejected';
+  const pix = account.kind === 'pix';
   const [code, setCode] = useState('');
   const [error, setError] = useState<string>();
   const [formError, setFormError] = useState<string | null>(null);
@@ -35,7 +36,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
       qc.setQueryData(payoutAccountsKey, list);
       void qc.invalidateQueries({ queryKey: payoutReadinessKey });
       setCode('');
-      toast({ title: needsCode ? t('Payout wallet removed') : t('Removed from the list'), tone: 'good' });
+      toast({ title: needsCode ? (pix ? t('Pix key removed') : t('Payout wallet removed')) : t('Removed from the list'), tone: 'good' });
       onClose();
     } catch (e) {
       if (isApiError(e) && e.code === 'recent_auth_required') {
@@ -57,7 +58,15 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
       open
       onClose={onClose}
       dismissable={false}
-      title={needsCode ? t('Remove this payout wallet?') : t('Remove this rejected wallet?')}
+      title={
+        needsCode
+          ? pix
+            ? t('Remove this Pix key?')
+            : t('Remove this payout wallet?')
+          : pix
+            ? t('Remove this rejected Pix key?')
+            : t('Remove this rejected wallet?')
+      }
       description={`${account.name} · ${account.label}`}
       footer={
         askPassword ? undefined : (
@@ -66,7 +75,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
               {t('Cancel')}
             </Button>
             <Button variant="danger" type="submit" form="payout-remove-form" loading={pending} loadingLabel={t('Removing')}>
-              {t('Remove wallet')}
+              {pix ? t('Remove Pix key') : t('Remove wallet')}
             </Button>
           </>
         )
@@ -76,7 +85,7 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
         <form
           id="payout-remove-form"
           className="stack"
-          aria-label={t('Remove payout wallet')}
+          aria-label={pix ? t('Remove Pix key') : t('Remove payout wallet')}
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -87,9 +96,13 @@ function RemoveFlow({ account, onClose }: { account: PayoutAccountDto; onClose: 
           {formError && <Banner tone="bad">{formError}</Banner>}
           <p className="muted" style={{ margin: 0 }}>
             {needsCode
-              ? t(
-                  'Live withdrawals to it will not be possible any more until you add a wallet and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.',
-                )
+              ? pix
+                ? t(
+                    'Live Pix withdrawals to it will not be possible any more until you add a key and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.',
+                  )
+                : t(
+                    'Live withdrawals to it will not be possible any more until you add a wallet and it is approved. Withdrawals already requested are not affected. We will email you to confirm the change.',
+                  )
               : t('It was not approved, so it cannot receive withdrawals. Removing it clears it from the list.')}
           </p>
           {needsCode && (

@@ -1,0 +1,21 @@
+/* PIX OUT and the Pix withdrawal dialog (ADR-0034). Tokens only. */
+.pix-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+.pix-terms > div {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+}
+.pix-terms dt {
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.pix-terms dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}

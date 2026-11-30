@@ -59,6 +59,8 @@ export const STAFF_SHARED_TEXTS: readonly string[] = [
   msg('Start, complete or fail a withdrawal, and see the wallet address to send the funds to.'),
   msg('Change withdrawal settings'),
   msg('Set the withdrawal fee, the minimum, the limits, the EUR to USD rate and a merchant’s own terms.'),
+  msg('Manage PIX OUT'),
+  msg('Allow or stop PIX OUT for a merchant, set its Pix terms and approve a large Pix withdrawal.'),
   msg('View provider keys'),
   msg('See which payment-provider keys are configured (always masked).'),
   msg('Change provider keys'),

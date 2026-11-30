@@ -45,6 +45,7 @@ import { payoutAccountRoutes } from './modules/payout-accounts/routes.js';
 import { paymentRoutes } from './modules/payments/routes.js';
 import { kpiRoutes } from './modules/kpi/routes.js';
 import { developerRoutes } from './modules/developers/routes.js';
+import { pixOutRoutes } from './modules/pix-out/routes.js';
 import { devRoutes } from './modules/dev/routes.js';
 import { GatewayRegistry } from './modules/gateway/registry.js';
 import { AcquirerStore } from './modules/acquirer/store.js';
@@ -242,6 +243,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(paymentRoutes, { prefix: '/api' });
   await app.register(kpiRoutes, { prefix: '/api/kpi' });
   await app.register(developerRoutes, { prefix: '/api/developers' });
+  await app.register(pixOutRoutes, { prefix: '/api/pix-out' });
   await app.register(endpointWebhookRoutes, { prefix: '/api/developers', dispatcher: webhooks });
   await app.register(checkoutRoutes, { prefix: '/api' });
   await app.register(pixChargeRoutes, { prefix: '/api' });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
 import { PayoutNetworkSchema, normalizeAddress, PAYOUT_NETWORK_META } from './payout-networks.js';
+import { PixKeySchema, PixKeyTypeSchema } from './pix-keys.js';
 import { shortText } from './validators.js';
 
 /**
@@ -35,10 +36,38 @@ export const PayoutAccountRequestBodySchema = z
   .transform((v) => ({ ...v, address: normalizeAddress(v.network, v.address)! }));
 export type PayoutAccountRequestBody = z.infer<typeof PayoutAccountRequestBodySchema>;
 
+/**
+ * A Pix KEY as a payout account (ADR-0034): the kind of key picked by the merchant, the key (read according to its kind, so a CPF is never taken for a phone
+ * number) and a name to recognise it by. Added, reviewed and removed exactly like a wallet. BRL withdrawals only.
+ */
+export const PixKeyAccountRequestBodySchema = z
+  .object({
+    kind: z.literal('pix'),
+    keyType: PixKeyTypeSchema,
+    key: z.string({ required_error: 'Enter the Pix key' }).max(100),
+    name: shortText(40),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const parsed = PixKeySchema.safeParse({ keyType: v.keyType, key: v.key });
+    if (!parsed.success) for (const i of parsed.error.issues) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
+  })
+  .transform((v) => ({ ...v, ...PixKeySchema.parse({ keyType: v.keyType, key: v.key }) }));
+export type PixKeyAccountRequestBody = z.infer<typeof PixKeyAccountRequestBodySchema>;
+
+/** Either kind of payout account, as `POST /api/payout-accounts/requests` takes it: a `kind: "pix"` body is a Pix key, anything else is a wallet. */
+export type AnyPayoutAccountRequestBody = PayoutAccountRequestBody | PixKeyAccountRequestBody;
+export const isPixAccountBody = (raw: unknown): boolean => !!raw && typeof raw === 'object' && (raw as { kind?: unknown }).kind === 'pix';
+
 /** A payout account as the merchant sees it: the full address is encrypted at rest and only ever shown masked. */
 export const PayoutAccountSchema = z.object({
   id: z.string(),
-  network: PayoutNetworkSchema,
+  /** `wallet` (a USDT wallet, the default) or `pix` (a Pix key, ADR-0034). */
+  kind: z.enum(['wallet', 'pix']).optional(),
+  /** The blockchain of a wallet; null for a Pix key. */
+  network: PayoutNetworkSchema.nullable(),
+  /** The kind of a Pix key (`cpf`, `cnpj`, `email`, `phone`, `random`); null for a wallet. */
+  pixKeyType: PixKeyTypeSchema.nullable().optional(),
   /** The name the merchant gave it ("Main wallet"). */
   name: z.string(),
   /** Masked: "Tron (TRC20) · TXyz12…9aBc". */
@@ -54,8 +83,10 @@ export type PayoutAccountDto = z.infer<typeof PayoutAccountSchema>;
 export const PayoutAccountRequestResponseSchema = z.object({
   /** Opaque, unguessable; hashed at rest. Keep it in memory only. */
   requestId: z.string(),
-  network: PayoutNetworkSchema,
-  /** Masked label of the wallet being added: first 6 and last 4 characters only. */
+  kind: z.enum(['wallet', 'pix']).optional(),
+  network: PayoutNetworkSchema.nullable(),
+  pixKeyType: PixKeyTypeSchema.nullable().optional(),
+  /** Masked label of the wallet being added: first 6 and last 4 characters only (a Pix key: masked by its kind). */
   label: z.string(),
   emailMasked: z.string(),
   codeLength: z.number().int(),

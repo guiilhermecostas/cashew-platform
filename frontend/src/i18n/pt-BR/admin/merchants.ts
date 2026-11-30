@@ -102,8 +102,6 @@ const catalogue: Catalogue = {
   'Link expired': 'Link expirado',
   'Link expires': 'O link expira em',
   'Link opened': 'Link aberto',
-  'Live USDT withdrawals waiting for the team. The address is only shown while you send the funds.':
-    'Saques em USDT em produção aguardando a equipe. O endereço só aparece enquanto você envia os fundos.',
   'Live figures': 'Números em produção',
   'Live payments': 'Pagamentos em produção',
   'Loading the application…': 'Carregando a solicitação…',

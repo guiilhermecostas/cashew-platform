@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Env } from '../config/env.js';
 import { decryptField, encryptField, isLegacyCiphertext, openFile, randomToken, rewrapDek, sealFile } from '../lib/crypto.js';
-import { addressHash } from '../modules/payout-accounts/accounts.js';
+import { addressHash, pixKeyHash } from '../modules/payout-accounts/accounts.js';
 import { credentialAad } from '../modules/acquirer/store.js';
 import { storagePath } from '../modules/kyc/documents.js';
 import type { Db } from './client.js';
@@ -56,12 +56,13 @@ const TARGETS: Target[] = [
   {
     name: 'bank_accounts.details_enc',
     table: 'bank_accounts',
-    extra: ['network', 'address_hash'],
+    extra: ['kind', 'network', 'pix_key_type', 'address_hash'],
     columns: [{ col: 'details_enc', aad: (r) => `bank:${r.id}` }],
     after: (env, r, plain) => {
       const addr = (JSON.parse(plain.details_enc!) as { address?: string }).address;
       const out: Record<string, string> = {};
-      if (addr && r.network) out.address_hash = addressHash(env, String(r.network) as never, addr);
+      if (addr && r.kind === 'pix' && r.pix_key_type) out.address_hash = pixKeyHash(env, String(r.pix_key_type) as never, addr);
+      else if (addr && r.network) out.address_hash = addressHash(env, String(r.network) as never, addr);
       return out;
     },
   },

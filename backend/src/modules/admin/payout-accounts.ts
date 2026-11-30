@@ -1,4 +1,11 @@
-import type { AdminListPayoutAccountsQuery, AdminPayoutAccountDto, KycStatus, PayoutAccountStatus, PayoutNetwork } from '@cashew/shared';
+import type {
+  AdminListPayoutAccountsQuery,
+  AdminPayoutAccountDto,
+  KycStatus,
+  PayoutAccountStatus,
+  PayoutNetwork,
+  PixKeyType,
+} from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { approvePayoutAccount, rejectPayoutAccount } from '../payout-accounts/review.js';
@@ -7,7 +14,9 @@ import { BANK_ID, fullName, keyset, likeContains, pageBy } from './query.js';
 interface Row {
   id: string;
   account_id: string;
-  network: PayoutNetwork;
+  kind: 'wallet' | 'pix';
+  network: PayoutNetwork | null;
+  pix_key_type: PixKeyType | null;
   account_holder: string;
   label: string;
   status: PayoutAccountStatus;
@@ -24,7 +33,7 @@ interface Row {
 }
 
 /** Only the columns staff may see: the wallet's name and the MASKED label. `details_enc` (the address) is never selected. */
-const SELECT = `SELECT b.id, b.account_id, b.network, b.account_holder, b.label, b.status, b.created_at, b.reviewed_at, b.reviewed_by,
+const SELECT = `SELECT b.id, b.account_id, b.kind, b.network, b.pix_key_type, b.account_holder, b.label, b.status, b.created_at, b.reviewed_at, b.reviewed_by,
        b.rejection_reason, s.name AS staff_name, o.first_name, o.last_name, o.email, a.kyc_status,
        CASE WHEN b.status = 'in_review' THEN b.created_at ELSE COALESCE(b.reviewed_at, b.created_at) END AS sort_at
   FROM bank_accounts b
@@ -39,6 +48,7 @@ const reviewedBy = (r: Row): string | null =>
 const toDto = (r: Row): AdminPayoutAccountDto => ({
   id: r.id,
   accountId: r.account_id,
+  ...(r.kind === 'pix' ? { kind: 'pix' as const, pixKeyType: r.pix_key_type } : {}),
   network: r.network,
   name: r.account_holder,
   label: r.label,
@@ -58,6 +68,10 @@ export async function listPayoutAccounts(ctx: Ctx, q: AdminListPayoutAccountsQue
   if (q.network) {
     where += ' AND b.network = ?';
     params.push(q.network);
+  }
+  if (q.kind) {
+    where += ' AND b.kind = ?';
+    params.push(q.kind);
   }
   if (q.q) {
     const like = likeContains(q.q);

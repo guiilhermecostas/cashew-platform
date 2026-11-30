@@ -77,6 +77,16 @@ export const ERROR_CODES = [
   'face_unavailable',
   /** The mail transport did not accept the message with the link. Safe to try again. */
   'face_mail_failed',
+  /** PIX OUT (ADR-0034): the capability is not on for this merchant (staff and/or the owner has not switched it on, or it is still cooling off), or the key does not carry it. */
+  'pix_out_not_enabled',
+  /** A large Pix withdrawal must be approved by staff before it can be sent. */
+  'approval_required',
+  /** The same recipient and amount were asked for a moment ago under another Idempotency-Key: a probable duplicate. */
+  'duplicate_payout',
+  /** A Pix key cannot receive a withdrawal for a while after it was approved (anti-takeover). */
+  'pix_key_cooling_off',
+  /** Pix withdrawals: too many requests in the last hour. */
+  'pix_velocity_exceeded',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

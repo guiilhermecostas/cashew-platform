@@ -1,4 +1,4 @@
-import type { AdminListWithdrawalsQuery, AdminWithdrawalDto, Currency, PayoutNetwork, PayoutStatus } from '@cashew/shared';
+import type { AdminListWithdrawalsQuery, AdminWithdrawalDto, Currency, PayoutNetwork, PayoutStatus, PixKeyType } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
 import { formatRate, isConvertedForWithdrawal } from '@cashew/shared';
@@ -20,6 +20,13 @@ interface Row {
   usdt_amount: number;
   fx_rate_ppm: number;
   tx_hash: string | null;
+  rail: 'usdt' | 'pix';
+  pix_key_type: PixKeyType | null;
+  net_amount: number | null;
+  end_to_end_id: string | null;
+  source: 'dashboard' | 'api';
+  needs_approval: boolean;
+  approved_at: string | null;
   failure_reason: string | null;
   created_at: string;
   processed_at: string | null;
@@ -32,7 +39,7 @@ interface Row {
 
 /** Only the columns staff may see: `address_enc` is never selected. */
 const SELECT = `SELECT p.id, p.account_id, p.status, p.network, p.destination_label, p.amount, p.currency, p.fee, p.usdt_amount, p.fx_rate_ppm,
-       p.tx_hash, p.failure_reason, p.created_at, p.processed_at, s.name AS staff_name, o.first_name, o.last_name, o.email,
+       p.tx_hash, p.rail, p.pix_key_type, p.net_amount, p.end_to_end_id, p.source, p.needs_approval, p.approved_at, p.failure_reason, p.created_at, p.processed_at, s.name AS staff_name, o.first_name, o.last_name, o.email,
        CASE WHEN p.status IN ('pending','in_transit') THEN p.created_at ELSE COALESCE(p.processed_at, p.created_at) END AS sort_at
   FROM payouts p
   JOIN accounts a ON a.id = p.account_id
@@ -48,11 +55,19 @@ const toDto = (r: Row): AdminWithdrawalDto => ({
   destination: r.destination_label,
   amount: Number(r.amount),
   currency: r.currency,
-  grossUsd: Number(r.usdt_amount) + Number(r.fee),
+  // A Pix withdrawal has no USD side: `fee` is in centavos, `netAmount` is what the recipient receives and `amount` what left the balance.
+  grossUsd: r.rail === 'pix' ? 0 : Number(r.usdt_amount) + Number(r.fee),
   fee: Number(r.fee),
   usdtAmount: Number(r.usdt_amount),
-  exchangeRate: isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
+  exchangeRate: r.rail !== 'pix' && isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
   txHash: r.tx_hash,
+  rail: r.rail ?? 'usdt',
+  pixKeyType: r.pix_key_type ?? null,
+  netAmount: r.net_amount == null ? null : Number(r.net_amount),
+  endToEndId: r.end_to_end_id ?? null,
+  source: r.source ?? 'dashboard',
+  needsApproval: !!r.needs_approval,
+  approvedAt: r.approved_at ?? null,
   failureReason: r.failure_reason,
   createdAt: r.created_at,
   processedAt: r.processed_at,
@@ -69,10 +84,14 @@ export async function listWithdrawals(ctx: Ctx, q: AdminListWithdrawalsQuery) {
     where += ' AND p.network = ?';
     params.push(q.network);
   }
+  if (q.rail) {
+    where += ' AND p.rail = ?';
+    params.push(q.rail);
+  }
   if (q.q) {
     const like = likeContains(q.q);
-    where += ` AND (p.id = ? OR p.account_id = ? OR p.tx_hash = ? OR lower(o.email) LIKE ? ESCAPE '\\' OR lower(o.first_name || ' ' || o.last_name) LIKE ? ESCAPE '\\')`;
-    params.push(q.q, q.q, q.q.toLowerCase(), like, like);
+    where += ` AND (p.id = ? OR p.account_id = ? OR p.tx_hash = ? OR p.end_to_end_id = ? OR lower(o.email) LIKE ? ESCAPE '\\' OR lower(o.first_name || ' ' || o.last_name) LIKE ? ESCAPE '\\')`;
+    params.push(q.q, q.q, q.q.toLowerCase(), q.q, like, like);
   }
   const queue = OPEN.has(q.status);
   const sortExpr = queue ? 'p.created_at' : 'COALESCE(p.processed_at, p.created_at)';

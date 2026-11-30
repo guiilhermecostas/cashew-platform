@@ -514,5 +514,80 @@ const catalogue: Catalogue = {
   'Use only one button per message.': 'Use apenas um botão por mensagem.',
   'The button address must be a valid https:// URL.': 'O endereço do botão deve ser uma URL https:// válida.',
   'The message is empty.': 'A mensagem está vazia.',
+  'Only the account owner can create a key with the PIX OUT permission.':
+    'Só o titular da conta pode criar uma chave com a permissão PIX OUT.',
+  'Verify your email address first.': 'Verifique primeiro o seu endereço de e-mail.',
+  'Switch PIX OUT on in Settings before creating a key with its permission.':
+    'Ative o PIX OUT em Configurações antes de criar uma chave com essa permissão.',
+  'This payout account is a Pix key.': 'Esta conta de saque é uma chave Pix.',
+  'Choose a wallet': 'Escolha uma carteira',
+  'This withdrawal is large and needs to be approved first.': 'Este saque é de valor alto e precisa ser aprovado antes.',
+  'Enter a valid end-to-end id of the Pix payment.': 'Informe um id fim a fim válido do pagamento Pix.',
+  'Not a valid end-to-end id': 'Id fim a fim inválido',
+  'This withdrawal was already completed with a different end-to-end id.': 'Este saque já foi concluído com outro id fim a fim.',
+  'This end-to-end id is already attached to another withdrawal.': 'Este id fim a fim já está ligado a outro saque.',
+  'This withdrawal does not need an approval.': 'Este saque não precisa de aprovação.',
+  'Only a pending withdrawal can be approved.': 'Só um saque pendente pode ser aprovado.',
+  'Pix withdrawals are in BRL.': 'Os saques por Pix são em BRL.',
+  'Pix withdrawals are in BRL': 'Os saques por Pix são em BRL',
+  'This Pix key is already registered on your account (in review or approved).':
+    'Esta chave Pix já está cadastrada na sua conta (em análise ou aprovada).',
+  'You can have up to {MAX_PIX_KEYS} Pix keys at a time. Remove one to add another.':
+    'Você pode ter até {MAX_PIX_KEYS} chaves Pix ao mesmo tempo. Remova uma para adicionar outra.',
+  'The smallest amount a recipient can receive is {formatWithdrawalAmount}':
+    'O menor valor que um destinatário pode receber é {formatWithdrawalAmount}',
+  'The smallest amount a recipient can receive is {formatWithdrawalAmount}.':
+    'O menor valor que um destinatário pode receber é {formatWithdrawalAmount}.',
+  'This API key cannot request Pix withdrawals. Create a key with the PIX OUT permission in Developers.':
+    'Esta chave de API não pode solicitar saques por Pix. Crie uma chave com a permissão PIX OUT em Desenvolvedores.',
+  'This API key was created recently. For your security it can request Pix withdrawals from {utcText}.':
+    'Esta chave de API foi criada há pouco. Para a sua segurança, ela pode solicitar saques por Pix a partir de {utcText}.',
+  'The amount is not valid.': 'O valor não é válido.',
+  'The amount is not valid': 'O valor não é válido',
+  'The fee changed. Review the new amount and try again.': 'A taxa mudou. Confira o novo valor e tente de novo.',
+  'Pix key not found.': 'Chave Pix não encontrada.',
+  'This Pix key is still in review. Live withdrawals unlock once it is approved.':
+    'Esta chave Pix ainda está em análise. Os saques em produção são liberados quando ela for aprovada.',
+  'This Pix key was not approved: {rejection_reason}. Add a different one in Settings > Withdrawals.':
+    'Esta chave Pix não foi aprovada: {rejection_reason}. Adicione outra em Configurações > Saques.',
+  'This Pix key was not approved. Add a different one in Settings > Withdrawals.':
+    'Esta chave Pix não foi aprovada. Adicione outra em Configurações > Saques.',
+  'This Pix key was approved recently. For your security it can receive withdrawals from {utcText}.':
+    'Esta chave Pix foi aprovada há pouco. Para a sua segurança, ela pode receber saques a partir de {utcText}.',
+  'Add a Pix key in Settings > Withdrawals and choose it before requesting a withdrawal.':
+    'Adicione uma chave Pix em Configurações > Saques e escolha-a antes de solicitar um saque.',
+  'You can request up to {maxPerHour} Pix withdrawals per hour. Please wait a while and try again.':
+    'Você pode solicitar até {maxPerHour} saques por Pix por hora. Aguarde um pouco e tente de novo.',
+  'The same amount was just requested for the same Pix key. If you meant to send it again, try again in {minutes} minutes.':
+    'O mesmo valor acabou de ser solicitado para a mesma chave Pix. Se você quis enviar de novo, tente outra vez em {minutes} minutos.',
+  'Only the account owner can switch PIX OUT on or off.': 'Só o titular da conta pode ativar ou desativar o PIX OUT.',
+  'PIX OUT is not enabled for this account. Contact support to ask for it.':
+    'O PIX OUT não está liberado para esta conta. Fale com o suporte para pedir.',
+  'PIX OUT is not switched on in Settings. The account owner has to switch it on.':
+    'O PIX OUT não está ativado em Configurações. O titular da conta precisa ativá-lo.',
+  'PIX OUT was switched on recently. For your security it starts working after a short waiting period.':
+    'O PIX OUT foi ativado há pouco. Para a sua segurança, ele passa a funcionar após um curto período de espera.',
+  'Withdrawals are paused because the password or two-factor authentication changed recently. This protects your money.':
+    'Os saques estão pausados porque a senha ou a verificação em duas etapas mudou há pouco. Isso protege o seu dinheiro.',
+  'PIX OUT needs two-factor authentication on the account owner’s sign-in.':
+    'O PIX OUT exige verificação em duas etapas no acesso do titular da conta.',
+  'Complete identity verification to use PIX OUT.': 'Conclua a verificação de identidade para usar o PIX OUT.',
+  'This account is blocked.': 'Esta conta está bloqueada.',
+  'The merchant has to complete identity verification before PIX OUT can be allowed.':
+    'O lojista precisa concluir a verificação de identidade antes de o PIX OUT poder ser liberado.',
+  'Account not found.': 'Conta não encontrada.',
+  'Pix payout not found.': 'Saque por Pix não encontrado.',
+  'Only a live key can carry PIX OUT': 'Só uma chave de produção pode ter o PIX OUT',
+  'Enter the Pix key': 'Informe a chave Pix',
+  'The amount is above the largest allowed': 'O valor está acima do máximo permitido',
+  'The amount is below the smallest allowed': 'O valor está abaixo do mínimo permitido',
+  'Amount must be an integer number of centavos': 'O valor deve ser um número inteiro de centavos',
+  'Enter the end-to-end id': 'Informe o id fim a fim',
+  'Enter a valid CPF': 'Informe um CPF válido',
+  'Enter a valid CNPJ': 'Informe um CNPJ válido',
+  'Enter a Brazilian phone number with area code, e.g. (11) 91234-5678':
+    'Informe um telefone brasileiro com DDD, por exemplo (11) 91234-5678',
+  'Enter the random key as it appears in your bank app (36 characters)':
+    'Informe a chave aleatória como aparece no aplicativo do seu banco (36 caracteres)',
 };
 export default catalogue;

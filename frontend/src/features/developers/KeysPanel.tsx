@@ -85,7 +85,12 @@ export function KeysPanel() {
             {
               key: 'mode',
               header: t('Mode'),
-              cell: (k) => <Badge tone={k.mode === 'live' ? 'brand' : 'neutral'}>{k.mode === 'live' ? t('Live') : t('Test')}</Badge>,
+              cell: (k) => (
+                <span className="row" style={{ gap: 6 }}>
+                  <Badge tone={k.mode === 'live' ? 'brand' : 'neutral'}>{k.mode === 'live' ? t('Live') : t('Test')}</Badge>
+                  {k.pixOut && <Badge tone="warn">{t('PIX OUT')}</Badge>}
+                </span>
+              ),
             },
             { key: 'token', header: t('Key'), cell: (k) => <span className="key-token">{maskedKey(k)}</span> },
             { key: 'created', header: tc('api key', 'Created'), cell: (k) => formatDate(k.createdAt) },

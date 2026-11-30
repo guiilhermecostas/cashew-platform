@@ -33,6 +33,7 @@ import {
   PAYOUT_MIN_MAX,
 } from './payouts.js';
 import { PayoutNetworkSchema } from './payout-networks.js';
+import { PixKeyTypeSchema } from './pix-keys.js';
 import { CurrencySchema, PaymentSchema } from './payments.js';
 import { emailSchema, passwordSchema, totpCodeSchema } from './validators.js';
 
@@ -75,6 +76,7 @@ export const STAFF_PERMISSIONS = [
   'chargebacks:manage', // register a chargeback, record the provider's decision (moves money), write internal notes
   'reserves:read', // see every merchant's rolling reserve: the sales it was held from, when, and what is still held (ADR-0030)
   'reserves:manage', // set a merchant's reserve terms, release held money by hand (a fresh authenticator code), lock a reserve permanently
+  'pix_out:manage', // allow or stop PIX OUT for a merchant, set its Pix terms, approve a large Pix withdrawal (ADR-0034): a fresh authenticator code, administrators only
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
 export type StaffPermission = z.infer<typeof StaffPermissionSchema>;
@@ -182,7 +184,10 @@ export type AdminOwnerDto = z.infer<typeof AdminOwnerSchema>;
 export const AdminPayoutAccountSchema = z.object({
   id: z.string(),
   accountId: z.string(),
-  network: PayoutNetworkSchema,
+  /** `wallet` (default) or `pix` (a Pix key, ADR-0034). A Pix key has no network; its masked label says what kind of key it is. */
+  kind: z.enum(['wallet', 'pix']).optional(),
+  network: PayoutNetworkSchema.nullable(),
+  pixKeyType: PixKeyTypeSchema.nullable().optional(),
   /** The name the merchant gave the wallet. */
   name: z.string(),
   label: z.string(),
@@ -416,6 +421,8 @@ export const AdminListPayoutAccountsQuerySchema = z
   .object({
     status: PayoutAccountStatusSchema.default('in_review'),
     network: PayoutNetworkSchema.optional(),
+    /** `pix` = only Pix keys, `wallet` = only USDT wallets. */
+    kind: z.enum(['wallet', 'pix']).optional(),
     q: searchText.optional(),
     limit: limit(),
     cursor,
@@ -552,6 +559,8 @@ export const AdminListWithdrawalsQuerySchema = z
   .object({
     status: PayoutStatusSchema.default('pending'),
     network: PayoutNetworkSchema.optional(),
+    /** `pix` = only Pix withdrawals (ADR-0034), `usdt` = only USDT ones. */
+    rail: z.enum(['usdt', 'pix']).optional(),
     q: searchText.optional(),
     limit: limit(),
     cursor,
@@ -566,6 +575,16 @@ export const AdminWithdrawalSchema = z.object({
   merchant: z.object({ name: z.string(), email: z.string() }),
   status: PayoutStatusSchema,
   network: PayoutNetworkSchema.nullable(),
+  /** `usdt` (default) or `pix`: a Pix withdrawal is paid in BRL to a Pix key, `usdtAmount` is 0 and `fee` is in centavos (ADR-0034). */
+  rail: z.enum(['usdt', 'pix']).optional(),
+  pixKeyType: PixKeyTypeSchema.nullable().optional(),
+  /** Pix only: what the recipient must receive (centavos). */
+  netAmount: z.number().int().nullable().optional(),
+  endToEndId: z.string().nullable().optional(),
+  source: z.enum(['dashboard', 'api']).optional(),
+  /** Pix only: a large amount that a staff member must approve before it can be sent, and whether that has happened. */
+  needsApproval: z.boolean().optional(),
+  approvedAt: IsoDate.nullable().optional(),
   /** Masked wallet label. */
   destination: z.string(),
   /** What left the balance, in the balance's own minor units. */
@@ -588,7 +607,13 @@ export type AdminWithdrawalDto = z.infer<typeof AdminWithdrawalSchema>;
 export const AdminWithdrawalPageSchema = paginated(AdminWithdrawalSchema);
 
 /** `POST /withdrawals/:id/address` (needs a fresh authenticator code and is audited): the address to send the USDT to. */
-export const AdminWithdrawalAddressSchema = z.object({ network: PayoutNetworkSchema, address: z.string() });
+export const AdminWithdrawalAddressSchema = z.object({
+  network: PayoutNetworkSchema.nullable(),
+  /** The wallet address, or (Pix) the Pix key to pay. */
+  address: z.string(),
+  /** Pix only: what kind of key `address` is. */
+  pixKeyType: PixKeyTypeSchema.optional(),
+});
 export type AdminWithdrawalAddressDto = z.infer<typeof AdminWithdrawalAddressSchema>;
 
 /** Completing a withdrawal needs the transaction hash; it is checked for the withdrawal's network (shape only, never against the chain). */

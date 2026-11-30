@@ -2,13 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import {
   AdminListWithdrawalsQuerySchema,
   AdminMerchantPayoutTermsUpdateSchema,
+  AdminPixPaidSchema,
   AdminPayoutSettingsUpdateSchema,
   AdminWithdrawalFailedSchema,
   AdminWithdrawalPaidSchema,
   type AdminPayoutSettingsDto,
 } from '@cashew/shared';
-import { parse } from '../../lib/errors.js';
-import { completePayout, failPayout, revealWithdrawalAddress, startPayout } from '../payments/payouts.js';
+import { Errors, parse } from '../../lib/errors.js';
+import { approvePayout, completePayout, failPayout, revealWithdrawalAddress, startPayout } from '../payments/payouts.js';
 import { loadPayoutSettings, merchantPayoutTerms, setMerchantPayoutTerms, updatePayoutSettings } from '../payments/payout-settings.js';
 import { guard, staffActor, staffId } from './guards.js';
 import { ACCOUNT_ID, idParam } from './query.js';
@@ -42,10 +43,23 @@ export async function withdrawalRoutes(app: FastifyInstance) {
   });
   app.post('/withdrawals/:id/paid', act, async (req) => {
     const id = payoutId(req);
-    const { txHash } = parse(AdminWithdrawalPaidSchema, req.body);
-    await completePayout(ctx, id, txHash, mover(req));
+    // The proof of payment depends on the rail: a transaction hash (USDT) or the bank's end-to-end id (Pix).
+    const row = await ctx.db.one<{ rail: 'usdt' | 'pix' }>("SELECT rail FROM payouts WHERE id = ? AND mode = 'live'", id);
+    if (!row) throw Errors.notFound('Withdrawal not found.');
+    const proof = row.rail === 'pix' ? parse(AdminPixPaidSchema, req.body).endToEndId : parse(AdminWithdrawalPaidSchema, req.body).txHash;
+    await completePayout(ctx, id, proof, mover(req));
     return getWithdrawal(ctx, id);
   });
+  /** A large Pix withdrawal is held until an ADMINISTRATOR approves it (a different permission from sending it: two people, two decisions). */
+  app.post(
+    '/withdrawals/:id/approve',
+    { preHandler: guard('pix_out:manage', { stepUp: true }), config: lim(60, '1 minute') },
+    async (req) => {
+      const id = payoutId(req);
+      await approvePayout(ctx, id, mover(req));
+      return getWithdrawal(ctx, id);
+    },
+  );
   app.post('/withdrawals/:id/failed', act, async (req) => {
     const id = payoutId(req);
     const { reason } = parse(AdminWithdrawalFailedSchema, req.body);

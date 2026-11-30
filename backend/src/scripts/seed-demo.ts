@@ -221,7 +221,7 @@ async function main() {
     const addWallet = async (b: PayoutAccountRequestBody) => {
       if (!wallets.some((x) => x.network === b.network)) {
         const d = await addPayoutAccount(ctx, accountId, b);
-        wallets.push({ network: d.network, id: d.id });
+        wallets.push({ network: d.network ?? b.network, id: d.id });
       }
     };
     await addWallet({ network: 'tron', name: 'Main wallet', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' });

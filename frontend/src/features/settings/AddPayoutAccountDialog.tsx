@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { PAYOUT_NETWORK_META, type PayoutAccountRequestBody, type PayoutAccountRequestResponse } from '@cashew/shared';
+import { PAYOUT_NETWORK_META, type AnyPayoutAccountRequestBody, type PayoutAccountRequestResponse } from '@cashew/shared';
 import { Banner, Button, Dialog, Icon, Input } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { useCountdown, useSubmit } from '../../lib/hooks';
 import { payoutReadinessKey } from '../balances/api';
 import { WalletForm } from '../payout-wallets/WalletForm';
+import { PixKeyForm } from '../pix-out/PixKeyForm';
 import { PasswordConfirm } from './PasswordConfirm';
 import { confirmPayoutAccount, payoutAccountsKey, resendPayoutCode, startPayoutAccount } from './payoutAccountsApi';
 import { rich, t } from '../../i18n';
@@ -20,17 +21,21 @@ const SIX = /^\d{6}$/;
 export function AddPayoutAccountDialog({
   open,
   defaultName,
+  kind = 'wallet',
   onClose,
 }: {
   open: boolean;
-  /** Suggested wallet name. */
+  /** Suggested name. */
   defaultName: string;
+  /** A USDT wallet (the default) or a Pix key (ADR-0034): the same two codes and the same review. */
+  kind?: 'wallet' | 'pix';
   onClose: () => void;
 }) {
-  return open ? <AddFlow defaultName={defaultName} onClose={onClose} /> : null;
+  return open ? <AddFlow defaultName={defaultName} kind={kind} onClose={onClose} /> : null;
 }
 
-function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () => void }) {
+function AddFlow({ defaultName, kind, onClose }: { defaultName: string; kind: 'wallet' | 'pix'; onClose: () => void }) {
+  const pix = kind === 'pix';
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('details');
   const [request, setRequest] = useState<PayoutAccountRequestResponse | null>(null);
@@ -56,7 +61,7 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
     Promise.all([qc.invalidateQueries({ queryKey: payoutAccountsKey }), qc.invalidateQueries({ queryKey: payoutReadinessKey })]);
 
   /** Step 1. Resolves false when the password has to be confirmed first (the typed values stay where they are). */
-  const begin = async (body: PayoutAccountRequestBody): Promise<boolean> => {
+  const begin = async (body: AnyPayoutAccountRequestBody): Promise<boolean> => {
     try {
       const r = await startPayoutAccount(body);
       setRequest(r);
@@ -119,15 +124,25 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
   });
 
   const title =
-    step === 'done' ? t('Submitted for review') : step === 'confirm' ? t('Confirm your payout wallet') : t('Add a payout wallet');
+    step === 'done'
+      ? t('Submitted for review')
+      : step === 'confirm'
+        ? pix
+          ? t('Confirm your Pix key')
+          : t('Confirm your payout wallet')
+        : pix
+          ? t('Add a Pix key')
+          : t('Add a payout wallet');
   const description =
     step === 'confirm'
       ? undefined
       : step === 'done'
         ? undefined
-        : t(
-            'Choose the network and enter the wallet address. For your security we will ask for two codes before the wallet is submitted for review.',
-          );
+        : pix
+          ? t('Choose the kind of key and enter it. For your security we will ask for two codes before the key is submitted for review.')
+          : t(
+              'Choose the network and enter the wallet address. For your security we will ask for two codes before the wallet is submitted for review.',
+            );
 
   return (
     <Dialog
@@ -159,7 +174,11 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
               <Banner tone="warn">{notice}</Banner>
             </div>
           )}
-          <WalletForm defaultName={defaultName} submitLabel={t('Continue')} onSubmit={begin} onCancel={onClose} />
+          {pix ? (
+            <PixKeyForm defaultName={defaultName} submitLabel={t('Continue')} onSubmit={begin} onCancel={onClose} />
+          ) : (
+            <WalletForm defaultName={defaultName} submitLabel={t('Continue')} onSubmit={begin} onCancel={onClose} />
+          )}
         </div>
         {step === 'password' && (
           <PasswordConfirm
@@ -181,7 +200,7 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
         <form
           id="payout-confirm-form"
           className="stack"
-          aria-label={t('Confirm payout wallet')}
+          aria-label={pix ? t('Confirm Pix key') : t('Confirm payout wallet')}
           noValidate
           autoComplete="off"
           onSubmit={(e: FormEvent) => {
@@ -263,11 +282,16 @@ function AddFlow({ defaultName, onClose }: { defaultName: string; onClose: () =>
             <div>
               <b>{request.label}</b>
               <p className="muted" style={{ margin: '4px 0 0' }}>
-                {rich(
-                  'Your {network} wallet is now <b>in review</b>. Approval is a manual check: we will email you as soon as there is a decision. Live withdrawals can go to it once it is approved; test withdrawals are not affected.',
-                  { b: (c) => <b>{c}</b> },
-                  { network: PAYOUT_NETWORK_META[request.network].name },
-                )}
+                {request.network
+                  ? rich(
+                      'Your {network} wallet is now <b>in review</b>. Approval is a manual check: we will email you as soon as there is a decision. Live withdrawals can go to it once it is approved; test withdrawals are not affected.',
+                      { b: (c) => <b>{c}</b> },
+                      { network: PAYOUT_NETWORK_META[request.network].name },
+                    )
+                  : rich(
+                      'Your Pix key is now <b>in review</b>. Approval is a manual check: we will email you as soon as there is a decision. Live Pix withdrawals can go to it once it is approved; test withdrawals are not affected.',
+                      { b: (c) => <b>{c}</b> },
+                    )}
               </p>
             </div>
           </div>

@@ -215,6 +215,11 @@ export const useWithdrawals = (q: Omit<AdminListWithdrawalsQuery, 'cursor'>) =>
 export const startWithdrawal = (id: string) => adminPost(`/withdrawals/${enc(id)}/start`, {}, { schema: AdminWithdrawalSchema });
 export const payWithdrawal = (id: string, txHash: string) =>
   adminPost(`/withdrawals/${enc(id)}/paid`, { txHash }, { schema: AdminWithdrawalSchema });
+/** A Pix withdrawal is completed with the bank's end-to-end id of the payment (ADR-0034). */
+export const payPixWithdrawal = (id: string, endToEndId: string) =>
+  adminPost(`/withdrawals/${enc(id)}/paid`, { endToEndId }, { schema: AdminWithdrawalSchema });
+/** A large Pix withdrawal waits for an administrator's approval before it can be started or paid. */
+export const approveWithdrawal = (id: string) => adminPost(`/withdrawals/${enc(id)}/approve`, {}, { schema: AdminWithdrawalSchema });
 export const failWithdrawal = (id: string, reason: string) =>
   adminPost(`/withdrawals/${enc(id)}/failed`, { reason }, { schema: AdminWithdrawalSchema });
 /** The address to send the USDT to: audited on the server, one withdrawal at a time, and never kept in the query cache. */

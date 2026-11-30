@@ -37,7 +37,7 @@ export function WalletList({ accounts, label, onRemove, detailed }: WalletListPr
             <b>{w.name}</b>
             <span className="mono">{w.label}</span>
             <span>
-              {PAYOUT_NETWORK_META[w.network].name} · USDT
+              {w.kind === 'pix' || !w.network ? t('Pix key · BRL') : `${PAYOUT_NETWORK_META[w.network].name} · USDT`}
               {detailed && <> · {tc('wallet', 'Added {date}', { date: formatDate(w.createdAt) })}</>}
             </span>
             {detailed && w.status === 'rejected' && w.rejectionReason && (
@@ -47,7 +47,12 @@ export function WalletList({ accounts, label, onRemove, detailed }: WalletListPr
           <div className="wallet-item-end">
             {detailed && <Badge tone={WALLET_STATUS_TONE[w.status]}>{WALLET_STATUS_LABEL[w.status]}</Badge>}
             {onRemove && (
-              <Button size="sm" variant="ghost" onClick={() => onRemove(w)} aria-label={t('Remove wallet {name}', { name: w.name })}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onRemove(w)}
+                aria-label={w.kind === 'pix' ? t('Remove Pix key {name}', { name: w.name }) : t('Remove wallet {name}', { name: w.name })}
+              >
                 {t('Remove')}
               </Button>
             )}

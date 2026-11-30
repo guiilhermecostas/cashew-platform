@@ -44,6 +44,18 @@ export const SYSTEM_NOTICES = {
     body: 'The amount is back in your balance. Open Balances for the details.',
     link: '/balances',
   },
+  'pix_payout.paid': {
+    kind: 'success',
+    title: 'Pix withdrawal sent',
+    body: 'Your Pix withdrawal was sent. Open Balances for the details.',
+    link: '/balances',
+  },
+  'pix_payout.failed': {
+    kind: 'warning',
+    title: 'Pix withdrawal could not be sent',
+    body: 'The amount, fee included, is back in your balance. Open Balances for the details.',
+    link: '/balances',
+  },
   'chargeback.opened': {
     kind: 'important',
     title: 'A payment was disputed',

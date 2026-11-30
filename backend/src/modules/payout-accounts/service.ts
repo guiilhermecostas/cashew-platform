@@ -2,11 +2,11 @@ import { randomInt } from 'node:crypto';
 import {
   PAYOUT_CODE_LENGTH,
   PAYOUT_REQUEST_TTL_MINUTES,
-  maskedWalletLabel,
+  type AnyPayoutAccountRequestBody,
   type PayoutAccountConfirm,
   type PayoutNetwork,
+  type PixKeyType,
   type PayoutAccountRemove,
-  type PayoutAccountRequestBody,
   type PayoutAccountRequestResponse,
 } from '@cashew/shared';
 import { assertNotBlocked } from '../../lib/account-block.js';
@@ -23,7 +23,7 @@ import { checkTotp } from '../../lib/totp.js';
 import type { AccountRow, UserRow } from '../../lib/session.js';
 import { LoginGuard } from '../auth/service.js';
 import { maskEmail } from '../auth/signup-service.js';
-import { assertCanAdd, insertPayoutAccount, softDeletePayoutAccount } from './accounts.js';
+import { assertCanAdd, auditSubject, insertPayoutAccount, labelOf, secretOf, softDeletePayoutAccount, targetOf } from './accounts.js';
 
 const CODE_TTL_MS = PAYOUT_REQUEST_TTL_MINUTES * 60_000;
 const ABSOLUTE_TTL_MS = 30 * 60_000; // a request never lives longer than 30 minutes, however often it is resent
@@ -47,8 +47,10 @@ interface RequestRow {
   id: string;
   account_id: string;
   user_id: string;
-  network: PayoutNetwork;
-  /** The wallet's name. */
+  kind: 'wallet' | 'pix';
+  network: PayoutNetwork | null;
+  pix_key_type: PixKeyType | null;
+  /** The wallet's (or Pix key's) name. */
   account_holder: string;
   details_enc: string;
   label: string;
@@ -63,7 +65,7 @@ interface RequestRow {
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{20,64}$/;
 
 /**
- * Adding or removing a payout account (a USDT wallet) after identity approval. Changing where money goes is the classic account-takeover payoff, so it needs
+ * Adding or removing a payout account (a USDT wallet or, since ADR-0034, a Pix key) after identity approval. Changing where money goes is the classic account-takeover payoff, so it needs
  * (1) KYC approved, (2) two-factor authentication enabled, (3) a recent password confirmation (checked by the route), and, to add,
  * (4) BOTH a code e-mailed to the user and a code from their authenticator app, in one call. The wallet then waits in `in_review`.
  * Reuses the sign-up code design (HMAC at rest, 30 s resend cool-down, 5 sends, 5 attempts) and the sign-in MFA throttle (`LoginGuard`).
@@ -137,11 +139,12 @@ export class PayoutAccountService {
 
   private response(
     requestId: string,
-    row: Pick<RequestRow, 'network' | 'label' | 'expires_at' | 'last_sent_at'>,
+    row: Pick<RequestRow, 'kind' | 'network' | 'pix_key_type' | 'label' | 'expires_at' | 'last_sent_at'>,
     email: string,
   ): PayoutAccountRequestResponse {
     return {
       requestId,
+      ...(row.kind === 'pix' ? { kind: 'pix' as const, pixKeyType: row.pix_key_type } : {}),
       network: row.network,
       label: row.label,
       emailMasked: maskEmail(email),
@@ -163,13 +166,14 @@ export class PayoutAccountService {
   }
 
   /** Step A: validate, store the wallet encrypted, e-mail the code. */
-  async start(p: Principal, body: PayoutAccountRequestBody, actor: Actor): Promise<PayoutAccountRequestResponse> {
+  async start(p: Principal, body: AnyPayoutAccountRequestBody, actor: Actor): Promise<PayoutAccountRequestResponse> {
     this.assertAllowed(p);
     await this.throttle('start', p.user.id, STARTS_PER_USER.max, STARTS_PER_USER.windowMs);
     const { db, env } = this.ctx;
-    await assertCanAdd(this.ctx, p.account.id, body.network, body.address); // a duplicate or the limit is told now, not after the codes were typed
+    const target = targetOf(body);
+    await assertCanAdd(this.ctx, p.account.id, target); // a duplicate or the limit is told now, not after the codes were typed
 
-    const label = maskedWalletLabel(body.network, body.address);
+    const label = labelOf(target);
     const requestId = randomToken(32);
     const id = sha256(requestId);
     const code = this.newCode();
@@ -180,13 +184,15 @@ export class PayoutAccountService {
       await db.run('DELETE FROM payout_account_requests WHERE expires_at < ?', sent);
       await db.run('DELETE FROM payout_account_requests WHERE user_id = ?', p.user.id); // a new request replaces the previous one
       await db.run(
-        'INSERT INTO payout_account_requests (id, account_id, user_id, network, account_holder, details_enc, label, code_hash, attempts, sends, last_sent_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,0,1,?,?,?)',
+        'INSERT INTO payout_account_requests (id, account_id, user_id, kind, network, pix_key_type, account_holder, details_enc, label, code_hash, attempts, sends, last_sent_at, expires_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,0,1,?,?,?)',
         id,
         p.account.id,
         p.user.id,
-        body.network,
+        target.kind,
+        target.kind === 'wallet' ? target.network : null,
+        target.kind === 'pix' ? target.keyType : null,
         body.name,
-        encryptField(env.encryptionKey, JSON.stringify({ address: body.address }), `payout-request:${id}`),
+        encryptField(env.encryptionKey, JSON.stringify({ address: secretOf(target) }), `payout-request:${id}`),
         label,
         this.codeHash(id, code),
         sent,
@@ -195,8 +201,23 @@ export class PayoutAccountService {
       );
     });
     this.send(this.ctx.mailer.send(payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { label }, new Date(now))));
-    await this.ctx.audit.record('payout_account.code_sent', actor, { network: body.network });
-    return this.response(requestId, { network: body.network, label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+    await this.ctx.audit.record(
+      'payout_account.code_sent',
+      actor,
+      target.kind === 'pix' ? { kind: 'pix', keyType: target.keyType } : { network: target.network },
+    );
+    return this.response(
+      requestId,
+      {
+        kind: target.kind,
+        network: target.kind === 'wallet' ? target.network : null,
+        pix_key_type: target.kind === 'pix' ? target.keyType : null,
+        label,
+        expires_at: expiresAt,
+        last_sent_at: sent,
+      },
+      p.user.email,
+    );
   }
 
   /** A new e-mail code for the same request (30 s cool-down, 5 sends). */
@@ -237,8 +258,12 @@ export class PayoutAccountService {
     this.send(
       this.ctx.mailer.send(payoutAccountCodeMail(p.user.email, p.user.first_name, code, this.origin, { label: row.label }, new Date(now))),
     );
-    await this.ctx.audit.record('payout_account.code_resent', actor, { network: row.network });
-    return this.response(requestId, { network: row.network, label: row.label, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
+    await this.ctx.audit.record(
+      'payout_account.code_resent',
+      actor,
+      auditSubject({ kind: row.kind, network: row.network, pixKeyType: row.pix_key_type }),
+    );
+    return this.response(requestId, { ...row, expires_at: expiresAt, last_sent_at: sent }, p.user.email);
   }
 
   /** Step B: BOTH factors must be right, in one call. The failure never says which one was wrong. */
@@ -247,7 +272,7 @@ export class PayoutAccountService {
     requestId: string,
     body: PayoutAccountConfirm,
     actor: Actor,
-  ): Promise<{ accountId: string; network: PayoutNetwork; label: string }> {
+  ): Promise<{ accountId: string; kind?: 'pix'; network: PayoutNetwork | null; label: string }> {
     this.assertAllowed(p);
     const { db, env } = this.ctx;
     const row = await this.load(p, requestId);
@@ -273,10 +298,10 @@ export class PayoutAccountService {
       const attempts = claimed?.attempts ?? MAX_ATTEMPTS;
       if (attempts >= MAX_ATTEMPTS) {
         await db.run('DELETE FROM payout_account_requests WHERE id = ?', row.id);
-        await this.ctx.audit.record('payout_account.request_locked', actor, { network: row.network });
+        await this.ctx.audit.record('payout_account.request_locked', actor, auditSubject(row));
         throw new AppError('request_expired', 'Too many incorrect codes. Please start again.', 410);
       }
-      await this.ctx.audit.record('payout_account.confirm_failed', actor, { network: row.network });
+      await this.ctx.audit.record('payout_account.confirm_failed', actor, auditSubject(row));
       throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
     }
 
@@ -287,7 +312,10 @@ export class PayoutAccountService {
         throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400); // replay
       const bank = await insertPayoutAccount(this.ctx, {
         accountId: p.account.id,
-        body: { network: row.network, address, name: row.account_holder },
+        body:
+          row.kind === 'pix'
+            ? { kind: 'pix', keyType: row.pix_key_type!, key: address, name: row.account_holder }
+            : { network: row.network!, address, name: row.account_holder },
         status: 'in_review',
       });
       // Consume the request: of two parallel confirmations only one deletes it, the other rolls back (nothing is created twice).
@@ -295,9 +323,14 @@ export class PayoutAccountService {
       if (consumed.changes !== 1) throw new AppError('code_invalid', 'One of the codes is not correct. Check both and try again.', 400);
       return bank;
     });
-    await this.ctx.audit.record('payout_account.submitted', actor, { bankAccountId: created.id, network: created.network });
+    await this.ctx.audit.record('payout_account.submitted', actor, { bankAccountId: created.id, ...auditSubject(created) });
     this.send(this.ctx.mailer.send(payoutAccountReceivedMail(p.user.email, p.user.first_name, this.origin, { label: created.label })));
-    return { accountId: created.id, network: created.network, label: created.label };
+    return {
+      accountId: created.id,
+      ...(created.kind === 'pix' ? { kind: 'pix' as const } : {}),
+      network: created.network,
+      label: created.label,
+    };
   }
 
   /** Removes an account. In review / approved: needs the authenticator code too. A rejected one is only a dismissal. */
@@ -330,7 +363,11 @@ export class PayoutAccountService {
         throw new AppError('code_invalid', 'That code is not correct.', 400, { totpCode: 'That code is not correct' });
       return softDeletePayoutAccount(db, p.account.id, bankId);
     });
-    await this.ctx.audit.record('payout_account.removed', actor, { bankAccountId: bankId, network: removed.network, was: removed.status });
+    await this.ctx.audit.record('payout_account.removed', actor, {
+      bankAccountId: bankId,
+      ...auditSubject(removed),
+      was: removed.status,
+    });
     if (needsCode)
       this.send(this.ctx.mailer.send(payoutAccountRemovedMail(p.user.email, p.user.first_name, this.origin, { label: removed.label })));
     return { label: removed.label };

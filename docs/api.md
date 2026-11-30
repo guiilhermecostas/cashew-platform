@@ -418,3 +418,12 @@ Permissions `notifications:manage` and `marketing:manage` (admin only). Notifica
 Campaigns: `GET/POST /marketing/campaigns`, `GET/PUT/DELETE /marketing/campaigns/:id` (draft only), `GET /marketing/campaigns/:id/preview`, `POST /marketing/audience-count` `{ type, audience }`,
 `POST /marketing/campaigns/:id/test`, `POST /marketing/campaigns/:id/send` `{ confirmCount, confirmWord, totpCode, scheduledAt }`, `POST …/pause|resume|cancel`, `GET/PUT /marketing/settings`.
 Everything that sends or changes a running campaign needs the step-up window; **start** also needs a fresh single-use authenticator code. See [marketing.md](marketing.md).
+
+## Pix withdrawals and PIX OUT ([ADR-0034](adr/0034-pix-withdrawals-and-pix-out.md), [pix-out.md](pix-out.md))
+
+- `POST /api/payouts` with a Pix key as `payoutAccountId` (or `rail: 'pix'` in test mode): BRL only, `amount` = what the recipient receives, the fee is added on top (`expectedTotal` guards the preview). Same protections as a USDT withdrawal. New codes: `pix_key_cooling_off` 409, `duplicate_payout` 409, `pix_velocity_exceeded` 429.
+- `GET /api/payouts/pix-terms` (fee, minimum, limits), `GET /api/pix-out` (state of PIX OUT), `POST /api/pix-out/switch` (owner only: password + fresh code).
+- `POST /api/payout-accounts/requests` accepts `{ kind: 'pix', keyType, key, name }` (same two codes and review as a wallet).
+- `POST /api/developers/keys` accepts `pixOut: true` + `totpCode` (live, owner only, while PIX OUT is on).
+- Public API: `POST /v1/pix-payouts` (**`Idempotency-Key` required**), `GET /v1/pix-payouts`, `GET /v1/pix-payouts/:id`, `GET /v1/pix-payouts/limits`. `403 pix_out_not_enabled` when off. 10 requests/min per key.
+- Staff: `POST /api/admin/merchants/:id/pix-out/switch`, `PUT /api/admin/merchants/:id/pix-terms`, `GET|PUT /api/admin/pix-settings`, `POST /api/admin/withdrawals/:id/approve` (all `pix_out:manage`); `…/paid` takes `{ endToEndId }` for a Pix withdrawal.

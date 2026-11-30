@@ -56,7 +56,7 @@ describe('migration 0014: permissions as data', () => {
     expect((await read('stf_reviewer')).sort()).toEqual([...ROLE_PERMISSIONS.reviewer].sort());
     // the list frozen in the migration is the catalogue AS IT WAS (a permission added later, such as the chargebacks ones, is not in it: for `admin` the
     // code reads "every permission of the catalogue", so a member labelled admin is never short of a new one)
-    const addedLater = ['chargebacks:read', 'chargebacks:manage', 'reserves:read', 'reserves:manage'];
+    const addedLater = ['chargebacks:read', 'chargebacks:manage', 'reserves:read', 'reserves:manage', 'pix_out:manage'];
     expect((await read('stf_admin')).sort()).toEqual(STAFF_PERMISSIONS.filter((p) => !addedLater.includes(p)).sort());
     expect(await read('stf_custom')).toEqual(['audit:read']);
     const snapshot = JSON.stringify(await db.admin.all('SELECT id, role, permissions FROM staff_users ORDER BY id'));

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { withdrawalMinimum, type BalanceDto, type Currency, type PayoutDto, type WithdrawalTerms } from '@cashew/shared';
 import {
+  Badge,
   Banner,
   Button,
   Card,
@@ -25,6 +26,7 @@ import { currenciesInUse, currencyName, offeredCurrencies } from '../../lib/curr
 import { useRetained } from './reserves';
 import { CancelWithdrawalDialog } from './CancelWithdrawalDialog';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
+import { CreatePixPayoutDialog } from '../pix-out/CreatePixPayoutDialog';
 import { PayoutStatusBadge } from './PayoutStatus';
 import { payoutDestination } from './serverTexts';
 import { networkText, rateText, shortHash, usdt } from './payoutFormat';
@@ -34,6 +36,7 @@ import './balances.css';
 function BalanceCard({
   balance,
   onPayout,
+  onPixPayout,
   minimum,
   retained,
 }: {
@@ -42,6 +45,8 @@ function BalanceCard({
   retained?: number | undefined;
   /** Undefined when the person's role cannot request withdrawals: the card then only shows the figures. */
   onPayout: (() => void) | undefined;
+  /** BRL only: withdraw to a Pix key (ADR-0034). Undefined when the role cannot request withdrawals. */
+  onPixPayout?: (() => void) | undefined;
   minimum: number;
 }) {
   const { currency, available, pending } = balance;
@@ -80,6 +85,11 @@ function BalanceCard({
             <Button variant="primary" onClick={onPayout} disabled={!canPayout}>
               {t('Withdraw')}
             </Button>
+            {onPixPayout && (
+              <Button onClick={onPixPayout} disabled={available <= 0}>
+                {t('Withdraw by Pix')}
+              </Button>
+            )}
             {!canPayout && (
               <span className="muted small">
                 {available < 0
@@ -116,6 +126,7 @@ const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Colu
       <div className="cell-stack">
         <b className="nowrap">{money(p.amount, p.currency)}</b>
         {p.exchangeRate && <span className="muted small nowrap">{t('at {rate}', { rate: rateText(p.exchangeRate) })}</span>}
+        {p.rail === 'pix' && <span className="muted small nowrap">{t('Pix · no exchange')}</span>}
       </div>
     ),
   },
@@ -126,8 +137,8 @@ const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Colu
     className: 'num',
     cell: (p) => (
       <div className="cell-stack">
-        <b className="nowrap">{usdt(p.usdtAmount)}</b>
-        <span className="muted small nowrap">{t('fee {amount}', { amount: money(p.fee, 'USD') })}</span>
+        <b className="nowrap">{p.rail === 'pix' ? money(p.netAmount ?? 0, 'BRL') : usdt(p.usdtAmount)}</b>
+        <span className="muted small nowrap">{t('fee {amount}', { amount: money(p.fee, p.rail === 'pix' ? 'BRL' : 'USD') })}</span>
       </div>
     ),
   },
@@ -136,7 +147,7 @@ const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Colu
     header: t('Status'),
     cell: (p) => (
       <div className="cell-stack">
-        <PayoutStatusBadge status={p.status} />
+        {p.awaitingApproval ? <Badge tone="warn">{t('Awaiting approval')}</Badge> : <PayoutStatusBadge status={p.status} />}
         {p.failureReason && <span className="muted small">{tServer(p.failureReason)}</span>}
       </div>
     ),
@@ -148,6 +159,15 @@ const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Colu
       <div className="cell-stack">
         <span className="trunc">{payoutDestination(p.destination)}</span>
         {p.network && <span className="muted small">{networkText(p.network)}</span>}
+        {p.rail === 'pix' && <span className="muted small">{t('Pix key')}</span>}
+        {p.endToEndId && (
+          <span className="hash-cell muted small">
+            <span className="mono" title={p.endToEndId}>
+              {shortHash(p.endToEndId)}
+            </span>
+            <CopyButton value={p.endToEndId} label={t('Copy end-to-end id')} size="sm" />
+          </span>
+        )}
         {p.txHash && (
           <span className="hash-cell muted small">
             <span className="mono" title={p.txHash}>
@@ -198,6 +218,7 @@ export function BalancesPage() {
   const mayWithdraw = can('payouts:request'); // other roles see the balances and the history, and are not offered to move money
   const termsQ = useWithdrawalTerms(mayWithdraw);
   const [payoutFor, setPayoutFor] = useState<Currency | null>(null);
+  const [pixOpen, setPixOpen] = useState(false);
   const [toCancel, setToCancel] = useState<PayoutDto | null>(null);
   const columns = makeColumns(mayWithdraw ? setToCancel : undefined);
   const rows = payouts.data?.pages.flatMap((p) => p.data) ?? [];
@@ -242,6 +263,7 @@ export function BalancesPage() {
                     minimum={minimumOf(termsQ.data, b.currency)}
                     retained={retained.data?.get(b.currency)}
                     onPayout={mayWithdraw ? () => setPayoutFor(b.currency) : undefined}
+                    {...(mayWithdraw && b.currency === 'BRL' ? { onPixPayout: () => setPixOpen(true) } : {})}
                   />
                 ))
             )}
@@ -342,6 +364,12 @@ export function BalancesPage() {
             onClose={() => setPayoutFor(null)}
             currency={payoutFor ?? 'USD'}
             available={target?.available ?? 0}
+            mode={mode}
+          />
+          <CreatePixPayoutDialog
+            open={pixOpen}
+            onClose={() => setPixOpen(false)}
+            available={balances.data?.balances.find((b) => b.currency === 'BRL')?.available ?? 0}
             mode={mode}
           />
         </>

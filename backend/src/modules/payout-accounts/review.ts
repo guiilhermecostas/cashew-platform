@@ -4,6 +4,7 @@ import { AppError, Errors } from '../../lib/errors.js';
 import { payoutAccountDecisionMail } from '../../lib/payout-account-mails.js';
 import { systemNotify } from '../notifications/system.js';
 import { accountRecipients } from '../team/access.js';
+import { auditSubject } from './accounts.js';
 
 /**
  * The review side of payout accounts. Approval is performed by Cash.ew staff in the staff console (modules/admin, ADR-0014), which calls
@@ -13,14 +14,15 @@ import { accountRecipients } from '../team/access.js';
 interface ReviewRow {
   id: string;
   account_id: string;
-  network: PayoutNetwork;
+  kind: 'wallet' | 'pix';
+  network: PayoutNetwork | null;
   label: string;
   status: 'in_review' | 'approved' | 'rejected';
 }
 const load = async (ctx: Ctx, id: string): Promise<ReviewRow> => {
   // FOR UPDATE: two reviewers deciding the same account at once queue up; the second one then sees the first one's decision.
   const row = await ctx.db.one<ReviewRow>(
-    'SELECT id, account_id, network, label, status FROM bank_accounts WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+    'SELECT id, account_id, kind, network, label, status FROM bank_accounts WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
     id,
   );
   if (!row) throw Errors.notFound('Payout account not found.');
@@ -64,7 +66,7 @@ export async function approvePayoutAccount(ctx: Ctx, id: string, reviewerId: str
     await ctx.audit.record(
       auditType(opts, 'approved'),
       { accountId: r.account_id },
-      { bankAccountId: id, network: r.network, reviewer: reviewerId },
+      { bankAccountId: id, ...auditSubject(r), reviewer: reviewerId },
     );
     await systemNotify(ctx, r.account_id, 'wallet.approved');
     return r;
@@ -97,7 +99,7 @@ export async function rejectPayoutAccount(
     await ctx.audit.record(
       auditType(opts, 'rejected'),
       { accountId: r.account_id },
-      { bankAccountId: id, network: r.network, reviewer: reviewerId },
+      { bankAccountId: id, ...auditSubject(r), reviewer: reviewerId },
     );
     await systemNotify(ctx, r.account_id, 'wallet.rejected');
     return r;
@@ -113,8 +115,8 @@ export async function rejectPayoutAccount(
  * exist once the business is already approved.
  */
 export async function approveWizardPayoutAccounts(ctx: Ctx, accountId: string): Promise<number> {
-  const rows = await ctx.db.all<Pick<ReviewRow, 'id' | 'network'>>(
-    "SELECT id, network FROM bank_accounts WHERE account_id = ? AND status = 'in_review' AND deleted_at IS NULL",
+  const rows = await ctx.db.all<Pick<ReviewRow, 'id' | 'kind' | 'network'>>(
+    "SELECT id, kind, network FROM bank_accounts WHERE account_id = ? AND status = 'in_review' AND deleted_at IS NULL",
     accountId,
   );
   const now = new Date().toISOString();
@@ -124,7 +126,7 @@ export async function approveWizardPayoutAccounts(ctx: Ctx, accountId: string): 
       now,
       r.id,
     );
-    await ctx.audit.record('payout_account.approved', { accountId }, { bankAccountId: r.id, network: r.network, reviewer: 'kyc' });
+    await ctx.audit.record('payout_account.approved', { accountId }, { bankAccountId: r.id, ...auditSubject(r), reviewer: 'kyc' });
   }
   return rows.length;
 }
