@@ -11,6 +11,7 @@ import { AccountBlockedNotice } from '../../components/AccountBlockedNotice';
 import { Banner, Button, Dialog, Input, Segmented, Select, useToast, CopyButton } from '../../components/ui';
 import { t, tServer } from '../../i18n';
 import { isApiError } from '../../lib/api';
+import { currencyName } from '../../lib/currencies';
 import { money } from '../../lib/format';
 import { useMode } from '../../lib/mode';
 import { useAuthedSession } from '../../lib/session';
@@ -178,15 +179,12 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
             required
             data-autofocus
           />
-          <div className="field">
-            <span className="field-label">{t('Currency')}</span>
-            <Segmented
-              label={t('Currency')}
-              value={currency}
-              onChange={setCurrency}
-              options={CURRENCIES.map((c) => ({ value: c, label: c }))}
-            />
-          </div>
+          <Select
+            label={t('Currency')}
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as Currency)}
+            options={CURRENCIES.map((c) => ({ value: c, label: `${c} · ${currencyName(c)}` }))}
+          />
         </div>
         {pix && (
           <div className="field">

@@ -78,7 +78,7 @@ describe('payments flows', () => {
     expect(api.calls.some((c) => c.url === '/api/payment-sessions')).toBe(false);
     await user.clear(amount);
     await user.type(amount, '12.34');
-    await user.click(within(dialog).getByRole('radio', { name: 'EUR' }));
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'EUR');
     await user.type(within(dialog).getByLabelText(/Description/), 'Order 1');
     await user.type(within(dialog).getByLabelText(/Customer email/), 'sam@example.com');
     await user.click(within(dialog).getByRole('button', { name: 'Create payment link' }));
@@ -130,7 +130,7 @@ describe('payments flows', () => {
     const amount = within(dialog).getByLabelText(/Amount/);
     await user.clear(amount);
     await user.type(amount, '12.34');
-    await user.click(within(dialog).getByRole('radio', { name: 'EUR' }));
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'EUR');
     await user.click(within(dialog).getByRole('button', { name: 'Add simulated payment' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(api.calls.find((c) => c.url === '/api/payments/test')!.body).toEqual({ amount: 1234, currency: 'EUR', outcome: 'succeeded' });
@@ -432,7 +432,7 @@ describe('home', () => {
     expect(within(controls as HTMLElement).queryByRole('button', { name: 'Create payment' })).not.toBeInTheDocument(); // the Payments page has it
     expect(within(controls as HTMLElement).getByRole('button', { name: /Time range/ })).toBeInTheDocument();
     expect(within(controls as HTMLElement).queryByRole('button', { name: 'Hide amounts' })).not.toBeInTheDocument(); // it sits next to the name now
-    expect(within(controls as HTMLElement).getByRole('radiogroup', { name: 'Currency' })).toBeInTheDocument();
+    expect(within(controls as HTMLElement).getByRole('button', { name: /^Currency: / })).toBeInTheDocument(); // one button that opens the list
     // the eye is beside the greeting, outside the heading (the heading keeps its plain name)
     const row = document.querySelector('.greet-row')!;
     const eye = within(row as HTMLElement).getByRole('button', { name: 'Hide amounts' });

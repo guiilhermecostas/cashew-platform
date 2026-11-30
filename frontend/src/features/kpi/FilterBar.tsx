@@ -8,6 +8,7 @@ import {
   SUPPORTED_PAYMENT_METHODS,
 } from '@cashew/shared';
 import { Button, Input, Segmented, Select } from '../../components/ui';
+import { CurrencyMenu } from '../../components/CurrencyMenu';
 import { useOfferedCurrencies } from '../home/useOfferedCurrencies';
 import { METHOD_LABEL } from '../payments/meta';
 import {
@@ -70,12 +71,7 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
           onChange={(v: RangePreset) => set({ range: v })}
           options={RANGE_PRESETS.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
         />
-        <Segmented
-          label={t('Currency')}
-          value={f.currency}
-          onChange={(v) => set({ currency: v })}
-          options={currencies.map((c) => ({ value: c, label: c }))}
-        />
+        <CurrencyMenu value={f.currency} onChange={(v) => set({ currency: v })} options={currencies} />
       </div>
 
       {f.range === 'custom' && (

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { KPI_RANGES, isCurrency, type Currency } from '@cashew/shared';
 import { Button, Icon, Segmented, Skeleton } from '../../components/ui';
+import { CurrencyMenu } from '../../components/CurrencyMenu';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { useMode } from '../../lib/mode';
 import { useOfferedCurrencies } from '../home/useOfferedCurrencies';
@@ -108,12 +109,7 @@ export function OverviewTab() {
             onChange={(v) => set('range', v)}
             options={KPI_RANGES.map((x) => ({ value: x.key, label: x.key === '12m' ? t('12 months') : x.key }))}
           />
-          <Segmented
-            label={t('Currency')}
-            value={currency}
-            onChange={(v) => set('currency', v)}
-            options={currencies.map((c) => ({ value: c, label: c }))}
-          />
+          <CurrencyMenu value={currency} onChange={(v) => set('currency', v)} options={currencies} />
           <Button
             size="sm"
             leftIcon={<Icon name="download" size={14} />}

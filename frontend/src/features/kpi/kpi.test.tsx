@@ -126,10 +126,13 @@ describe('KPI page', () => {
     expect(router.state.location.search).toContain('range=90d');
     await user.click(screen.getByText('12 months'));
     await waitFor(() => expect(kpiCalls(calls).some((q) => q.get('days') === '365')).toBe(true));
-    await user.click(screen.getByText('EUR'));
+    await user.click(screen.getByRole('button', { name: 'Currency: USD' })); // the currency is a list: open it, pick one
+    await user.click(screen.getByRole('menuitemradio', { name: /EUR/ }));
     await waitFor(() => expect(kpiCalls(calls).some((q) => q.get('currency') === 'EUR')).toBe(true));
     expect(router.state.location.search).toContain('currency=EUR');
-    expect(screen.getByText('EUR')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Currency: EUR' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Currency: EUR' }));
+    expect(screen.getByRole('menuitemradio', { name: /EUR/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('restores period and currency from the URL and ignores garbage values', async () => {

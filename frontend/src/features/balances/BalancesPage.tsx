@@ -21,7 +21,7 @@ import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMode } from '../../lib/mode';
 import { isFinalPayout, useBalances, usePayouts, useWithdrawalTerms } from './api';
-import { currenciesInUse, offeredCurrencies } from '../../lib/currencies';
+import { currenciesInUse, currencyName, offeredCurrencies } from '../../lib/currencies';
 import { useRetained } from './reserves';
 import { CancelWithdrawalDialog } from './CancelWithdrawalDialog';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
@@ -30,8 +30,6 @@ import { payoutDestination } from './serverTexts';
 import { networkText, rateText, shortHash, usdt } from './payoutFormat';
 import '../payments/payments.css';
 import './balances.css';
-
-const currencyName = (c: Currency): string => ({ USD: t('US dollars'), EUR: t('Euros'), BRL: t('Brazilian reais') })[c];
 
 function BalanceCard({
   balance,

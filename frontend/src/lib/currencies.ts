@@ -1,4 +1,8 @@
 import { CURRENCIES, type BalanceDto, type Currency, type OverviewDto } from '@cashew/shared';
+import { t } from '../i18n';
+
+/** The name of a currency in the language of the screen ("US dollars"), for lists and headings. Every currency of `CURRENCIES` has one: the table is checked by the compiler. */
+export const currencyName = (c: Currency): string => ({ USD: t('US dollars'), EUR: t('Euros'), BRL: t('Brazilian reais') })[c];
 
 /**
  * Which currencies a currency switch offers. Every currency Cash.ew settles in is always offered (USD, EUR and BRL): a merchant must be able to open the BRL

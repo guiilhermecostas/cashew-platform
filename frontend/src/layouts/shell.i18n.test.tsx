@@ -73,7 +73,7 @@ describe('the shell in Brazilian Portuguese', () => {
     expect(await screen.findByText('Olá,')).toBeInTheDocument();
     expect(screen.getByText('Acompanhe as estatísticas dos seus pagamentos.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ocultar valores' })).toBeInTheDocument();
-    expect(screen.getByRole('radiogroup', { name: 'Moeda' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Moeda: USD' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Período: Últimos 30 dias' })).toBeInTheDocument();
     expect(await screen.findByText('Bem-vindo ao Cash.ew')).toBeInTheDocument();
     expect(screen.getByText(/Você ainda não tem pagamentos/)).toBeInTheDocument();

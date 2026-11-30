@@ -2,6 +2,7 @@ import type { Catalogue } from '../runtime';
 
 /** pt-BR: shared components, error screens, app routes, form helpers and common words. Keys are the English texts of the code. */
 const catalogue: Catalogue = {
+  'Currency: {currency}': 'Moeda: {currency}',
   'Something went wrong': 'Algo deu errado',
   'An unexpected error occurred. Reloading usually fixes it.': 'Ocorreu um erro inesperado. Recarregar a página costuma resolver.',
   'Page not found': 'Página não encontrada',

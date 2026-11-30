@@ -2,7 +2,8 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { type Currency, type OverviewCurrencyDto, type OverviewDto } from '@cashew/shared';
 import { ChartLegend, LineChart, Sparkline } from '../../components/charts';
-import { Button, Card, EmptyState, Icon, Menu, MenuItem, Segmented, Skeleton } from '../../components/ui';
+import { Button, Card, EmptyState, Icon, Menu, MenuItem, Skeleton } from '../../components/ui';
+import { CurrencyMenu } from '../../components/CurrencyMenu';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { dateFormatter, formatDate, formatNumber, formatRelative, money, numberFormatter } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
@@ -338,14 +339,10 @@ export function HomePage() {
           <p className="muted">{t('Track the statistics of your payments.')}</p>
         </div>
         <div className="home-controls">
-          <Segmented
-            label={t('Currency')}
+          <CurrencyMenu
             value={currency}
             onChange={setPicked}
-            options={offeredCurrencies(currenciesInUse({ overview: data, balances: balances.data?.balances }), currency).map((c) => ({
-              value: c,
-              label: c,
-            }))}
+            options={offeredCurrencies(currenciesInUse({ overview: data, balances: balances.data?.balances }), currency)}
           />
           <Menu
             label={t('Time range: {period}', { period: periodLabel(days) })}

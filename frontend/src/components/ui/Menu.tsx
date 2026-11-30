@@ -31,7 +31,11 @@ export function Menu({ trigger, label, children, align = 'right', up, triggerCla
 
   useEffect(() => {
     if (!open) return;
-    wrap.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    // the ticked entry of a list of choices first (the current one), else the first entry
+    (
+      wrap.current?.querySelector<HTMLElement>('[role^="menuitem"][aria-checked="true"]') ??
+      wrap.current?.querySelector<HTMLElement>('[role^="menuitem"]')
+    )?.focus();
     const out = (e: MouseEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -49,7 +53,8 @@ export function Menu({ trigger, label, children, align = 'right', up, triggerCla
       setOpen(false);
       return;
     }
-    const items = [...(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    // every kind of entry: plain items, and the radio items of a list of choices (`menuitemradio`)
+    const items = [...(wrap.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);
     let n = -1;
     if (e.key === 'ArrowDown') n = (i + 1) % items.length;

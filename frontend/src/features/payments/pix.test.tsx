@@ -357,7 +357,7 @@ describe('creating a payment in BRL', () => {
 
   it('BRL means Pix: it says so, offers no simulated card payment, and creates a Pix-only link', async () => {
     const { user, api, dialog } = await setup();
-    await user.click(within(dialog).getByRole('radio', { name: 'BRL' }));
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'BRL');
     expect(within(dialog).getByText(/In BRL your customers pay with Pix/)).toBeInTheDocument();
     expect(within(dialog).queryByText('Add a simulated payment instantly (no checkout)')).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('radio', { name: 'Card and MB WAY' })).not.toBeInTheDocument();
@@ -376,8 +376,8 @@ describe('creating a payment in BRL', () => {
 
   it('going back to USD brings the card back and sends no payment methods', async () => {
     const { user, dialog } = await setup();
-    await user.click(within(dialog).getByRole('radio', { name: 'BRL' }));
-    await user.click(within(dialog).getByRole('radio', { name: 'USD' }));
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'BRL');
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'USD');
     expect(within(dialog).queryByText(/In BRL your customers pay with Pix/)).not.toBeInTheDocument();
     expect(within(dialog).getByText('Add a simulated payment instantly (no checkout)')).toBeInTheDocument();
   });
