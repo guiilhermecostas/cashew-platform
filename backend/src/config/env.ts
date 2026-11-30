@@ -120,6 +120,19 @@ const EnvSchema = z.object({
       .transform((v) => v as 'on' | 'off')
       .optional(),
   ),
+  /**
+   * The language a first-time visitor starts in is chosen by the country of their IP address (ADR-0033). When the platform in front of the app tells the
+   * country in a request header (Cloudflare does: `CF-IPCountry`), that header is used first; otherwise (or when it carries nothing usable) the server
+   * looks the address up in its own table of Brazilian address blocks. A header name, or `off` to ignore every header and use the table only. Default `cf-ipcountry`.
+   * A visitor who sends the header themselves only changes their own starting language, so nothing depends on it being unforgeable.
+   */
+  GEO_COUNTRY_HEADER: emptyToUndefined(
+    z
+      .string()
+      .trim()
+      .refine((v) => v.toLowerCase() === 'off' || /^[A-Za-z0-9-]{1,40}$/.test(v), 'must be a header name (letters, digits, "-") or off')
+      .optional(),
+  ),
 
   /**
    * Staff console (ADR-0014): only these client addresses (comma-separated IPs / CIDR ranges) may use /api/admin; everybody else gets a plain 404.
@@ -196,6 +209,8 @@ export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY' | 'PASSWORD_PEPP
   smtp?: SmtpConfig;
   /** Whether the face verification is on (FACE_VERIFICATION; default on, off under NODE_ENV=test). */
   faceVerification: boolean;
+  /** The request header that carries the visitor's country (lower-case), or null when no header is trusted (GEO_COUNTRY_HEADER=off). */
+  geoCountryHeader: string | null;
   stripe: { test: StripeModeConfig; live: StripeModeConfig };
 };
 
@@ -348,6 +363,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         }
       : {}),
     faceVerification: (e.FACE_VERIFICATION ?? (e.NODE_ENV === 'test' ? 'off' : 'on')) === 'on',
+    geoCountryHeader:
+      (e.GEO_COUNTRY_HEADER ?? 'cf-ipcountry').toLowerCase() === 'off' ? null : (e.GEO_COUNTRY_HEADER ?? 'cf-ipcountry').toLowerCase(),
     stripe: {
       test: {
         secretKey: e.STRIPE_TEST_SECRET_KEY,

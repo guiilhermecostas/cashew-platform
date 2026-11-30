@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "migrate": "tsx --env-file=.env src/db/migrate-cli.ts",
     "db:schema": "tsx src/scripts/dump-schema.ts",
+    "geo:update": "tsx src/scripts/update-geo-ranges.ts",
     "db:create": "tsx --env-file-if-exists=.env src/scripts/create-db.ts",
     "seed:demo": "tsx --env-file=.env src/scripts/seed-demo.ts",
     "seed:kpi": "tsx --env-file=.env src/scripts/seed-kpi.ts",

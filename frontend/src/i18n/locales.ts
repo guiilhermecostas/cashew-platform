@@ -31,6 +31,28 @@ export function saveLocale(code: LocaleCode): void {
   }
 }
 
+const GEO_KEY = 'cw_geo_lang';
+
+/**
+ * The language the country of the visitor's connection suggested (ADR-0033), kept for THIS TAB only (sessionStorage): it is a starting point, not a choice, so
+ * it is never saved for later visits and it never overrides what the person picked. Only a known code is ever returned.
+ */
+export function geoLocale(): LocaleCode | null {
+  try {
+    const v = window.sessionStorage.getItem(GEO_KEY);
+    return isLocale(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function saveGeoLocale(code: LocaleCode): void {
+  try {
+    window.sessionStorage.setItem(GEO_KEY, code);
+  } catch {
+    /* the suggestion is asked for again on the next load of the tab */
+  }
+}
+
 /** Best match for the browser's languages (`pt`, `pt-PT`, `pt-BR` → Brazilian Portuguese), else English. */
 export function detectLocale(
   languages: readonly string[] = typeof navigator === 'undefined' ? [] : (navigator.languages ?? []),
@@ -43,5 +65,5 @@ export function detectLocale(
   return DEFAULT_LOCALE;
 }
 
-/** What the app starts in: the saved choice, else the browser's language. */
-export const initialLocale = (): LocaleCode => storedLocale() ?? detectLocale();
+/** What the app starts in: the person's saved choice, else what the country of their connection suggested (this tab), else the browser's language. */
+export const initialLocale = (): LocaleCode => storedLocale() ?? geoLocale() ?? detectLocale();

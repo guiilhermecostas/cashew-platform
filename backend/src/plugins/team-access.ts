@@ -22,7 +22,7 @@ export type RoutePolicy = 'self' | 'owner' | { all: readonly TeamPermission[] } 
 const all = (...p: TeamPermission[]): RoutePolicy => ({ all: p });
 
 /** Routes that do not belong to the signed-in team member's account at all (sign-in, the hosted checkout, unsubscribe links, the face-verification link, the dev mailbox). */
-export const PUBLIC_PREFIXES = ['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/', '/api/face/'] as const;
+export const PUBLIC_PREFIXES = ['/api/auth/', '/api/checkout/', '/api/marketing/', '/api/dev/', '/api/face/', '/api/geo/'] as const;
 
 /** `METHOD /full/route/pattern` → who may call it. The pattern is the one Fastify matched (`:id` placeholders), without a trailing slash. */
 export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {

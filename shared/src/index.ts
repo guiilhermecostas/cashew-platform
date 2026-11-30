@@ -15,6 +15,7 @@ export * from './payment-search.js';
 export * from './payments.js';
 export * from './developers.js';
 export * from './checkout.js';
+export * from './geo-locale.js';
 export * from './mbway.js';
 export * from './pix.js';
 export * from './pix-test.js';

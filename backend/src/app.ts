@@ -19,6 +19,7 @@ import { SessionService } from './lib/session.js';
 import type { Ctx } from './lib/context.js';
 import { SAFE_METHODS, authenticateRequest } from './plugins/guards.js';
 import { healthRoutes } from './plugins/health.js';
+import { geoRoutes } from './modules/geo/routes.js';
 import { registerBuildId } from './plugins/build-id.js';
 import { teamRoutes } from './modules/team/routes.js';
 import { chargebackRoutes } from './modules/chargebacks/routes.js';
@@ -226,6 +227,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(cspReportRoutes, { env });
   await app.register(securityTxtRoutes, { env });
   app.get('/api/health', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => ({ status: 'ok' }));
+  await app.register(geoRoutes, { prefix: '/api/geo' }); // public: the language a first-time visitor starts in (ADR-0033)
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(notificationRoutes, { prefix: '/api/notifications' });
   await app.register(consentRoutes);

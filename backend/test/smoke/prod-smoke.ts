@@ -286,6 +286,24 @@ async function main() {
       '/email-logo.png is embeddable by mail clients (CORP cross-origin)',
       logo.status === 200 && logo.headers['cross-origin-resource-policy'] === 'cross-origin',
     );
+    const geo = await get('/api/geo/locale');
+    let geoBody: unknown = null;
+    try {
+      geoBody = JSON.parse(geo.body.toString());
+    } catch {
+      /* checked below */
+    }
+    check(
+      '/api/geo/locale answers { locale: "pt-BR" | "en" | null } and nothing else, never cached, without a cookie',
+      geo.status === 200 &&
+        geo.headers['cache-control'] === 'no-store' &&
+        geo.headers['set-cookie'] === undefined &&
+        typeof geoBody === 'object' &&
+        geoBody !== null &&
+        Object.keys(geoBody).join() === 'locale' &&
+        [null, 'en', 'pt-BR'].includes((geoBody as { locale: string | null }).locale),
+      geo.body.toString().slice(0, 80),
+    );
     const spa = await get('/developers/whatever');
     check('SPA fallback for client routes', spa.status === 200 && spa.body.toString() === html);
     const head = await get('/', { method: 'HEAD' });

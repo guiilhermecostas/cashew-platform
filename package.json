@@ -31,6 +31,7 @@
     "seed:demo": "npm run seed:demo -w @cashew/backend",
     "migrate": "npm run migrate -w @cashew/backend --",
     "db:schema": "npm run db:schema -w @cashew/backend --",
+    "geo:update": "npm run geo:update -w @cashew/backend",
     "db:create": "npm run db:create -w @cashew/backend",
     "audit:deps": "node scripts/audit-gate.mjs",
     "secrets:generate": "node scripts/generate-secrets.mjs",
