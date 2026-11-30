@@ -36,6 +36,7 @@ export const BUILDER_MESSAGES = {
   limit: 'Use a whole number from 1 to 100.',
   refundAmount: 'Use numbers only, with at most 2 decimals (e.g. 10.00).',
   paymentId: 'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".',
+  pixEmail: 'Enter the payer’s e-mail: Pix needs one.',
 } as const;
 
 export const EXAMPLE_ID = 'pay_8Zq2xT1mK9aB4cD6eF8gHj';
@@ -193,6 +194,7 @@ const listBuilder: BuilderDef = {
         ['', 'Any'],
         ['usd', 'usd'],
         ['eur', 'eur'],
+        ['brl', 'brl'],
       ],
     },
     { kind: 'text', key: 'cursor', label: 'Cursor', hint: 'Optional: the nextCursor of the previous page.', mono: true, maxLength: 200 },
@@ -327,6 +329,92 @@ const createMbwayBuilder: BuilderDef = {
   },
 };
 
+const createPixBuilder: BuilderDef = {
+  id: 'create-pix',
+  title: 'Create a Pix payment',
+  intro: 'Fill in the form and the snippets below update as you type. Nothing is sent anywhere: this page only writes code for you.',
+  fields: [
+    {
+      kind: 'text',
+      key: 'amount',
+      label: 'Amount in BRL (major units)',
+      hint: 'e.g. 150.00. The customer pays exactly this amount.',
+      mono: true,
+    },
+    {
+      kind: 'text',
+      key: 'description',
+      label: 'Description',
+      hint: 'Up to 200 characters. Name the product you really sell, as the Terms of Service require.',
+      maxLength: 200,
+    },
+    { kind: 'text', key: 'name', label: 'Payer name', hint: 'The full name of the person who pays.', maxLength: 80 },
+    {
+      kind: 'text',
+      key: 'taxId',
+      label: 'CPF or CNPJ',
+      hint: 'The payer’s CPF (11 digits) or CNPJ (14 characters), with or without dots and dashes, e.g. 529.982.247-25.',
+      mono: true,
+      maxLength: 24,
+    },
+    { kind: 'text', key: 'email', label: 'Payer e-mail', hint: 'Needed by Pix. It is sent with the payment and not kept.', maxLength: 254 },
+    {
+      kind: 'text',
+      key: 'phone',
+      label: 'Payer phone',
+      hint: 'Optional. A Brazilian mobile number with area code, e.g. (11) 91234-5678.',
+      mono: true,
+      maxLength: 30,
+    },
+    {
+      kind: 'text',
+      key: 'idempotencyKey',
+      label: 'Idempotency-Key',
+      hint: 'Optional. 1-64 characters: letters, numbers, _ or -.',
+      mono: true,
+      maxLength: 64,
+    },
+  ],
+  defaults: {
+    amount: '150.00',
+    description: 'Online course',
+    name: 'Maria Souza',
+    taxId: '52998224725',
+    email: 'maria@example.com',
+    phone: '',
+    idempotencyKey: 'order-1050',
+  },
+  build(v) {
+    const errors: Record<string, string> = {};
+    const a = amountToMinor(str(v, 'amount'));
+    if (!a.ok) errors.amount = a.message;
+    const idem = str(v, 'idempotencyKey');
+    if (idem && !IDEMPOTENCY_KEY_RE.test(idem)) errors.idempotencyKey = BUILDER_MESSAGES.idempotencyKey;
+    if (!str(v, 'email')) errors.email = BUILDER_MESSAGES.pixEmail;
+    const body = {
+      amount: a.ok ? a.minor : 0,
+      currency: 'brl',
+      paymentMethod: 'pix',
+      ...(str(v, 'description') ? { description: str(v, 'description') } : {}),
+      ...(str(v, 'email') ? { customerEmail: str(v, 'email') } : {}),
+      customer: { name: str(v, 'name'), taxId: str(v, 'taxId'), ...(str(v, 'phone') ? { phone: str(v, 'phone') } : {}) },
+    };
+    // The API's own request schema is the validator: what passes here is accepted by the server.
+    const parsed = CreatePaymentSessionRequestSchema.safeParse(body);
+    if (!parsed.success)
+      for (const i of parsed.error.issues) {
+        const key =
+          i.path[0] === 'customer' ? String(i.path[1] ?? 'name') : i.path[0] === 'customerEmail' ? 'email' : String(i.path[0] ?? '_');
+        if (key !== 'amount' && !errors[key]) errors[key] = i.message;
+      }
+    if (Object.keys(errors).length) return { ok: false, errors };
+    return {
+      ok: true,
+      req: { method: 'POST', path: '/v1/payment-sessions', ...(idem ? { headers: { 'Idempotency-Key': idem } } : {}), body },
+    };
+  },
+};
+
 export const BUILDERS: Record<string, BuilderDef> = Object.fromEntries(
-  [createBuilder, createMbwayBuilder, retrieveBuilder, listBuilder, refundBuilder, balanceBuilder].map((b) => [b.id, b]),
+  [createBuilder, createMbwayBuilder, createPixBuilder, retrieveBuilder, listBuilder, refundBuilder, balanceBuilder].map((b) => [b.id, b]),
 );

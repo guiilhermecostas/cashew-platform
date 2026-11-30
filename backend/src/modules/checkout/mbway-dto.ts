@@ -1,4 +1,4 @@
-import type { MbwayDto, MbwayFailureCode, MbwayStatus } from '@cashew/shared';
+import type { MbwayDto, MbwayFailureCode, MbwayStatus, OfferedMethod } from '@cashew/shared';
 
 /**
  * The columns of a checkout session's LATEST MB WAY attempt, joined onto every session query (see SELECT_SESSION in service.ts). A leaf module:
@@ -36,7 +36,7 @@ export const mbwayDtoOf = (r: Partial<MbwayCols>): MbwayDto | null =>
       }
     : null;
 
-/** `'card,mbway'` → `['card','mbway']` (the column is a constrained list). */
-export const methodsOf = (list: string | null | undefined): Array<'card' | 'mbway'> =>
-  (list ?? 'card').split(',').filter((m): m is 'card' | 'mbway' => m === 'card' || m === 'mbway');
+/** `'card,mbway'` → `['card','mbway']`, `'pix'` → `['pix']` (the column is a constrained list). */
+export const methodsOf = (list: string | null | undefined): OfferedMethod[] =>
+  (list ?? 'card').split(',').filter((m): m is OfferedMethod => m === 'card' || m === 'mbway' || m === 'pix');
 export const methodsColumn = (methods: readonly string[]): string => [...new Set(methods)].sort().join(',');

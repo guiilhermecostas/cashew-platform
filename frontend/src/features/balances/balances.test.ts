@@ -64,10 +64,11 @@ describe('classifyPayoutError', () => {
 });
 
 describe('orderBalances', () => {
-  it('always returns USD then EUR, zero-filling missing currencies', () => {
+  it('always returns USD, EUR then BRL, zero-filling missing currencies', () => {
     expect(orderBalances([{ currency: 'EUR', available: 5, pending: 1 }])).toEqual([
       { currency: 'USD', available: 0, pending: 0 },
       { currency: 'EUR', available: 5, pending: 1 },
+      { currency: 'BRL', available: 0, pending: 0 },
     ]);
   });
 });

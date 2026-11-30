@@ -16,7 +16,7 @@ export const CREATE_PARAMS: Param[] = [
     type: 'string',
     required: true,
     description:
-      '"usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected.',
+      '"usd", "eur" or "brl". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. "brl" can only be paid with Pix: see [Pix (Brazil)](#pix).',
   },
   {
     name: 'description',
@@ -50,21 +50,21 @@ export const CREATE_PARAMS: Param[] = [
     type: 'string',
     required: false,
     description:
-      '"card" (the default) or "mbway". With "mbway" (EUR only) the customer is asked in their MB WAY app right away and `customer` is required: see [MB WAY (Portugal)](#mbway).',
+      '"card" (the default for USD and EUR), "mbway" or "pix". With "mbway" (EUR only) the customer is asked in their MB WAY app right away: see [MB WAY (Portugal)](#mbway). With "pix" (BRL only) the response carries the Pix code: see [Pix (Brazil)](#pix). Both need `customer`.',
   },
   {
     name: 'paymentMethods',
     type: 'array',
     required: false,
     description:
-      'The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only). Send either `paymentMethod` or `paymentMethods`.',
+      'The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only); `["pix"]` is for BRL. Send either `paymentMethod` or `paymentMethods`.',
   },
   {
     name: 'customer',
     type: 'object',
-    required: 'with paymentMethod "mbway"',
+    required: 'with paymentMethod "mbway" or "pix"',
     description:
-      'The payer of an MB WAY payment: `name`, `phone` (a Portuguese mobile number) and `taxId` (their NIF). Not used for cards.',
+      'The payer of an MB WAY payment (`name`, `phone`, a Portuguese mobile number, and `taxId`, their NIF) or of a Pix payment (`name` and `taxId`, their CPF or CNPJ; optionally `email` and `phone`). Not used for cards.',
   },
 ];
 
@@ -77,7 +77,7 @@ export const SESSION_FIELDS: Param[] = [
     description: 'Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones.',
   },
   { name: 'amount', type: 'integer', description: 'Minor units.' },
-  { name: 'currency', type: '"USD" | "EUR"', description: 'Upper case.' },
+  { name: 'currency', type: '"USD" | "EUR" | "BRL"', description: 'Upper case.' },
   {
     name: 'status',
     type: 'string',
@@ -101,13 +101,19 @@ export const SESSION_FIELDS: Param[] = [
     description:
       'Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See [MB WAY (Portugal)](#mbway).',
   },
+  {
+    name: 'pix',
+    type: 'object | null',
+    description:
+      'Only on Pix (BRL) links: the Pix charge (`pending`, `paid`, `refund_requested`, `refunded`, `med` or `expired`, with the code to pay while it is pending). `paymentMethods` and `paymentMethod` are present too. See [Pix (Brazil)](#pix).',
+  },
 ];
 
 export const STATUS_ROWS: Array<[string, string]> = [
-  ['open', 'A link waiting for the customer to pay. It is not a payment yet: no card has been charged.'],
+  ['open', 'A link waiting for the customer to pay. It is not a payment yet: nothing has been charged.'],
   [
     'succeeded',
-    'The card was charged. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.',
+    'The payment was received: the card was charged, MB WAY was approved or Pix was paid. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.',
   ],
   ['failed', 'The card was declined or authentication failed. A failed session cannot be paid again: create a new one.'],
   ['refunded', 'Refunded in full.'],
@@ -152,7 +158,7 @@ export const sessionSections = (): DocSection[] => [
         t: 'mistakes',
         items: [
           'Sending the amount in major units (`25.00`): it must be an integer in minor units, `2500`.',
-          'An amount below `50` (0.50) or a currency other than `usd` / `eur`: both answer `400 validation_error` with the field named in `fields`.',
+          'An amount below `50` (0.50) or a currency other than `usd`, `eur` or `brl`: both answer `400 validation_error` with the field named in `fields`.',
           'Creating the session in the browser. Only your server may hold the key.',
           'Retrying a timed-out request without an `Idempotency-Key`: you can end up with two sessions.',
         ],
@@ -207,6 +213,7 @@ export const sessionSections = (): DocSection[] => [
         items: [
           'Shows your business name, the amount, the currency and your `description`.',
           'Collects the card in Cash.ew’s secure, encrypted card fields and handles card errors and 3-D Secure authentication for you.',
+          'Offers the ways the link allows: the card form, MB WAY for a link in EUR that offers it ([MB WAY](#mbway)), or Pix for a link in BRL, with the QR code and the code to copy ([Pix](#pix)).',
           'Works the same in test and live mode. In test mode it also lists the [Cash.ew test cards](#test-mode).',
           'Refuses to take a payment for a session that has expired (24 hours) or was already paid.',
         ],
@@ -290,7 +297,7 @@ export const sessionSections = (): DocSection[] => [
         caption: 'Query parameters',
         rows: [
           { name: 'status', type: 'string', required: false, description: '`open`, `succeeded`, `failed`, `refunded` or `expired`.' },
-          { name: 'currency', type: 'string', required: false, description: '`usd` or `eur` (any case).' },
+          { name: 'currency', type: 'string', required: false, description: '`usd`, `eur` or `brl` (any case).' },
           { name: 'limit', type: 'integer', required: false, description: '1 to 100, default 25.' },
           {
             name: 'cursor',
@@ -326,10 +333,16 @@ export const sessionSections = (): DocSection[] => [
         text: 'A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See [MB WAY (Portugal)](#mbway).',
       },
       {
+        t: 'callout',
+        tone: 'info',
+        title: 'Pix payments are refunded in full, and the bank confirms later',
+        text: 'A Pix payment can only be refunded for its whole amount (send `{}`). The answer is `pending`; the payment becomes `refunded` when the bank confirms. See [Refund a Pix payment](#pix/refunds).',
+      },
+      {
         t: 'endpoint',
         method: 'POST',
         path: '/v1/payment-sessions/:id/refunds',
-        summary: 'Refund all or part of a succeeded payment.',
+        summary: 'Refund all or part of a succeeded payment (a Pix payment: all of it).',
         limit: '100 requests/min per key',
         headers: ['Authorization', 'Content-Type'],
       },
@@ -352,13 +365,14 @@ export const sessionSections = (): DocSection[] => [
       { t: 'response', caption: 'What you’ll see (201)', code: RES.refund },
       {
         t: 'p',
-        text: 'Only `succeeded` payments can be refunded. Partial refunds are allowed: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. Processing fees are not returned. The refund `status` is `succeeded` or `pending`.',
+        text: 'Only `succeeded` payments can be refunded. Partial refunds are allowed for cards: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. A Pix payment is refunded in full only. Processing fees are not returned. The refund `status` is `succeeded` or `pending` (a Pix refund stays `pending` until the bank confirms it).',
       },
       { t: 'response', caption: 'What you’ll see: refunding something that is not refundable (409)', code: RES.notRefundable },
       {
         t: 'mistakes',
         items: [
           'Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).',
+          'Refunding part of a Pix payment: Pix payments are refunded in full only.',
           'Refunding more than what is left: the second partial refund is limited to the remaining amount.',
           'Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.',
         ],
@@ -374,7 +388,7 @@ export const sessionSections = (): DocSection[] => [
         t: 'endpoint',
         method: 'GET',
         path: '/v1/balance',
-        summary: 'Available and pending funds in USD and EUR.',
+        summary: 'Available and pending funds in USD, EUR and BRL.',
         limit: '100 requests/min per key',
         headers: ['Authorization'],
       },

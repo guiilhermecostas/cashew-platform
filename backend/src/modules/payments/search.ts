@@ -60,17 +60,17 @@ const foldColumn = (col: string): string =>
 /** What the dashboard shows for a method, as searchable text. Cards carry their network, so both "card" and "visa" find a Visa payment. */
 const METHOD_TEXT_SQL =
   "(CASE method WHEN 'card' THEN 'card ' || COALESCE(card_brand, '') WHEN 'apple_pay' THEN 'apple pay' WHEN 'google_pay' THEN 'google pay'" +
-  " WHEN 'sepa_debit' THEN 'sepa direct debit' WHEN 'ideal' THEN 'ideal' WHEN 'bank_transfer' THEN 'bank transfer' WHEN 'mbway' THEN 'mb way mbway' ELSE method END)";
+  " WHEN 'sepa_debit' THEN 'sepa direct debit' WHEN 'ideal' THEN 'ideal' WHEN 'bank_transfer' THEN 'bank transfer' WHEN 'mbway' THEN 'mb way mbway' WHEN 'pix' THEN 'pix' ELSE method END)";
 
 const MAX_WHOLE_DIGITS = 9; // amounts never exceed 99,999,999 minor units
 
 /**
- * "48", "48.7", "$48.70", "€1,272.40", "1272.4", "48,70" → minor units (4800, 4870, 4870, 127240, 127240, 4870). Anything else → null.
+ * "48", "48.7", "$48.70", "€1,272.40", "R$48,70", "1272.4", "48,70" → minor units (4800, 4870, 4870, 127240, 4870, 127240, 4870). Anything else → null.
  * The currency symbol is ignored (the Currency filter exists for that). A comma followed by three digits groups thousands;
  * a comma followed by one or two digits is a decimal comma.
  */
 export function parseAmountTerm(term: string): number | null {
-  const t = term.replace(/^[$€]/, '');
+  const t = term.replace(/^(?:R\$|[$€])/i, '');
   const m = /^(\d{1,3}(?:,\d{3})+|\d+)(?:[.,](\d{1,2}))?$/.exec(t);
   if (!m) return null;
   const whole = m[1]!.replace(/,/g, '');

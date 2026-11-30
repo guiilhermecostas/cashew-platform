@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_CARDS, type CheckoutPublicDto, type PaymentDto, type PaymentSessionDto } from '@cashew/shared';
+import { PIX_TEST_DOCUMENTS, TEST_CARDS, type CheckoutPublicDto, type PaymentDto, type PaymentSessionDto } from '@cashew/shared';
 import { makeQueryClient } from '../app/providers';
 import CompletePage from '../features/checkout/CompletePage';
 import { BUILDERS, ERROR_ROWS, buildDocTree, buildSections, type Block, type DocSection } from '../features/developers/docs/content';
@@ -47,6 +47,7 @@ vi.mock('@stripe/react-stripe-js', async () => {
 const FORBIDDEN: ReadonlyArray<[string, RegExp]> = [
   ['processor name', /stripe/i],
   ['payment partner name (MB WAY)', /eagle/i],
+  ['payment partner name (Pix)', /mangofy/i],
   ['"payment element"', /payment[\s_-]?element/i],
   ['client secret', /client[\s_-]?secret/i],
   ['publishable key', /publishable/i],
@@ -358,6 +359,9 @@ describe('white-label guard: hosted checkout', () => {
     paymentMethods: ['card'],
     mbway: null,
     mbwayTestNumbers: null,
+    pix: null,
+    pixTestDocuments: null,
+    hasCustomerEmail: false,
     ...over,
   });
   const noForm = { clientSecret: null, publishableKey: null } as const;
@@ -385,6 +389,65 @@ describe('white-label guard: hosted checkout', () => {
     ['failed', checkout({ status: 'failed', failureCode: 'insufficient_funds', ...noForm }), /Payment failed/],
     ['closed', checkout({ ...noForm }), /This payment is closed/],
     ['expired', checkout({ expiresAt: '2020-01-01T00:00:00.000Z' }), /This payment link has expired/],
+    [
+      'Pix form, test mode (test documents)',
+      checkout({
+        currency: 'BRL',
+        gateway: 'sandbox',
+        publishableKey: null,
+        clientSecret: null,
+        paymentMethods: ['pix'],
+        pixTestDocuments: PIX_TEST_DOCUMENTS.map((d) => ({ document: d.document, outcome: d.outcome, timing: d.timing })),
+      }),
+      /^Pay .+ with Pix$/,
+    ],
+    [
+      'Pix form, live mode',
+      checkout({ mode: 'live', currency: 'BRL', gateway: 'pix', publishableKey: null, clientSecret: null, paymentMethods: ['pix'] }),
+      /^Pay .+ with Pix$/,
+    ],
+    [
+      'Pix code waiting to be paid',
+      checkout({
+        currency: 'BRL',
+        gateway: 'pix',
+        publishableKey: null,
+        clientSecret: null,
+        paymentMethods: ['pix'],
+        pix: {
+          status: 'pending',
+          amount: 2500,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          paidAt: null,
+          refundedAt: null,
+          failureCode: null,
+          copyPaste: '00020126580014br.gov.bcb.pix0136abc5204000053039865802BR',
+          qrImage: null,
+        },
+      }),
+      /Pay with Pix to finish/,
+    ],
+    [
+      'Pix code expired',
+      checkout({
+        currency: 'BRL',
+        gateway: 'pix',
+        publishableKey: null,
+        clientSecret: null,
+        paymentMethods: ['pix'],
+        pix: {
+          status: 'expired',
+          amount: 2500,
+          expiresAt: '2026-01-01T00:00:00.000Z',
+          paidAt: null,
+          refundedAt: null,
+          failureCode: 'pix_expired',
+          copyPaste: null,
+          qrImage: null,
+        },
+      }),
+      /The Pix code expired/,
+    ],
     ['not found', 'missing', /Payment not found/],
     ['load error', 'error', /could not load this payment/],
   ];
@@ -713,7 +776,9 @@ describe('white-label guard: withdrawals and payout wallets', () => {
             feeUsd: 500,
             minUsd: 10_000,
             minEur: 10_000,
+            minBrl: 10_000,
             eurUsdRatePpm: 1_085_000,
+            brlUsdRatePpm: 180_000,
             rateUpdatedAt: '2026-01-01T00:00:00.000Z',
             maxWithdrawalUsd: 5_000_000,
             maxDailyUsd: 10_000_000,

@@ -53,6 +53,33 @@ export const REQ = {
       returnUrl: 'https://shop.example.com/thanks',
     },
   } satisfies Req,
+  pixCreate: {
+    method: 'POST',
+    path: '/v1/payment-sessions',
+    headers: { 'Idempotency-Key': 'order-1050' },
+    body: {
+      amount: 15_000,
+      currency: 'brl',
+      paymentMethod: 'pix',
+      description: 'Online course',
+      customerEmail: 'maria@example.com',
+      metadata: { order_id: '1050' },
+      customer: { name: 'Maria Souza', taxId: '52998224725' },
+    },
+  } satisfies Req,
+  pixHosted: {
+    method: 'POST',
+    path: '/v1/payment-sessions',
+    headers: { 'Idempotency-Key': 'order-1051' },
+    body: {
+      amount: 4990,
+      currency: 'brl',
+      paymentMethods: ['pix'],
+      description: 'Order #1051',
+      returnUrl: 'https://shop.example.com/obrigado',
+    },
+  } satisfies Req,
+  pixRefund: { method: 'POST', path: `/v1/payment-sessions/${EXAMPLE_ID}/refunds`, body: {} } satisfies Req,
   createMinimal: { method: 'POST', path: '/v1/payment-sessions', body: { amount: 2500, currency: 'usd' } } satisfies Req,
   retrieve: { method: 'GET', path: `/v1/payment-sessions/${EXAMPLE_ID}` } satisfies Req,
   list: { method: 'GET', path: '/v1/payment-sessions', query: { limit: 10 } } satisfies Req,
@@ -218,6 +245,144 @@ export const RES = {
   mbwayEur: `{ "error": { "code": "mbway_currency_must_be_eur", "message": "MB WAY is only available in EUR", "fields": { "currency": "MB WAY is only available in EUR" }, "requestId": "..." } }`,
   mbwayPhone: `{ "error": { "code": "mbway_phone_invalid", "message": "Enter a Portuguese mobile number, e.g. +351 912 345 678", "fields": { "customer.phone": "Enter a Portuguese mobile number, e.g. +351 912 345 678" }, "requestId": "..." } }`,
   mbwayNotRefundable: `{ "error": { "code": "payment_not_refundable", "message": "MB WAY payments cannot be refunded through the API. The money is returned outside Cash.ew: contact support to arrange it.", "requestId": "..." } }`,
+  pixCreated: (base: string) => `{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 15000,
+  "currency": "BRL",
+  "status": "open",
+  "description": "Online course",
+  "customerEmail": "maria@example.com",
+  "metadata": { "order_id": "1050" },
+  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Hk2nB8vT5xC7aQ3mR9dEfJ')}",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z",
+  "paymentMethods": ["pix"],
+  "pix": {
+    "status": "pending",
+    "amount": 15000,
+    "expiresAt": "2026-01-03T10:00:00.000Z",
+    "paidAt": null,
+    "refundedAt": null,
+    "failureCode": null,
+    "copyPaste": "00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-4789-a012-3456789abcde5204000053039865406150.005802BR5909Cash.ew6009SAO PAULO62070503***6304F1A2"
+  }
+}`,
+  pixHosted: (base: string) => `{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 4990,
+  "currency": "BRL",
+  "status": "open",
+  "description": "Order #1051",
+  "customerEmail": null,
+  "metadata": {},
+  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Wd7mK2xT9bC4aQ1nR8eFgP')}",
+  "expiresAt": "2026-01-03T10:10:00.000Z",
+  "createdAt": "2026-01-02T10:10:00.000Z",
+  "paymentMethods": ["pix"],
+  "pix": null
+}`,
+  pixPaid: `{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": {
+    "status": "paid",
+    "amount": 15000,
+    "expiresAt": "2026-01-03T10:00:00.000Z",
+    "paidAt": "2026-01-02T10:00:07.000Z",
+    "refundedAt": null,
+    "failureCode": null,
+    "copyPaste": null
+  },
+  "...": "(same fields as above)"
+}`,
+  pixRefundRequested: `{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "refund_requested", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "...": "..." },
+  "...": "(same fields as above)"
+}`,
+  pixRefunded: `{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "refunded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "refunded", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": "2026-01-02T11:00:12.000Z", "...": "..." },
+  "...": "(same fields as above)"
+}`,
+  pixMed: `{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "med", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "...": "..." },
+  "...": "(same fields as above)"
+}`,
+  pixExpired: `{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "object": "payment_session",
+  "status": "expired",
+  "amount": 4990,
+  "currency": "BRL",
+  "pix": {
+    "status": "expired",
+    "amount": 4990,
+    "expiresAt": "2026-01-03T10:10:00.000Z",
+    "paidAt": null,
+    "refundedAt": null,
+    "failureCode": "pix_expired",
+    "copyPaste": null
+  },
+  "...": "(same fields as above)"
+}`,
+  pixRefund: `{
+  "id": "ref_7Hq2aQ0cD2xK9mL3pQ8s",
+  "paymentId": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "amount": 15000,
+  "currency": "BRL",
+  "status": "pending",
+  "createdAt": "2026-01-02T11:00:00.000Z"
+}`,
+  pixWebhook: `{
+  "id": "evt_8Pq4aQ0cD2xK9mL3pQ8sTv",
+  "object": "event",
+  "type": "payment.succeeded",
+  "apiVersion": "2026-01-01",
+  "mode": "test",
+  "createdAt": "2026-01-02T10:00:08.000Z",
+  "data": {
+    "object": {
+      "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+      "object": "payment_session",
+      "status": "succeeded",
+      "paymentMethod": "pix",
+      "amount": 15000,
+      "currency": "BRL",
+      "failureCode": null,
+      "pix": { "status": "paid", "amount": 15000, "expiresAt": "2026-01-03T10:00:00.000Z", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "failureCode": null, "copyPaste": null },
+      "...": "(the other fields of the payment session)"
+    }
+  }
+}`,
+  pixBrl: `{ "error": { "code": "pix_currency_must_be_brl", "message": "Pix is only available in BRL", "fields": { "currency": "Pix is only available in BRL" }, "requestId": "..." } }`,
+  pixOnlyBrl: `{ "error": { "code": "brl_requires_pix", "message": "BRL can only be paid with Pix", "fields": { "currency": "BRL can only be paid with Pix" }, "requestId": "..." } }`,
+  pixTaxId: `{ "error": { "code": "pix_tax_id_invalid", "message": "Enter a valid CPF or CNPJ", "fields": { "customer.taxId": "Enter a valid CPF or CNPJ" }, "requestId": "..." } }`,
+  pixPartialRefund: `{ "error": { "code": "validation_error", "message": "A Pix payment can only be refunded in full.", "fields": { "amount": "A Pix payment can only be refunded in full" }, "requestId": "..." } }`,
   succeeded: `{
   "id": "${EXAMPLE_ID}",
   "object": "payment_session",
@@ -262,7 +427,7 @@ www-authenticate: Bearer realm="cashew"
   "error": {
     "code": "validation_error",
     "message": "Please check the highlighted fields.",
-    "fields": { "amount": "Minimum amount is 50 (0.50)", "currency": "Unsupported currency. Use \\"usd\\" or \\"eur\\"." },
+    "fields": { "amount": "Minimum amount is 50 (0.50)", "currency": "Unsupported currency. Use \\"usd\\", \\"eur\\" or \\"brl\\"." },
     "requestId": "02836fa67386ed84"
   }
 }`,

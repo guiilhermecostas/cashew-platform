@@ -1,4 +1,4 @@
-import type { KpiBucketSize, KpiReportQuery } from '@cashew/shared';
+import type { Currency, KpiBucketSize, KpiReportQuery } from '@cashew/shared';
 import type { Db, SqlParam } from '../../../db/client.js';
 
 /**
@@ -20,7 +20,7 @@ export const cat = (...parts: Array<Frag | null | undefined | false>): Frag => {
 export interface Scope {
   accountId: string;
   mode: 'test' | 'live';
-  currency: 'USD' | 'EUR';
+  currency: Currency;
 }
 export interface Range {
   from: string;

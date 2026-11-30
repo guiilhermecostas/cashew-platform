@@ -75,8 +75,9 @@ describe('the tab and the topic tree (typed content)', () => {
   it('groups every topic exactly once, in the planned order, with unique ids', () => {
     expect(TREE.map((g) => g.title)).toEqual([
       'Get started',
-      'Payments',
-      'Payment methods',
+      'Cards',
+      'Local payments',
+      'Payments API',
       'Account',
       'Webhooks',
       'Testing',
@@ -128,10 +129,11 @@ describe('navigation', () => {
     expect(n.getByRole('link', { name: 'Refunds' })).toHaveAccessibleDescription('POST');
     expect(n.getByRole('link', { name: 'Balance' })).toHaveAccessibleDescription('GET');
     expect(n.getByRole('link', { name: 'MB WAY (Portugal)' })).toHaveAccessibleDescription('POST');
+    expect(n.getByRole('link', { name: 'Pix (Brazil)' })).toHaveAccessibleDescription('POST');
     expect(n.getByRole('link', { name: 'Overview' })).not.toHaveAccessibleDescription();
     // exactly the topics that document an endpoint carry a badge
     const badged = TOPICS.filter((t) => t.method).map((t) => t.id);
-    expect(badged).toEqual(['create-payment', 'retrieve-payment', 'refunds', 'mbway', 'balance']);
+    expect(badged).toEqual(['mbway', 'pix', 'create-payment', 'retrieve-payment', 'refunds', 'balance']);
     expect(document.querySelectorAll('.docs-nav .docs-method')).toHaveLength(badged.length);
   });
 
@@ -140,7 +142,7 @@ describe('navigation', () => {
     expect(within(article).getByRole('heading', { level: 2, name: 'Refunds' })).toBeInTheDocument();
     expect(within(article).queryByRole('heading', { level: 2, name: 'Overview' })).not.toBeInTheDocument();
     expect(within(article).getAllByRole('heading', { level: 2 })).toHaveLength(1);
-    expect(article.querySelector('.docs-eyebrow')).toHaveTextContent('Payments');
+    expect(article.querySelector('.docs-eyebrow')).toHaveTextContent('Payments API');
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).not.toBeInTheDocument();
   });
@@ -212,7 +214,7 @@ describe('navigation', () => {
     const user = userEvent.setup();
     const { router } = await open('create-payment');
     const pager = screen.getByRole('navigation', { name: 'Previous and next topics' });
-    expect(within(pager).getByRole('link', { name: /Previous\s*Example project/ })).toBeInTheDocument();
+    expect(within(pager).getByRole('link', { name: /Previous\s*Pix \(Brazil\)/ })).toBeInTheDocument();
     const next = within(pager).getByRole('link', { name: /Next\s*Retrieve a payment/ });
     expect(next).toHaveAttribute('href', '/developers?tab=docs&doc=retrieve-payment');
     await user.click(next);
@@ -223,7 +225,7 @@ describe('navigation', () => {
   it('the first topic has no previous link and the last has no next link', async () => {
     await open('overview');
     expect(screen.queryByRole('link', { name: /Previous/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Next\s*First payment/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Next\s*What do you want to accept\?/ })).toBeInTheDocument();
     cleanupAll();
     await open('use-with-ai');
     expect(screen.queryByRole('link', { name: /Next/ })).not.toBeInTheDocument();
@@ -307,7 +309,7 @@ describe('small screens', () => {
     const { router } = await open('create-payment');
     expect(screen.queryByRole('navigation', { name: 'Documentation' })).not.toBeInTheDocument();
     const button = screen.getByRole('button', { name: /Browse topics/ });
-    expect(button).toHaveTextContent('Payments › Create a payment');
+    expect(button).toHaveTextContent('Payments API › Create a payment');
     expect(button).toHaveAttribute('aria-expanded', 'false');
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -326,7 +328,7 @@ describe('search', () => {
     await open();
     await user.type(box(), 'idempotency');
     const results = await screen.findByRole('region', { name: 'Search results' });
-    expect(within(results).getByRole('region', { name: 'Payments' })).toBeInTheDocument();
+    expect(within(results).getByRole('region', { name: 'Payments API' })).toBeInTheDocument();
     expect(within(results).getByRole('link', { name: /Idempotency & retries/ })).toHaveAttribute(
       'href',
       '/developers?tab=docs&doc=idempotency',

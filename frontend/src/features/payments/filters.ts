@@ -4,12 +4,15 @@ import {
   PaymentFilterMethodSchema,
   PaymentSearchSchema,
   PaymentStatusSchema,
+  PixStatusSchema,
   type Currency,
   type PaymentFilterMethod,
   type PaymentStatus,
+  type PixStatus,
 } from '@cashew/shared';
 import { msg, t, tn } from '../../i18n';
 import { formatDate, formatNumber } from '../../lib/format';
+import { PIX_STATUS_LABEL } from './pixLabels';
 import { STATUS_LABEL } from './meta';
 import { methodFilterLabel } from './methodFilters';
 
@@ -17,17 +20,21 @@ import { methodFilterLabel } from './methodFilters';
  * The Payments filters. They live in the URL (`?q=&status=&currency=&method=&from=&to=`), so a filtered view survives a reload,
  * back/forward and sharing. `from` and `to` are the viewer's LOCAL calendar days (`YYYY-MM-DD`, both inclusive); they are turned into
  * UTC instants only when the request is built, with the browser's time zone, so the API needs no time zone logic.
+ *
+ * `method=pix` turns the page into the list of Pix CHARGES (ADR-0032), which has its own states (`pixStatus`: pending, paid, refund requested, refunded,
+ * MED, expired) and only BRL: in that view `status` and `currency` do not apply, and outside it `pixStatus` does not.
  */
 export interface PaymentFilters {
   q?: string | undefined;
   status?: PaymentStatus | undefined;
   currency?: Currency | undefined;
   method?: PaymentFilterMethod | undefined;
+  pixStatus?: PixStatus | undefined;
   from?: string | undefined;
   to?: string | undefined;
 }
 
-export const FILTER_PARAMS = ['q', 'status', 'currency', 'method', 'from', 'to'] as const;
+export const FILTER_PARAMS = ['q', 'status', 'currency', 'method', 'pixStatus', 'from', 'to'] as const;
 export type FilterParam = (typeof FILTER_PARAMS)[number];
 
 // ── local calendar days ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -112,11 +119,14 @@ export function readFilters(params: URLSearchParams): PaymentFilters {
   const from = parseYmd(params.get('from')) ? params.get('from')! : undefined;
   const to = parseYmd(params.get('to')) ? params.get('to')! : undefined;
   const rangeOk = validateRange(from, to) === null;
+  const method = PaymentFilterMethodSchema.safeParse(params.get('method')).data;
+  const pix = method === 'pix';
   return {
     q: PaymentSearchSchema.safeParse(params.get('q') ?? '').data,
-    status: PaymentStatusSchema.safeParse(params.get('status')).data,
-    currency: CurrencySchema.safeParse(params.get('currency')).data,
-    method: PaymentFilterMethodSchema.safeParse(params.get('method')).data,
+    status: pix ? undefined : PaymentStatusSchema.safeParse(params.get('status')).data,
+    currency: pix ? undefined : CurrencySchema.safeParse(params.get('currency')).data,
+    method,
+    pixStatus: pix ? PixStatusSchema.safeParse(params.get('pixStatus')).data : undefined,
     from: rangeOk ? from : undefined,
     to: rangeOk ? to : undefined,
   };
@@ -168,6 +178,7 @@ export function filterChips(f: PaymentFilters): FilterChip[] {
   const chips: FilterChip[] = [];
   if (f.q) chips.push({ clears: ['q'], label: t('Search: “{q}”', { q: f.q }) });
   if (f.status) chips.push({ clears: ['status'], label: t('Status: {status}', { status: STATUS_LABEL(f.status) }) });
+  if (f.pixStatus) chips.push({ clears: ['pixStatus'], label: t('Status: {status}', { status: PIX_STATUS_LABEL(f.pixStatus) }) });
   if (f.currency) chips.push({ clears: ['currency'], label: t('Currency: {currency}', { currency: f.currency }) });
   if (f.method) chips.push({ clears: ['method'], label: t('Method: {method}', { method: methodFilterLabel(f.method) }) });
   const range = describeRange(f);

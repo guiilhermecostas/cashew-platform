@@ -63,7 +63,7 @@ export function SearchResults({
       <EmptyState
         icon="search"
         title={t('Nothing matches your search')}
-        description={t('Try another word, such as idempotency, refund, 429 or usd.')}
+        description={t('Try another word, such as idempotency, refund, 429, pix or brl.')}
         action={<Button onClick={onClear}>{t('Clear search')}</Button>}
       />
     );

@@ -1,10 +1,13 @@
-import type { GatewayName, Mode } from '@cashew/shared';
+import { PIX_ACQUIRER_PROVIDER, type GatewayName, type Mode } from '@cashew/shared';
 import type { Env } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
 import type { AcquirerStore } from '../acquirer/store.js';
 import { EaglepayGateway, type EaglepayOptions } from './mbway/eaglepay.js';
 import { SandboxMbwayGateway } from './mbway/simulator.js';
 import type { MbwayGateway } from './mbway/types.js';
+import { PixPartnerGateway, type PixPartnerOptions } from './pix/partner.js';
+import { SandboxPixGateway } from './pix/simulator.js';
+import type { PixGateway } from './pix/types.js';
 import { SandboxGateway } from './sandbox.js';
 import { StripeGateway, defaultStripeFactory, type StripeClientFactory } from './stripe.js';
 import type { PaymentGateway } from './types.js';
@@ -47,6 +50,12 @@ export class GatewayRegistry {
   private mbwayUnreadable = false;
   /** Tests point the partner's client at a fake server. Production never sets it. */
   mbwayOptions: EaglepayOptions = {};
+  // Pix (ADR-0032): same model as MB WAY. Test mode is the built-in simulator; live is the payment partner with the credentials saved in the console.
+  private readonly pixSandbox: PixGateway = new SandboxPixGateway();
+  private pixLive: PixGateway | null = null;
+  private pixUnreadable = false;
+  /** Tests point the Pix partner's client at a fake server. Production never sets it. */
+  pixOptions: PixPartnerOptions = {};
 
   constructor(
     /** The environment's gateways (legacy fallback). */
@@ -118,6 +127,34 @@ export class GatewayRegistry {
   /** True when MB WAY credentials are stored but cannot be read. */
   isMbwayUnreadable(): boolean {
     return this.mbwayUnreadable;
+  }
+
+  // ── Pix ──────────────────────────────────────────────────────────────────
+  /** The Pix gateway new charges of a mode use. Test: the simulator. Live: the partner, or `payments_unavailable` (503): live NEVER falls back to the simulator. */
+  pix(mode: Mode): PixGateway {
+    if (mode === 'test') return this.pixSandbox;
+    if (this.pixLive && !this.pixUnreadable) return this.pixLive;
+    throw new AppError('payments_unavailable', 'Pix is not enabled for live mode yet.', 503);
+  }
+
+  /** The gateway an EXISTING Pix charge was started with (it keeps using it whatever is configured today). */
+  pixByName(name: 'pix' | 'sandbox', mode: Mode): PixGateway {
+    if (name === 'sandbox') {
+      if (mode !== 'test') throw new AppError('payments_unavailable', 'Pix is not enabled for live mode yet.', 503);
+      return this.pixSandbox;
+    }
+    if (mode !== 'live') throw new AppError('payments_unavailable', 'Pix is not available.', 503);
+    return this.pix('live');
+  }
+
+  /** The partner's Pix gateway (null when no credentials are saved or they cannot be read). */
+  pixPartner(): PixGateway | null {
+    return this.pixLive && !this.pixUnreadable ? this.pixLive : null;
+  }
+
+  /** True when Pix credentials are stored but cannot be read. */
+  isPixUnreadable(): boolean {
+    return this.pixUnreadable;
   }
 
   /** For the boot log: which gateway each mode uses. */
@@ -212,6 +249,26 @@ export class GatewayRegistry {
         } catch (e) {
           this.log.warn({ reason: (e as Error)?.name }, 'stored MB WAY credentials could not be read');
           if (!this.mbwayLive) this.mbwayUnreadable = true;
+        }
+      }
+    }
+    // Pix credentials (live only, like MB WAY: the partner has no test environment, test mode is the simulator).
+    const prow = rows.find((r) => r.provider === PIX_ACQUIRER_PROVIDER && r.mode === 'live');
+    if (!prow) {
+      this.pixLive = null;
+      this.pixUnreadable = false;
+    } else {
+      nextLoaded.set(`${PIX_ACQUIRER_PROVIDER}:live`, Number(prow.version));
+      if (!(this.loaded.get(`${PIX_ACQUIRER_PROVIDER}:live`) === Number(prow.version) && (this.pixLive || this.pixUnreadable))) {
+        try {
+          const f = store.open(prow);
+          const { authorization, storeCode } = f.secrets;
+          if (!authorization || !storeCode) throw new Error('incomplete credentials');
+          this.pixLive = new PixPartnerGateway({ authorization, storeCode }, this.pixOptions);
+          this.pixUnreadable = false;
+        } catch (e) {
+          this.log.warn({ reason: (e as Error)?.name }, 'stored Pix credentials could not be read');
+          if (!this.pixLive) this.pixUnreadable = true;
         }
       }
     }

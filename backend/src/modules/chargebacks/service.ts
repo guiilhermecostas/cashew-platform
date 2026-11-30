@@ -6,6 +6,7 @@ import {
   type ChargebackReason,
   type ChargebackSource,
   type ChargebackSummaryDto,
+  type Currency,
   type ListChargebacksQuery,
   type Mode,
   type RespondChargebackRequest,
@@ -100,7 +101,7 @@ export interface OpenInput {
 export async function openChargeback(ctx: Ctx, i: OpenInput): Promise<{ row: ChargebackRow; created: boolean }> {
   const now = i.now ?? new Date();
   const result = await ctx.db.tx(async () => {
-    const p = await ctx.db.one<{ id: string; account_id: string; mode: Mode; currency: 'USD' | 'EUR'; amount: number; status: string }>(
+    const p = await ctx.db.one<{ id: string; account_id: string; mode: Mode; currency: Currency; amount: number; status: string }>(
       'SELECT id, account_id, mode, currency, amount, status FROM payments WHERE id = ? AND account_id = ? AND mode = ? FOR UPDATE',
       i.paymentId,
       i.accountId,

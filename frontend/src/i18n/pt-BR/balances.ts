@@ -6,6 +6,7 @@ const catalogue: Catalogue = {
   'withdrawal\u0004Requested': 'Solicitado em',
   'US dollars': 'Dólares americanos',
   Euros: 'Euros',
+  'Brazilian reais': 'Reais brasileiros',
   '{currency} balance': 'Saldo em {currency}',
   Withdraw: 'Sacar',
   'Your balance is negative until pending funds settle.': 'Seu saldo fica negativo até os fundos pendentes serem liquidados.',
@@ -63,7 +64,7 @@ const catalogue: Catalogue = {
   'We could not load the fee. Close this window and try again.': 'Não foi possível carregar a taxa. Feche esta janela e tente novamente.',
   'What you will receive': 'O que você vai receber',
   'Exchange rate': 'Cotação',
-  '1 EUR = {rate} USD': '1 EUR = {rate} USD',
+  '1 {currency} = {rate} USD': '1 {currency} = {rate} USD',
   'Value in US dollars': 'Valor em dólares americanos',
   'Live withdrawals are sent by our team and can be canceled while they are pending. Send and receive USDT on the same network: a wrong network cannot be recovered.':
     'Os saques em produção são enviados pela nossa equipe e podem ser cancelados enquanto estão pendentes. Envie e receba USDT na mesma rede: uma rede errada não pode ser recuperada.',

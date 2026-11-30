@@ -48,7 +48,9 @@ const terms = (over: Partial<WithdrawalTerms> = {}): WithdrawalTerms => ({
   feeUsd: 500,
   minUsd: 10_000,
   minEur: 10_000,
+  minBrl: 10_000,
   eurUsdRatePpm: 1_085_000,
+  brlUsdRatePpm: 180_000,
   rateUpdatedAt: '2026-01-01T00:00:00.000Z',
   maxWithdrawalUsd: 5_000_000,
   maxDailyUsd: 10_000_000,
@@ -95,7 +97,7 @@ interface Setup {
   cancel?: (attempt: number) => { status: number; body: unknown };
   terms?: Partial<WithdrawalTerms>;
   payouts?: PayoutDto[];
-  available?: { USD: number; EUR: number };
+  available?: { USD: number; EUR: number; BRL?: number };
 }
 function setup(o: Setup = {}) {
   const mode = o.mode ?? 'live';
@@ -113,6 +115,7 @@ function setup(o: Setup = {}) {
           balances: [
             { currency: 'USD', available: available.USD, pending: 0 },
             { currency: 'EUR', available: available.EUR, pending: 0 },
+            { currency: 'BRL', available: available.BRL ?? 0, pending: 0 },
           ],
         },
       };
@@ -135,9 +138,9 @@ function setup(o: Setup = {}) {
 const readinessCalls = (api: ReturnType<typeof setup>) => api.calls.filter((c) => c.url.startsWith('/api/payouts/readiness'));
 const posts = (api: ReturnType<typeof setup>) => api.calls.filter((c) => c.url === '/api/payouts' && c.method === 'POST');
 
-async function openDialog(user: ReturnType<typeof userEvent.setup>, currency: 'USD' | 'EUR' = 'USD') {
+async function openDialog(user: ReturnType<typeof userEvent.setup>, currency: 'USD' | 'EUR' | 'BRL' = 'USD') {
   const cards = await screen.findAllByRole('article');
-  const card = cards[currency === 'USD' ? 0 : 1]!;
+  const card = cards[{ USD: 0, EUR: 1, BRL: 2 }[currency]]!;
   const button = within(card).getByRole('button', { name: 'Withdraw' });
   await waitFor(() => expect(button).toBeEnabled());
   await user.click(button);
@@ -385,6 +388,44 @@ describe('withdraw dialog: the withdrawal itself', () => {
     await user.type(within(dialog).getByLabelText(/Amount/), '100');
     expect(await within(dialog).findByText(/exchange rate has not been set/)).toBeInTheDocument();
     expect(within(dialog).queryByLabelText('What you will receive')).not.toBeInTheDocument();
+  });
+
+  it('a BRL balance shows ITS rate (not the euro one), its value in dollars, the fee and the USDT received; with no BRL rate it says so even when the EUR rate is set', async () => {
+    const user = userEvent.setup();
+    setup({ available: { USD: 0, EUR: 0, BRL: 50_000 } });
+    renderApp('/balances');
+    let dialog = await openDialog(user, 'BRL');
+    await ready(dialog);
+    await user.type(within(dialog).getByLabelText(/Amount/), '100');
+    const summary = within(dialog).getByLabelText('What you will receive');
+    expect(summary).toHaveTextContent('Exchange rate1 BRL = 0.1800 USD');
+    expect(summary).toHaveTextContent('Value in US dollarsUS$18.00');
+    expect(summary).toHaveTextContent('Fee− US$5.00');
+    expect(summary).toHaveTextContent('You receive13.00 USDT');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    vi.unstubAllGlobals();
+
+    setup({ available: { USD: 0, EUR: 0, BRL: 50_000 }, terms: { brlUsdRatePpm: null, rateUpdatedAt: null } });
+    dialog = await openDialog(user, 'BRL');
+    await ready(dialog);
+    await user.type(within(dialog).getByLabelText(/Amount/), '100');
+    expect(await within(dialog).findByText(/BRL balances cannot be withdrawn yet: the exchange rate has not been set/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('What you will receive')).not.toBeInTheDocument();
+  });
+
+  it('the BRL card appears only for an account that has BRL: nobody gets an empty card they cannot use', async () => {
+    setup({ available: { USD: 1_000, EUR: 0, BRL: 0 } });
+    renderApp('/balances');
+    expect(await screen.findByRole('article', { name: 'USD balance' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'EUR balance' })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'BRL balance' })).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+
+    setup({ available: { USD: 1_000, EUR: 0, BRL: 2_500 } });
+    renderApp('/balances');
+    const brl = await screen.findByRole('article', { name: 'BRL balance' });
+    expect(brl).toHaveTextContent('Brazilian reais');
+    expect(brl).toHaveTextContent('R$25.00');
   });
 
   it('keeps the password re-confirmation and retries the same withdrawal under the same idempotency key', async () => {

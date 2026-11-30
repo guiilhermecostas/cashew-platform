@@ -61,6 +61,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
   const [outcome, setOutcome] = useState<Outcome>('succeeded');
   const [methods, setMethods] = useState<Methods>('card');
   const offersMbway = currency === 'EUR' && methods !== 'card'; // MB WAY exists in EUR only
+  const pix = currency === 'BRL'; // Pix is the only way to be paid in BRL, and BRL is the only currency Pix has
   const [amountError, setAmountError] = useState<string>();
   const [emailError, setEmailError] = useState<string>();
   const [formError, setFormError] = useState<string>();
@@ -99,6 +100,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
         currency,
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(email.trim() ? { customerEmail: email.trim() } : {}),
+        ...(pix ? { paymentMethods: ['pix'] as const } : {}),
         ...(offersMbway ? { paymentMethods: methods === 'both' ? (['card', 'mbway'] as const) : (['mbway'] as const) } : {}),
       },
       {
@@ -186,6 +188,16 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
             />
           </div>
         </div>
+        {pix && (
+          <div className="field">
+            <span className="field-label">{t('Payment methods')}</span>
+            <span className="field-hint">
+              {t(
+                'In BRL your customers pay with Pix. They pay the amount you entered and you receive it, before fees. The checkout asks for their name and CPF or CNPJ.',
+              )}
+            </span>
+          </div>
+        )}
         {currency === 'EUR' && (
           <div className="field">
             <span className="field-label">{t('Payment methods')}</span>
@@ -219,7 +231,7 @@ function Body({ onClose, defaultCurrency = 'USD', onCreated }: Omit<CreatePaymen
           error={emailError}
           hint={t('Optional')}
         />
-        {test && (
+        {test && !pix && (
           <details className="simulate">
             <summary>{t('Add a simulated payment instantly (no checkout)')}</summary>
             <div className="stack stack-3">
@@ -295,9 +307,18 @@ function Created({
           </a>
         )}
         <p className="muted small">
-          {t('The payment appears in Payments once the customer has paid (or the card is declined). Until then it is only a link.')}
+          {session.currency === 'BRL'
+            ? t(
+                'The Pix code is generated when the customer opens the link. It shows in Payments, under Pix, as pending until it is paid, and becomes a payment once it is.',
+              )
+            : t('The payment appears in Payments once the customer has paid (or the card is declined). Until then it is only a link.')}
         </p>
-        {test && (
+        {test && session.currency === 'BRL' && (
+          <Banner tone="warn" title={t('Test mode — no real money moves')}>
+            {t('On the checkout page, use one of the test CPF numbers listed there: it decides how the payment ends.')}
+          </Banner>
+        )}
+        {test && session.currency !== 'BRL' && (
           <>
             <Banner tone="warn" title={t('Test mode — no real money moves')}>
               {t('Use a test card on the checkout page:')}

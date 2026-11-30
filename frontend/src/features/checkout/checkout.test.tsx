@@ -58,6 +58,9 @@ const checkout = (over: Partial<CheckoutPublicDto> = {}): CheckoutPublicDto => (
   paymentMethods: ['card'],
   mbway: null,
   mbwayTestNumbers: null,
+  pix: null,
+  pixTestDocuments: null,
+  hasCustomerEmail: false,
   ...over,
 });
 

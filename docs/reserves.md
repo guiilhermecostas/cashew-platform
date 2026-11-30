@@ -7,7 +7,7 @@ A share of each live sale is held back from a merchant's balance, on top of the 
 - **Default: 0 %** for every merchant. Staff set a percentage (0–100 %, two decimals) and the **hold days** (1–90, default 90) per merchant. A change applies to sales made **after** it.
 - **On each LIVE sale**, after the standard fees, the percentage **of the ticket** is retained. Example: a sale of **US$ 100.00** with a **10 %** reserve retains **US$ 10.00** (the fee, e.g. US$ 3.20, is
   deducted as usual: the merchant's available balance grows by US$ 86.80). The reserve never exceeds what the fee leaves of the sale. Test-mode sales hold nothing.
-- **Retained money is not available**, so it cannot be withdrawn. The merchant sees only the **total retained per currency** (Balances).
+- **Retained money is not available**, so it cannot be withdrawn. The merchant sees only the **total retained per currency** (Balances): USD, EUR and BRL. A live Pix sale holds its share like any other live sale, in BRL ([pix.md](pix.md)).
 - **It is released** (given back to the available balance):
   - **on schedule**, after the hold days (at most 90 days from the sale), automatically; not while the sale has an open chargeback;
   - **by staff**, any time (see below);

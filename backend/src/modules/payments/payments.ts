@@ -24,6 +24,7 @@ import { addLedgerEntry, settlementMs } from './ledger.js';
 import { decodeCursor, pageOf } from './cursor.js';
 import { paymentsWhere, type PaymentFilters } from './search.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
+import { withPixStatus } from '../checkout/pix-status.js';
 
 export interface PaymentRow {
   id: string;
@@ -64,7 +65,7 @@ export const toPaymentDto = (r: PaymentRow): PaymentDto => ({
 });
 
 /**
- * The platform's BUILT-IN rate (USD 2.9% + 30¢, EUR 1.5% + 25¢): the seed of the default fee rules and their last-resort fallback. What a merchant
+ * The platform's BUILT-IN rate (USD 2.9% + 30¢, EUR 1.5% + 25¢, BRL 1.99%): the seed of the default fee rules and their last-resort fallback. What a merchant
  * is really charged comes from its configured rules (modules/fees, ADR-0015); this helper only exists for code and tests that need the built-in number.
  */
 export function calcFee(amount: number, currency: Currency): number {
@@ -73,8 +74,8 @@ export function calcFee(amount: number, currency: Currency): number {
 
 export const FAILURE_CODES = ['card_declined', 'insufficient_funds', 'expired_card'] as const;
 const pick = <T>(xs: readonly T[]): T => xs[randomInt(xs.length)]!;
-/** Methods used for NEW (simulated) payments: only what Cash.ew processes today, in both currencies. */
-export const methodsFor = (_currency: Currency): PaymentMethod[] => [...SUPPORTED_PAYMENT_METHODS];
+/** Methods used for NEW (simulated) payments: only what Cash.ew processes today. BRL can only be paid with Pix; the other currencies with the card family. */
+export const methodsFor = (currency: Currency): PaymentMethod[] => (currency === 'BRL' ? ['pix'] : [...SUPPORTED_PAYMENT_METHODS]);
 
 const CUSTOMERS = [
   'maria.garcia',
@@ -234,7 +235,7 @@ export function refundPayment(ctx: Ctx, accountId: string, id: string, at: Date 
 export async function getPayment(ctx: Ctx, accountId: string, id: string): Promise<PaymentDto> {
   const p = await ctx.db.one<PaymentRow>('SELECT * FROM payments WHERE id = ? AND account_id = ?', id, accountId);
   if (!p) throw Errors.notFound('Payment not found.');
-  return toPaymentDto(p);
+  return (await withPixStatus(ctx, [toPaymentDto(p)]))[0]!;
 }
 
 /**
@@ -254,7 +255,7 @@ export async function listPayments(
     q.limit + 1,
   );
   const { page, nextCursor } = pageOf(rows, q.limit);
-  const out: PaymentPageDto = { data: page.map(toPaymentDto), nextCursor };
+  const out: PaymentPageDto = { data: await withPixStatus(ctx, page.map(toPaymentDto)), nextCursor };
   if (q.includeTotal && !cur) {
     if (!nextCursor) {
       out.total = page.length; // everything fits on this page: no second query

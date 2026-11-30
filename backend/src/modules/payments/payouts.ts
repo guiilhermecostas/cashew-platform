@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   formatRate,
   formatWithdrawalAmount,
+  isConvertedForWithdrawal,
   normalizeTxHash,
   quoteWithdrawal,
   type Currency,
@@ -79,7 +80,7 @@ export const toPayoutDto = (r: PayoutRow): PayoutDto => ({
   network: r.network,
   fee: Number(r.fee),
   usdtAmount: Number(r.usdt_amount),
-  exchangeRate: r.currency === 'EUR' ? formatRate(Number(r.fx_rate_ppm)) : null,
+  exchangeRate: isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
   txHash: r.tx_hash,
   createdAt: r.created_at,
   failureReason: r.failure_reason,
@@ -90,7 +91,7 @@ export function quoteError(q: Extract<WithdrawalQuote, { ok: false }>, currency:
   if (q.reason === 'rate_unavailable')
     return new AppError(
       'fx_rate_unavailable',
-      'EUR balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.',
+      `${currency} balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.`,
       409,
     );
   if (q.reason === 'below_minimum') {

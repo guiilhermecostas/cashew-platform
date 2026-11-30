@@ -273,7 +273,7 @@ describe('payments', () => {
     for (const bad of [
       'mode=prod',
       'status=pending',
-      'currency=BRL',
+      'currency=GBP',
       'createdFrom=yesterday',
       'accountId=nope',
       'limit=500',

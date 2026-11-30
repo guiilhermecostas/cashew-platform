@@ -1,7 +1,14 @@
 import { useId, useState } from 'react';
-import { formatPercentBps, type AdminFeePreviewQuery, type Currency, type PaymentMethod } from '@cashew/shared';
+import {
+  CURRENCIES,
+  feeRulePairingProblem,
+  formatPercentBps,
+  type AdminFeePreviewQuery,
+  type Currency,
+  type PaymentMethod,
+} from '@cashew/shared';
 import { Badge, Card, CardBody, CardHeader, Input, Select } from '../../components/ui';
-import { t, msg } from '../../i18n';
+import { t, msg, tServer } from '../../i18n';
 import { isApiError } from '../../lib/api';
 import { money } from '../../lib/format';
 import { useFeePreview } from './api';
@@ -27,8 +34,11 @@ export function FeePreview({ accountId }: { accountId: string | null }) {
 
   const minor = parseChargeAmount(amount);
   const n = /^\d{1,2}$/.test(installments) ? Number(installments) : 0;
+  const pairing = feeRulePairingProblem(method, currency); // Pix is only charged in BRL, and BRL is only paid with Pix
   const params: AdminFeePreviewQuery | null =
-    minor !== null && n >= 1 && n <= 24 ? { ...(accountId ? { accountId } : {}), method, currency, installments: n, amount: minor } : null;
+    !pairing && minor !== null && n >= 1 && n <= 24
+      ? { ...(accountId ? { accountId } : {}), method, currency, installments: n, amount: minor }
+      : null;
   const q = useFeePreview(params);
   const r = q.data;
   const percentPart = r ? Math.floor((r.amount * r.percentBps + 5_000) / 10_000) : 0;
@@ -72,12 +82,10 @@ export function FeePreview({ accountId }: { accountId: string | null }) {
           />
           <Select
             label={t('Currency')}
-            options={[
-              { value: 'USD', label: 'USD' },
-              { value: 'EUR', label: 'EUR' },
-            ]}
+            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
             value={currency}
             onChange={(e) => setCurrency(e.target.value as Currency)}
+            error={pairing ? tServer(pairing) : undefined}
           />
           <Input
             label={t('Installments')}

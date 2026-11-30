@@ -40,7 +40,8 @@ export function PricingPanel() {
         </Banner>
       )}
       {!q.isError &&
-        CURRENCIES.map((currency) => (
+        // While loading every currency shows its skeleton; once loaded, a currency with no price at all is not listed (a merchant never sees an empty card).
+        CURRENCIES.filter((currency) => !q.data || rows.some((r) => r.currency === currency)).map((currency) => (
           <Card key={currency} as="section" aria-label={t('{currency} pricing', { currency })}>
             <CardHeader
               title={t('{currency} payments', { currency })}

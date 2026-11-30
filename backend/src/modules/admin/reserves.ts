@@ -7,6 +7,7 @@ import {
   type AdminReserveLock,
   type AdminReserveRelease,
   type AdminReservePageDto,
+  type Currency,
   type ReserveTermsDto,
   type ReserveTermsUpdate,
 } from '@cashew/shared';
@@ -94,7 +95,7 @@ export async function listAdminReserves(ctx: Ctx, q: AdminListReservesQuery): Pr
   params.push(...k.params, q.limit + 1);
   const rows = await ctx.db.all<Row>(`${SELECT} WHERE ${where} ORDER BY r.created_at DESC, r.id DESC LIMIT ?`, ...params);
   const { page, nextCursor } = pageBy(rows, q.limit, (r) => ({ at: r.created_at, id: r.id }));
-  const totals = await ctx.db.all<{ currency: 'USD' | 'EUR'; held: number; n: number }>(
+  const totals = await ctx.db.all<{ currency: Currency; held: number; n: number }>(
     `SELECT r.currency, COALESCE(SUM(r.amount - r.released), 0) AS held, COUNT(*) AS n
        FROM reserves r JOIN payments p ON p.id = r.payment_id JOIN accounts a ON a.id = r.account_id
        LEFT JOIN LATERAL (SELECT email FROM users WHERE account_id = r.account_id ORDER BY created_at, id LIMIT 1) o ON true
@@ -179,11 +180,11 @@ const loadTerms = async (ctx: Ctx, accountId: string): Promise<TermsRow> => {
 
 export async function merchantReserve(ctx: Ctx, accountId: string): Promise<AdminMerchantReserveDto> {
   const a = await loadTerms(ctx, accountId);
-  const held = await ctx.db.all<{ currency: 'USD' | 'EUR'; held: number; n: number }>(
+  const held = await ctx.db.all<{ currency: Currency; held: number; n: number }>(
     "SELECT currency, COALESCE(SUM(amount - released), 0) AS held, COUNT(*) FILTER (WHERE released < amount) AS n FROM reserves WHERE account_id = ? AND mode = 'live' GROUP BY currency HAVING SUM(amount - released) > 0 ORDER BY currency",
     accountId,
   );
-  const released = await ctx.db.all<{ currency: 'USD' | 'EUR'; released: number }>(
+  const released = await ctx.db.all<{ currency: Currency; released: number }>(
     "SELECT currency, COALESCE(SUM(released), 0) AS released FROM reserves WHERE account_id = ? AND mode = 'live' GROUP BY currency HAVING SUM(released) > 0 ORDER BY currency",
     accountId,
   );
@@ -224,7 +225,7 @@ export async function releaseByStaff(
   a: StaffAuth,
   actor: Actor,
   body: AdminReserveRelease,
-): Promise<{ released: { currency: 'USD' | 'EUR'; amount: number }[]; reserves: number }> {
+): Promise<{ released: { currency: Currency; amount: number }[]; reserves: number }> {
   const target = body.reserveId ?? body.accountId!;
   if (body.reserveId ? !RESERVE_ID.test(body.reserveId) : !ACCOUNT_ID.test(target)) throw Errors.notFound('Not found.');
   // An unknown merchant or reserve is "not found" before anything is spent or checked (the code is not used up on a request that cannot succeed).
@@ -235,7 +236,7 @@ export async function releaseByStaff(
     ctx.audit.record('admin.reserve.code_failed', actor, { staffId: a.staff.id, action: 'release' }),
   );
   const note = body.note?.trim() || null;
-  const out = new Map<'USD' | 'EUR', number>();
+  const out = new Map<Currency, number>();
   let count = 0;
   await ctx.db.tx(async () => {
     if (!(await claimStaffStep(ctx, a.staff.id, step))) throw wrongStaffCode();

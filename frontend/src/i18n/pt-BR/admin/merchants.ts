@@ -44,12 +44,16 @@ const catalogue: Catalogue = {
   'Documents required in {country}': 'Documentos exigidos em {country}',
   'E-mail not verified': 'E-mail não verificado',
   'E-mail verified': 'E-mail verificado',
+  'BRL balances cannot be withdrawn yet': 'Ainda não é possível sacar saldos em BRL',
+  'BRL to USD rate': 'Cotação de BRL para USD',
   'EUR balances cannot be withdrawn yet': 'Ainda não é possível sacar saldos em EUR',
   'EUR to USD rate': 'Cotação de EUR para USD',
   'Each download is recorded in the audit log. Files are decrypted only while they are sent.':
     'Cada download fica registrado no log de auditoria. Os arquivos só são descriptografados durante o envio.',
   'Empty = the platform’s value ({amount}).': 'Vazio = valor da plataforma ({amount}).',
   'Empty = the platform’s value.': 'Vazio = valor da plataforma.',
+  'Enter the rate as USD per 1 BRL, for example 0.1800 (between 0.01 and 10)':
+    'Informe a cotação em USD por 1 BRL, por exemplo 0.1800 (entre 0.01 e 10)',
   'Enter the rate as USD per 1 EUR, for example 1.0850 (between 0.10 and 10)':
     'Informe a cotação em USD por 1 EUR, por exemplo 1.0850 (entre 0.10 e 10)',
   'Every payment on the platform. Search by payment id, customer e-mail, merchant e-mail or account id.':
@@ -69,6 +73,8 @@ const catalogue: Catalogue = {
   'Fee per withdrawal': 'Taxa por saque',
   'Fee per withdrawal (USD)': 'Taxa por saque (USD)',
   File: 'Arquivo',
+  'For example 0.1800. Each withdrawal keeps the rate it was made with.':
+    'Por exemplo, 0.1800. Cada saque mantém a cotação com que foi feito.',
   'For example 1.0850. Each withdrawal keeps the rate it was made with.':
     'Por exemplo, 1.0850. Cada saque mantém a cotação com que foi feito.',
   'For example 5.00. Deducted from the amount asked for.': 'Por exemplo, 5.00. Descontada do valor solicitado.',
@@ -112,6 +118,7 @@ const catalogue: Catalogue = {
   Merchant: 'Lojista',
   'Merchant not found': 'Lojista não encontrado',
   'Merchant verification': 'Verificação do lojista',
+  'Minimum, BRL balances': 'Mínimo, saldos em BRL',
   'Minimum, EUR balances': 'Mínimo, saldos em EUR',
   'Minimum, USD balances': 'Mínimo, saldos em USD',
   'Network: {network}. A transfer on another network cannot be recovered.':
@@ -192,6 +199,8 @@ const catalogue: Catalogue = {
   'Send a new e-mail?': 'Enviar um novo e-mail?',
   'Send e-mail': 'Enviar e-mail',
   'Send the USDT to this address': 'Envie os USDT para este endereço',
+  'Set the BRL to USD rate below. Until it is set, merchants with a real balance can only withdraw USD.':
+    'Defina abaixo a cotação de BRL para USD. Enquanto ela não for definida, lojistas com saldo em real só podem sacar em USD.',
   'Set the EUR to USD rate below. Until it is set, merchants with a euro balance can only withdraw USD.':
     'Defina abaixo a cotação de EUR para USD. Enquanto ela não for definida, lojistas com saldo em euro só podem sacar em USD.',
   Show: 'Mostrar',
@@ -212,6 +221,7 @@ const catalogue: Catalogue = {
   'Succeeded live payments and the ledger balance': 'Pagamentos aprovados em produção e o saldo do livro-razão',
   'Tell the merchant why it could not be sent': 'Explique ao lojista por que não foi possível enviar',
   'Test payments': 'Pagamentos de teste',
+  'The BRL minimum': 'O mínimo em BRL',
   'The EUR minimum': 'O mínimo em EUR',
   'The face verification has not been recorded yet.': 'A verificação facial ainda não foi gravada.',
   'The link expired before a video was recorded. Send a new e-mail to try again.':
@@ -241,6 +251,7 @@ const catalogue: Catalogue = {
   'The pause after a security change': 'A pausa após uma alteração de segurança',
   'The queue is empty': 'A fila está vazia',
   'The rate cannot be cleared. Enter the new rate instead.': 'A cotação não pode ser apagada. Informe a nova cotação.',
+  'The smallest withdrawal of a BRL balance, before conversion.': 'O menor saque de um saldo em BRL, antes da conversão.',
   'The smallest withdrawal of a EUR balance, before conversion.': 'O menor saque de um saldo em EUR, antes da conversão.',
   'The smallest withdrawal of a USD balance.': 'O menor saque de um saldo em USD.',
   'The video could not be loaded. Reload the page, or send a new e-mail.':
@@ -262,6 +273,7 @@ const catalogue: Catalogue = {
   'Two-step on': 'Duas etapas ativada',
   'Two-step sign-in': 'Verificação em duas etapas',
   'US dollars per 1 euro': 'Dólares americanos por 1 euro',
+  'US dollars per 1 real': 'Dólares americanos por 1 real',
   'USDT wallets merchants want to be paid out to. Only the masked address is shown.':
     'Carteiras USDT para onde os lojistas querem receber os saques. Apenas o endereço mascarado é exibido.',
   'Unblock account': 'Desbloquear conta',

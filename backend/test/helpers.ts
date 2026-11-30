@@ -363,11 +363,18 @@ export const setEurRate = (t: TestCtx, ppm: number | null = 1_085_000) =>
     ppm,
     ppm === null ? null : new Date().toISOString(),
   );
+/** The platform's BRL→USD rate (1 BRL = 0.18 USD by default): BRL balances cannot be withdrawn without one. */
+export const setBrlRate = (t: TestCtx, ppm: number | null = 180_000) =>
+  t.db.run(
+    'UPDATE payout_settings SET brl_usd_rate_ppm = ?, rate_updated_at = ? WHERE id = 1',
+    ppm,
+    ppm === null ? null : new Date().toISOString(),
+  );
 export const addLedger = (
   t: TestCtx,
   accountId: string,
   mode: 'test' | 'live',
-  currency: 'USD' | 'EUR',
+  currency: 'USD' | 'EUR' | 'BRL',
   amount: number,
   availableOn = new Date(Date.now() - 1000),
 ) =>

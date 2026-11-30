@@ -159,7 +159,7 @@ try {
         )
       : undefined;
   await ctx.db.run(
-    'UPDATE payout_settings SET eur_usd_rate_ppm = COALESCE(eur_usd_rate_ppm, 1085000), rate_updated_at = COALESCE(rate_updated_at, ?) WHERE id = 1',
+    'UPDATE payout_settings SET eur_usd_rate_ppm = COALESCE(eur_usd_rate_ppm, 1085000), brl_usd_rate_ppm = COALESCE(brl_usd_rate_ppm, 180000), rate_updated_at = COALESCE(rate_updated_at, ?) WHERE id = 1',
     new Date().toISOString(),
   );
   let payouts = 0;

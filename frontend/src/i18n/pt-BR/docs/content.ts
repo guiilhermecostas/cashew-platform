@@ -8,17 +8,12 @@ import type { Catalogue } from '../../runtime';
 const catalogue: Catalogue = {
   'Get started': 'Primeiros passos',
   Overview: 'Visão geral',
-  'Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.':
-    'Aceite pagamentos com cartão em USD e EUR, e MB WAY em Portugal (EUR), com uma página de checkout hospedada. Seu servidor conversa com uma API JSON simples; seus clientes pagam em uma página segura da Cash.ew.',
   'Base URL': 'URL base',
   Format: 'Formato',
   'JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).':
     'Requisições e respostas JSON sobre HTTPS. Os valores são números inteiros em unidades menores (centavos).',
   Currencies: 'Moedas',
-  '`usd` and `eur` (any letter case). Responses use upper case.': '`usd` e `eur` (maiúsculas ou minúsculas). As respostas usam maiúsculas.',
   'Ways to pay': 'Formas de pagamento',
-  '**Cards** in USD and EUR, and **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app): see [MB WAY (Portugal)](#mbway).':
-    '**Cartões** em USD e EUR, e **MB WAY** em Portugal (somente EUR, o cliente aprova no app MB WAY): veja [MB WAY (Portugal)](#mbway).',
   Modes: 'Modos',
   '**Test** (`sk_test_` keys, simulated money) and **Live** (`sk_live_` keys, real money). The key decides the mode; they never mix.':
     '**Teste** (chaves `sk_test_`, dinheiro simulado) e **Produção** (chaves `sk_live_`, dinheiro real). A chave define o modo; eles nunca se misturam.',
@@ -93,7 +88,6 @@ const catalogue: Catalogue = {
   'Open the Example project tab to read, copy and download the project.':
     'Abra a aba Projeto de exemplo para ler, copiar e baixar o projeto.',
   'Open Example project': 'Abrir Projeto de exemplo',
-  Payments: 'Pagamentos',
   'A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.':
     'Uma sessão de pagamento é um link de checkout à espera do seu cliente. Criar uma devolve o link do checkout hospedado; nenhum pagamento existe até que o cartão do cliente seja cobrado ou recusado.',
   'Create a payment session and get its checkout link.': 'Crie uma sessão de pagamento e obtenha o link de checkout.',
@@ -104,8 +98,6 @@ const catalogue: Catalogue = {
   'Request body': 'Corpo da requisição',
   'Amount in minor units (cents): 2500 = 25.00. Whole numbers only, from 50 (0.50) to 99,999,999.':
     'Valor em unidades menores (centavos): 2500 = 25,00. Somente números inteiros, de 50 (0,50) a 99.999.999.',
-  '"usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected.':
-    '"usd" ou "eur". Sem distinção entre maiúsculas e minúsculas ("USD" e " Eur " funcionam); as respostas sempre usam maiúsculas. Outras moedas são rejeitadas.',
   'Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it.':
     'Até 200 caracteres. Exibida ao cliente na página de checkout. Informe o produto ou serviço que você realmente vende: os Termos de Serviço exigem isso.',
   'A valid email address, up to 254 characters. Stored lower-cased.':
@@ -114,13 +106,6 @@ const catalogue: Catalogue = {
     'Seus próprios dados, devolvidos na sessão. No máximo 10 chaves; as chaves têm de 1 a 40 caracteres entre letras, números, "_", "." ou "-"; os valores são strings de até 200 caracteres. Nunca coloque segredos aqui.',
   'Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters.':
     'Para onde o botão "Voltar ao comerciante" do checkout leva depois do pagamento. Deve ser https:// (http://localhost é aceito em desenvolvimento), com até 2048 caracteres.',
-  '"card" (the default) or "mbway". With "mbway" (EUR only) the customer is asked in their MB WAY app right away and `customer` is required: see [MB WAY (Portugal)](#mbway).':
-    '"card" (o padrão) ou "mbway". Com "mbway" (somente EUR), o cliente é consultado imediatamente no app MB WAY e `customer` é obrigatório: veja [MB WAY (Portugal)](#mbway).',
-  'The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only). Send either `paymentMethod` or `paymentMethods`.':
-    'As formas de pagamento que o checkout hospedado oferece: `["card","mbway"]` mostra uma escolha (somente EUR). Envie `paymentMethod` ou `paymentMethods`.',
-  'The payer of an MB WAY payment: `name`, `phone` (a Portuguese mobile number) and `taxId` (their NIF). Not used for cards.':
-    'O pagador de um pagamento MB WAY: `name`, `phone` (um celular português) e `taxId` (o NIF). Não é usado em cartões.',
-  'with paymentMethod "mbway"': 'com paymentMethod "mbway"',
   'Request builder': 'Construtor de requisições',
   Examples: 'Exemplos',
   'USD payment, all options': 'Pagamento em USD, com todas as opções',
@@ -150,10 +135,6 @@ const catalogue: Catalogue = {
   'Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See [MB WAY (Portugal)](#mbway).':
     'Somente em links que oferecem MB WAY: as formas como pode ser pago, como foi pago e a tentativa MB WAY (`awaiting_approval`, `succeeded`, `failed`, `expired`, com o IVA e o total). Veja [MB WAY (Portugal)](#mbway).',
   Statuses: 'Status',
-  'A link waiting for the customer to pay. It is not a payment yet: no card has been charged.':
-    'Um link à espera de que o cliente pague. Ainda não é um pagamento: nenhum cartão foi cobrado.',
-  'The card was charged. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.':
-    'O cartão foi cobrado. Os fundos entram no seu saldo, descontada a sua taxa: primeiro a porcentagem do valor, depois o valor fixo, na tarifa exibida em Configurações > Preços. Reembolsos parciais mantêm este status.',
   'The card was declined or authentication failed. A failed session cannot be paid again: create a new one.':
     'O cartão foi recusado ou a autenticação falhou. Uma sessão que falhou não pode ser paga de novo: crie uma nova.',
   'Refunded in full.': 'Reembolsada por completo.',
@@ -161,8 +142,6 @@ const catalogue: Catalogue = {
     'Ninguém pagou antes de `expiresAt`. Nenhum pagamento foi criado e nada foi cobrado.',
   'Sending the amount in major units (`25.00`): it must be an integer in minor units, `2500`.':
     'Enviar o valor em unidades maiores (`25.00`): ele deve ser um número inteiro em unidades menores, `2500`.',
-  'An amount below `50` (0.50) or a currency other than `usd` / `eur`: both answer `400 validation_error` with the field named in `fields`.':
-    'Um valor abaixo de `50` (0,50) ou uma moeda diferente de `usd` / `eur`: ambos respondem `400 validation_error` com o campo indicado em `fields`.',
   'Creating the session in the browser. Only your server may hold the key.':
     'Criar a sessão no navegador. Somente o seu servidor pode guardar a chave.',
   'Retrying a timed-out request without an `Idempotency-Key`: you can end up with two sessions.':
@@ -180,7 +159,6 @@ const catalogue: Catalogue = {
     'Da mais recente para a mais antiga. Percorre todas as sessões do modo da sua chave.',
   'Query parameters': 'Parâmetros de consulta',
   '`open`, `succeeded`, `failed`, `refunded` or `expired`.': '`open`, `succeeded`, `failed`, `refunded` ou `expired`.',
-  '`usd` or `eur` (any case).': '`usd` ou `eur` (maiúsculas ou minúsculas).',
   '1 to 100, default 25.': 'De 1 a 100, padrão 25.',
   'Pass the `nextCursor` of the previous page. `nextCursor: null` means there are no more pages.':
     'Informe o `nextCursor` da página anterior. `nextCursor: null` significa que não há mais páginas.',
@@ -250,15 +228,12 @@ const catalogue: Catalogue = {
   'MB WAY payments cannot be refunded here': 'Pagamentos MB WAY não podem ser reembolsados aqui',
   'A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See [MB WAY (Portugal)](#mbway).':
     'Um pedido de reembolso de um pagamento MB WAY responde `409 payment_not_refundable`. Se um cliente precisar receber o dinheiro de volta, fale com o suporte. Veja [MB WAY (Portugal)](#mbway).',
-  'Refund all or part of a succeeded payment.': 'Reembolse todo ou parte de um pagamento aprovado.',
   'Refund request body': 'Corpo da requisição de reembolso',
   'Minor units to refund, at least 1 and at most what is still refundable. Omit it (send `{}`) to refund the full remaining amount.':
     'Unidades menores a reembolsar, no mínimo 1 e no máximo o que ainda pode ser reembolsado. Omita (envie `{}`) para reembolsar todo o valor restante.',
   'Full refund': 'Reembolso total',
   'Partial refund (10.00)': 'Reembolso parcial (10,00)',
   'What you’ll see (201)': 'O que você verá (201)',
-  'Only `succeeded` payments can be refunded. Partial refunds are allowed: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. Processing fees are not returned. The refund `status` is `succeeded` or `pending`.':
-    'Somente pagamentos `succeeded` podem ser reembolsados. Reembolsos parciais são permitidos: você pode reembolsar várias vezes até devolver o valor total; então o status do pagamento passa a `refunded`. As taxas de processamento não são devolvidas. O `status` do reembolso é `succeeded` ou `pending`.',
   'What you’ll see: refunding something that is not refundable (409)':
     'O que você verá: reembolsar algo que não pode ser reembolsado (409)',
   'Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).':
@@ -267,7 +242,6 @@ const catalogue: Catalogue = {
     'Reembolsar mais do que resta: o segundo reembolso parcial é limitado ao valor restante.',
   'Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.':
     'Esperar a taxa de volta: a taxa cobrada em um pagamento não é devolvida em um reembolso, e uma mudança posterior na sua tarifa nunca altera um pagamento que já foi feito.',
-  'Payment methods': 'Formas de pagamento',
   'MB WAY (Portugal)': 'MB WAY (Portugal)',
   'Let your customers in Portugal pay with MB WAY: they approve the payment in the MB WAY app on their phone. No card, no typing numbers.':
     'Deixe seus clientes em Portugal pagarem com MB WAY: eles aprovam o pagamento no app MB WAY do celular. Sem cartão, sem digitar números.',
@@ -542,7 +516,6 @@ const catalogue: Catalogue = {
   Balance: 'Saldo',
   'Your available and pending funds per currency, for the mode of your key.':
     'Seus fundos disponíveis e pendentes por moeda, no modo da sua chave.',
-  'Available and pending funds in USD and EUR.': 'Fundos disponíveis e pendentes em USD e EUR.',
   'Retrieve your balance': 'Consultar o seu saldo',
   'What you’ll see (200)': 'O que você verá (200)',
   'All amounts are minor units. `available` can be paid out; `pending` is still settling, and `settlementDays` is the settlement delay in days for live payments. Test balances are simulated and settle within minutes.':
@@ -693,7 +666,6 @@ const catalogue: Catalogue = {
     'O id da sessão de pagamento (`pay_…`): o mesmo id de `GET /v1/payment-sessions/:id`.',
   '`"test"` or `"live"`.': '`"test"` ou `"live"`.',
   'Amount in minor units (cents): `2500` = 25.00.': 'Valor em unidades menores (centavos): `2500` = 25,00.',
-  '`"USD"` or `"EUR"`.': '`"USD"` ou `"EUR"`.',
   '`succeeded` for `payment.succeeded`, `failed` for `payment.failed`.':
     '`succeeded` em `payment.succeeded`, `failed` em `payment.failed`.',
   'What you sent when you created the session.': 'O que você enviou ao criar a sessão.',
@@ -1144,8 +1116,6 @@ const catalogue: Catalogue = {
     'Não existe essa sessão de pagamento no modo da sua chave (dados de teste e de produção nunca se misturam), ou o id está malformado.',
   'The Idempotency-Key was already used with a different request, or a request with this key is still being processed.':
     'A Idempotency-Key já foi usada com uma requisição diferente, ou uma requisição com esta chave ainda está sendo processada.',
-  'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API).':
-    'O pagamento não foi aprovado, já foi totalmente reembolsado, o valor excede o que resta para reembolsar, o reembolso não pôde ser processado, ou é um pagamento MB WAY (esses não podem ser reembolsados pela API).',
   'Too many requests. Wait for the number of seconds in the Retry-After header, then retry.':
     'Requisições demais. Aguarde o número de segundos do cabeçalho Retry-After e tente de novo.',
   'Something went wrong on our side. Safe to retry (use an Idempotency-Key when creating sessions).':
@@ -1155,8 +1125,6 @@ const catalogue: Catalogue = {
   'Card payments are not enabled for this mode yet.': 'Os pagamentos com cartão ainda não estão ativados para este modo.',
   'MB WAY could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key).':
     'Não foi possível contatar o MB WAY. Nada foi criado; é seguro tentar de novo (com o mesmo Idempotency-Key).',
-  'MB WAY is not switched on for live mode on your account yet: ask support. Test mode is not affected.':
-    'O MB WAY ainda não está ativado no modo de produção na sua conta: fale com o suporte. O modo de teste não é afetado.',
   'A wrong or missing key (the placeholder is not a valid key)': 'Uma chave errada ou ausente (o texto de exemplo não é uma chave válida)',
   'Amount too small and an unsupported currency': 'Valor muito baixo e uma moeda não suportada',
   'A session id that does not exist in this mode': 'Um id de sessão que não existe neste modo',
@@ -1174,8 +1142,6 @@ const catalogue: Catalogue = {
     'As requisições são limitadas por chave de API para manter a API rápida para todos.',
   '**100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.':
     '**100 requisições por minuto** por chave em toda a `/v1` e **30 por minuto** por chave para criar sessões de pagamento.',
-  'MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Over the limit you get `429 rate_limited`.':
-    'O MB WAY tem mais um limite: o **mesmo número de telefone** pode ser consultado no máximo **3 vezes por hora**, e um link de pagamento no máximo 5 vezes por hora (para que ninguém incomode o telefone de um cliente). Acima do limite você recebe `429 rate_limited`.',
   'Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.':
     'Requisições com uma chave inválida são limitadas por endereço IP (30 por minuto), para que uma chave vazada ou digitada errado não possa ser testada à força.',
   'When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.':
@@ -1288,5 +1254,477 @@ const catalogue: Catalogue = {
   'Any future date, e.g. 12/34': 'Qualquer data futura, por exemplo 12/34',
   'Any 3 digits (4 for American Express)': 'Quaisquer 3 dígitos (4 para American Express)',
   'Any, e.g. 12345': 'Qualquer um, por exemplo 12345',
+  'Accept card payments in USD and EUR, MB WAY in Portugal (EUR) and Pix in Brazil (BRL), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.':
+    'Aceite pagamentos com cartão em USD e EUR, MB WAY em Portugal (EUR) e Pix no Brasil (BRL), com uma página de checkout hospedada. Seu servidor conversa com uma API JSON simples; seus clientes pagam em uma página segura da Cash.ew.',
+  '`usd`, `eur` and `brl` (any letter case). Responses use upper case. BRL is paid with Pix only.':
+    '`usd`, `eur` e `brl` (maiúsculas ou minúsculas). As respostas usam maiúsculas. O BRL é pago somente com Pix.',
+  '**Cards** in USD and EUR ([Cards](#cards)), **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app: [MB WAY](#mbway)) and **Pix** in Brazil (BRL only, the customer pays in their bank app: [Pix](#pix)). Not sure which one you need? Use [What do you want to accept?](#accept).':
+    '**Cartões** em USD e EUR ([Cards](#cards)), **MB WAY** em Portugal (somente EUR, o cliente aprova no app MB WAY: [MB WAY](#mbway)) e **Pix** no Brasil (somente BRL, o cliente paga no app do banco: [Pix](#pix)). Não sabe qual precisa? Use [What do you want to accept?](#accept).',
+  'What do you want to accept?': 'O que você quer aceitar?',
+  'Pick where your customers are and how they pay: you get the exact request, the rules that matter and the guide to follow.':
+    'Escolha onde estão seus clientes e como eles pagam: você recebe a requisição exata, as regras que importam e o guia a seguir.',
+  'Anywhere in the world': 'Em qualquer lugar do mundo',
+  'Your customers pay in US dollars or euros.': 'Seus clientes pagam em dólares americanos ou euros.',
+  Portugal: 'Portugal',
+  'Your customers pay in euros.': 'Seus clientes pagam em euros.',
+  Brazil: 'Brasil',
+  'Your customers pay in Brazilian reais.': 'Seus clientes pagam em reais.',
+  'Cards, Apple Pay and Google Pay': 'Cartões, Apple Pay e Google Pay',
+  'The customer pays with a Visa or Mastercard card, or with Apple Pay or Google Pay, on the Cash.ew hosted checkout.':
+    'O cliente paga com um cartão Visa ou Mastercard, ou com Apple Pay ou Google Pay, no checkout hospedado da Cash.ew.',
+  'Open the cards guide': 'Abrir o guia de cartões',
+  'A card payment in USD': 'Um pagamento com cartão em USD',
+  '`usd` or `eur`. Amounts are in cents; the minimum is `50`.': '`usd` ou `eur`. Os valores são em centavos; o mínimo é `50`.',
+  'What you send': 'O que você envia',
+  'Nothing extra: `paymentMethod` is left out, because card is the default. Send the customer to `checkoutUrl`.':
+    'Nada de especial: `paymentMethod` fica de fora, porque o cartão é o padrão. Envie o cliente para `checkoutUrl`.',
+  'What the customer gives': 'O que o cliente informa',
+  'Their card, typed into Cash.ew’s secure card fields (or Apple Pay or Google Pay). It never reaches your server.':
+    'O cartão, digitado nos campos seguros da Cash.ew (ou o Apple Pay ou Google Pay). Ele nunca chega ao seu servidor.',
+  'Test data': 'Dados de teste',
+  'The Cash.ew test cards, for example `4242 4242 4242 4242`.': 'Os cartões de teste da Cash.ew, por exemplo `4242 4242 4242 4242`.',
+  States: 'Estados',
+  '`open`, then `succeeded` or `failed`; a `succeeded` payment can become `refunded`.':
+    '`open`, depois `succeeded` ou `failed`; um pagamento `succeeded` pode virar `refunded`.',
+  '`payment.succeeded`, `payment.failed` and `payment.refunded`.': '`payment.succeeded`, `payment.failed` e `payment.refunded`.',
+  'Full or partial, through the API. The result is immediate.': 'Total ou parcial, pela API. O resultado é imediato.',
+  'Cards work in USD and EUR. They are not available in BRL.': 'Cartões funcionam em USD e EUR. Não estão disponíveis em BRL.',
+  'The customer types their Portuguese mobile number and approves the payment in the MB WAY app.':
+    'O cliente digita o celular português e aprova o pagamento no app MB WAY.',
+  'Open the MB WAY guide': 'Abrir o guia do MB WAY',
+  'An MB WAY payment, EUR 100.00': 'Um pagamento MB WAY, EUR 100.00',
+  '`eur` only. Any other currency answers `mbway_currency_must_be_eur`.':
+    'Somente `eur`. Qualquer outra moeda responde `mbway_currency_must_be_eur`.',
+  '`paymentMethod: "mbway"` and `customer` with `name`, `phone` and `taxId` (their NIF); or `paymentMethods` and let the hosted page ask.':
+    '`paymentMethod: "mbway"` e `customer` com `name`, `phone` e `taxId` (o NIF); ou `paymentMethods` e deixe a página hospedada perguntar.',
+  'A Portuguese mobile number and their NIF; then they approve in the MB WAY app.':
+    'Um celular português e o NIF; depois aprovam no app MB WAY.',
+  'The simulator’s phone numbers, for example `910000001` (approved after about 5 seconds).':
+    'Os números de telefone do simulador, por exemplo `910000001` (aprovado após cerca de 5 segundos).',
+  '`open` while the customer is asked, then `succeeded` or `failed` (declined, rejected or expired).':
+    '`open` enquanto o cliente é consultado, depois `succeeded` ou `failed` (recusado, rejeitado ou expirado).',
+  '`payment.succeeded` and `payment.failed`.': '`payment.succeeded` e `payment.failed`.',
+  'Not through the API: a refund answers `409 payment_not_refundable`. Contact support.':
+    'Não pela API: um estorno responde `409 payment_not_refundable`. Fale com o suporte.',
+  '23% VAT is added on top of your price and paid by the customer; you receive your price. The same phone can be asked 3 times per hour.':
+    'IVA de 23% é somado ao seu preço e pago pelo cliente; você recebe o seu preço. O mesmo telefone pode ser consultado 3 vezes por hora.',
+  Pix: 'Pix',
+  'The customer scans a QR code or pastes a “copia e cola” code in their bank app and pays on the spot.':
+    'O cliente escaneia um QR code ou cola um código “copia e cola” no app do banco e paga na hora.',
+  'Open the Pix guide': 'Abrir o guia do Pix',
+  'A Pix payment, BRL 150.00': 'Um pagamento Pix, BRL 150.00',
+  '`brl` only, and Pix is the only way to be paid in BRL. Pix in another currency answers `pix_currency_must_be_brl`; BRL with another method answers `brl_requires_pix`.':
+    'Somente `brl`, e o Pix é a única forma de receber em BRL. Pix em outra moeda responde `pix_currency_must_be_brl`; BRL com outro método responde `brl_requires_pix`.',
+  '`paymentMethod: "pix"` and `customer` with `name` and `taxId` (their CPF or CNPJ), plus an e-mail in `customerEmail`; or `paymentMethods: ["pix"]` and let the hosted page ask.':
+    '`paymentMethod: "pix"` e `customer` com `name` e `taxId` (o CPF ou CNPJ), mais um e-mail em `customerEmail`; ou `paymentMethods: ["pix"]` e deixe a página hospedada perguntar.',
+  'Their name, CPF or CNPJ and e-mail; then they pay the code in their bank app.':
+    'Nome, CPF ou CNPJ e e-mail; depois pagam o código no app do banco.',
+  'The simulator’s CPF numbers, for example `52998224725` (paid after about 5 seconds).':
+    'Os CPFs do simulador, por exemplo `52998224725` (pago após cerca de 5 segundos).',
+  '`pending`, then `paid` or `expired`; a paid charge can be `refund_requested` then `refunded`, or `med` when the customer’s bank takes it back.':
+    '`pending`, depois `paid` ou `expired`; uma cobrança paga pode ir para `refund_requested` e depois `refunded`, ou `med` quando o banco do cliente pede o dinheiro de volta.',
+  '`payment.succeeded` when it is paid and `payment.refunded` when a refund is confirmed. Nothing is sent when a code expires.':
+    '`payment.succeeded` quando é pago e `payment.refunded` quando um estorno é confirmado. Nada é enviado quando um código expira.',
+  'Through the API, the whole amount only. The bank confirms it a little later.':
+    'Pela API, somente o valor total. O banco confirma um pouco depois.',
+  'No tax is added: the customer pays your price. A code can be paid for 24 hours.':
+    'Nenhum imposto é somado: o cliente paga o seu preço. Um código pode ser pago por 24 horas.',
+  'One API for every method': 'Uma API para todos os métodos',
+  'Cards, MB WAY and Pix all use the same call, `POST /v1/payment-sessions`, the same webhooks and the same way to read the result. What changes is the currency, the `paymentMethod` and the `customer`.':
+    'Cartões, MB WAY e Pix usam a mesma chamada, `POST /v1/payment-sessions`, os mesmos webhooks e a mesma forma de ler o resultado. O que muda é a moeda, o `paymentMethod` e o `customer`.',
+  'At a glance': 'Em resumo',
+  'Which method for which customer': 'Qual método para qual cliente',
+  Method: 'Método',
+  Country: 'País',
+  'The customer': 'O cliente',
+  'Refunds through the API': 'Estornos pela API',
+  Cards: 'Cartões',
+  Anywhere: 'Qualquer lugar',
+  'omit it (card is the default)': 'omita (cartão é o padrão)',
+  'Yes, full or partial': 'Sim, total ou parcial',
+  'Apple Pay and Google Pay': 'Apple Pay e Google Pay',
+  'omit it: they are part of the card form': 'omita: fazem parte do formulário de cartão',
+  'name, phone and NIF': 'nome, telefone e NIF',
+  No: 'Não',
+  'name, CPF or CNPJ and e-mail': 'nome, CPF ou CNPJ e e-mail',
+  'Yes, the whole amount': 'Sim, o valor total',
+  'You can offer **several ways on one link**: `paymentMethods: ["card","mbway"]` for euros. Pix is on its own, because it is the only way to pay in BRL.':
+    'Você pode oferecer **várias formas em um link**: `paymentMethods: ["card","mbway"]` para euros. O Pix fica sozinho, porque é a única forma de receber em BRL.',
+  'The **currency decides the method**: `brl` is always Pix, and a Pix request in another currency is refused.':
+    'A **moeda define o método**: `brl` é sempre Pix, e uma requisição de Pix em outra moeda é recusada.',
+  'Test mode needs no real card, phone or bank: each guide has its test data.':
+    'O modo de teste não precisa de cartão, celular ou banco reais: cada guia tem seus dados de teste.',
+  'Accept Visa and Mastercard cards in US dollars and euros, with Apple Pay and Google Pay on the same checkout. Your server never sees a card number.':
+    'Aceite cartões Visa e Mastercard em dólares americanos e euros, com Apple Pay e Google Pay no mesmo checkout. Seu servidor nunca vê o número do cartão.',
+  'Create a payment session in `usd` or `eur` **without** a `paymentMethod`, and send the customer to `checkoutUrl`. Cash.ew collects the card on its own page and tells you the result. Cards are not available in BRL: for Brazil see [Pix (Brazil)](#pix).':
+    'Crie uma sessão de pagamento em `usd` ou `eur` **sem** `paymentMethod` e envie o cliente para `checkoutUrl`. A Cash.ew coleta o cartão na própria página e informa o resultado. Cartões não estão disponíveis em BRL: para o Brasil veja [Pix (Brazil)](#pix).',
+  'Your server calls `POST /v1/payment-sessions` with the amount and the currency.':
+    'Seu servidor chama `POST /v1/payment-sessions` com o valor e a moeda.',
+  'Cash.ew returns a `checkoutUrl`. You send the customer there.': 'A Cash.ew devolve um `checkoutUrl`. Você envia o cliente para lá.',
+  'The customer pays on the hosted page: card number, or Apple Pay or Google Pay where their browser and wallet support them.':
+    'O cliente paga na página hospedada: número do cartão, ou Apple Pay ou Google Pay onde o navegador e a carteira deles permitirem.',
+  'Cash.ew confirms the payment with the card network, books it and tells your server by **webhook**. You can also read the payment at any time.':
+    'A Cash.ew confirma o pagamento com a bandeira do cartão, registra e avisa seu servidor por **webhook**. Você também pode consultar o pagamento a qualquer momento.',
+  'Where cards work': 'Onde os cartões funcionam',
+  '`currency` value': 'Valor de `currency`',
+  'Minimum amount': 'Valor mínimo',
+  'US dollar': 'Dólar americano',
+  Yes: 'Sim',
+  Euro: 'Euro',
+  'Brazilian real': 'Real brasileiro',
+  'not applicable': 'não se aplica',
+  'No: BRL is paid with Pix only': 'Não: o BRL é pago somente com Pix',
+  'Amounts are integers in minor units: `2500` is 25.00. The currency is case-insensitive; responses use upper case.':
+    'Os valores são números inteiros em unidades menores: `2500` é 25.00. A moeda não diferencia maiúsculas de minúsculas; as respostas usam maiúsculas.',
+  'Create a card payment': 'Criar um pagamento com cartão',
+  'This is the call of [Create a payment](#create-payment): nothing about the card goes in it. Leave `paymentMethod` out (card is the default).':
+    'Esta é a chamada de [Create a payment](#create-payment): nada sobre o cartão vai nela. Deixe `paymentMethod` de fora (cartão é o padrão).',
+  'Card payment, USD 25.00': 'Pagamento com cartão, USD 25.00',
+  'Card payment, EUR 19.99': 'Pagamento com cartão, EUR 19.99',
+  'Send the customer to `checkoutUrl`. The fields, the statuses and the errors are in [Create a payment](#create-payment) and [Retrieve a payment](#retrieve-payment).':
+    'Envie o cliente para `checkoutUrl`. Os campos, os status e os erros estão em [Create a payment](#create-payment) e [Retrieve a payment](#retrieve-payment).',
+  'Apple Pay and Google Pay are part of the card form of the hosted checkout. **There is nothing to add to your integration**: no extra field, no extra call.':
+    'Apple Pay e Google Pay fazem parte do formulário de cartão do checkout hospedado. **Não há nada a acrescentar na sua integração**: nenhum campo extra, nenhuma chamada extra.',
+  'They appear only where the customer’s browser, device and wallet support them (for example Apple Pay in Safari on an iPhone or a Mac, Google Pay in Chrome).':
+    'Aparecem apenas onde o navegador, o aparelho e a carteira do cliente permitem (por exemplo, Apple Pay no Safari de um iPhone ou Mac, Google Pay no Chrome).',
+  'They use the same currencies, the same webhooks and the same refunds as a card.':
+    'Usam as mesmas moedas, os mesmos webhooks e os mesmos estornos de um cartão.',
+  'For your server the payment is a card payment: the response is the same.':
+    'Para o seu servidor, o pagamento é um pagamento com cartão: a resposta é a mesma.',
+  'With your `sk_test_…` key no real card is charged. Use the test cards on the hosted page; any future expiry, any CVC and any postal code work.':
+    'Com a sua chave `sk_test_…` nenhum cartão real é cobrado. Use os cartões de teste na página hospedada; qualquer validade futura, qualquer CVC e qualquer CEP funcionam.',
+  'There are 7 test cards: they cover an approved payment, 3-D Secure and the common declines.':
+    'Há 7 cartões de teste: eles cobrem um pagamento aprovado, o 3-D Secure e as recusas mais comuns.',
+  'What each status means': 'O que cada status significa',
+  'The customer has not paid yet.': 'O cliente ainda não pagou.',
+  'Wait. Do **not** deliver yet.': 'Aguarde. **Não** entregue ainda.',
+  'The card was charged. The money is in your balance.': 'O cartão foi cobrado. O dinheiro está no seu saldo.',
+  'The card was declined.': 'O cartão foi recusado.',
+  'Tell the customer. They can try again on the same link.': 'Avise o cliente. Ele pode tentar de novo no mesmo link.',
+  'The whole amount was returned.': 'O valor total foi devolvido.',
+  'Update the order.': 'Atualize o pedido.',
+  'The link was not paid within 24 hours.': 'O link não foi pago em 24 horas.',
+  'Create a new payment session.': 'Crie uma nova sessão de pagamento.',
+  'Webhooks, refunds and limits': 'Webhooks, estornos e limites',
+  'Webhooks: `payment.succeeded`, `payment.failed` and `payment.refunded`. See [Webhooks overview](#webhooks-overview).':
+    'Webhooks: `payment.succeeded`, `payment.failed` e `payment.refunded`. Veja [Webhooks overview](#webhooks-overview).',
+  'Refunds: full or partial, through `POST /v1/payment-sessions/:id/refunds`. See [Refunds](#refunds).':
+    'Estornos: totais ou parciais, por `POST /v1/payment-sessions/:id/refunds`. Veja [Refunds](#refunds).',
+  'Local payments': 'Pagamentos locais',
+  'Pix (Brazil)': 'Pix (Brasil)',
+  'Let your customers in Brazil pay with Pix: they scan a QR code or paste a “copia e cola” code in their bank app and the money arrives in seconds.':
+    'Deixe seus clientes no Brasil pagarem com Pix: eles escaneiam um QR code ou colam um código “copia e cola” no app do banco e o dinheiro chega em segundos.',
+  'Create a payment session in BRL with paymentMethod "pix": the response carries the Pix code.':
+    'Cria uma sessão de pagamento em BRL com paymentMethod "pix": a resposta traz o código Pix.',
+  'Use the same call as for cards, price in **BRL**, add `"paymentMethod": "pix"` and the payer’s name, CPF or CNPJ and e-mail. The response has the Pix code in `pix.copyPaste`. The customer pays in their bank app. You get the result by webhook, or by reading the payment.':
+    'Use a mesma chamada dos cartões, preço em **BRL**, acrescente `"paymentMethod": "pix"` e o nome, o CPF ou CNPJ e o e-mail de quem paga. A resposta traz o código Pix em `pix.copyPaste`. O cliente paga no app do banco. Você recebe o resultado por webhook, ou lendo o pagamento.',
+  'What is Pix?': 'O que é o Pix?',
+  'Pix is the instant payment system of Brazil. The customer opens their bank app, scans a QR code or pastes a code, checks the amount and confirms. The money moves in seconds, at any hour, every day.':
+    'O Pix é o sistema de pagamentos instantâneos do Brasil. O cliente abre o app do banco, escaneia um QR code ou cola um código, confere o valor e confirma. O dinheiro se move em segundos, a qualquer hora, todos os dias.',
+  'With Cash.ew you do not need a separate contract or a separate integration: it is one more way to pay, in the same API. Pix is the only way to be paid in Brazilian reais.':
+    'Com a Cash.ew você não precisa de um contrato nem de uma integração separados: é mais uma forma de pagar, na mesma API. O Pix é a única forma de receber em reais.',
+  'Your customer chooses **Pix** in your shop and gives their name, CPF or CNPJ and e-mail.':
+    'Seu cliente escolhe **Pix** na sua loja e informa nome, CPF ou CNPJ e e-mail.',
+  'Your server calls `POST /v1/payment-sessions` with `currency: "brl"` and `paymentMethod: "pix"`.':
+    'Seu servidor chama `POST /v1/payment-sessions` com `currency: "brl"` e `paymentMethod: "pix"`.',
+  'Cash.ew returns the **Pix code** (`pix.copyPaste`) and the `checkoutUrl`. The charge is `pending`.':
+    'A Cash.ew devolve o **código Pix** (`pix.copyPaste`) e o `checkoutUrl`. A cobrança fica `pending`.',
+  'The customer **scans the QR code or pastes the code** in their bank app and pays. A code can be paid for 24 hours.':
+    'O cliente **escaneia o QR code ou cola o código** no app do banco e paga. Um código pode ser pago por 24 horas.',
+  'Cash.ew checks every Pix payment with the payment network before it counts. A payment is only marked paid when it is confirmed, so you never have to trust the customer’s browser.':
+    'A Cash.ew confere cada pagamento Pix com a rede de pagamentos antes de contá-lo. Um pagamento só é marcado como pago quando é confirmado, então você nunca precisa confiar no navegador do cliente.',
+  'Brazilian real only. Send `"currency": "brl"`. Pix does not exist in other currencies, and BRL cannot be paid by card.':
+    'Somente real brasileiro. Envie `"currency": "brl"`. O Pix não existe em outras moedas, e o BRL não pode ser pago com cartão.',
+  'The payer’s CPF or CNPJ': 'O CPF ou CNPJ de quem paga',
+  'Their **CPF** (11 digits) or, for a company, **CNPJ** (14 characters). Pix requires it.':
+    'O **CPF** (11 dígitos) ou, para uma empresa, o **CNPJ** (14 caracteres). O Pix exige.',
+  'The payer’s name and e-mail': 'O nome e o e-mail de quem paga',
+  'The full name of the person who pays, and an e-mail address.': 'O nome completo da pessoa que paga e um endereço de e-mail.',
+  'Pix in live mode must be switched on for your account. Until it is, live requests answer `503 payments_unavailable`. Test mode always works. Ask support to enable it when you are ready.':
+    'O Pix em modo de produção precisa estar ativado na sua conta. Até lá, as requisições em produção respondem `503 payments_unavailable`. O modo de teste sempre funciona. Peça ao suporte para ativar quando estiver pronto.',
+  'There is **no tax on top**: the customer pays your price and **you receive your price**, before Cash.ew’s fee. The fee is calculated on your price. Your rate is in Settings > Pricing.':
+    '**Nenhum imposto é somado**: o cliente paga o seu preço e **você recebe o seu preço**, antes da taxa da Cash.ew. A taxa é calculada sobre o seu preço. A sua tarifa está em Configurações > Preços.',
+  'Create a Pix payment': 'Criar um pagamento Pix',
+  'The price in centavos: 15000 = R$150.00. This is exactly what the customer pays and what you receive (before fees). No tax is added on top.':
+    'O preço em centavos: 15000 = R$150.00. É exatamente o que o cliente paga e o que você recebe (antes das taxas). Nenhum imposto é somado.',
+  'Always "brl". Pix exists only in Brazilian reais (any other currency is refused with `pix_currency_must_be_brl`), and BRL can only be paid with Pix (another method is refused with `brl_requires_pix`).':
+    'Sempre "brl". O Pix existe somente em reais (qualquer outra moeda é recusada com `pix_currency_must_be_brl`), e o BRL só pode ser pago com Pix (outro método é recusado com `brl_requires_pix`).',
+  'Send "pix" to get the Pix code right away, in the response. (With `paymentMethods: ["pix"]` or no method at all the hosted page asks the payer instead: see “Or let the customer pay on the hosted page”.)':
+    'Envie "pix" para receber o código Pix já na resposta. (Com `paymentMethods: ["pix"]` ou sem método nenhum, a página hospedada pergunta a quem paga: veja “Ou deixe o cliente pagar na página hospedada”.)',
+  'The person who pays. `name` and `taxId` are required.': 'A pessoa que paga. `name` e `taxId` são obrigatórios.',
+  'Their CPF (11 digits) or, for a company, their CNPJ (14 characters). Dots, dashes and slashes are fine: "529.982.247-25" works. Cash.ew checks the check digits. It is passed on to process the payment and is not kept.':
+    'O CPF (11 dígitos) ou, para uma empresa, o CNPJ (14 caracteres). Pontos, traços e barras não atrapalham: "529.982.247-25" funciona. A Cash.ew confere os dígitos verificadores. É repassado para processar o pagamento e não é guardado.',
+  'The payer’s e-mail. Pix needs one: send it here, or as `customer.email`. It is passed on to process the payment and is not kept.':
+    'O e-mail de quem paga. O Pix exige um: envie aqui ou como `customer.email`. É repassado para processar o pagamento e não é guardado.',
+  'unless customer.email is sent': 'a menos que customer.email seja enviado',
+  'Optional. A Brazilian mobile number with area code, with or without +55: "(11) 91234-5678" works.':
+    'Opcional. Um celular brasileiro com DDD, com ou sem +55: "(11) 91234-5678" funciona.',
+  'Pix payment, BRL 150.00': 'Pagamento Pix, BRL 150.00',
+  'Send an `Idempotency-Key` header (like in the example). If your request times out and you send it again with the same key, Cash.ew returns the same payment and the **same code**: it does not create a second one. See [Idempotency & retries](#idempotency).':
+    'Envie um cabeçalho `Idempotency-Key` (como no exemplo). Se a sua requisição expirar e você enviá-la de novo com a mesma chave, a Cash.ew devolve o mesmo pagamento e o **mesmo código**: não cria um segundo. Veja [Idempotency & retries](#idempotency).',
+  'The fields that are new for Pix': 'Os campos novos do Pix',
+  'The session: "open" while the code can be paid, then "succeeded" (paid), "refunded" (refunded in full) or "expired". A Pix payment that the bank took back (MED) stays "succeeded": read `pix.status`.':
+    'A sessão: "open" enquanto o código pode ser pago, depois "succeeded" (pago), "refunded" (estornado por inteiro) ou "expired". Um pagamento Pix que o banco pediu de volta (MED) continua "succeeded": leia `pix.status`.',
+  'The price you set, in centavos, and the currency.': 'O preço que você definiu, em centavos, e a moeda.',
+  '`["pix"]` for this payment.': '`["pix"]` para este pagamento.',
+  'Appears once the payment exists: how it was paid.': 'Aparece quando o pagamento existe: como foi pago.',
+  '"pending", "paid", "refund_requested", "refunded", "med" or "expired". See “The states of a Pix payment” below.':
+    '"pending", "paid", "refund_requested", "refunded", "med" ou "expired". Veja “Os estados de um pagamento Pix” abaixo.',
+  'The amount in centavos: the same as `amount`.': 'O valor em centavos: o mesmo de `amount`.',
+  'The code can be paid until this moment (24 hours after it was created).':
+    'O código pode ser pago até este momento (24 horas depois de criado).',
+  'When the payment was recognised. Null while pending or expired.':
+    'Quando o pagamento foi reconhecido. Nulo enquanto pendente ou expirado.',
+  'When the refund was confirmed. Null otherwise.': 'Quando o estorno foi confirmado. Nulo nos outros casos.',
+  'Why a code was not paid: `pix_expired` or `pix_canceled`. Null otherwise.':
+    'Por que um código não foi pago: `pix_expired` ou `pix_canceled`. Nulo nos outros casos.',
+  'The “copia e cola” code: the customer pastes it in their bank app, or you turn it into a QR code. Only while `pix.status` is "pending"; null afterwards.':
+    'O código “copia e cola”: o cliente cola no app do banco, ou você o transforma em QR code. Somente enquanto `pix.status` é "pending"; nulo depois.',
+  'Show the customer the code in `pix.copyPaste` with a copy button, or turn it into a QR code with any QR library. Or send them to `checkoutUrl`, where Cash.ew shows both.':
+    'Mostre ao cliente o código de `pix.copyPaste` com um botão de copiar, ou transforme-o em QR code com qualquer biblioteca de QR. Ou envie-o para `checkoutUrl`, onde a Cash.ew mostra os dois.',
+  'Do not want to collect the CPF or CNPJ yourself? Create the payment link with `paymentMethods: ["pix"]` (or just `currency: "brl"`) and send the customer to `checkoutUrl`. The page asks for their name, CPF or CNPJ and e-mail, then shows the QR code and the code to copy, and updates by itself when the payment arrives.':
+    'Não quer coletar o CPF ou CNPJ por conta própria? Crie o link de pagamento com `paymentMethods: ["pix"]` (ou só `currency: "brl"`) e envie o cliente para `checkoutUrl`. A página pede nome, CPF ou CNPJ e e-mail, mostra o QR code e o código para copiar, e se atualiza sozinha quando o pagamento chega.',
+  'A link that asks the payer on the hosted page': 'Um link que pergunta a quem paga na página hospedada',
+  '`paymentMethods` is a list: `["pix"]`. Pix cannot be offered next to cards, because BRL has no cards. It needs `"currency": "brl"`.':
+    '`paymentMethods` é uma lista: `["pix"]`. O Pix não pode ser oferecido junto com cartões, porque o BRL não tem cartões. Exige `"currency": "brl"`.',
+  'Send either `paymentMethod` or `paymentMethods`, not both. Without either, a BRL payment is a Pix payment.':
+    'Envie `paymentMethod` ou `paymentMethods`, não os dois. Sem nenhum dos dois, um pagamento em BRL é um pagamento Pix.',
+  'The page does not ask for the e-mail when you already sent `customerEmail`.':
+    'A página não pergunta o e-mail quando você já enviou `customerEmail`.',
+  'The states of a Pix payment': 'Os estados de um pagamento Pix',
+  'The code was generated and nobody has paid yet.': 'O código foi gerado e ninguém pagou ainda.',
+  'Wait. Show the code. Do **not** deliver yet.': 'Aguarde. Mostre o código. **Não** entregue ainda.',
+  'The payment was recognised. The money is in your balance.': 'O pagamento foi reconhecido. O dinheiro está no seu saldo.',
+  'You asked for a full refund and the bank is processing it.': 'Você pediu o estorno total e o banco está processando.',
+  'Wait for `refunded`. Do not refund again.': 'Aguarde `refunded`. Não estorne de novo.',
+  'The whole amount went back to the customer.': 'O valor total voltou para o cliente.',
+  'The customer’s bank took the money back through the MED (Mecanismo Especial de Devolução) and a chargeback opened.':
+    'O banco do cliente pediu o dinheiro de volta pelo MED (Mecanismo Especial de Devolução) e uma contestação (chargeback) foi aberta.',
+  'Answer it in Chargebacks. See “The MED” below.': 'Responda em Chargebacks. Veja “O MED” abaixo.',
+  '`expired` or `open`': '`expired` ou `open`',
+  'It can no longer be paid: time ran out, or it was cancelled. No money moved.':
+    'Não pode mais ser pago: o prazo acabou, ou foi cancelado. Nenhum dinheiro se moveu.',
+  'Offer a new code.': 'Ofereça um novo código.',
+  'What each state does to your balance': 'O que cada estado faz no seu saldo',
+  State: 'Estado',
+  'Your balance': 'Seu saldo',
+  'Nothing. It is not a payment yet.': 'Nada. Ainda não é um pagamento.',
+  'The amount, minus Cash.ew’s fee, is added (pending first, then available after the settlement time).':
+    'O valor, menos a taxa da Cash.ew, é somado (primeiro pendente, depois disponível após o prazo de liquidação).',
+  'Nothing changes yet: the money leaves your balance when the refund is confirmed.':
+    'Nada muda ainda: o dinheiro sai do seu saldo quando o estorno é confirmado.',
+  'The refunded amount leaves your balance. The fee is not returned.': 'O valor estornado sai do seu saldo. A taxa não é devolvida.',
+  'The amount leaves your balance at once, while the chargeback is open. It comes back if it is decided in your favour.':
+    'O valor sai do seu saldo na hora, enquanto o chargeback está aberto. Volta se a decisão for a seu favor.',
+  'Nothing. No money moved.': 'Nada. Nenhum dinheiro se moveu.',
+  'Why a code was not paid (`pix.failureCode`)': 'Por que um código não foi pago (`pix.failureCode`)',
+  'The Pix code was not paid in time.': 'O código Pix não foi pago a tempo.',
+  'The Pix code was cancelled and can no longer be paid.': 'O código Pix foi cancelado e não pode mais ser pago.',
+  'A payment that was paid': 'Um pagamento que foi pago',
+  'A code that expired': 'Um código que expirou',
+  'While the customer has not paid, the payment session is `open` and `pix.status` is `pending`: a payment (a `succeeded` one) only exists once money moved. A pending or expired code is never counted in your balance, your reports or your approval rate. The dashboard shows them in the Pix list, so you can follow them.':
+    'Enquanto o cliente não paga, a sessão de pagamento é `open` e `pix.status` é `pending`: um pagamento (um `succeeded`) só existe quando o dinheiro se moveu. Um código pendente ou expirado nunca entra no seu saldo, nos seus relatórios nem na sua taxa de aprovação. O painel mostra os dois na lista Pix, para você acompanhar.',
+  'Webhooks for Pix': 'Webhooks do Pix',
+  'Pix uses the **same webhooks as every other payment**, signed the same way. Nothing new to set up. The object inside has two extra fields: `paymentMethod` (`"pix"`) and the `pix` object.':
+    'O Pix usa os **mesmos webhooks de qualquer outro pagamento**, assinados do mesmo jeito. Nada novo para configurar. O objeto lá dentro tem dois campos a mais: `paymentMethod` (`"pix"`) e o objeto `pix`.',
+  'When each event is sent': 'Quando cada evento é enviado',
+  'The Pix payment was recognised (`pix.status` is `paid`).': 'O pagamento Pix foi reconhecido (`pix.status` é `paid`).',
+  'The bank confirmed a refund (`pix.status` is `refunded`).': 'O banco confirmou um estorno (`pix.status` é `refunded`).',
+  'payment.succeeded for a Pix payment': 'payment.succeeded de um pagamento Pix',
+  'Nothing is sent when a code **expires**, and nothing when a **MED** opens: read the payment (`GET /v1/payment-sessions/:id`) to see `pix.status`. A MED also shows in Chargebacks in the dashboard, with an e-mail to you.':
+    'Nada é enviado quando um código **expira**, nem quando um **MED** é aberto: leia o pagamento (`GET /v1/payment-sessions/:id`) para ver `pix.status`. Um MED também aparece em Chargebacks no painel, com um e-mail para você.',
+  'Refund a Pix payment': 'Estornar um pagamento Pix',
+  'A paid Pix payment can be refunded through the API, **in full only**: Pix does not do partial refunds. The refund is requested at once and **confirmed by the bank a little later**, so the answer says `pending`.':
+    'Um pagamento Pix pago pode ser estornado pela API, **somente por inteiro**: o Pix não faz estorno parcial. O estorno é solicitado na hora e **confirmado pelo banco um pouco depois**, por isso a resposta diz `pending`.',
+  'Refund a Pix payment in full': 'Estornar um pagamento Pix por inteiro',
+  'Send `{}` (no `amount`). An `amount` smaller than the payment is refused: Pix payments are refunded in full.':
+    'Envie `{}` (sem `amount`). Um `amount` menor que o pagamento é recusado: pagamentos Pix são estornados por inteiro.',
+  'Right after the request `pix.status` is `refund_requested`. When the bank confirms, it becomes `refunded`, the payment’s `status` becomes `refunded` and `payment.refunded` is sent.':
+    'Logo após a solicitação, `pix.status` é `refund_requested`. Quando o banco confirma, vira `refunded`, o `status` do pagamento vira `refunded` e `payment.refunded` é enviado.',
+  'The fee charged on the payment is not returned.': 'A taxa cobrada sobre o pagamento não é devolvida.',
+  'A payment with an open chargeback (a MED) cannot be refunded.': 'Um pagamento com chargeback aberto (um MED) não pode ser estornado.',
+  'After the request: the payment while the refund is processed': 'Depois da solicitação: o pagamento enquanto o estorno é processado',
+  'After the bank confirmed': 'Depois que o banco confirmou',
+  'A partial refund is refused': 'Um estorno parcial é recusado',
+  'The MED': 'O MED',
+  'The **MED** (Mecanismo Especial de Devolução) lets the customer’s bank take a Pix payment back, for example after a fraud or an error reported by the customer. It is not a refund you decide: it is like a card chargeback.':
+    'O **MED** (Mecanismo Especial de Devolução) permite que o banco do cliente peça um pagamento Pix de volta, por exemplo após uma fraude ou um erro informado pelo cliente. Não é um estorno que você decide: é parecido com um chargeback de cartão.',
+  '`pix.status` becomes `med` and a **chargeback** opens on the payment. The amount leaves your balance at once.':
+    '`pix.status` vira `med` e um **chargeback** é aberto no pagamento. O valor sai do seu saldo na hora.',
+  'You are asked to answer it in **Chargebacks** in the dashboard, before the deadline: contest it with an explanation, or accept it. If it is decided in your favour, the money comes back. See the Chargebacks documentation of your dashboard.':
+    'Você deve responder em **Chargebacks** no painel, antes do prazo: contestar com uma explicação ou aceitar. Se a decisão for a seu favor, o dinheiro volta. Veja a documentação de Chargebacks do seu painel.',
+  'The payment’s `status` stays `succeeded`. The chargeback is a record of its own.':
+    'O `status` do pagamento continua `succeeded`. O chargeback é um registro à parte.',
+  'No webhook is sent for a MED: you are notified in the dashboard and by e-mail.':
+    'Nenhum webhook é enviado para um MED: você é avisado no painel e por e-mail.',
+  'A payment that was taken back by the MED': 'Um pagamento que foi pedido de volta pelo MED',
+  'Test Pix': 'Testar o Pix',
+  'With your **`sk_test_…`** key, Pix runs in a **simulator**: no bank is involved and no money moves. The CPF you send decides what happens, so you can test every case.':
+    'Com a sua chave **`sk_test_…`**, o Pix roda em um **simulador**: nenhum banco é envolvido e nenhum dinheiro se move. O CPF que você envia define o que acontece, então você testa todos os casos.',
+  'Test CPF numbers': 'CPFs de teste',
+  'The customer pays: the payment succeeds': 'O cliente paga: o pagamento é aprovado',
+  'About 5 seconds after the code': 'Cerca de 5 segundos após o código',
+  'Nobody pays: the charge expires': 'Ninguém paga: a cobrança expira',
+  'The customer pays, then the bank returns it (MED): a chargeback opens':
+    'O cliente paga e depois o banco devolve (MED): um chargeback é aberto',
+  'Pays after 5 s, MED after 20 s': 'Paga após 5 s, MED após 20 s',
+  'Pix is unavailable: error processor_unavailable (503), nothing is created':
+    'O Pix está indisponível: erro processor_unavailable (503), nada é criado',
+  '**Any other valid CPF or CNPJ** is paid after about 5 seconds.':
+    '**Qualquer outro CPF ou CNPJ válido** é pago após cerca de 5 segundos.',
+  'A code nobody pays expires after 120 seconds in test mode. The MED opens 20 seconds after the code was generated. A refund is confirmed about 3 seconds after you request it.':
+    'Um código que ninguém paga expira após 120 segundos no modo de teste. O MED é aberto 20 segundos depois que o código foi gerado. Um estorno é confirmado cerca de 3 segundos depois de solicitado.',
+  'The same CPF or CNPJ can ask for at most 10 codes per hour, and one payment link for at most 5: use different numbers when you test many payments.':
+    'O mesmo CPF ou CNPJ pode pedir no máximo 10 códigos por hora, e um link de pagamento no máximo 5: use números diferentes quando testar muitos pagamentos.',
+  'The hosted page in test mode lists these numbers.': 'A página hospedada em modo de teste lista esses números.',
+  'Run the request above, then read the payment two or three times: it moves from `pending` to `paid`. Then refund it and read it again.':
+    'Execute a requisição acima e leia o pagamento duas ou três vezes: ele passa de `pending` para `paid`. Depois estorne e leia de novo.',
+  'Ask for Pix to be enabled': 'Peça para ativar o Pix',
+  'Contact support so that Pix is switched on for your live account.': 'Fale com o suporte para ativar o Pix na sua conta de produção.',
+  'Webhooks are separate for test and live. Create a live endpoint for `payment.succeeded` and `payment.refunded`.':
+    'Os webhooks são separados para teste e produção. Crie um endpoint de produção para `payment.succeeded` e `payment.refunded`.',
+  'Pay R$1.00 yourself with your own bank app and check that the order is delivered once.':
+    'Pague R$1.00 você mesmo com o seu app de banco e confira se o pedido é entregue uma vez.',
+  'Show the customer a clear message when a code expires, and let them ask for a new one. Watch Chargebacks for the MED.':
+    'Mostre ao cliente uma mensagem clara quando um código expirar e deixe-o pedir um novo. Fique de olho nos Chargebacks por causa do MED.',
+  'Pix errors': 'Erros do Pix',
+  'Pix errors and how to fix them': 'Erros do Pix e como corrigi-los',
+  'You asked for Pix with a currency other than BRL.': 'Você pediu Pix com uma moeda diferente de BRL.',
+  'Use `"currency": "brl"` with Pix.': 'Use `"currency": "brl"` com o Pix.',
+  'You asked for BRL with another method (a card or MB WAY).': 'Você pediu BRL com outro método (cartão ou MB WAY).',
+  'BRL is paid only with Pix: use `"paymentMethod": "pix"`, or leave the method out.':
+    'O BRL é pago somente com Pix: use `"paymentMethod": "pix"`, ou deixe o método de fora.',
+  'The CPF or CNPJ is not valid (wrong length or wrong check digits).':
+    'O CPF ou CNPJ não é válido (tamanho ou dígitos verificadores errados).',
+  'Ask the customer to check their CPF (11 digits) or CNPJ (14 characters).':
+    'Peça ao cliente para conferir o CPF (11 dígitos) ou CNPJ (14 caracteres).',
+  'The phone is not a Brazilian mobile number with area code.': 'O telefone não é um celular brasileiro com DDD.',
+  'Send a number like (11) 91234-5678 (with or without +55), or leave `customer.phone` out.':
+    'Envie um número como (11) 91234-5678 (com ou sem +55), ou deixe `customer.phone` de fora.',
+  'Something else is wrong: a missing name or e-mail, both `paymentMethod` and `paymentMethods`, an unknown field, or a refund of only part of the amount.':
+    'Há outro problema: nome ou e-mail ausente, `paymentMethod` e `paymentMethods` juntos, um campo desconhecido, ou um estorno de apenas parte do valor.',
+  'Pix is not switched on for live mode on your account.': 'O Pix não está ativado em produção na sua conta.',
+  'Pix could not be reached. Nothing was created.': 'Não foi possível acessar o Pix. Nada foi criado.',
+  'Too many requests, or the same CPF or CNPJ asked for too many codes.':
+    'Muitas requisições, ou o mesmo CPF ou CNPJ pediu códigos demais.',
+  'The payment is not paid, is already refunded or being refunded, has an open chargeback, or the bank cannot refund it now.':
+    'O pagamento não foi pago, já foi estornado ou está sendo estornado, tem um chargeback aberto, ou o banco não pode estorná-lo agora.',
+  'Read the payment: `pix.status` says where it stands.': 'Leia o pagamento: `pix.status` diz em que pé ele está.',
+  'Example: Pix with another currency': 'Exemplo: Pix com outra moeda',
+  'Example: BRL with another method': 'Exemplo: BRL com outro método',
+  'Example: invalid CPF or CNPJ': 'Exemplo: CPF ou CNPJ inválido',
+  '**Brazilian reais only.** Pix exists only in BRL, and BRL is paid only with Pix.':
+    '**Somente reais.** O Pix existe somente em BRL, e o BRL é pago somente com Pix.',
+  '**A code can be paid for 24 hours.** After that `pix.status` is `expired`; the customer needs a new code.':
+    '**Um código pode ser pago por 24 horas.** Depois disso `pix.status` é `expired`; o cliente precisa de um novo código.',
+  '**Whole refunds only.** A Pix payment is refunded in full, and the bank confirms it a little later.':
+    '**Somente estornos totais.** Um pagamento Pix é estornado por inteiro, e o banco confirma um pouco depois.',
+  '**Amount limits** are set by the customer’s bank (for example at night). A payment above the customer’s limit does not go through, and the code stays `pending` until it expires.':
+    '**Os limites de valor** são definidos pelo banco do cliente (por exemplo, à noite). Um pagamento acima do limite do cliente não passa, e o código continua `pending` até expirar.',
+  '**Your fee** is calculated on your price. See your rates in Settings > Pricing.':
+    '**A sua taxa** é calculada sobre o seu preço. Veja suas tarifas em Configurações > Preços.',
+  '**Privacy.** The payer’s name, CPF or CNPJ and e-mail are passed on to process the payment and are not kept. Cash.ew keeps no document number.':
+    '**Privacidade.** O nome, o CPF ou CNPJ e o e-mail de quem paga são repassados para processar o pagamento e não são guardados. A Cash.ew não guarda o número do documento.',
+  '**Withdrawals.** Reais you receive are a BRL balance. A withdrawal is paid in USDT: BRL is converted at the rate Cash.ew has set for it, which is shown before you confirm, and the minimum is in BRL. See [Balance](#balance).':
+    '**Saques.** Os reais que você recebe formam um saldo em BRL. O saque é pago em USDT: o BRL é convertido pela cotação que a Cash.ew definiu para ele, mostrada antes de você confirmar, e o mínimo é em BRL. Veja [Balance](#balance).',
+  'No. They only need a bank app that supports Pix.': 'Não. Só precisam de um app de banco que aceite Pix.',
+  'Where does the customer find the code?': 'Onde o cliente encontra o código?',
+  'On your page, from `pix.copyPaste` (or on the hosted checkout). The customer copies it and pastes it in the “Pix copia e cola” option of their bank app, or scans the QR code.':
+    'Na sua página, a partir de `pix.copyPaste` (ou no checkout hospedado). O cliente copia e cola na opção “Pix copia e cola” do app do banco, ou escaneia o QR code.',
+  '24 hours. `pix.expiresAt` tells you the exact moment.': '24 horas. `pix.expiresAt` mostra o momento exato.',
+  'Can I charge in dollars or euros?': 'Posso cobrar em dólares ou euros?',
+  'Not with Pix. Pix is only in BRL; use cards for USD and EUR.': 'Não com Pix. O Pix é somente em BRL; use cartões para USD e EUR.',
+  'Can I accept cards in BRL?': 'Posso aceitar cartões em BRL?',
+  'No. BRL is paid only with Pix.': 'Não. O BRL é pago somente com Pix.',
+  'Can I refund only part of a Pix payment?': 'Posso estornar só uma parte de um pagamento Pix?',
+  'No. A Pix payment is refunded in full.': 'Não. Um pagamento Pix é estornado por inteiro.',
+  'What is the MED?': 'O que é o MED?',
+  'A way for the customer’s bank to take a Pix payment back. It opens a chargeback you answer in the dashboard.':
+    'Uma forma de o banco do cliente pedir um pagamento Pix de volta. Ele abre um chargeback que você responde no painel.',
+  'No. Pix uses `payment.succeeded` and `payment.refunded`, like cards.':
+    'Não. O Pix usa `payment.succeeded` e `payment.refunded`, como os cartões.',
+  'Payments API': 'API de pagamentos',
+  '"usd", "eur" or "brl". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. "brl" can only be paid with Pix: see [Pix (Brazil)](#pix).':
+    '"usd", "eur" ou "brl". Não diferencia maiúsculas de minúsculas ("USD" e " Eur " funcionam); as respostas sempre usam maiúsculas. Outras moedas são recusadas. "brl" só pode ser pago com Pix: veja [Pix (Brazil)](#pix).',
+  '"card" (the default for USD and EUR), "mbway" or "pix". With "mbway" (EUR only) the customer is asked in their MB WAY app right away: see [MB WAY (Portugal)](#mbway). With "pix" (BRL only) the response carries the Pix code: see [Pix (Brazil)](#pix). Both need `customer`.':
+    '"card" (o padrão para USD e EUR), "mbway" ou "pix". Com "mbway" (somente EUR) o cliente é consultado no app MB WAY na hora: veja [MB WAY (Portugal)](#mbway). Com "pix" (somente BRL) a resposta traz o código Pix: veja [Pix (Brazil)](#pix). Os dois exigem `customer`.',
+  'The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only); `["pix"]` is for BRL. Send either `paymentMethod` or `paymentMethods`.':
+    'As formas que o checkout hospedado oferece: `["card","mbway"]` mostra uma escolha (somente EUR); `["pix"]` é para BRL. Envie `paymentMethod` ou `paymentMethods`.',
+  'The payer of an MB WAY payment (`name`, `phone`, a Portuguese mobile number, and `taxId`, their NIF) or of a Pix payment (`name` and `taxId`, their CPF or CNPJ; optionally `email` and `phone`). Not used for cards.':
+    'Quem paga um pagamento MB WAY (`name`, `phone`, um celular português, e `taxId`, o NIF) ou um pagamento Pix (`name` e `taxId`, o CPF ou CNPJ; opcionalmente `email` e `phone`). Não é usado para cartões.',
+  'with paymentMethod "mbway" or "pix"': 'com paymentMethod "mbway" ou "pix"',
+  'Only on Pix (BRL) links: the Pix charge (`pending`, `paid`, `refund_requested`, `refunded`, `med` or `expired`, with the code to pay while it is pending). `paymentMethods` and `paymentMethod` are present too. See [Pix (Brazil)](#pix).':
+    'Somente em links Pix (BRL): a cobrança Pix (`pending`, `paid`, `refund_requested`, `refunded`, `med` ou `expired`, com o código para pagar enquanto está pendente). `paymentMethods` e `paymentMethod` também aparecem. Veja [Pix (Brazil)](#pix).',
+  'A link waiting for the customer to pay. It is not a payment yet: nothing has been charged.':
+    'Um link esperando o cliente pagar. Ainda não é um pagamento: nada foi cobrado.',
+  'The payment was received: the card was charged, MB WAY was approved or Pix was paid. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.':
+    'O pagamento foi recebido: o cartão foi cobrado, o MB WAY foi aprovado ou o Pix foi pago. Os fundos entram no seu saldo, líquidos da sua taxa: primeiro a porcentagem do valor, depois o valor fixo, na tarifa mostrada em Configurações > Preços. Estornos parciais mantêm este status.',
+  'An amount below `50` (0.50) or a currency other than `usd`, `eur` or `brl`: both answer `400 validation_error` with the field named in `fields`.':
+    'Um valor abaixo de `50` (0.50) ou uma moeda diferente de `usd`, `eur` ou `brl`: os dois respondem `400 validation_error` com o campo indicado em `fields`.',
+  '`usd`, `eur` or `brl` (any case).': '`usd`, `eur` ou `brl` (maiúsculas ou minúsculas).',
+  'Pix payments are refunded in full, and the bank confirms later': 'Pagamentos Pix são estornados por inteiro, e o banco confirma depois',
+  'A Pix payment can only be refunded for its whole amount (send `{}`). The answer is `pending`; the payment becomes `refunded` when the bank confirms. See [Refund a Pix payment](#pix/refunds).':
+    'Um pagamento Pix só pode ser estornado pelo valor total (envie `{}`). A resposta é `pending`; o pagamento vira `refunded` quando o banco confirma. Veja [Refund a Pix payment](#pix/refunds).',
+  'Refund all or part of a succeeded payment (a Pix payment: all of it).':
+    'Estorna todo ou parte de um pagamento aprovado (um pagamento Pix: todo).',
+  'Only `succeeded` payments can be refunded. Partial refunds are allowed for cards: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. A Pix payment is refunded in full only. Processing fees are not returned. The refund `status` is `succeeded` or `pending` (a Pix refund stays `pending` until the bank confirms it).':
+    'Somente pagamentos `succeeded` podem ser estornados. Estornos parciais são permitidos para cartões: você pode estornar várias vezes até devolver o valor total, e então o status do pagamento vira `refunded`. Um pagamento Pix é estornado somente por inteiro. As taxas de processamento não são devolvidas. O `status` do estorno é `succeeded` ou `pending` (um estorno Pix fica `pending` até o banco confirmar).',
+  'Refunding part of a Pix payment: Pix payments are refunded in full only.':
+    'Estornar parte de um pagamento Pix: pagamentos Pix são estornados somente por inteiro.',
+  'Available and pending funds in USD, EUR and BRL.': 'Fundos disponíveis e pendentes em USD, EUR e BRL.',
+  '`"USD"`, `"EUR"` or `"BRL"`.': '`"USD"`, `"EUR"` ou `"BRL"`.',
+  'Pix (Brazil, BRL) runs in a built-in **simulator** with test keys: no bank is involved and no money moves. The CPF you send decides the outcome (paid, expired, MED, unavailable). See the full table of test numbers in [Pix (Brazil)](#pix).':
+    'O Pix (Brasil, BRL) roda em um **simulador** embutido com as chaves de teste: nenhum banco é envolvido e nenhum dinheiro se move. O CPF que você envia define o resultado (pago, expirado, MED, indisponível). Veja a tabela completa de números de teste em [Pix (Brazil)](#pix).',
+  'Also try Pix': 'Experimente também o Pix',
+  'Create a BRL payment with `"paymentMethod": "pix"` and the test CPF `52998224725`, then read it twice: it goes from `pending` to `paid`. See [Test Pix](#pix/test).':
+    'Crie um pagamento em BRL com `"paymentMethod": "pix"` e o CPF de teste `52998224725`, depois leia duas vezes: ele passa de `pending` para `paid`. Veja [Test Pix](#pix/test).',
+  'Pix exists only in BRL: you asked for it with another currency.': 'O Pix existe somente em BRL: você pediu com outra moeda.',
+  'BRL is paid only with Pix: you asked for BRL with another method (a card or MB WAY).':
+    'O BRL é pago somente com Pix: você pediu BRL com outro método (cartão ou MB WAY).',
+  'Pix: the CPF or CNPJ is not valid (wrong length or wrong check digits).':
+    'Pix: o CPF ou CNPJ não é válido (tamanho ou dígitos verificadores errados).',
+  'Pix: the phone is not a Brazilian mobile number with area code.': 'Pix: o telefone não é um celular brasileiro com DDD.',
+  'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API), or a Pix payment that is being refunded or has a chargeback open.':
+    'O pagamento não foi aprovado, já foi estornado por inteiro, o valor excede o que resta estornar, o estorno não pôde ser processado, ou é um pagamento MB WAY (esses não podem ser estornados pela API), ou um pagamento Pix que está sendo estornado ou tem um chargeback aberto.',
+  'MB WAY or Pix is not switched on for live mode on your account yet: ask support. Test mode is not affected.':
+    'O MB WAY ou o Pix ainda não está ativado em produção na sua conta: fale com o suporte. O modo de teste não é afetado.',
+  'Pix could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key).':
+    'Não foi possível acessar o Pix. Nada foi criado; pode tentar de novo (com o mesmo Idempotency-Key).',
+  'MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Pix has the same idea: the **same CPF or CNPJ** can ask for at most **10 codes per hour**, and one payment link for at most 5. Over the limit you get `429 rate_limited`.':
+    'O MB WAY tem mais um limite: o **mesmo telefone** pode ser consultado no máximo **3 vezes por hora**, e um link de pagamento no máximo 5 vezes por hora (para ninguém incomodar o celular de um cliente). O Pix segue a mesma ideia: o **mesmo CPF ou CNPJ** pode pedir no máximo **10 códigos por hora**, e um link de pagamento no máximo 5. Acima do limite você recebe `429 rate_limited`.',
+  'Taking Pix payments?': 'Vai receber pagamentos Pix?',
+  'Pix has to be switched on for your live account (ask support). Until then live Pix requests answer `503 payments_unavailable`. See [Pix (Brazil)](#pix).':
+    'O Pix precisa estar ativado na sua conta de produção (peça ao suporte). Até lá, as requisições Pix em produção respondem `503 payments_unavailable`. Veja [Pix (Brazil)](#pix).',
+  'Amount in BRL (major units)': 'Valor em BRL (unidade principal)',
+  'e.g. 150.00. The customer pays exactly this amount.': 'ex.: 150.00. O cliente paga exatamente este valor.',
+  'Payer name': 'Nome de quem paga',
+  'CPF or CNPJ': 'CPF ou CNPJ',
+  'The payer’s CPF (11 digits) or CNPJ (14 characters), with or without dots and dashes, e.g. 529.982.247-25.':
+    'O CPF (11 dígitos) ou CNPJ (14 caracteres) de quem paga, com ou sem pontos e traços, ex.: 529.982.247-25.',
+  'Payer e-mail': 'E-mail de quem paga',
+  'Needed by Pix. It is sent with the payment and not kept.': 'Necessário para o Pix. É enviado com o pagamento e não é guardado.',
+  'Payer phone': 'Telefone de quem paga',
+  'Optional. A Brazilian mobile number with area code, e.g. (11) 91234-5678.':
+    'Opcional. Um celular brasileiro com DDD, ex.: (11) 91234-5678.',
+  'scans or pastes the Pix code': 'escaneia ou cola o código Pix',
+  'Customer’s bank': 'Banco do cliente',
+  'moves the money by Pix': 'move o dinheiro por Pix',
+  'the code can be paid': 'o código pode ser pago',
+  'money received': 'dinheiro recebido',
+  'a full refund is on its way': 'um estorno total está a caminho',
+  'the money went back': 'o dinheiro voltou',
+  'nobody paid in time, or it was cancelled': 'ninguém pagou a tempo, ou foi cancelado',
+  'the customer’s bank took it back (MED)': 'o banco do cliente pediu de volta (MED)',
+  'Your server creates a payment session in BRL with paymentMethod pix and the payer’s name and CPF or CNPJ, or sends the customer to the hosted checkout. Cash.ew returns the Pix code. The customer scans the QR code or pastes the code in their bank app and pays. Cash.ew confirms the payment, tells your server by webhook, and you can always read the result with GET /v1/payment-sessions/:id.':
+    'Seu servidor cria uma sessão de pagamento em BRL com paymentMethod pix e o nome e o CPF ou CNPJ de quem paga, ou envia o cliente para o checkout hospedado. A Cash.ew devolve o código Pix. O cliente escaneia o QR code ou cola o código no app do banco e paga. A Cash.ew confirma o pagamento, avisa seu servidor por webhook, e você sempre pode ler o resultado com GET /v1/payment-sessions/:id.',
+  'The customer pays in their own bank app, usually within seconds. Cash.ew confirms every Pix payment before it reaches you, so you never have to trust the customer’s browser.':
+    'O cliente paga no próprio app do banco, normalmente em segundos. A Cash.ew confirma cada pagamento Pix antes de ele chegar até você, então você nunca precisa confiar no navegador do cliente.',
+  'A Pix charge starts as pending. When it is paid it becomes paid. A paid charge can be refunded in full: it goes to refund_requested and then to refunded. A pending charge that nobody pays becomes expired. A paid charge can also be taken back by the customer’s bank through the MED, and then it is med.':
+    'Uma cobrança Pix começa como pending. Quando é paga, vira paid. Uma cobrança paga pode ser estornada por inteiro: vai para refund_requested e depois para refunded. Uma cobrança pending que ninguém paga vira expired. Uma cobrança paga também pode ser pedida de volta pelo banco do cliente pelo MED, e então fica med.',
+  'pending and expired never move money. A paid charge is in your balance; a refund takes the amount out once it is confirmed, and a MED takes it out at once (a chargeback opens).':
+    'pending e expired nunca movem dinheiro. Uma cobrança paga está no seu saldo; um estorno tira o valor quando é confirmado, e um MED tira na hora (um chargeback é aberto).',
+  'Enter the payer’s e-mail: Pix needs one.': 'Informe o e-mail de quem paga: o Pix exige um.',
+  'Offers the ways the link allows: the card form, MB WAY for a link in EUR that offers it ([MB WAY](#mbway)), or Pix for a link in BRL, with the QR code and the code to copy ([Pix](#pix)).':
+    'Oferece as formas que o link permite: o formulário de cartão, o MB WAY em um link em EUR que o ofereça ([MB WAY](#mbway)), ou o Pix em um link em BRL, com o QR code e o código para copiar ([Pix](#pix)).',
 };
 export default catalogue;

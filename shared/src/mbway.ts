@@ -115,8 +115,8 @@ export const MbwaySchema = z.object({
 });
 export type MbwayDto = z.infer<typeof MbwaySchema>;
 
-/** Which ways a payment link can be paid. `card` is the default; `mbway` needs EUR. */
-export const OFFERED_METHODS = ['card', 'mbway'] as const;
+/** Which ways a payment link can be paid. `card` is the default; `mbway` needs EUR; `pix` needs BRL and is the only way to be paid in BRL. */
+export const OFFERED_METHODS = ['card', 'mbway', 'pix'] as const;
 export const OfferedMethodSchema = z.enum(OFFERED_METHODS);
 export type OfferedMethod = z.infer<typeof OfferedMethodSchema>;
 

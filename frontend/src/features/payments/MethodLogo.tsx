@@ -61,6 +61,28 @@ const GLYPHS: Record<PaymentMethod, ReactNode> = {
       </text>
     </g>
   ),
+  pix: (
+    <g>
+      <path
+        d="M13 7.4l4.6 4.6-4.6 4.6-4.6-4.6z"
+        fill="none"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        style={{ stroke: 'var(--mlogo-ink, #404040)' }}
+      />
+      <text
+        x="20.5"
+        y="16.2"
+        fontFamily={FONT}
+        fontSize="9.6"
+        fontWeight="700"
+        style={{ fill: 'var(--mlogo-ink, #404040)' }}
+        letterSpacing="-.1"
+      >
+        Pix
+      </text>
+    </g>
+  ),
   sepa_debit: (
     <g>
       <text x="20" y="15.6" textAnchor="middle" fontFamily={FONT} fontSize="8.4" fontWeight="800" fill="#1d3f8e" letterSpacing=".3">

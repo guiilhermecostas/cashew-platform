@@ -20,12 +20,12 @@ export const SESSION_STATUSES = ['open', 'succeeded', 'failed', 'refunded', 'exp
 export const SessionStatusSchema = z.enum(SESSION_STATUSES);
 export type SessionStatus = z.infer<typeof SessionStatusSchema>;
 
-export const PAYMENT_METHODS = ['card', 'apple_pay', 'google_pay', 'sepa_debit', 'ideal', 'bank_transfer', 'mbway'] as const;
+export const PAYMENT_METHODS = ['card', 'apple_pay', 'google_pay', 'sepa_debit', 'ideal', 'bank_transfer', 'mbway', 'pix'] as const;
 export const PaymentMethodSchema = z.enum(PAYMENT_METHODS);
 /**
  * Methods Cash.ew processes today. `PAYMENT_METHODS` stays the full vocabulary so older records (and imports) still read correctly,
- * but new payments, simulated payments and the dashboard's per-method cards only use these. (`mbway` is processed too, but only through the hosted
- * checkout / API in EUR with its own flow (ADR-0022): it is not one of the methods a SIMULATED payment can pick, so it is not listed here.)
+ * but new payments, simulated payments and the dashboard's per-method cards only use these. (`mbway` (EUR, ADR-0022) and `pix` (BRL, ADR-0032) are processed too, but only through the hosted
+ * checkout / API with their own flows: they are not methods a SIMULATED payment can pick, so they are not listed here.)
  */
 export const SUPPORTED_PAYMENT_METHODS = ['card', 'apple_pay', 'google_pay'] as const satisfies readonly (typeof PAYMENT_METHODS)[number][];
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;

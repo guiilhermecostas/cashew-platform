@@ -2,7 +2,7 @@
 
 The Documentation tab and the AI integration kit share ONE source of truth: the typed data in `content/`.
 
-- `content/` is pure data and pure functions (no React): `model.ts` (types), `start.ts` / `sessions.ts` / `operate.ts` / `tools.ts` (sections), `tree.ts` (groups >
+- `content/` is pure data and pure functions (no React): `model.ts` (types), `start.ts` / `sessions.ts` / `operate.ts` / `tools.ts` (sections), `cards.ts` / `mbway.ts` / `pix.ts` (one guide per way to be paid), `choose.ts` ("What do you want to accept?": regions and options, read by `Chooser.tsx`, the search and the AI kit), `tree.ts` (groups >
   topics > sub-sections; `SECTION_SOURCES` + `GROUPS` are the two registration points), `examples.ts` (requests, responses, scripts), `requests.ts` (renders a request as
   cURL / Node.js / Python / PHP / Go), `builders.ts` (the request builder forms), `llm.ts` (Markdown export), `text.ts` (search). See `docs/developer-portal.md`.
 - Text uses a small Markdown subset (`code`, `**bold**`, `[label](#section)`); `Inline.tsx` turns it into React elements. Nothing is ever rendered as HTML.
@@ -10,6 +10,12 @@ The Documentation tab and the AI integration kit share ONE source of truth: the 
   downloadable `cashew-llm.md` and the static files all follow.
 - Every sample uses the placeholder `YOUR_SECRET_KEY`. The builder has no field for a secret and never sends requests: secret keys must never live in a browser.
 - Keep facts in sync with `backend/src/modules/checkout/*` and `docs/api.md` (a test compares the endpoints and error codes of `docs/api.md` with the export).
+
+## Organisation (what to process, then how to call it)
+
+Groups, in order: **Get started** (with the chooser "What do you want to accept?") · **Cards** · **Local payments** (MB WAY · Portugal · EUR, Pix · Brazil · BRL) · **Payments API** · Account · Webhooks · Testing · Results & reliability · Launch · Tools.
+A person picks the method first (chooser, search by name, country, currency, state or error code, or the nav) and lands on its guide; the API reference topics are shared by every method. Topic ids never change (old links keep working).
+A new way to be paid = a guide file in `content/`, one option in `choose.ts`, its examples in `examples.ts`, an entry in `SECTION_SOURCES` and `GROUPS`, then `npm run docs:llm` and the Portuguese texts.
 
 ## Layout (an API reference)
 

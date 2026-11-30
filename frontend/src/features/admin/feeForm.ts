@@ -1,6 +1,6 @@
-import { FEE_LIMITS, MAX_CHARGE, type AdminFeeRuleUpsert, type FeeCurrency, type FeeMethod } from '@cashew/shared';
+import { FEE_LIMITS, MAX_CHARGE, feeRulePairingProblem, type AdminFeeRuleUpsert, type FeeCurrency, type FeeMethod } from '@cashew/shared';
 import { bpsToText, currencyLabel, installmentsLabel, methodLabel, minorToText, rateText } from '../../lib/fees';
-import { msg, t } from '../../i18n';
+import { msg, t, tServer } from '../../i18n';
 import { METHOD_LABEL } from '../payments/meta';
 
 /**
@@ -25,10 +25,12 @@ export const METHOD_CHOICES: Array<{ value: FeeMethod; label: string }> = [
   { value: 'card', label: METHOD_LABEL.card },
   { value: 'apple_pay', label: METHOD_LABEL.apple_pay },
   { value: 'google_pay', label: METHOD_LABEL.google_pay },
+  { value: 'pix', label: METHOD_LABEL.pix },
 ];
 export const CURRENCY_CHOICES: Array<{ value: FeeCurrency; label: string }> = [
   { value: 'USD', label: 'USD' },
   { value: 'EUR', label: 'EUR' },
+  { value: 'BRL', label: 'BRL' },
   { value: '*', label: msg('Any currency') },
 ];
 
@@ -42,7 +44,7 @@ export interface RuleForm {
   /** Fixed amount as typed, in the main unit of the currency: "0.30". */
   fixed: string;
 }
-export type RuleFormErrors = Partial<Record<'installments' | 'percent' | 'fixed', string>>;
+export type RuleFormErrors = Partial<Record<'installments' | 'percent' | 'fixed' | 'currency', string>>;
 
 export const emptyRuleForm = (over: Partial<RuleForm> = {}): RuleForm => ({
   method: '*',
@@ -66,6 +68,8 @@ export function validateRuleForm(f: RuleForm): { errors: RuleFormErrors; value?:
   const installments = /^\d{1,2}$/.test(f.installments.trim()) ? Number(f.installments) : null;
   if (installments === null || installments > FEE_LIMITS.maxInstallments)
     errors.installments = t('Use a whole number from 0 (any) to {max}', { max: String(FEE_LIMITS.maxInstallments) });
+  const pairing = feeRulePairingProblem(f.method, f.currency); // Pix is only charged in BRL, and BRL is only paid with Pix
+  if (pairing) errors.currency = tServer(pairing);
   if (Object.keys(errors).length) return { errors };
   return {
     errors,

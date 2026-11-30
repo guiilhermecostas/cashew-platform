@@ -64,6 +64,7 @@ export function FeeRuleDialog({
   const set = <K extends keyof RuleForm>(k: K, v: RuleForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     if (k === 'percent' || k === 'fixed' || k === 'installments') setErrors((e) => ({ ...e, [k]: undefined }));
+    if (k === 'method' || k === 'currency') setErrors((e) => ({ ...e, currency: undefined }));
   };
 
   return (
@@ -99,6 +100,7 @@ export function FeeRuleDialog({
           options={CURRENCY_CHOICES.map((o) => ({ ...o, label: t(o.label) }))}
           value={form.currency}
           onChange={(e) => set('currency', e.target.value as RuleForm['currency'])}
+          error={errors.currency}
           disabled={editing}
         />
       </div>

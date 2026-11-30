@@ -7,6 +7,7 @@ import { formatDateTime } from '../../lib/format';
 import { AcquirerKeysDialog } from './AcquirerKeysDialog';
 import { AcquirerRemoveDialog } from './AcquirerRemoveDialog';
 import { MbwayAcquirerCard } from './MbwayAcquirerCard';
+import { PixAcquirerCard } from './PixAcquirerCard';
 import { useAcquirer } from './api';
 import { KeyValues } from './components';
 import { useAdminTitle } from './hooks';
@@ -171,6 +172,7 @@ export function AcquirerPage() {
             </Card>
           ))}
           <MbwayAcquirerCard manage={manage} />
+          <PixAcquirerCard manage={manage} />
         </div>
       )}
       {dialog && target && (

@@ -40,7 +40,7 @@ A **rule** is `(scope, method, currency, installments) → (percent, fixed)`.
 
 - **Scope:** one merchant, or the platform (the **defaults**, used for every merchant without a rule of its own).
 - **Method:** `card`, `apple_pay`, `google_pay`, … or `*` (any method).
-- **Currency:** `USD`, `EUR` or `*` (any currency).
+- **Currency:** `USD`, `EUR`, `BRL` or `*` (any currency). Pix exists only in `BRL` and BRL only has Pix, so a Pix rule is `pix / BRL / any`.
 - **Installments:** a number from 1 to 24, or `0` = any number of installments. Every payment today is a single payment (`1`): no installment checkout exists yet. The dimension is supported end to end (rules,
   resolution, the number stored on each payment, the console), so rates per installment count can be set now and apply the moment a payment carries installments.
 
@@ -52,7 +52,7 @@ At most one rule exists per key. When a payment is created the server picks **on
 4. then a rule that names the **currency** beats `*`.
 
 Rules are never added together: the chosen rule's percentage and fixed amount are the rate. If nothing matches (the defaults were removed from the database by hand; the console refuses this) the built-in
-rate is used (**USD 2.9 % + $0.30, EUR 1.5 % + €0.25**) and a warning is logged: a payment is never free by accident.
+rate is used (**USD 2.9 % + $0.30, EUR 1.5 % + €0.25, BRL 1.99 % + R$0.00**: the BRL rate is a placeholder until staff set the real Pix price in Pricing) and a warning is logged: a payment is never free by accident.
 
 Worked example. Platform defaults: `* / USD / any → 2.9 % + $0.30`. Merchant rules: `card / USD / any → 4 % + $0.00` and `card / USD / 3 → 6 % + $0.00`.
 

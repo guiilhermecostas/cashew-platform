@@ -6,6 +6,8 @@ import {
   AdminChargebackPageSchema,
   MbwayAcquirerSaveResultSchema,
   MbwayAcquirerStatusSchema,
+  PixAcquirerSaveResultSchema,
+  PixAcquirerStatusSchema,
   AcquirerStatusSchema,
   AdminAuditPageSchema,
   AdminBlockStateSchema,
@@ -32,6 +34,7 @@ import {
   AdminVerificationPageSchema,
   type AcquirerKeysRequest,
   type MbwayAcquirerKeysRequest,
+  type PixAcquirerKeysRequest,
   type AcquirerProvider,
   type AcquirerRemoveRequest,
   type AdminChargebackDecision,
@@ -266,6 +269,22 @@ export const verifyMbwayCredentials = (body: MbwayAcquirerKeysRequest) =>
   adminPost('/acquirer/mbway/verify', body, { schema: MbwayAcquirerSaveResultSchema, expect401: true });
 export const removeMbwayCredentials = (body: AcquirerRemoveRequest) =>
   api(`${ADMIN_BASE}/acquirer/mbway`, { method: 'DELETE', body, realm: 'admin', expect401: true });
+
+// ── Pix credentials (ADR-0032): one LIVE set; the partner has no test environment ──
+export const PIX_ACQUIRER_KEY = [ADMIN_KEY, 'acquirer', 'pix'] as const;
+export const usePixAcquirer = () =>
+  useQuery({
+    queryKey: PIX_ACQUIRER_KEY,
+    queryFn: ({ signal }) => adminGet('/acquirer/pix', { schema: PixAcquirerStatusSchema, signal }),
+    ...SENSITIVE,
+  });
+export const savePixCredentials = (body: PixAcquirerKeysRequest) =>
+  adminPut('/acquirer/pix', body, { schema: PixAcquirerSaveResultSchema, expect401: true });
+/** Checks the credentials with the partner and saves nothing. */
+export const verifyPixCredentials = (body: PixAcquirerKeysRequest) =>
+  adminPost('/acquirer/pix/verify', body, { schema: PixAcquirerSaveResultSchema, expect401: true });
+export const removePixCredentials = (body: AcquirerRemoveRequest) =>
+  api(`${ADMIN_BASE}/acquirer/pix`, { method: 'DELETE', body, realm: 'admin', expect401: true });
 
 // ── chargebacks (ADR-0029) ──────────────────────────────────────────────────
 export const useChargebacks = (q: Omit<AdminListChargebacksQuery, 'cursor'>) =>

@@ -1,7 +1,7 @@
 import type { AdminListWithdrawalsQuery, AdminWithdrawalDto, Currency, PayoutNetwork, PayoutStatus } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
-import { formatRate } from '@cashew/shared';
+import { formatRate, isConvertedForWithdrawal } from '@cashew/shared';
 import { fullName, keyset, likeContains, OWNER_JOIN, pageBy } from './query.js';
 
 /**
@@ -51,7 +51,7 @@ const toDto = (r: Row): AdminWithdrawalDto => ({
   grossUsd: Number(r.usdt_amount) + Number(r.fee),
   fee: Number(r.fee),
   usdtAmount: Number(r.usdt_amount),
-  exchangeRate: r.currency === 'EUR' ? formatRate(Number(r.fx_rate_ppm)) : null,
+  exchangeRate: isConvertedForWithdrawal(r.currency) ? formatRate(Number(r.fx_rate_ppm)) : null,
   txHash: r.tx_hash,
   failureReason: r.failure_reason,
   createdAt: r.created_at,

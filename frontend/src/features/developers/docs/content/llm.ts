@@ -1,6 +1,21 @@
 import { TEST_CARDS, TEST_CARD_HELP } from '@cashew/shared';
 import { buildSections } from './tree';
-import { FLOW_DESCRIPTION, FLOW_NOTE, FLOW_STEPS, MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './flow';
+import { ACCEPT_OPTIONS, REGIONS } from './choose';
+import {
+  FLOW_DESCRIPTION,
+  FLOW_NOTE,
+  FLOW_STEPS,
+  MBWAY_FLOW_DESCRIPTION,
+  MBWAY_FLOW_NOTE,
+  MBWAY_FLOW_STEPS,
+  PIX_FLOW_DESCRIPTION,
+  PIX_FLOW_NOTE,
+  PIX_FLOW_STEPS,
+  PIX_STATES_DESCRIPTION,
+  PIX_STATES_NOTE,
+  PIX_STATE_BRANCHES,
+  PIX_STATE_STEPS,
+} from './flow';
 import { LANG_LABEL, type Block, type DocSection, type Lang, type Sample } from './model';
 
 export const LLM_FILENAME = 'cashew-llm.md';
@@ -14,11 +29,11 @@ const fence = (lang: string, code: string) => `${FENCE}${lang}\n${code}\n${FENCE
 const jsonOrHttp = (c: string) => (c.trimStart().startsWith('{') ? 'json' : 'http');
 
 /** The brief for the assistant. Kept short: the reference below is what it should rely on. */
-export const MASTER_PROMPT = `You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, and MB WAY in Portugal in EUR)** into the user's application, using ONLY the API reference in this document.
+export const MASTER_PROMPT = `You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, MB WAY in Portugal in EUR, and Pix in Brazil in BRL)** into the user's application, using ONLY the API reference in this document.
 
 Before you write any code, ask the user:
 1. Which programming language and web framework does their server use?
-2. Confirm they will use Cash.ew's **hosted checkout**: their server redirects the customer to \`checkoutUrl\` and Cash.ew collects the card.
+2. Which way their customers pay (cards, MB WAY or Pix: see "What do you want to accept?"), and confirm they will use Cash.ew's **hosted checkout**: their server redirects the customer to \`checkoutUrl\` and Cash.ew collects the payment details.
 3. How do they store orders, so you know where to save the payment session id and mark an order as paid?
 
 Rules you MUST follow:
@@ -26,7 +41,7 @@ Rules you MUST follow:
 2. **The secret key comes from an environment variable** (for example \`CASHEW_SECRET_KEY\`). Never hard-code it, never log it, never commit it, never echo it in errors. Use the placeholder \`YOUR_SECRET_KEY\` in examples and docs.
 3. **Always send an \`Idempotency-Key\`** when creating a payment session (derive it from the order id), so retries never create duplicates.
 4. **Never trust the browser or a redirect for the outcome.** After the customer returns, verify the payment on the server with \`GET /v1/payment-sessions/:id\` and fulfil the order only when \`status\` is \`succeeded\`. Prefer signed webhooks (verify \`Cash.ew-Signature\`: HMAC-SHA256 over \`<t>.<raw body>\` with the endpoint's signing secret, constant-time compare, 5-minute tolerance, dedupe on the event id) and still confirm with the API; or poll (bounded) or check on return.
-5. **Amounts are integers in minor units** (cents): 25.00 is \`2500\`. Never use floats for money. Currencies are \`usd\` or \`eur\` only. The minimum amount is 50.
+5. **Amounts are integers in minor units** (cents): 25.00 is \`2500\`. Never use floats for money. Currencies are \`usd\`, \`eur\` or \`brl\` only: \`brl\` is paid with Pix only, and Pix works only in \`brl\`. The minimum amount is 50.
 6. **Handle every error code** in the reference (switch on \`error.code\`, not on the message). On \`429 rate_limited\` wait for the \`Retry-After\` seconds and retry; retry \`500\`, \`502\` and \`503\` with backoff; never retry \`400\` or \`404\`.
 7. **Use a test key and the test cards first** (test mode moves no real money). Switch to a live key only at the end, by changing the environment variable.
 8. **No card data on the user's servers**: never collect, store or log card numbers, expiry or CVC. Card details are entered only on Cash.ew's hosted checkout.
@@ -88,10 +103,26 @@ function renderBlock(b: Block, base: string): string {
         .map((s, i) => `${i + 1}. **${md(s.title)}**: ${md(s.text)}${s.link ? ` (${s.link.label} in the dashboard)` : ''}`)
         .join('\n');
     case 'flow': {
-      const mb = b.kind === 'mbway';
-      const steps = mb ? MBWAY_FLOW_STEPS : FLOW_STEPS;
-      return `${mb ? 'MB WAY payment flow' : 'Payment flow'}:\n\n${steps.map((s, i) => `${i + 1}. ${s.actor}: ${s.action}`).join('\n')}\n\n${mb ? MBWAY_FLOW_DESCRIPTION : FLOW_DESCRIPTION} ${mb ? MBWAY_FLOW_NOTE : FLOW_NOTE}`;
+      const kind = b.kind ?? 'card';
+      const flow = {
+        card: { title: 'Payment flow', steps: FLOW_STEPS, text: `${FLOW_DESCRIPTION} ${FLOW_NOTE}` },
+        mbway: { title: 'MB WAY payment flow', steps: MBWAY_FLOW_STEPS, text: `${MBWAY_FLOW_DESCRIPTION} ${MBWAY_FLOW_NOTE}` },
+        pix: { title: 'Pix payment flow', steps: PIX_FLOW_STEPS, text: `${PIX_FLOW_DESCRIPTION} ${PIX_FLOW_NOTE}` },
+      }[kind];
+      return `${flow.title}:\n\n${flow.steps.map((s, i) => `${i + 1}. ${s.actor}: ${s.action}`).join('\n')}\n\n${flow.text}`;
     }
+    case 'pixstates':
+      return `The states of a Pix payment:\n\n${PIX_STATE_STEPS.map((s, i) => `${i + 1}. \`${s.actor}\`: ${s.action}`).join('\n')}\n${PIX_STATE_BRANCHES.map((x) => `- \`${x.from}\` → \`${x.to}\`: ${x.action}`).join('\n')}\n\n${PIX_STATES_DESCRIPTION} ${PIX_STATES_NOTE}`;
+    case 'chooser':
+      return REGIONS.map((r) => {
+        const options = ACCEPT_OPTIONS.filter((o) => o.regions.includes(r.id));
+        return `**${r.label}** (${r.detail})\n\n${options
+          .map(
+            (o) =>
+              `- **${o.label}** (\`currency\`: \`${o.currency}\`): ${o.summary} Guide: the "${o.guideTitle}" section below.\n${o.facts.map(([k, v]) => `  - ${k}: ${md(v)}`).join('\n')}`,
+          )
+          .join('\n')}`;
+      }).join('\n\n');
     case 'testcards':
       return `| Card number | Brand | Result |\n| --- | --- | --- |\n${TEST_CARDS.map((c) => `| \`${c.number}\` | ${c.brand} | ${c.outcome} |`).join('\n')}\n\n- Expiry: ${TEST_CARD_HELP.expiry}\n- CVC: ${TEST_CARD_HELP.cvc}\n- ZIP / postal code: ${TEST_CARD_HELP.postalCode}`;
     case 'builder':
@@ -141,7 +172,7 @@ export function buildLlmsIndex(): string {
   return (
     [
       '# Cash.ew',
-      '> Cash.ew is a payments platform for card payments in USD and EUR and MB WAY (Portugal, EUR). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.',
+      '> Cash.ew is a payments platform for card payments in USD and EUR, MB WAY (Portugal, EUR) and Pix (Brazil, BRL). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.',
       'Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Results are delivered by signed webhooks (HMAC-SHA256, `Cash.ew-Signature`); `GET /v1/payment-sessions/:id` is the source of truth and the fallback.',
       '## Docs',
       '- [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.',

@@ -66,8 +66,12 @@ export type Block =
   | { t: 'samples'; caption: string; sample: Sample }
   /** The webhook signature calculator (interactive only: runs in the browser, sends nothing anywhere). */
   | { t: 'sigcalc' }
-  /** The payment flow diagram: the card flow by default, or the MB WAY flow (`kind: 'mbway'`). */
-  | { t: 'flow'; kind?: 'card' | 'mbway' }
+  /** The payment flow diagram: the card flow by default, or the MB WAY flow (`kind: 'mbway'`), or the Pix flow (`kind: 'pix'`). */
+  | { t: 'flow'; kind?: 'card' | 'mbway' | 'pix' }
+  /** The Pix states and how they move (diagram). */
+  | { t: 'pixstates' }
+  /** "What do you want to accept?": pick where the customers are and how they pay, and see the exact request and rules (interactive; the Markdown export prints every option). */
+  | { t: 'chooser' }
   | { t: 'testcards' }
   | { t: 'checklist'; steps: ChecklistStep[] }
   /** Starts a sub-section of the topic: it becomes a heading, an entry of the navigation tree and of "On this page". */

@@ -1,20 +1,23 @@
 # Cash.ew
-> Cash.ew is a payments platform for card payments in USD and EUR and MB WAY (Portugal, EUR). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
+> Cash.ew is a payments platform for card payments in USD and EUR, MB WAY (Portugal, EUR) and Pix (Brazil, BRL). Merchants create payment sessions with a secret API key (`/v1`), send customers to a secure hosted checkout, and read the result from the API.
 Amounts are integers in minor units, secret keys are server-side only, and test mode moves no real money. Results are delivered by signed webhooks (HMAC-SHA256, `Cash.ew-Signature`); `GET /v1/payment-sessions/:id` is the source of truth and the fallback.
 ## Docs
 - [Full integration guide for AI assistants](/llms-full.txt): the master prompt plus the complete API reference, error codes, rate limits, test cards and code examples in one file.
 ## Sections in the full guide
-- Overview: Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+- Overview: Accept card payments in USD and EUR, MB WAY in Portugal (EUR) and Pix in Brazil (BRL), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+- What do you want to accept?: Pick where your customers are and how they pay: you get the exact request, the rules that matter and the guide to follow.
 - First payment in 5 minutes: The shortest path from nothing to a paid test payment, using the dashboard.
 - Authentication: Authenticate server-to-server requests with a secret API key in the Authorization header.
 - Quickstart: Three steps from zero to a paid test payment.
 - Example project: A complete, runnable shop (HTML + JavaScript in the browser, a tiny Node.js server that holds the key) that already uses the payment API.
+- Cards, Apple Pay and Google Pay: Accept Visa and Mastercard cards in US dollars and euros, with Apple Pay and Google Pay on the same checkout. Your server never sees a card number.
+- MB WAY (Portugal): Let your customers in Portugal pay with MB WAY: they approve the payment in the MB WAY app on their phone. No card, no typing numbers.
+- Pix (Brazil): Let your customers in Brazil pay with Pix: they scan a QR code or paste a “copia e cola” code in their bank app and the money arrives in seconds.
 - Create a payment: A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.
 - Retrieve a payment: Read a session’s current status, or page through all of them.
 - Hosted checkout: Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
 - Idempotency & retries: Make creating a session safe to retry.
 - Refunds: Return money for a succeeded payment.
-- MB WAY (Portugal): Let your customers in Portugal pay with MB WAY: they approve the payment in the MB WAY app on their phone. No card, no typing numbers.
 - Balance: Your available and pending funds per currency, for the mode of your key.
 - Webhooks overview: Cash.ew calls your server when something happens, and signs every request so you can prove it came from us.
 - Set up an endpoint: Register a public HTTPS URL, pick the events, and store the signing secret.

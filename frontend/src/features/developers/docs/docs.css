@@ -1143,3 +1143,75 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* "What do you want to accept?" chooser */
+.docs-choose {
+  display: grid;
+  gap: var(--sp-5);
+}
+.docs-choose-step {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.docs-choose-step legend {
+  padding: 0;
+  margin-bottom: var(--sp-3);
+  font-weight: 600;
+}
+.docs-choose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-3);
+}
+.docs-choose-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  cursor: pointer;
+}
+.docs-choose-card:hover {
+  border-color: var(--border-strong);
+}
+.docs-choose-card.is-on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.docs-choose-card:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.docs-choose-card input {
+  margin-top: 3px;
+  accent-color: var(--brand);
+}
+.docs-choose-card > span {
+  display: grid;
+  gap: 2px;
+}
+.docs-choose-result {
+  display: grid;
+  gap: var(--sp-4);
+  justify-items: start;
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  background: var(--surface-2);
+}
+.docs-choose-result > * {
+  max-width: 100%;
+}
+.docs-choose-result .docs-defs,
+.docs-choose-result .docs-req-block {
+  width: 100%;
+}
+/* Pix states diagram */
+.docs-states {
+  margin: 0;
+  padding-left: var(--sp-5);
+}

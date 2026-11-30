@@ -6,6 +6,7 @@ import { isApiError } from '../../lib/api';
 import { money } from '../../lib/format';
 import { fetchCheckoutStatus, failureMessage, useMbwayStart } from './api';
 import { MbwayTestNumbers } from './MbwayTestNumbers';
+import { useSecondsLeft } from './useSecondsLeft';
 import { rich, t } from '../../i18n';
 
 /** `m:ss` for the countdown. */
@@ -13,18 +14,6 @@ export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:$
 
 /** First checks come fast (the customer is looking at their phone), then they space out. The server decides the outcome: nothing is concluded in the browser. */
 const pollEvery = (updates: number): number => (updates < 20 ? 3000 : 6000);
-
-/** Seconds left until an ISO instant (never negative). */
-function useSecondsLeft(iso: string | null, active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active, iso]);
-  return iso ? Math.max(0, Math.ceil((Date.parse(iso) - now) / 1000)) : 0;
-}
 
 /** Amount + VAT = what the customer pays. The same numbers as the server's (`mbwayVat`); the server's answer replaces them once the request is made. */
 function Breakdown({ amount, vat, total, currency }: { amount: number; vat: number; total: number; currency: 'EUR' }) {

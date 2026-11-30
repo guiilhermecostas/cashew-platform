@@ -15,14 +15,29 @@ back/forward work; the heading of the new topic gets focus and the page returns 
 
 | Group                 | Topics                                                                                                                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Get started           | Overview, First payment in 5 minutes, Authentication, Quickstart, Example project                                                                                                          |
-| Payments              | Create a payment, Retrieve a payment, Hosted checkout, Idempotency & retries, Refunds                                                                                                      |
+| Get started           | Overview, **What do you want to accept?**, First payment in 5 minutes, Authentication, Quickstart, Example project                                                                         |
+| Cards                 | Cards, Apple Pay and Google Pay                                                                                                                                                            |
+| Local payments        | MB WAY (Portugal · EUR), **Pix (Brazil · BRL)**                                                                                                                                            |
+| Payments API          | Create a payment, Retrieve a payment, Hosted checkout, Idempotency & retries, Refunds                                                                                                      |
 | Account               | Balance                                                                                                                                                                                    |
 | Webhooks              | Overview, Set up an endpoint, Events, Event object & payloads, Request headers, Verify signatures, Delivery & retries, Handle events safely, Test your endpoint, Troubleshooting, Security |
-| Testing               | Test mode & test cards, Smoke test                                                                                                                                                         |
+| Testing               | Test mode & test cards (and Test MB WAY, Test Pix), Smoke test                                                                                                                             |
 | Results & reliability | Getting the result: webhooks or polling, Errors, Rate limits                                                                                                                               |
 | Launch                | Going live                                                                                                                                                                                 |
 | Tools                 | Use with AI                                                                                                                                                                                |
+
+The groups answer "what do you want to process?" first (**Cards**, **Local payments**) and the API reference second. Every topic id of earlier versions is kept (`mbway`, `create-payment`, `refunds`…),
+so old links still work. The same page serves the dashboard (`/developers?tab=docs`) and the public documentation (`/docs`, no sign-in).
+
+### "What do you want to accept?" (the chooser) and finding a method
+
+The topic `accept` has one interactive block, `{ t: 'chooser' }` (`Chooser.tsx`). The reader picks **where the customers are** (anywhere / Portugal / Brazil) and **how they pay**, and gets the exact request (language
+tabs), the facts that matter (currency, what to send, what the customer gives, test data, states, webhooks, refunds, limits) and a link to the guide. Everything comes from one list, `content/choose.ts`
+(`REGIONS`, `ACCEPT_OPTIONS`), which is also what the search reads and what the AI kit prints (every option, as Markdown): to add a method, add an option there and its guide topic, nothing else
+(`pix.test.ts` checks that each option points at an existing topic under its own title and that its request is accepted by the real request schema).
+
+The search finds a method by its name, country, currency, states and error codes (`pix`, `brl`, `cpf`, `med`, `brazil`, `copia e cola`, `brl_requires_pix`, `portugal`, `nif`, `apple pay`…): it indexes the full text of every
+topic and of the chooser, and the Portuguese the reader sees as well as the English.
 
 ### Adding a topic or a group (one content file + two registration lines)
 

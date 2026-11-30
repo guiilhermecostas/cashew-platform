@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PAYMENT_STATUSES, type AdminPaymentDto, type Mode, type PaymentStatus } from '@cashew/shared';
+import { CURRENCIES, PAYMENT_STATUSES, type AdminPaymentDto, type Currency, type Mode, type PaymentStatus } from '@cashew/shared';
 import { Badge, Input, PageHeader, Segmented, Select, type Column } from '../../components/ui';
 import { formatDateTime, money } from '../../lib/format';
 import { t } from '../../i18n';
@@ -16,7 +16,7 @@ export function PaymentsPage() {
   const { can } = useStaff();
   const [mode, setMode] = useState<Mode>('live');
   const [status, setStatus] = useState<PaymentStatus | ''>('');
-  const [currency, setCurrency] = useState<'USD' | 'EUR' | ''>('');
+  const [currency, setCurrency] = useState<Currency | ''>('');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -114,12 +114,8 @@ export function PaymentsPage() {
             label={t('Currency')}
             hideLabel
             value={currency}
-            onChange={(e) => setCurrency(e.target.value as 'USD' | 'EUR' | '')}
-            options={[
-              { value: '', label: t('All currencies') },
-              { value: 'USD', label: 'USD' },
-              { value: 'EUR', label: 'EUR' },
-            ]}
+            onChange={(e) => setCurrency(e.target.value as Currency | '')}
+            options={[{ value: '', label: t('All currencies') }, ...CURRENCIES.map((c) => ({ value: c, label: c }))]}
           />
           <Input label={t('From')} type="date" value={from} onChange={(e) => setFrom(e.target.value)} max={to || undefined} />
           <Input

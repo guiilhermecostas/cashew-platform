@@ -52,6 +52,7 @@ const EXEMPT_TEXT = new Map<string, string>([]);
 const RETURN_SOURCES: [file: string, fn: string][] = [
   ['backend/src/lib/password.ts', 'passwordProblem'],
   ['shared/src/kyc-countries.ts', 'validateUpload'],
+  ['shared/src/fees.ts', 'feeRulePairingProblem'],
 ];
 /** Names that, passed as the message, carry a text collected somewhere else (a return source above, or a validation message of a shared schema). */
 const COVERED_ELSEWHERE = new Set(['problem', 'phone', 'tax']);

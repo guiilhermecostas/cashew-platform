@@ -4,11 +4,13 @@ import {
   AcquirerProviderSchema,
   AcquirerRemoveRequestSchema,
   MbwayAcquirerKeysRequestSchema,
+  PixAcquirerKeysRequestSchema,
   type AcquirerProvider,
   type Mode,
 } from '@cashew/shared';
 import { Errors, parse } from '../../lib/errors.js';
 import { mbwayStatus, removeMbwayCredentials, saveMbwayCredentials } from '../acquirer/mbway.js';
+import { pixStatus, removePixCredentials, savePixCredentials } from '../acquirer/pix.js';
 import { acquirerStatus, removeCredentials, saveCredentials, type Actor } from '../acquirer/service.js';
 import { guard, staffActor } from './guards.js';
 
@@ -45,6 +47,14 @@ export async function acquirerRoutes(app: FastifyInstance) {
   app.delete('/acquirer/mbway', change, async (req) =>
     removeMbwayCredentials(ctx, actor(req), parse(AcquirerRemoveRequestSchema, req.body)),
   );
+
+  // Pix (ADR-0032): one set of LIVE credentials (the partner has no test environment: test mode is the simulator). Same protections as the card keys.
+  app.get('/acquirer/pix', { preHandler: guard('acquirer:read') }, async () => pixStatus(ctx));
+  app.put('/acquirer/pix', change, async (req) => savePixCredentials(ctx, actor(req), parse(PixAcquirerKeysRequestSchema, req.body)));
+  app.post('/acquirer/pix/verify', change, async (req) =>
+    savePixCredentials(ctx, actor(req), parse(PixAcquirerKeysRequestSchema, req.body), { verifyOnly: true }),
+  );
+  app.delete('/acquirer/pix', change, async (req) => removePixCredentials(ctx, actor(req), parse(AcquirerRemoveRequestSchema, req.body)));
 
   app.put('/acquirer/:provider/:mode', change, async (req) => {
     const { provider, mode } = target(req);

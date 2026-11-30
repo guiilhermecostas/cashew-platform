@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { FX_RATE_SCALE, formatRate, formatWithdrawalAmount, parseRate, quoteWithdrawal } from '@cashew/shared';
+import {
+  CURRENCIES,
+  CURRENCY_META,
+  FALLBACK_FEE_RATES,
+  FX_RATE_SCALE,
+  WITHDRAWAL_MIN_FIELD,
+  WITHDRAWAL_RATE_FIELD,
+  WITHDRAWAL_SYMBOL,
+  formatMoney,
+  formatRate,
+  formatWithdrawalAmount,
+  isConvertedForWithdrawal,
+  parseRate,
+  quoteWithdrawal,
+  withdrawalMinimum,
+  withdrawalRatePpm,
+} from '@cashew/shared';
 
-const terms = { feeUsd: 500, minUsd: 10_000, minEur: 10_000, eurUsdRatePpm: 1_085_000 as number | null };
+const terms = {
+  feeUsd: 500,
+  minUsd: 10_000,
+  minEur: 10_000,
+  minBrl: 10_000,
+  eurUsdRatePpm: 1_085_000 as number | null,
+  brlUsdRatePpm: 180_000 as number | null,
+};
 
 describe('quoteWithdrawal: the fee is deducted from the amount asked for', () => {
   it('US$100.00 asked → US$5.00 fee → 95.00 USDT, and the whole US$100.00 leaves the balance', () => {
@@ -38,6 +61,7 @@ describe('quoteWithdrawal: the fee is deducted from the amount asked for', () =>
     for (const [currency, min] of [
       ['USD', 'minUsd'],
       ['EUR', 'minEur'],
+      ['BRL', 'minBrl'],
     ] as const) {
       expect(quoteWithdrawal({ amount: 9_999, currency, terms }), `${currency} below`).toEqual({
         ok: false,
@@ -70,6 +94,43 @@ describe('quoteWithdrawal: the fee is deducted from the amount asked for', () =>
     expect(quoteWithdrawal({ amount: 10_000, currency: 'USD', terms: { ...terms, eurUsdRatePpm: null } }).ok).toBe(true);
   });
 
+  it('BRL is converted at ITS rate (not the euro one), then the US$ fee comes off', () => {
+    // R$100.00 × 0.18 = US$18.00 − US$5.00 = 13.00 USDT
+    expect(quoteWithdrawal({ amount: 10_000, currency: 'BRL', terms })).toEqual({
+      ok: true,
+      amount: 10_000,
+      currency: 'BRL',
+      grossUsd: 1_800,
+      feeUsd: 500,
+      usdtAmount: 1_300,
+      ratePpm: 180_000,
+    });
+    // the euro rate changing never moves a BRL quote, and the BRL rate never moves a EUR one
+    expect(quoteWithdrawal({ amount: 10_000, currency: 'BRL', terms: { ...terms, eurUsdRatePpm: 2_000_000 } })).toMatchObject({
+      grossUsd: 1_800,
+    });
+    expect(quoteWithdrawal({ amount: 10_000, currency: 'EUR', terms: { ...terms, brlUsdRatePpm: 900_000 } })).toMatchObject({
+      grossUsd: 10_850,
+    });
+  });
+
+  it('BRL never borrows the EUR terms: its own minimum and its own missing rate decide', () => {
+    // the EUR minimum is tiny, the BRL one is not: R$250.00 is below it even though €250.00 would pass
+    const t = { ...terms, minEur: 100, minBrl: 25_000 };
+    expect(quoteWithdrawal({ amount: 24_999, currency: 'BRL', terms: t })).toEqual({ ok: false, reason: 'below_minimum', minimum: 25_000 });
+    expect(quoteWithdrawal({ amount: 24_999, currency: 'EUR', terms: t }).ok).toBe(true);
+    // a euro rate does not make BRL withdrawable
+    expect(quoteWithdrawal({ amount: 10_000, currency: 'BRL', terms: { ...terms, brlUsdRatePpm: null } })).toEqual({
+      ok: false,
+      reason: 'rate_unavailable',
+    });
+    // and the BRL rate does not make EUR withdrawable
+    expect(quoteWithdrawal({ amount: 10_000, currency: 'EUR', terms: { ...terms, eurUsdRatePpm: null } })).toEqual({
+      ok: false,
+      reason: 'rate_unavailable',
+    });
+  });
+
   it('a fee that eats everything is refused; a zero fee sends the whole amount', () => {
     const t = { ...terms, minUsd: 100, minEur: 100 };
     expect(quoteWithdrawal({ amount: 500, currency: 'USD', terms: t })).toEqual({ ok: false, reason: 'fee_exceeds_amount' });
@@ -100,6 +161,38 @@ describe('rates and amounts as text', () => {
   it('writes a withdrawal amount the way the messages do', () => {
     expect(formatWithdrawalAmount(10_000, 'USD')).toBe('US$100.00');
     expect(formatWithdrawalAmount(10_000, 'EUR')).toBe('€100.00');
+    expect(formatWithdrawalAmount(10_000, 'BRL')).toBe('R$100.00');
     expect(formatWithdrawalAmount(123_456_789, 'USD')).toBe('US$1,234,567.89');
+  });
+});
+
+describe('every currency is complete (a new one fails here until nothing is missing)', () => {
+  it.each(CURRENCIES)('%s has its metadata, fallback fee, withdrawal terms and symbol', (currency) => {
+    expect(CURRENCY_META[currency]).toMatchObject({
+      symbol: expect.any(String),
+      name: expect.any(String),
+      decimals: 2,
+      locale: expect.any(String),
+    });
+    expect(FALLBACK_FEE_RATES[currency].percentBps).toBeGreaterThanOrEqual(0);
+    expect(WITHDRAWAL_SYMBOL[currency].length).toBeGreaterThan(0);
+    expect(Object.keys(WITHDRAWAL_MIN_FIELD)).toContain(currency);
+    expect(Object.keys(WITHDRAWAL_RATE_FIELD)).toContain(currency);
+    // the minimum and the rate are read from the field that belongs to THIS currency
+    const probe = { minUsd: 1, minEur: 2, minBrl: 3, eurUsdRatePpm: 11, brlUsdRatePpm: 22 };
+    const expectedMin = { USD: 1, EUR: 2, BRL: 3 }[currency];
+    expect(withdrawalMinimum(probe, currency)).toBe(expectedMin);
+    const expectedRate = { USD: FX_RATE_SCALE, EUR: 11, BRL: 22 }[currency];
+    expect(withdrawalRatePpm(probe, currency)).toBe(expectedRate);
+    expect(isConvertedForWithdrawal(currency)).toBe(currency !== 'USD');
+    // it formats as money in that currency, in English
+    expect(formatMoney(123_456, currency)).toContain('1,234.56');
+  });
+
+  it('two currencies never share a minimum field or a rate field', () => {
+    const mins = Object.values(WITHDRAWAL_MIN_FIELD);
+    expect(new Set(mins).size).toBe(mins.length);
+    const rates = Object.values(WITHDRAWAL_RATE_FIELD).filter((f) => f !== null);
+    expect(new Set(rates).size).toBe(rates.length);
   });
 });

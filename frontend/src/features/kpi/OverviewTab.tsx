@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CURRENCIES, KPI_RANGES, isCurrency, type Currency } from '@cashew/shared';
+import { KPI_RANGES, isCurrency, type Currency } from '@cashew/shared';
 import { Button, Icon, Segmented, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { useMode } from '../../lib/mode';
+import { useOfferedCurrencies } from '../home/useOfferedCurrencies';
 import { useKpi } from './api';
 import { csvFilename, downloadCsv, seriesToCsv } from './csv';
 import { dayLong, daysToRange, detectTimeZone, rangeToDays } from './format';
@@ -65,6 +66,7 @@ export function OverviewTab() {
   const days = rangeToDays(params.get('range'));
   const currencyParam = params.get('currency');
   const currency: Currency = isCurrency(currencyParam) ? currencyParam : 'USD';
+  const currencies = useOfferedCurrencies(currency);
   const tz = useMemo(detectTimeZone, []);
   const q = useKpi(mode, days, currency, tz);
   const r = q.data;
@@ -110,7 +112,7 @@ export function OverviewTab() {
             label={t('Currency')}
             value={currency}
             onChange={(v) => set('currency', v)}
-            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+            options={currencies.map((c) => ({ value: c, label: c }))}
           />
           <Button
             size="sm"

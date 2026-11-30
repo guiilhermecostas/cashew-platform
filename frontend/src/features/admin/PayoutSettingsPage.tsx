@@ -74,6 +74,11 @@ export function PayoutSettingsPage() {
               {t('Set the EUR to USD rate below. Until it is set, merchants with a euro balance can only withdraw USD.')}
             </Banner>
           )}
+          {s.brlUsdRatePpm === null && (
+            <Banner tone="warn" title={t('BRL balances cannot be withdrawn yet')}>
+              {t('Set the BRL to USD rate below. Until it is set, merchants with a real balance can only withdraw USD.')}
+            </Banner>
+          )}
           <Card>
             <CardHeader
               title={t('Fee and minimums')}
@@ -84,6 +89,7 @@ export function PayoutSettingsPage() {
                 {field('fee', t('Fee per withdrawal (USD)'), t('For example 5.00. Deducted from the amount asked for.'))}
                 {field('minUsd', t('Minimum, USD balances'), t('The smallest withdrawal of a USD balance.'))}
                 {field('minEur', t('Minimum, EUR balances'), t('The smallest withdrawal of a EUR balance, before conversion.'))}
+                {field('minBrl', t('Minimum, BRL balances'), t('The smallest withdrawal of a BRL balance, before conversion.'))}
               </div>
             </CardBody>
           </Card>
@@ -94,6 +100,22 @@ export function PayoutSettingsPage() {
             />
             <CardBody>
               {field('rate', t('US dollars per 1 euro'), t('For example 1.0850. Each withdrawal keeps the rate it was made with.'), {
+                inputMode: 'decimal',
+                placeholder: t('Not set'),
+              })}
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader
+              title={t('BRL to USD rate')}
+              subtitle={
+                s.brlUsdRatePpm !== null && s.rateUpdatedAt
+                  ? t('Last set {date}', { date: formatDateTime(s.rateUpdatedAt) })
+                  : t('Not set yet')
+              }
+            />
+            <CardBody>
+              {field('brlRate', t('US dollars per 1 real'), t('For example 0.1800. Each withdrawal keeps the rate it was made with.'), {
                 inputMode: 'decimal',
                 placeholder: t('Not set'),
               })}

@@ -2,7 +2,7 @@
 
 Merchants create **payment sessions** with a secret API key; the customer pays on a **hosted checkout page** that uses Stripe's
 Payment Element; the result reaches Cash.ew through a **signed Stripe webhook**, which books the payment and the ledger.
-Currencies: **USD and EUR** (accepted case-insensitively). Amounts are integers in minor units, from 50 to 99,999,999.
+Currencies: **USD and EUR** for cards and MB WAY, and **BRL** for Pix only (accepted case-insensitively). Amounts are integers in minor units, from 50 to 99,999,999.
 
 > **Card data never touches Cash.ew.** The card number, expiry and CVC are typed into Stripe's iframe and go from the browser to
 > Stripe. Our API has no card fields, stores no card data and logs none. We keep the PaymentIntent id (`pi_…`), the card network
@@ -141,7 +141,7 @@ retry. The PaymentIntent itself is created with an idempotency key derived from 
 | What                      | Limit                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------ |
 | Amount                    | 50 – 99,999,999 minor units, integers only                                                 |
-| Currencies                | USD, EUR                                                                                   |
+| Currencies                | USD, EUR (cards, MB WAY); BRL (Pix only)                                                   |
 | Metadata                  | ≤ 10 keys; key ≤ 40 chars `[A-Za-z0-9_.-]`; value ≤ 200 chars. Sent to Stripe as `m_<key>` |
 | Description / `returnUrl` | ≤ 200 / ≤ 2048 chars; `returnUrl` must be `https` (`http://localhost` allowed)             |
 | Session lifetime          | 24 h, then `expired`                                                                       |
@@ -211,6 +211,14 @@ session stays `open` meanwhile (never a pending payment). VAT of 23% is added on
 `vatAmount` and `customerTotal`. Test mode is a built-in simulator (phone numbers `910000001`…`910000005` give each outcome); live needs credentials in the console and never falls back to the simulator.
 MB WAY payments cannot be refunded through the API.
 
+## Pix (Brazil, BRL)
+
+A link in BRL is paid with Pix ([`pix.md`](pix.md), [ADR-0032](adr/0032-pix-brl.md)): `paymentMethod: "pix"` with a `customer` (name, CPF or CNPJ) and an e-mail, or `paymentMethods: ["pix"]` (or only
+`currency: "brl"`) and the hosted page asks. Pix is the only way to be paid in BRL and BRL is the only currency Pix has. The customer pays a QR code or a "copia e cola" code in their bank app; the session
+stays `open` meanwhile (a `pending` charge is never a payment: it is shown in the dashboard's Pix list and counted nowhere). No tax is added: the customer pays `amount`, the merchant is credited `amount`,
+the fee is calculated on `amount`. Test mode is a built-in simulator (CPFs give each outcome); live needs credentials in the console and never falls back to the simulator. A paid Pix payment can be refunded
+through the API **in full only**, and the bank confirms it later (`refund_requested` → `refunded`); a MED opens a chargeback. BRL balances are withdrawable like EUR (staff set the BRL minimum and rate).
+
 ## Finding payments (dashboard search and filters)
 
 The Payments page has a filter bar above the table. Everything is done by `GET /api/payments` (contract in [`docs/api.md`](api.md#searching-and-filtering-payments-get-apipayments)); the dashboard keeps the state in the URL:
@@ -237,7 +245,7 @@ A **withdrawal** moves money from the available balance to a **wallet** the merc
 Statuses (the API still calls the object a _payout_): `pending` -> `in_transit` -> `paid` (with the transaction hash) or `failed`, plus `canceled`. They are payout statuses only: a **payment**
 is never "pending" (see "Sessions vs payments"). `failed` and `canceled` give the whole amount, fee included, back to the balance.
 
-**Amounts.** Everything is an integer in minor units (cents). A USD balance converts 1:1 (1 USD = 1 USDT); a EUR balance converts at the EUR→USD rate staff set in the admin panel
+**Amounts.** Everything is an integer in minor units (cents). A USD balance converts 1:1 (1 USD = 1 USDT); a EUR balance converts at the EUR→USD rate and a BRL balance at the BRL→USD rate staff set in the admin panel
 (never guessed: with no rate set, a EUR withdrawal is refused with `fx_rate_unavailable`). A flat fee in US dollars is **deducted** from the amount: withdrawing US$100.00 with the default
 US$5.00 fee takes US$100.00 from the balance and sends **95.00 USDT**. The arithmetic lives in one pure function, `quoteWithdrawal` (`shared/src/payouts.ts`), used by the API, the dashboard preview and the
 staff console, so they cannot disagree. The fee and the rate are **frozen on the withdrawal** when it is requested; changing them later affects only new withdrawals.
@@ -247,6 +255,7 @@ staff console, so they cannot disagree. The fee and the rate are **frozen on the
 | Fee                | US$5.00 per withdrawal              | Admin > Payout settings (platform) and Merchant > Payout terms (per merchant) |
 | Minimum            | US$100.00 / €100.00                 | Admin > Payout settings, one setting per currency (`min_usd`, `min_eur`)      |
 | EUR→USD rate       | not set                             | Admin > Payout settings                                                       |
+| BRL→USD rate       | not set (BRL minimum R$100.00)      | Admin > Payout settings                                                       |
 | Per withdrawal     | US$50,000.00                        | platform; a merchant can have its own                                         |
 | Rolling 24 hours   | US$100,000.00 (pending ones count)  | platform; a merchant can have its own                                         |
 | Wallet cooling-off | 24 h after the wallet is approved   | platform (`wallet_cooloff_hours`, 0 = off)                                    |

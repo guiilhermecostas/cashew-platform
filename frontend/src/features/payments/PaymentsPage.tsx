@@ -14,9 +14,11 @@ import { ExportDialog } from './ExportDialog';
 import { FILTER_PARAMS, hasActiveFilters, readFilters, resultsSummary, writeFilters } from './filters';
 import { Highlight } from './highlight';
 import { StatusBadge } from './meta';
+import { PixStatusBadge } from './pixMeta';
 import { MethodCell } from './MethodLogo';
 import { PaymentDrawer } from './PaymentDrawer';
 import { PaymentFilterBar, type FilterPatch } from './PaymentFilterBar';
+import { PixChargesView } from './PixChargesView';
 import './payments.css';
 
 /**
@@ -46,7 +48,9 @@ export function PaymentsPage() {
   }, [params, setParams]);
 
   const [exporting, setExporting] = useState(false);
-  const list = usePaymentsList(mode, filters);
+  // `method=pix` is the list of Pix charges (all their states, ADR-0032): the payments query is not made then.
+  const pixView = filters.method === 'pix';
+  const list = usePaymentsList(mode, filters, !pixView);
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.data) ?? [], [list.data]);
   const filtered = hasActiveFilters(filters);
   const firstPage = list.data?.pages[0];
@@ -93,7 +97,19 @@ export function PaymentsPage() {
         </button>
       ),
     },
-    { key: 'status', header: t('Status'), cell: (p) => <StatusBadge status={p.status} /> },
+    {
+      key: 'status',
+      header: t('Status'),
+      cell: (p) =>
+        p.method === 'pix' && (p.pixStatus === 'med' || p.pixStatus === 'refund_requested') ? (
+          <div className="cell-stack">
+            <StatusBadge status={p.status} />
+            <PixStatusBadge status={p.pixStatus} />
+          </div>
+        ) : (
+          <StatusBadge status={p.status} />
+        ),
+    },
     { key: 'method', header: t('Method'), cell: (p) => <MethodCell method={p.method} brand={p.cardBrand} /> },
     {
       key: 'customer',
@@ -177,7 +193,7 @@ export function PaymentsPage() {
           <>
             <Button
               leftIcon={<Icon name="arrow" style={{ transform: 'rotate(90deg)' }} />}
-              disabled={rows.length === 0}
+              disabled={pixView || rows.length === 0}
               onClick={() => setExporting(true)}
             >
               {t('Export CSV')}
@@ -194,7 +210,16 @@ export function PaymentsPage() {
       <div className="stack">
         <PaymentFilterBar filters={filters} onChange={changeFilters} onClear={clearFilters} />
 
-        {list.isError && rows.length === 0 ? (
+        {pixView ? (
+          <PixChargesView
+            mode={mode}
+            filters={filters}
+            onOpenPayment={(id) => setParam('payment', id, true)}
+            // "Clear filters" inside the Pix list keeps you in it: only what narrowed the list goes
+            onClear={() => changeFilters({ q: undefined, pixStatus: undefined, from: undefined, to: undefined })}
+            onCreate={mayCreate ? () => setCreating(true) : undefined}
+          />
+        ) : list.isError && rows.length === 0 ? (
           <ErrorState
             error={list.error}
             onRetry={() => void list.refetch()}
@@ -251,7 +276,9 @@ export function PaymentsPage() {
       </div>
 
       <PaymentDrawer paymentId={selectedId} preview={rows.find((p) => p.id === selectedId)} onClose={() => setParam('payment', '')} />
-      {mayCreate && <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency ?? 'USD'} />}
+      {mayCreate && (
+        <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={pixView ? 'BRL' : (currency ?? 'USD')} />
+      )}
       <ExportDialog
         open={exporting}
         onClose={() => setExporting(false)}

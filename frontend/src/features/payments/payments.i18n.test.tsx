@@ -94,6 +94,7 @@ describe('Payments in Portuguese', () => {
       'Todas as moedas',
       'USD',
       'EUR',
+      'BRL',
     ]);
     const methods = [...within(form).getByRole('combobox', { name: 'Forma de pagamento' }).querySelectorAll('option')].map(
       (o) => o.textContent,

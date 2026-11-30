@@ -5,7 +5,7 @@ export const startSections = (base: string): DocSection[] => [
   {
     id: 'overview',
     title: 'Overview',
-    lead: 'Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.',
+    lead: 'Accept card payments in USD and EUR, MB WAY in Portugal (EUR) and Pix in Brazil (BRL), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.',
     blocks: [
       { t: 'flow' },
       {
@@ -13,10 +13,10 @@ export const startSections = (base: string): DocSection[] => [
         items: [
           ['Base URL', `\`${base}\``],
           ['Format', 'JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).'],
-          ['Currencies', '`usd` and `eur` (any letter case). Responses use upper case.'],
+          ['Currencies', '`usd`, `eur` and `brl` (any letter case). Responses use upper case. BRL is paid with Pix only.'],
           [
             'Ways to pay',
-            '**Cards** in USD and EUR, and **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app): see [MB WAY (Portugal)](#mbway).',
+            '**Cards** in USD and EUR ([Cards](#cards)), **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app: [MB WAY](#mbway)) and **Pix** in Brazil (BRL only, the customer pays in their bank app: [Pix](#pix)). Not sure which one you need? Use [What do you want to accept?](#accept).',
           ],
           [
             'Modes',

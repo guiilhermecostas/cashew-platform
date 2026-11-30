@@ -404,6 +404,7 @@ describe('listing and balance', () => {
       balances: [
         { currency: 'USD', available: 0, pending: 0 },
         { currency: 'EUR', available: 0, pending: 0 },
+        { currency: 'BRL', available: 0, pending: 0 },
       ],
       settlementDays: 2,
     });
@@ -526,6 +527,7 @@ describe('hosted checkout (public)', () => {
       failureCode: null,
       returnUrl: null,
       mbway: null,
+      pix: null,
     });
     expect((await m.api.get(`/v1/payment-sessions/${s.id}`)).body).toMatchObject({ status: 'succeeded' });
     expect((await confirm(s.id, 'success')).status).toBe(409); // cannot be paid twice

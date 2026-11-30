@@ -54,8 +54,47 @@ describe('platform defaults', () => {
       updatedBy: 'System',
     });
     expect(byCurrency.EUR).toMatchObject({ accountId: null, method: '*', installments: 0, percentBps: 150, fixedAmount: 25 });
-    expect(r.body.schedule).toHaveLength(7); // 2 currencies × card, Apple Pay, Google Pay + MB WAY (EUR)
-    for (const row of r.body.schedule) expect(row).toMatchObject({ installments: 1, source: 'default' });
+    expect(r.body.schedule).toHaveLength(8); // 2 currencies × card, Apple Pay, Google Pay + MB WAY (EUR) + Pix (BRL)
+    for (const row of r.body.schedule.filter((x: { currency: string }) => x.currency !== 'BRL'))
+      expect(row).toMatchObject({ installments: 1, source: 'default' });
+    // BRL has no platform rule until staff set one: Pix shows the built-in price, flagged as such
+    expect(r.body.schedule.filter((x: { currency: string }) => x.currency === 'BRL')).toEqual([
+      { method: 'pix', currency: 'BRL', installments: 1, percentBps: 199, fixedAmount: 0, source: 'fallback', ruleId: null },
+    ]);
+  });
+
+  it('Pix and BRL belong together: a rule (or a preview) that pairs them any other way is refused, one that fits is saved', async () => {
+    const { c } = await staffClient(t, 'admin');
+    for (const bad of [
+      rule(null, { method: 'pix', currency: 'USD' }),
+      rule(null, { method: 'pix', currency: 'EUR' }),
+      rule(null, { method: 'card', currency: 'BRL' }),
+      rule(null, { method: 'apple_pay', currency: 'BRL' }),
+    ]) {
+      const r = await put(c, bad);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(r.body.error.fields.currency).toMatch(/^(Pix is only charged in BRL|BRL payments are only made with Pix)$/);
+    }
+    for (const q of ['method=pix&currency=USD', 'method=card&currency=BRL'])
+      expect((await c.get(`/api/admin/fees/preview?${q}&amount=10000`)).status, q).toBe(400);
+    expect((await c.get('/api/admin/fees/preview?method=pix&currency=BRL&amount=10000')).body).toMatchObject({
+      fee: 199,
+      net: 9_801,
+      source: 'fallback',
+    });
+    // a wildcard on the other side is fine, and a real Pix price replaces the built-in one for payments created afterwards
+    const ok = await put(c, rule(null, { method: 'pix', currency: 'BRL', percentBps: 99, fixedAmount: 0 }));
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await c.get('/api/admin/fees/preview?method=pix&currency=BRL&amount=10000')).body).toMatchObject({
+      fee: 99,
+      source: 'default',
+    });
+    expect((await put(c, rule(null, { method: 'pix', currency: '*', percentBps: 120, fixedAmount: 0 }))).status).toBe(200);
+    // leave the platform as it was for the tests that follow
+    for (const row of await t.db.all<{ id: string }>(
+      "SELECT id FROM fee_rules WHERE account_id IS NULL AND (currency = 'BRL' OR method = 'pix')",
+    ))
+      expect((await c.del(`/api/admin/fees/rules/${row.id}`)).status).toBe(200);
   });
 
   it('can be edited (and the change is audited with before and after) but the per-currency catch-alls cannot be deleted', async () => {
@@ -103,7 +142,8 @@ describe("a merchant's own rules", () => {
     const start = await c.get(`/api/admin/merchants/${m.accountId}/fees`);
     expect(start.status).toBe(200);
     expect(start.body).toMatchObject({ accountId: m.accountId, rules: [] });
-    for (const row of start.body.schedule) expect(row.source).toBe('default');
+    // BRL (Pix) has no platform rule until staff set one: it shows the built-in price; every other row is a platform default
+    for (const row of start.body.schedule) expect(row.source).toBe(row.currency === 'BRL' ? 'fallback' : 'default');
 
     const set = await put(c, rule(m.accountId));
     expect(set.status).toBe(200);
@@ -121,6 +161,7 @@ describe("a merchant's own rules", () => {
     expect(after.rules).toHaveLength(1);
     for (const row of after.schedule) {
       if (row.currency === 'USD') expect(row).toMatchObject({ percentBps: 500, fixedAmount: 100, source: 'merchant', ruleId: set.body.id });
+      else if (row.currency === 'BRL') expect(row).toMatchObject({ method: 'pix', percentBps: 199, fixedAmount: 0, source: 'fallback' });
       else expect(row).toMatchObject({ percentBps: 150, fixedAmount: 25, source: 'default' });
     }
     const ev = await audit('admin.fees.rule_set', m.accountId);

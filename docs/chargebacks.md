@@ -38,6 +38,9 @@ Permissions: `chargebacks:read` (look) and `chargebacks:manage` (act; needs the 
 
 - **Webhook**: subscribe the card provider's endpoint to `charge.dispute.created` and `charge.dispute.closed` (the Acquirer tab shows the URL). Provider disputes are deduplicated by event id and by the provider's dispute id.
 - **MB WAY**: the partner's reversals are not read after payment; register them by hand.
+- **Pix (the MED)**: when the Pix partner reports that the customer's bank took a payment back (dispute, chargeback request or chargeback), a chargeback of source `provider` is opened **by itself** (reason `fraudulent`,
+  the whole payment), debited at once, and the Pix state becomes `med` ([pix.md](pix.md), [ADR-0032](adr/0032-pix-brl.md)). The merchant answers it like any other; staff record the decision. One chargeback per payment: a
+  second report of the same MED changes nothing. A refund in progress is not affected; a payment with an open chargeback cannot be refunded.
 - **Audit**: `chargeback.opened | responded | response_updated | won | lost` (merchant side) and `admin.chargeback.won | lost | note` (staff). The audit never contains the text anyone wrote.
 - **Not included yet**: evidence files, the dispute fee, webhook events to merchants, automatic handling of a missed deadline.
 

@@ -16,6 +16,8 @@ export * from './payments.js';
 export * from './developers.js';
 export * from './checkout.js';
 export * from './mbway.js';
+export * from './pix.js';
+export * from './pix-test.js';
 export * from './legal.js';
 export * from './kpi.js';
 export * from './kpi-analysis.js';

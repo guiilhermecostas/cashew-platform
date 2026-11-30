@@ -205,13 +205,13 @@ describe('ledger, balances, refunds', () => {
 });
 
 describe('overview', () => {
-  it('returns both currencies, a zero-filled daily series and the 8 most recent payments', async () => {
+  it('returns every currency, a zero-filled daily series and the 8 most recent payments', async () => {
     const { c } = await signedUp(t);
     for (let i = 0; i < 10; i++) await pay(c, 10_000 + i, 'USD');
     await pay(c, 5_000, 'USD', { outcome: 'failed' });
     const o = (await c.get('/api/overview?days=7')).body;
     expect(o).toMatchObject({ mode: 'test', days: 7 });
-    expect(o.currencies.map((x: { currency: string }) => x.currency)).toEqual(['USD', 'EUR']);
+    expect(o.currencies.map((x: { currency: string }) => x.currency)).toEqual(['USD', 'EUR', 'BRL']);
     const usd = o.currencies[0],
       eur = o.currencies[1];
     expect(usd.series).toHaveLength(7);
@@ -224,6 +224,7 @@ describe('overview', () => {
     expect(usd.successRate).toBeCloseTo(10 / 11, 3);
     expect(eur).toMatchObject({ gross: 0, succeededCount: 0, successRate: 0 });
     expect(eur.series).toHaveLength(7);
+    expect(o.currencies[2]).toMatchObject({ currency: 'BRL', gross: 0, succeededCount: 0, failedCount: 0 }); // there for everyone; the dashboard shows it only to accounts that use it
     expect(o.recent).toHaveLength(8);
     expect((await c.get('/api/overview?days=90')).body.currencies[0].series).toHaveLength(90);
     expect((await c.get('/api/overview?days=13')).status).toBe(400);
@@ -374,7 +375,7 @@ describe('live mode gate', () => {
     expect((await u.c.get('/api/payments?mode=live')).body.data).toEqual([]);
     expect(
       (await u.c.get('/api/balances?mode=live')).body.balances.map((b: { available: number; pending: number }) => b.available + b.pending),
-    ).toEqual([0, 0]);
+    ).toEqual([0, 0, 0]); // USD, EUR, BRL
   });
 });
 

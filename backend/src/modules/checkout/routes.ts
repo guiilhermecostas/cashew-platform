@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   DashboardCreateSessionRequestSchema,
   MbwayStartRequestSchema,
+  PixStartRequestSchema,
   SandboxConfirmRequestSchema,
   type CheckoutStatusSchema,
 } from '@cashew/shared';
@@ -10,8 +11,10 @@ import { AppError, Errors, parse } from '../../lib/errors.js';
 import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
 import { assertModeAllowed } from '../payments/payments.js';
 import { mbwayDtoOf, methodsOf } from './mbway-dto.js';
-import { parseWithMbwayCodes } from './mbway-parse.js';
+import { parseWithMbwayCodes, parseWithPixCodes } from './mbway-parse.js';
 import { startMbway } from './mbway.js';
+import { pixCheckoutDtoOf } from './pix-dto.js';
+import { startPix } from './pix.js';
 import {
   PAYMENT_ID_RE,
   confirmSandbox,
@@ -63,7 +66,13 @@ export async function checkoutRoutes(app: FastifyInstance) {
   // Polled by the checkout page after the customer paid; a little looser than the rest.
   app.get('/checkout/:id/status', { config: lim(120, '1 minute') }, async (req): Promise<z.infer<typeof CheckoutStatusSchema>> => {
     const row = await load(req);
-    return { status: sessionStatusOf(row), failureCode: row.failure_code, returnUrl: row.return_url, mbway: mbwayDtoOf(row) };
+    return {
+      status: sessionStatusOf(row),
+      failureCode: row.failure_code,
+      returnUrl: row.return_url,
+      mbway: mbwayDtoOf(row),
+      pix: pixCheckoutDtoOf(row),
+    };
   });
 
   // The customer starts the MB WAY payment from the hosted page: name, phone and NIF. Not cookie-authenticated, so Origin is checked but no CSRF token.
@@ -82,6 +91,26 @@ export async function checkoutRoutes(app: FastifyInstance) {
       failureCode: after.failure_code,
       returnUrl: after.return_url,
       mbway: mbwayDtoOf(after),
+    };
+    return out;
+  });
+
+  // The customer asks for the Pix code from the hosted page: name, CPF or CNPJ, and an e-mail unless the link already has one. Not cookie-authenticated, so Origin
+  // is checked but no CSRF token. Tight limits (per IP here; per link and per document inside startPix).
+  app.post('/checkout/:id/pix', { config: { csrf: 'origin-only', ...lim(10, '1 minute') } }, async (req) => {
+    const customer = parseWithPixCodes(PixStartRequestSchema, req.body);
+    const row = await load(req);
+    if (!methodsOf(row.payment_methods).includes('pix')) throw Errors.notFound('Payment not found.');
+    await startPix(ctx, row, customer, {
+      via: 'checkout',
+      actor: { accountId: row.account_id, ip: req.ip, userAgent: (req.headers['user-agent'] as string | undefined) ?? null },
+    });
+    const after = (await loadSession(ctx, row.id))!;
+    const out: z.infer<typeof CheckoutStatusSchema> = {
+      status: sessionStatusOf(after),
+      failureCode: after.failure_code,
+      returnUrl: after.return_url,
+      pix: pixCheckoutDtoOf(after),
     };
     return out;
   });

@@ -1,10 +1,12 @@
 /** Supported settlement currencies. Amounts are ALWAYS integers in minor units (cents). */
-export const CURRENCIES = ['USD', 'EUR'] as const;
+export const CURRENCIES = ['USD', 'EUR', 'BRL'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
 export const CURRENCY_META: Record<Currency, { symbol: string; name: string; decimals: 2; locale: string }> = {
   USD: { symbol: '$', name: 'US Dollar', decimals: 2, locale: 'en-US' },
   EUR: { symbol: '€', name: 'Euro', decimals: 2, locale: 'en-IE' },
+  // English-speaking readers get the English number style (R$1,234.56); the app's own `money()` uses Brazilian conventions (R$ 1.234,56) when the screen is in Portuguese.
+  BRL: { symbol: 'R$', name: 'Brazilian Real', decimals: 2, locale: 'en-US' },
 };
 
 export const isCurrency = (v: unknown): v is Currency => typeof v === 'string' && (CURRENCIES as readonly string[]).includes(v);

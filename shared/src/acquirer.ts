@@ -196,3 +196,60 @@ export const MbwayAcquirerSaveResultSchema = z.object({
   saved: z.boolean(),
 });
 export type MbwayAcquirerSaveResultDto = z.infer<typeof MbwayAcquirerSaveResultSchema>;
+
+// ── Pix credentials (ADR-0032) ───────────────────────────────────────────────
+/**
+ * Pix (Brazil, BRL) is paid through a payment partner that has NO test environment: test mode is Cash.ew's built-in simulator, and only LIVE credentials exist.
+ * They are entered here, checked with the partner, stored encrypted and read from the database (never from the environment). The provider key is the neutral
+ * `pix`: the partner's name is not written anywhere in the platform. Staff-only.
+ * Two values: the platform credential (`Authorization` header) and the store code (`Store-Code` header). Nothing is registered at the partner for webhooks:
+ * the address that reports a charge is generated per charge.
+ */
+export const PIX_ACQUIRER_PROVIDER = 'pix';
+export const PIX_ACQUIRER_LABEL = 'Pix · Brazil';
+
+/** Printable ASCII only (it travels in an HTTP header), no more than one inner space (a scheme word and a token), 8 to 300 characters. */
+const PIX_CREDENTIAL = /^[\x21-\x7e]+(?: [\x21-\x7e]+)?$/;
+/** What is wrong with Pix credentials, per field (empty = well formed). Messages never contain the value. */
+export function pixKeyProblems(k: { authorization: string; storeCode: string }): Record<string, string> {
+  const out: Record<string, string> = {};
+  const check = (field: string, value: string, what: string) => {
+    if (!value) out[field] = `Enter the ${what}`;
+    else if (value.length < 8 || value.length > 300 || !PIX_CREDENTIAL.test(value))
+      out[field] = `Not a valid ${what} (8 to 300 visible characters, no line breaks)`;
+    else if (looksLikePlaceholderKey(value)) out[field] = `This looks like a placeholder, not a real ${what}`;
+  };
+  check('authorization', k.authorization, 'authorization key');
+  check('storeCode', k.storeCode, 'store code');
+  if (!out.authorization && !out.storeCode && k.authorization === k.storeCode)
+    out.storeCode = 'The store code must differ from the authorization key';
+  return out;
+}
+
+export const PixAcquirerStatusSchema = z.object({
+  source: z.enum(['admin', 'none']),
+  configured: z.boolean(),
+  /** `unreadable` = stored but cannot be decrypted (the encryption key changed): live Pix is refused until the credentials are entered again. */
+  state: z.enum(['ok', 'unreadable']),
+  authorizationHint: z.string().nullable(),
+  storeCodeHint: z.string().nullable(),
+  verifiedAt: IsoDate.nullable(),
+  updatedAt: IsoDate.nullable(),
+  updatedBy: z.string().nullable(),
+});
+export type PixAcquirerStatusDto = z.infer<typeof PixAcquirerStatusSchema>;
+
+/** `PUT /api/admin/acquirer/pix` and `POST …/verify`: both values, a fresh authenticator code, and the word LIVE. */
+export const PixAcquirerKeysRequestSchema = z
+  .object({ authorization: keyText, storeCode: keyText, totpCode: totpCodeSchema, confirm: confirmation })
+  .strict();
+export type PixAcquirerKeysRequest = z.infer<typeof PixAcquirerKeysRequestSchema>;
+/** `DELETE /api/admin/acquirer/pix`. */
+export const PixAcquirerRemoveRequestSchema = AcquirerRemoveRequestSchema;
+
+export const PixAcquirerSaveResultSchema = z.object({
+  status: PixAcquirerStatusSchema,
+  /** `false` for a verify-only call: nothing was saved. */
+  saved: z.boolean(),
+});
+export type PixAcquirerSaveResultDto = z.infer<typeof PixAcquirerSaveResultSchema>;

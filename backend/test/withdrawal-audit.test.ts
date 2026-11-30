@@ -992,7 +992,7 @@ describe('D. parallel requests and TOCTOU between the gates and the debit', () =
 // E. the maths
 // ═══════════════════════════════════════════════════════════════════════════
 describe('E. amounts, fees, rates, limits', () => {
-  const terms = { feeUsd: 500, minUsd: 10_000, minEur: 10_000, eurUsdRatePpm: 1_085_000 };
+  const terms = { feeUsd: 500, minUsd: 10_000, minEur: 10_000, minBrl: 10_000, eurUsdRatePpm: 1_085_000, brlUsdRatePpm: 180_000 };
 
   it('E1 quoteWithdrawal: integers only, half-cents round up and never in the merchant’s favour by more than half a cent, no overflow at the largest amount and rate', () => {
     // exhaustive-ish: the result is always within half a cent of the exact product

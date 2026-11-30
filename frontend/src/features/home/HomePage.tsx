@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CURRENCIES, type Currency, type OverviewCurrencyDto, type OverviewDto } from '@cashew/shared';
+import { type Currency, type OverviewCurrencyDto, type OverviewDto } from '@cashew/shared';
 import { ChartLegend, LineChart, Sparkline } from '../../components/charts';
 import { Button, Card, EmptyState, Icon, Menu, MenuItem, Segmented, Skeleton } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
@@ -9,14 +9,17 @@ import { useDocumentTitle } from '../../lib/hooks';
 import { useAccess } from '../../lib/access';
 import { useMode } from '../../lib/mode';
 import { useAuthedSession } from '../../lib/session';
+import { currenciesInUse, offeredCurrencies } from '../../lib/currencies';
 import { useBalances } from '../balances/api';
 import { useRetained } from '../balances/reserves';
-import { CreatePaymentDialog } from '../payments/CreatePaymentDialog';
 import { METHOD_LABEL, StatusBadge } from '../payments/meta';
 import { MethodLogo, methodName } from '../payments/MethodLogo';
 import { useOverview, type Days } from './api';
 import { countLabel, defaultCurrency, isOverviewEmpty, methodRows, percentChange, trimZeros } from './metrics';
 import { MASK, useHideAmounts } from './privacy';
+
+// The dialog (form, test cards, Pix and MB WAY choices) is only needed once someone opens it: it is its own chunk, so the first screen does not carry it.
+const CreatePaymentDialog = lazy(() => import('../payments/CreatePaymentDialog').then((m) => ({ default: m.CreatePaymentDialog })));
 import './home.css';
 import { t } from '../../i18n';
 
@@ -339,7 +342,10 @@ export function HomePage() {
             label={t('Currency')}
             value={currency}
             onChange={setPicked}
-            options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+            options={offeredCurrencies(currenciesInUse({ overview: data, balances: balances.data?.balances }), currency).map((c) => ({
+              value: c,
+              label: c,
+            }))}
           />
           <Menu
             label={t('Time range: {period}', { period: periodLabel(days) })}
@@ -402,7 +408,11 @@ export function HomePage() {
         </div>
       )}
 
-      {can('payments:create') && <CreatePaymentDialog open={creating} onClose={() => setCreating(false)} defaultCurrency={currency} />}
+      {can('payments:create') && creating && (
+        <Suspense fallback={null}>
+          <CreatePaymentDialog open onClose={() => setCreating(false)} defaultCurrency={currency} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  CURRENCIES,
   KPI_BRANDS,
   KPI_COMPARE_MODES,
   KPI_GRANULARITIES,
@@ -9,6 +8,7 @@ import {
   SUPPORTED_PAYMENT_METHODS,
 } from '@cashew/shared';
 import { Button, Input, Segmented, Select } from '../../components/ui';
+import { useOfferedCurrencies } from '../home/useOfferedCurrencies';
 import { METHOD_LABEL } from '../payments/meta';
 import {
   BRAND_LABEL,
@@ -57,6 +57,7 @@ function AmountField({ label, value, onCommit }: { label: string; value: string 
 export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean }) {
   const { filters: f, period, comparison, update, reset } = useKpiFilters(compareBuilder);
   const chips = activeChips(f);
+  const currencies = useOfferedCurrencies(f.currency);
   const [more, setMore] = useState(chips.length > 0);
   const set = (patch: Partial<{ [K in keyof KpiFilters]: KpiFilters[K] | undefined }>) => update(patch);
 
@@ -73,7 +74,7 @@ export function FilterBar({ compareBuilder = false }: { compareBuilder?: boolean
           label={t('Currency')}
           value={f.currency}
           onChange={(v) => set({ currency: v })}
-          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+          options={currencies.map((c) => ({ value: c, label: c }))}
         />
       </div>
 

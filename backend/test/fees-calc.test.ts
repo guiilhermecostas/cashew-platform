@@ -165,10 +165,16 @@ describe('which rule applies', () => {
   });
 });
 
+/** The currencies a card can be charged in: every one but BRL, which is Pix only. */
+const CARD_CURRENCIES = CURRENCIES.filter((c) => c !== 'BRL');
+
 describe('the effective schedule', () => {
   it('with no rules at all, every row is the built-in rate and says so', () => {
     const rows = effectiveSchedule([]);
-    expect(rows).toHaveLength(CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length + 1); // + the MB WAY row (EUR only)
+    // the card family exists in the currencies cards can be charged in (not BRL); + the MB WAY row (EUR only) + the Pix row (BRL only)
+    expect(rows).toHaveLength(CARD_CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length + 2);
+    expect(rows.filter((r) => r.currency === 'BRL').map((r) => r.method)).toEqual(['pix']); // BRL is only ever paid with Pix
+    expect(rows.filter((r) => r.method === 'pix').map((r) => r.currency)).toEqual(['BRL']); // and Pix only ever in BRL
     for (const r of rows) {
       expect(r.source).toBe('fallback');
       expect(r).toMatchObject({ installments: 1, ...FALLBACK_FEE_RATES[r.currency] });
@@ -191,7 +197,7 @@ describe('the effective schedule', () => {
     expect(find('EUR', 'card')).toMatchObject({ percentBps: 150, fixedAmount: 25, source: 'default' });
     expect(find('USD', 'card', 3)).toMatchObject({ percentBps: 700, source: 'merchant' });
     expect(find('USD', 'google_pay', 3)).toMatchObject({ percentBps: 290, source: 'default' }); // 3 instalments not priced: the broad rule
-    expect(rows.filter((r) => r.installments === 3)).toHaveLength(CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length);
+    expect(rows.filter((r) => r.installments === 3)).toHaveLength(CARD_CURRENCIES.length * SUPPORTED_PAYMENT_METHODS.length);
   });
 
   it('a method a rule names appears even when it is not processed yet', () => {

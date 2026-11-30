@@ -9,6 +9,43 @@ import type { Catalogue } from '../runtime';
  */
 const catalogue: Catalogue = {
   // ── Messages the API and the shared schemas produce (English as the server writes it; a {placeholder} stands for a value) ──
+  // ── Pix (Brazil, ADR-0032) ──
+  'A Pix code is already waiting to be paid on this link.': 'Já existe um código Pix aguardando pagamento neste link.',
+  'A Pix payment can only be refunded in full': 'Um pagamento Pix só pode ser estornado por inteiro',
+  'A Pix payment can only be refunded in full.': 'Um pagamento Pix só pode ser estornado por inteiro.',
+  'A refund of this payment was already requested and is being processed.':
+    'Já foi pedido um estorno deste pagamento e ele está sendo processado.',
+  'BRL can only be paid with Pix': 'O BRL só pode ser pago com Pix',
+  'CPF or CNPJ is required': 'CPF ou CNPJ é obrigatório',
+  'Card payments are not available in BRL.': 'Pagamentos com cartão não estão disponíveis em BRL.',
+  'Check the CPF or CNPJ': 'Confira o CPF ou CNPJ',
+  'Check the e-mail': 'Confira o e-mail',
+  'E-mail is required': 'O e-mail é obrigatório',
+  'Enter a Brazilian mobile number with area code, e.g. (11) 91234-5678':
+    'Informe um celular brasileiro com DDD, por exemplo (11) 91234-5678',
+  'Enter a valid CPF or CNPJ': 'Informe um CPF ou CNPJ válido',
+  'Enter an e-mail address.': 'Informe um endereço de e-mail.',
+  'Pix could not process this request': 'O Pix não conseguiu processar esta solicitação',
+  'Pix could not start this payment. Check the CPF or CNPJ and the e-mail and try again.':
+    'O Pix não conseguiu iniciar este pagamento. Confira o CPF ou CNPJ e o e-mail e tente novamente.',
+  'Pix is only available in BRL': 'O Pix só está disponível em BRL',
+  'Pix is only available in BRL.': 'O Pix só está disponível em BRL.',
+  'Pix is temporarily unavailable': 'O Pix está temporariamente indisponível',
+  'Pix is temporarily unavailable. Please try again in a moment.': 'O Pix está temporariamente indisponível. Tente novamente em instantes.',
+  'Pix is unavailable': 'O Pix está indisponível',
+  'The payment partner did not accept these credentials. Check the authorization key and the store code, and that this server’s address is allowed there.':
+    'O parceiro de pagamento não aceitou estas credenciais. Confira a chave de autorização e o código da loja, e se o endereço deste servidor está liberado lá.',
+  'There are no Pix credentials saved in the console.': 'Não há credenciais do Pix salvas no console.',
+  'This payment cannot be refunded now.': 'Este pagamento não pode ser estornado agora.',
+  'This payment link can no longer be paid with Pix.': 'Este link de pagamento não pode mais ser pago com Pix.',
+  'Too many Pix requests for this document. Please wait a while and try again.':
+    'Muitas solicitações de Pix para este documento. Aguarde um pouco e tente novamente.',
+  'Too many Pix requests for this payment link. Please wait a while and try again.':
+    'Muitas solicitações de Pix para este link de pagamento. Aguarde um pouco e tente novamente.',
+  'Type {ACQUIRER_LIVE_CONFIRMATION} to confirm a change of the Pix credentials.':
+    'Digite {ACQUIRER_LIVE_CONFIRMATION} para confirmar a alteração das credenciais do Pix.',
+  'Unsupported currency. Use "usd", "eur" or "brl".': 'Moeda não suportada. Use "usd", "eur" ou "brl".',
+  'customer is only used for MB WAY and Pix': 'customer só é usado para o MB WAY e o Pix',
   // ── Face verification (ADR-0031) ──
   'A step ends after it starts': 'Cada etapa termina depois de começar',
   'Only an application that is under review can get a new e-mail.': 'Só uma solicitação em análise pode receber um novo e-mail.',
@@ -81,8 +118,10 @@ const catalogue: Catalogue = {
   'Enter the customer’s full name': 'Informe o nome completo do cliente',
   'Enter the transaction hash': 'Informe o hash da transação',
   'Enter the wallet address': 'Informe o endereço da carteira',
-  'EUR balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.':
-    'Os saldos em EUR ainda não podem ser sacados: a taxa de câmbio não foi definida. Entre em contato com o suporte.',
+  '{currency} balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.':
+    'Os saldos em {currency} ainda não podem ser sacados: a taxa de câmbio não foi definida. Entre em contato com o suporte.',
+  'Pix is only charged in BRL': 'O Pix só é cobrado em BRL',
+  'BRL payments are only made with Pix': 'Pagamentos em BRL só são feitos com Pix',
   'Event not found.': 'Evento não encontrado.',
   'Fee rule not found.': 'Regra de taxa não encontrada.',
   'Give the merchant a reason': 'Informe um motivo ao lojista',

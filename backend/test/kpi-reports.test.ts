@@ -509,7 +509,7 @@ describe('query validation (the contract)', () => {
     expect(bad({ status: 'pending' })).toBe(false);
     expect(bad({ format: 'xml' })).toBe(false);
     expect(bad({ granularity: 'hour' })).toBe(false);
-    expect(bad({ currency: 'BRL' })).toBe(false);
+    expect(bad({ currency: 'GBP' })).toBe(false);
     expect(bad({ mode: 'prod' })).toBe(false);
     expect(bad({ tz: 'a'.repeat(65) })).toBe(false);
   });

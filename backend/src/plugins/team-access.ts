@@ -59,6 +59,7 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'GET /api/overview': all('payments:read'),
   'GET /api/payments': all('payments:read'),
   'GET /api/payments/:id': all('payments:read'),
+  'GET /api/pix-charges': all('payments:read'),
   'POST /api/payments/test': all('payments:create'),
   'POST /api/payments/:id/refund': all('payments:refund'),
   'POST /api/payment-sessions': all('payments:create'),

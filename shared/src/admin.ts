@@ -10,11 +10,28 @@ import {
   PayoutStatusSchema,
   PAYMENT_METHODS,
 } from './enums.js';
-import { FEE_LIMITS, FeeCurrencySchema, FeeInstallmentsSchema, FeeMethodSchema, FixedAmountSchema, PercentBpsSchema } from './fees.js';
+import {
+  FEE_LIMITS,
+  FeeCurrencySchema,
+  FeeInstallmentsSchema,
+  FeeMethodSchema,
+  FixedAmountSchema,
+  PercentBpsSchema,
+  feeRulePairingProblem,
+} from './fees.js';
 import { AdminFaceSchema } from './face-verification.js';
 import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
 import { PayoutAccountStatusSchema } from './payout-accounts.js';
-import { FX_RATE_MAX_PPM, FX_RATE_MIN_PPM, PAUSE_MAX_HOURS, PAYOUT_FEE_MAX_USD, PAYOUT_LIMIT_BOUNDS, PAYOUT_MIN_MAX } from './payouts.js';
+import {
+  BRL_RATE_MAX_PPM,
+  BRL_RATE_MIN_PPM,
+  FX_RATE_MAX_PPM,
+  FX_RATE_MIN_PPM,
+  PAUSE_MAX_HOURS,
+  PAYOUT_FEE_MAX_USD,
+  PAYOUT_LIMIT_BOUNDS,
+  PAYOUT_MIN_MAX,
+} from './payouts.js';
 import { PayoutNetworkSchema } from './payout-networks.js';
 import { CurrencySchema, PaymentSchema } from './payments.js';
 import { emailSchema, passwordSchema, totpCodeSchema } from './validators.js';
@@ -496,7 +513,11 @@ export const AdminFeeRuleUpsertSchema = z
     percentBps: PercentBpsSchema,
     fixedAmount: FixedAmountSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const problem = feeRulePairingProblem(v.method, v.currency);
+    if (problem) ctx.addIssue({ code: 'custom', path: ['currency'], message: problem });
+  });
 export type AdminFeeRuleUpsert = z.infer<typeof AdminFeeRuleUpsertSchema>;
 
 /** `GET /fees/preview`: what a payment would be charged right now. Nothing is stored. */
@@ -508,7 +529,11 @@ export const AdminFeePreviewQuerySchema = z
     installments: z.coerce.number().int().min(1).max(FEE_LIMITS.maxInstallments).default(1),
     amount: z.coerce.number().int().min(1).max(MAX_CHARGE),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const problem = feeRulePairingProblem(v.method, v.currency);
+    if (problem) ctx.addIssue({ code: 'custom', path: ['currency'], message: problem });
+  });
 export type AdminFeePreviewQuery = z.infer<typeof AdminFeePreviewQuerySchema>;
 export const AdminFeePreviewSchema = z.object({
   amount: z.number().int(),
@@ -572,13 +597,17 @@ export type AdminWithdrawalPaidRequest = z.infer<typeof AdminWithdrawalPaidSchem
 /** Failing a withdrawal returns the whole amount, fee included, to the merchant's balance; the reason is shown to the merchant. */
 export const AdminWithdrawalFailedSchema = AdminRejectSchema;
 
-/** `GET/PUT /payout-settings`: the platform's withdrawal terms. `eurUsdRatePpm` null = not set (EUR balances cannot be withdrawn). */
+/** `GET/PUT /payout-settings`: the platform's withdrawal terms. A rate that is null is not set yet (balances of that currency cannot be withdrawn). */
 export const AdminPayoutSettingsSchema = z.object({
   feeUsd: z.number().int().min(0).max(PAYOUT_FEE_MAX_USD),
   /** The smallest withdrawal per balance currency, in that currency's minor units (the amount asked for, before conversion and fee). */
   minUsd: z.number().int().min(0),
   minEur: z.number().int().min(0),
+  minBrl: z.number().int().min(0),
   eurUsdRatePpm: z.number().int().min(FX_RATE_MIN_PPM).max(FX_RATE_MAX_PPM).nullable(),
+  /** USD per 1 BRL in millionths. */
+  brlUsdRatePpm: z.number().int().min(BRL_RATE_MIN_PPM).max(BRL_RATE_MAX_PPM).nullable(),
+  /** When EITHER rate was last changed. */
   rateUpdatedAt: IsoDate.nullable(),
   /** Limits, in US cents of the USD value of a withdrawal: one withdrawal, and everything requested in a rolling 24 hours (pending ones count). */
   maxWithdrawalUsd: z.number().int(),
@@ -596,8 +625,10 @@ export const AdminPayoutSettingsUpdateSchema = z
     feeUsd: z.number().int().min(0).max(PAYOUT_FEE_MAX_USD),
     minUsd: z.number().int().min(100).max(PAYOUT_MIN_MAX),
     minEur: z.number().int().min(100).max(PAYOUT_MIN_MAX),
+    minBrl: z.number().int().min(100).max(PAYOUT_MIN_MAX),
     /** Omit to leave the rate as it is; a number sets it. (A rate cannot be cleared: EUR withdrawals would silently stop.) */
     eurUsdRatePpm: z.number().int().min(FX_RATE_MIN_PPM).max(FX_RATE_MAX_PPM).optional(),
+    brlUsdRatePpm: z.number().int().min(BRL_RATE_MIN_PPM).max(BRL_RATE_MAX_PPM).optional(),
     maxWithdrawalUsd: limitUsd,
     maxDailyUsd: limitUsd,
     walletCooloffHours: pauseHours,

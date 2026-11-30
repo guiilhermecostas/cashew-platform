@@ -14,6 +14,7 @@
 | [reserves.md](reserves.md)                                       | **Rolling reserve** ("retenção por venda"): the rule, the staff desk, releasing by hand, the permanent lock                         |
 | [security.md](security.md)                                       | Threat model, controls, key-rotation runbook, **what must be done before production**                                               |
 | [mbway.md](mbway.md)                                             | **MB WAY** (Portugal, EUR): flow, VAT, test simulator numbers, credentials, operations                                              |
+| [pix.md](pix.md)                                                 | **Pix** (Brazil, BRL): flow, the states, no tax, refunds and the MED, test simulator CPFs, credentials, operations                  |
 | [api.md](api.md)                                                 | HTTP API reference (dashboard `/api`, merchant `/v1`, `/webhooks`)                                                                  |
 | [fees.md](fees.md)                                               | **Fees**: the rule (5 % + $1.00 on $100.00 → $6.00), precedence, frozen on each payment, configuring it in `/admin`                 |
 | [acquirer.md](acquirer.md)                                       | **Acquirer**: configuring the payment provider's keys in `/admin`, rotating them, what to do when something fails                   |

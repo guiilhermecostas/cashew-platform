@@ -61,3 +61,10 @@ the other encrypted data. Keep a copy in a password manager.
 MB WAY (Portugal, EUR) goes through a payment partner (EaglePay). Its **live** credentials (Client ID, public key, secret key) are entered in the **EaglePay · MB WAY** card with the same protections as the Stripe keys:
 administrators only, a fresh single-use authenticator code, the word `LIVE`, verification with the partner before saving ("Check only" verifies and saves nothing), encrypted at rest, only hints shown, audited and
 e-mailed. There is no test mode at the partner: test mode is the built-in simulator. Guide, webhook address and operations: [`mbway.md`](mbway.md); design: [ADR-0022](adr/0022-mbway.md).
+
+## Pix credentials (the third card on the page)
+
+Pix (Brazil, BRL) goes through a payment partner too. Its **live** credentials (the platform credential, sent as `Authorization`, and the store code, sent as `Store-Code`) are entered in the **Pix · Brazil**
+card with the same protections as the other keys: administrators only, a fresh single-use authenticator code, the word `LIVE`, a check with the partner before saving ("Check only" verifies and saves nothing
+and creates nothing at the partner), encrypted at rest, only hints shown, audited and e-mailed. There is no test mode at the partner: test mode is the built-in simulator. **Nothing is registered in the partner's
+dashboard**: the address that reports a charge is generated per charge. Ask the partner to release the server's outbound IP addresses if it restricts them. Guide and operations: [`pix.md`](pix.md); design: [ADR-0032](adr/0032-pix-brl.md).

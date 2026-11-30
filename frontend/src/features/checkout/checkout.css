@@ -313,3 +313,60 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* Pix (ADR-0032) */
+.pix {
+  gap: var(--sp-4);
+}
+.pix-wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) 0 var(--sp-2);
+  text-align: center;
+}
+.pix-wait h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.pix-wait h2:focus {
+  outline: none;
+}
+.pix-wait p {
+  margin: 0;
+}
+.pix-clock {
+  padding: var(--sp-1) var(--sp-3);
+  background: var(--brand-soft);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 600;
+}
+.pix-code-box {
+  display: grid;
+  gap: var(--sp-2);
+}
+.pix-code {
+  resize: none;
+  font-size: var(--font-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.pix-qr-box {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  text-align: center;
+}
+/* A QR code is read against white with a clear border, in the light and the dark theme alike. */
+.pix-qr {
+  width: 208px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: var(--sp-2);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

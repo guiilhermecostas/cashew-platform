@@ -4,6 +4,7 @@ import {
   type AdminChargebackDto,
   type AdminChargebackRegister,
   type AdminListChargebacksQuery,
+  type Currency,
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
@@ -96,7 +97,7 @@ export async function adminChargebackDetail(ctx: Ctx, rawId: string): Promise<Ad
       since,
     ))!.n,
   );
-  const mine = await ctx.db.all<{ currency: 'USD' | 'EUR'; n: number; amount: number }>(
+  const mine = await ctx.db.all<{ currency: Currency; n: number; amount: number }>(
     'SELECT currency, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM chargebacks WHERE account_id = ? AND mode = ? AND opened_at >= ? GROUP BY currency',
     r.account_id,
     r.mode,

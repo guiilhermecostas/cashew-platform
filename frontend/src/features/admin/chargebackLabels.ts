@@ -1,3 +1,4 @@
+import { isCurrency } from '@cashew/shared';
 import type {
   AdminChargebackDetailDto,
   ChargebackReason,
@@ -57,7 +58,7 @@ type EventDto = Pick<AdminChargebackDetailDto['events'][number], 'type' | 'actor
 
 const text = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v));
 const amountOf = (d: EventDto['data']) =>
-  typeof d.amount === 'number' && (d.currency === 'USD' || d.currency === 'EUR')
+  typeof d.amount === 'number' && isCurrency(d.currency)
     ? money(d.amount, d.currency as Currency)
     : typeof d.amount === 'number'
       ? String(d.amount / 100)

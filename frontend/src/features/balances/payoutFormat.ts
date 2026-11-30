@@ -1,4 +1,4 @@
-import { PAYOUT_NETWORK_META, type Currency, type PayoutNetwork } from '@cashew/shared';
+import { PAYOUT_NETWORK_META, WITHDRAWAL_SYMBOL, type Currency, type PayoutNetwork } from '@cashew/shared';
 import { currentLocale } from '../../i18n';
 import { numberFormatter } from '../../lib/format';
 
@@ -7,10 +7,10 @@ const twoDecimals = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as co
 /** 9_500 → "95.00 USDT" / "95,00 USDT" (USDT is counted in cents, like every amount here). */
 export const usdt = (cents: number): string => `${numberFormatter(twoDecimals).format(cents / 100)} USDT`;
 
-/** "US$100.00" / "US$ 100,00": how a minimum or a limit is written in a message (the shared helper is English-only). */
+/** "US$100.00" / "US$ 100,00" / "R$ 100,00": how a minimum or a limit is written in a message (the shared helper is English-only). */
 export function withdrawalAmount(minor: number, currency: Currency): string {
   const n = numberFormatter(twoDecimals).format(minor / 100);
-  const symbol = currency === 'USD' ? 'US$' : '€';
+  const symbol = WITHDRAWAL_SYMBOL[currency];
   return currentLocale() === 'en' ? `${symbol}${n}` : `${symbol} ${n}`;
 }
 

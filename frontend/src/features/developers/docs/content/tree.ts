@@ -1,6 +1,9 @@
 import type { Block, DocSection, HttpMethod } from './model';
+import { cardsSections } from './cards';
+import { chooseSections } from './choose';
 import { mbwaySections } from './mbway';
 import { operateSections } from './operate';
+import { pixSections } from './pix';
 import { sessionSections } from './sessions';
 import { startSections } from './start';
 import { toolsSections } from './tools';
@@ -33,8 +36,11 @@ export interface DocGroup {
  */
 export const SECTION_SOURCES: ReadonlyArray<(base: string) => DocSection[]> = [
   startSections,
+  () => chooseSections(),
   () => sessionSections(),
+  () => cardsSections(),
   () => mbwaySections(),
+  () => pixSections(),
   operateSections,
   () => toolsSections(),
   () => webhookSections(),
@@ -42,9 +48,14 @@ export const SECTION_SOURCES: ReadonlyArray<(base: string) => DocSection[]> = [
 
 /** REGISTRATION 2 of 2: groups and the order of their topics (by topic id). Add a topic to the right group here after writing its section. */
 export const GROUPS: ReadonlyArray<{ id: string; title: string; topics: readonly string[] }> = [
-  { id: 'get-started', title: 'Get started', topics: ['overview', 'first-payment', 'authentication', 'quickstart', 'example-project'] },
-  { id: 'payments', title: 'Payments', topics: ['create-payment', 'retrieve-payment', 'hosted-checkout', 'idempotency', 'refunds'] },
-  { id: 'payment-methods', title: 'Payment methods', topics: ['mbway'] },
+  {
+    id: 'get-started',
+    title: 'Get started',
+    topics: ['overview', 'accept', 'first-payment', 'authentication', 'quickstart', 'example-project'],
+  },
+  { id: 'cards', title: 'Cards', topics: ['cards'] },
+  { id: 'local-payments', title: 'Local payments', topics: ['mbway', 'pix'] },
+  { id: 'payments', title: 'Payments API', topics: ['create-payment', 'retrieve-payment', 'hosted-checkout', 'idempotency', 'refunds'] },
   { id: 'account', title: 'Account', topics: ['balance'] },
   {
     id: 'merchant-webhooks',

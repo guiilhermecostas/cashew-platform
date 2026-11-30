@@ -33,7 +33,12 @@ const catalogue: Catalogue = {
   Previous: 'Anterior',
   Next: 'Próximo',
   'Search the documentation': 'Pesquisar na documentação',
-  'Search topics, endpoints, error codes…  (press / )': 'Pesquisar tópicos, endpoints, códigos de erro…  (pressione / )',
+  'Search topics, methods, endpoints, error codes…  (press / )': 'Pesquisar tópicos, métodos, endpoints, códigos de erro…  (pressione / )',
+  '1. Where are your customers?': '1. Onde estão seus clientes?',
+  '2. How do they pay?': '2. Como eles pagam?',
+  'What to send': 'O que enviar',
+  'Choose where your customers are.': 'Escolha onde estão seus clientes.',
+  'Choose how your customers pay.': 'Escolha como seus clientes pagam.',
   'Snippets are for <b>Test mode</b>: use an <code>sk_test_</code> key.':
     'Os trechos são para o <b>modo de teste</b>: use uma chave <code>sk_test_</code>.',
   'Snippets are for <b>Live mode</b>: use an <code>sk_live_</code> key.':
@@ -53,7 +58,7 @@ const catalogue: Catalogue = {
   Expiry: 'Validade',
   'ZIP / postal code': 'CEP / código postal',
   'Nothing matches your search': 'Nada corresponde à sua pesquisa',
-  'Try another word, such as idempotency, refund, 429 or usd.': 'Tente outra palavra, como idempotência, reembolso, 429 ou usd.',
+  'Try another word, such as idempotency, refund, 429, pix or brl.': 'Tente outra palavra, como idempotência, estorno, 429, pix ou brl.',
   'Clear search': 'Limpar a pesquisa',
   'Search results': 'Resultados da pesquisa',
   'Do not paste a live signing secret here': 'Não cole aqui um segredo de assinatura de produção',

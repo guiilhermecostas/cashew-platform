@@ -240,6 +240,7 @@ describe('payout settings', () => {
       feeUsd: 450,
       minUsd: 15_000,
       minEur: 10_000,
+      minBrl: 10_000,
       maxWithdrawalUsd: 5_000_000,
       maxDailyUsd: 10_000_000,
       walletCooloffHours: 24,
@@ -261,6 +262,39 @@ describe('payout settings', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Save the payout settings?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(m.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ eurUsdRatePpm: 1_092_000 }));
+  });
+
+  it('sends the BRL rate only when it changed, with its own bounds and its own message', async () => {
+    const m = mockStaffApi({
+      ...as('admin', { stepUpUntil: inFuture() }),
+      ...routes({ 'PUT /api/admin/payout-settings': (_u, body) => ({ body: payoutSettings({ ...(body as object) }) }) }),
+    });
+    renderApp('/admin/payout-settings');
+    const rate = await screen.findByLabelText('US dollars per 1 real');
+    await userEvent.clear(rate);
+    await userEvent.type(rate, '0.2100');
+    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save the payout settings?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(m.calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ brlUsdRatePpm: 210_000 }));
+    expect(m.calls.find((c) => c.method === 'PUT')?.body).not.toHaveProperty('eurUsdRatePpm'); // the euro rate did not change
+  });
+
+  it('refuses a BRL rate outside its range (a real is worth far less than a dollar: 0.01 to 10)', async () => {
+    const m = mockStaffApi({ ...as('admin'), ...routes() });
+    renderApp('/admin/payout-settings');
+    const rate = await screen.findByLabelText('US dollars per 1 real');
+    await userEvent.clear(rate);
+    await userEvent.type(rate, '0.005');
+    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText(/Enter the rate as USD per 1 BRL/)).toBeInTheDocument();
+    expect(m.calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('warns that BRL balances cannot be withdrawn until a rate is set', async () => {
+    mockStaffApi({ ...as('admin'), ...routes({ 'GET /api/admin/payout-settings': { body: payoutSettings({ brlUsdRatePpm: null }) } }) });
+    renderApp('/admin/payout-settings');
+    expect(await screen.findByText('BRL balances cannot be withdrawn yet')).toBeInTheDocument();
   });
 
   it('refuses a rate outside the sane range', async () => {

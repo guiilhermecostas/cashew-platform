@@ -15,7 +15,7 @@ export const PAYMENT_MAX_RANGE_DAYS = 366;
 export const PAYMENT_TOTAL_CAP = 1000;
 
 /** Network / wallet filter. `visa` and `mastercard` are card networks (method = card); legacy methods are not offered as filters. */
-export const PAYMENT_FILTER_METHODS = ['visa', 'mastercard', 'apple_pay', 'google_pay', 'mbway'] as const;
+export const PAYMENT_FILTER_METHODS = ['visa', 'mastercard', 'apple_pay', 'google_pay', 'mbway', 'pix'] as const;
 export const PaymentFilterMethodSchema = z.enum(PAYMENT_FILTER_METHODS);
 export type PaymentFilterMethod = z.infer<typeof PaymentFilterMethodSchema>;
 

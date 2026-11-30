@@ -4,11 +4,11 @@
 
 ## Instructions for the AI assistant
 
-You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, and MB WAY in Portugal in EUR)** into the user's application, using ONLY the API reference in this document.
+You are a senior backend engineer. Integrate **Cash.ew payments (cards in USD and EUR, MB WAY in Portugal in EUR, and Pix in Brazil in BRL)** into the user's application, using ONLY the API reference in this document.
 
 Before you write any code, ask the user:
 1. Which programming language and web framework does their server use?
-2. Confirm they will use Cash.ew's **hosted checkout**: their server redirects the customer to `checkoutUrl` and Cash.ew collects the card.
+2. Which way their customers pay (cards, MB WAY or Pix: see "What do you want to accept?"), and confirm they will use Cash.ew's **hosted checkout**: their server redirects the customer to `checkoutUrl` and Cash.ew collects the payment details.
 3. How do they store orders, so you know where to save the payment session id and mark an order as paid?
 
 Rules you MUST follow:
@@ -16,7 +16,7 @@ Rules you MUST follow:
 2. **The secret key comes from an environment variable** (for example `CASHEW_SECRET_KEY`). Never hard-code it, never log it, never commit it, never echo it in errors. Use the placeholder `YOUR_SECRET_KEY` in examples and docs.
 3. **Always send an `Idempotency-Key`** when creating a payment session (derive it from the order id), so retries never create duplicates.
 4. **Never trust the browser or a redirect for the outcome.** After the customer returns, verify the payment on the server with `GET /v1/payment-sessions/:id` and fulfil the order only when `status` is `succeeded`. Prefer signed webhooks (verify `Cash.ew-Signature`: HMAC-SHA256 over `<t>.<raw body>` with the endpoint's signing secret, constant-time compare, 5-minute tolerance, dedupe on the event id) and still confirm with the API; or poll (bounded) or check on return.
-5. **Amounts are integers in minor units** (cents): 25.00 is `2500`. Never use floats for money. Currencies are `usd` or `eur` only. The minimum amount is 50.
+5. **Amounts are integers in minor units** (cents): 25.00 is `2500`. Never use floats for money. Currencies are `usd`, `eur` or `brl` only: `brl` is paid with Pix only, and Pix works only in `brl`. The minimum amount is 50.
 6. **Handle every error code** in the reference (switch on `error.code`, not on the message). On `429 rate_limited` wait for the `Retry-After` seconds and retry; retry `500`, `502` and `503` with backoff; never retry `400` or `404`.
 7. **Use a test key and the test cards first** (test mode moves no real money). Switch to a live key only at the end, by changing the environment variable.
 8. **No card data on the user's servers**: never collect, store or log card numbers, expiry or CVC. Card details are entered only on Cash.ew's hosted checkout.
@@ -28,7 +28,7 @@ Rules you MUST follow:
 
 ## Overview
 
-Accept card payments in USD and EUR, and MB WAY in Portugal (EUR), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
+Accept card payments in USD and EUR, MB WAY in Portugal (EUR) and Pix in Brazil (BRL), with a hosted checkout page. Your server talks to a small JSON API; your customers pay on a secure Cash.ew page.
 
 Payment flow:
 
@@ -41,12 +41,78 @@ Your server creates a payment session with a secret key. Cash.ew returns a check
 
 - **Base URL**: `https://YOUR_CASHEW_BASE_URL`
 - **Format**: JSON requests and responses over HTTPS. Amounts are integers in minor units (cents).
-- **Currencies**: `usd` and `eur` (any letter case). Responses use upper case.
-- **Ways to pay**: **Cards** in USD and EUR, and **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app): see "MB WAY (Portugal)".
+- **Currencies**: `usd`, `eur` and `brl` (any letter case). Responses use upper case. BRL is paid with Pix only.
+- **Ways to pay**: **Cards** in USD and EUR ("Cards"), **MB WAY** in Portugal (EUR only, the customer approves in the MB WAY app: "MB WAY") and **Pix** in Brazil (BRL only, the customer pays in their bank app: "Pix"). Not sure which one you need? Use "What do you want to accept?".
 - **Modes**: **Test** (`sk_test_` keys, simulated money) and **Live** (`sk_live_` keys, real money). The key decides the mode; they never mix.
 - **Endpoints**: `POST /v1/payment-sessions`, `GET /v1/payment-sessions/:id`, `GET /v1/payment-sessions`, `POST /v1/payment-sessions/:id/refunds`, `GET /v1/balance`.
 
 > **Base URL** The examples use the address of this app as the base URL. In production, use the API domain you were given when you deployed Cash.ew; the paths after it are the same.
+
+## What do you want to accept?
+
+Pick where your customers are and how they pay: you get the exact request, the rules that matter and the guide to follow.
+
+**Anywhere in the world** (Your customers pay in US dollars or euros.)
+
+- **Cards, Apple Pay and Google Pay** (`currency`: `usd, eur`): The customer pays with a Visa or Mastercard card, or with Apple Pay or Google Pay, on the Cash.ew hosted checkout. Guide: the "Cards, Apple Pay and Google Pay" section below.
+  - Currency: `usd` or `eur`. Amounts are in cents; the minimum is `50`.
+  - What you send: Nothing extra: `paymentMethod` is left out, because card is the default. Send the customer to `checkoutUrl`.
+  - What the customer gives: Their card, typed into Cash.ew’s secure card fields (or Apple Pay or Google Pay). It never reaches your server.
+  - Test data: The Cash.ew test cards, for example `4242 4242 4242 4242`.
+  - States: `open`, then `succeeded` or `failed`; a `succeeded` payment can become `refunded`.
+  - Webhooks: `payment.succeeded`, `payment.failed` and `payment.refunded`.
+  - Refunds: Full or partial, through the API. The result is immediate.
+  - Limits: Cards work in USD and EUR. They are not available in BRL.
+
+**Portugal** (Your customers pay in euros.)
+
+- **Cards, Apple Pay and Google Pay** (`currency`: `usd, eur`): The customer pays with a Visa or Mastercard card, or with Apple Pay or Google Pay, on the Cash.ew hosted checkout. Guide: the "Cards, Apple Pay and Google Pay" section below.
+  - Currency: `usd` or `eur`. Amounts are in cents; the minimum is `50`.
+  - What you send: Nothing extra: `paymentMethod` is left out, because card is the default. Send the customer to `checkoutUrl`.
+  - What the customer gives: Their card, typed into Cash.ew’s secure card fields (or Apple Pay or Google Pay). It never reaches your server.
+  - Test data: The Cash.ew test cards, for example `4242 4242 4242 4242`.
+  - States: `open`, then `succeeded` or `failed`; a `succeeded` payment can become `refunded`.
+  - Webhooks: `payment.succeeded`, `payment.failed` and `payment.refunded`.
+  - Refunds: Full or partial, through the API. The result is immediate.
+  - Limits: Cards work in USD and EUR. They are not available in BRL.
+- **MB WAY** (`currency`: `eur`): The customer types their Portuguese mobile number and approves the payment in the MB WAY app. Guide: the "MB WAY (Portugal)" section below.
+  - Currency: `eur` only. Any other currency answers `mbway_currency_must_be_eur`.
+  - What you send: `paymentMethod: "mbway"` and `customer` with `name`, `phone` and `taxId` (their NIF); or `paymentMethods` and let the hosted page ask.
+  - What the customer gives: A Portuguese mobile number and their NIF; then they approve in the MB WAY app.
+  - Test data: The simulator’s phone numbers, for example `910000001` (approved after about 5 seconds).
+  - States: `open` while the customer is asked, then `succeeded` or `failed` (declined, rejected or expired).
+  - Webhooks: `payment.succeeded` and `payment.failed`.
+  - Refunds: Not through the API: a refund answers `409 payment_not_refundable`. Contact support.
+  - Limits: 23% VAT is added on top of your price and paid by the customer; you receive your price. The same phone can be asked 3 times per hour.
+
+**Brazil** (Your customers pay in Brazilian reais.)
+
+- **Pix** (`currency`: `brl`): The customer scans a QR code or pastes a “copia e cola” code in their bank app and pays on the spot. Guide: the "Pix (Brazil)" section below.
+  - Currency: `brl` only, and Pix is the only way to be paid in BRL. Pix in another currency answers `pix_currency_must_be_brl`; BRL with another method answers `brl_requires_pix`.
+  - What you send: `paymentMethod: "pix"` and `customer` with `name` and `taxId` (their CPF or CNPJ), plus an e-mail in `customerEmail`; or `paymentMethods: ["pix"]` and let the hosted page ask.
+  - What the customer gives: Their name, CPF or CNPJ and e-mail; then they pay the code in their bank app.
+  - Test data: The simulator’s CPF numbers, for example `52998224725` (paid after about 5 seconds).
+  - States: `pending`, then `paid` or `expired`; a paid charge can be `refund_requested` then `refunded`, or `med` when the customer’s bank takes it back.
+  - Webhooks: `payment.succeeded` when it is paid and `payment.refunded` when a refund is confirmed. Nothing is sent when a code expires.
+  - Refunds: Through the API, the whole amount only. The bank confirms it a little later.
+  - Limits: No tax is added: the customer pays your price. A code can be paid for 24 hours.
+
+> **One API for every method** Cards, MB WAY and Pix all use the same call, `POST /v1/payment-sessions`, the same webhooks and the same way to read the result. What changes is the currency, the `paymentMethod` and the `customer`.
+
+### At a glance
+
+**Which method for which customer**
+
+| Method | Country | Currency | `paymentMethod` | The customer | Refunds through the API |
+| --- | --- | --- | --- | --- | --- |
+| Cards | Anywhere | `usd`, `eur` | omit it (card is the default) | Yes, full or partial |
+| Apple Pay and Google Pay | Anywhere | `usd`, `eur` | omit it: they are part of the card form | Yes, full or partial |
+| MB WAY | Portugal | `eur` | `mbway` | name, phone and NIF | No |
+| Pix | Brazil | `brl` | `pix` | name, CPF or CNPJ and e-mail | Yes, the whole amount |
+
+- You can offer **several ways on one link**: `paymentMethods: ["card","mbway"]` for euros. Pix is on its own, because it is the only way to pay in BRL.
+- The **currency decides the method**: `brl` is always Pix, and a Pix request in another currency is refused.
+- Test mode needs no real card, phone or bank: each guide has its test data.
 
 ## First payment in 5 minutes
 
@@ -253,35 +319,45 @@ The customer picks a product, is sent to the hosted checkout, pays there and com
 
 Open the Example project tab to read, copy and download the project. (Open Example project in the dashboard)
 
-## Create a payment
+## Cards, Apple Pay and Google Pay
 
-A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.
+Accept Visa and Mastercard cards in US dollars and euros, with Apple Pay and Google Pay on the same checkout. Your server never sees a card number.
 
-**Endpoint:** `POST /v1/payment-sessions` : Create a payment session and get its checkout link. (limit: 30 requests/min per key)
+> **In short** Create a payment session in `usd` or `eur` **without** a `paymentMethod`, and send the customer to `checkoutUrl`. Cash.ew collects the card on its own page and tells you the result. Cards are not available in BRL: for Brazil see "Pix (Brazil)".
 
-Headers: `Authorization`, `Content-Type`, `Idempotency-Key` (optional).
+### How it works
 
-Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`Content-Type: application/json`). Unknown properties are rejected.
+1. Your server calls `POST /v1/payment-sessions` with the amount and the currency.
+2. Cash.ew returns a `checkoutUrl`. You send the customer there.
+3. The customer pays on the hosted page: card number, or Apple Pay or Google Pay where their browser and wallet support them.
+4. Cash.ew confirms the payment with the card network, books it and tells your server by **webhook**. You can also read the payment at any time.
 
-### Parameters
+Payment flow:
 
-**Request body**
+1. Your server: POST /v1/payment-sessions
+2. Cash.ew: returns checkoutUrl
+3. Customer: pays on /pay/:id
+4. Your server: GET /v1/payment-sessions/:id
 
-| Field | Type | Required | Description |
+Your server creates a payment session with a secret key. Cash.ew returns a checkout URL. The customer pays on the hosted checkout page, where Cash.ew collects the card details. Your server then retrieves the session to read the final status. Card details are typed into Cash.ew’s secure, encrypted card fields on the checkout page and never reach your server. Cash.ew confirms the result with the card network and records it, so you always read the outcome from the API.
+
+### Currencies
+
+**Where cards work**
+
+| Currency | `currency` value | Minimum amount | Cards |
 | --- | --- | --- | --- |
-| `amount` | `integer` | yes | Amount in minor units (cents): 2500 = 25.00. Whole numbers only, from 50 (0.50) to 99,999,999. |
-| `currency` | `string` | yes | "usd" or "eur". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. |
-| `description` | `string` | no | Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it. |
-| `customerEmail` | `string` | no | A valid email address, up to 254 characters. Stored lower-cased. |
-| `metadata` | `object` | no | Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it. |
-| `returnUrl` | `string` | no | Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters. |
-| `paymentMethod` | `string` | no | "card" (the default) or "mbway". With "mbway" (EUR only) the customer is asked in their MB WAY app right away and `customer` is required: see "MB WAY (Portugal)". |
-| `paymentMethods` | `array` | no | The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only). Send either `paymentMethod` or `paymentMethods`. |
-| `customer` | `object` | with paymentMethod "mbway" | The payer of an MB WAY payment: `name`, `phone` (a Portuguese mobile number) and `taxId` (their NIF). Not used for cards. |
+| US dollar | `usd` | `50` (0.50) | Yes |
+| Euro | `eur` | `50` (0.50) | Yes |
+| Brazilian real | `brl` | not applicable | No: BRL is paid with Pix only |
 
-### Examples
+Amounts are integers in minor units: `2500` is 25.00. The currency is case-insensitive; responses use upper case.
 
-USD payment, all options:
+### Create a card payment
+
+This is the call of "Create a payment": nothing about the card goes in it. Leave `paymentMethod` out (card is the default).
+
+Card payment, USD 25.00:
 
 cURL:
 
@@ -425,7 +501,7 @@ func main() {
 }
 ```
 
-EUR payment:
+Card payment, EUR 19.99:
 
 cURL:
 
@@ -472,42 +548,7 @@ const data = await res.json();
 console.log(res.status, data);
 ```
 
-Smallest possible request:
-
-cURL:
-
-```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "amount": 2500,
-  "currency": "usd"
-}'
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
-  method: 'POST',
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    amount: 2500,
-    currency: 'usd',
-  }),
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-### Response
-
-What you’ll see: response 201 (USD):
+What you’ll see: response 201:
 
 ```json
 {
@@ -526,485 +567,53 @@ What you’ll see: response 201 (USD):
 }
 ```
 
-What you’ll see: response 201 (EUR):
+Send the customer to `checkoutUrl`. The fields, the statuses and the errors are in "Create a payment" and "Retrieve a payment".
 
-```json
-{
-  "id": "pay_Qm3nT7vB1xK5aZ9cR2dEfG",
-  "object": "payment_session",
-  "mode": "test",
-  "amount": 1999,
-  "currency": "EUR",
-  "status": "open",
-  "description": "Order #1043",
-  "customerEmail": "ada@example.com",
-  "metadata": { "order_id": "1043" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Qm3nT7vB1xK5aZ9cR2dEfG",
-  "expiresAt": "2026-01-03T10:05:00.000Z",
-  "createdAt": "2026-01-02T10:05:00.000Z"
-}
-```
+### Apple Pay and Google Pay
 
-### The payment session object & statuses
+Apple Pay and Google Pay are part of the card form of the hosted checkout. **There is nothing to add to your integration**: no extra field, no extra call.
 
-**Payment session fields**
+- They appear only where the customer’s browser, device and wallet support them (for example Apple Pay in Safari on an iPhone or a Mac, Google Pay in Chrome).
+- They use the same currencies, the same webhooks and the same refunds as a card.
+- For your server the payment is a card payment: the response is the same.
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `id` | `string` |  | Unique id of the session (and of the payment it creates): `pay_` + 22 characters. |
-| `object` | `"payment_session"` |  | Always "payment_session". |
-| `mode` | `"test" \| "live"` |  | Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones. |
-| `amount` | `integer` |  | Minor units. |
-| `currency` | `"USD" \| "EUR"` |  | Upper case. |
-| `status` | `string` |  | "open" while the customer has not paid, then "succeeded" or "failed"; "refunded" after a full refund; "expired" if it was never paid. |
-| `description` | `string \| null` |  | As sent, or null. |
-| `customerEmail` | `string \| null` |  | As sent (lower-cased), or null. |
-| `metadata` | `object` |  | As sent; an empty object when none. |
-| `checkoutUrl` | `string` |  | The hosted checkout page. Send the customer here. |
-| `expiresAt` | `ISO 8601` |  | Sessions expire 24 hours after creation. After that an unpaid session becomes "expired" and its checkout shows "expired". |
-| `createdAt` | `ISO 8601` |  | Creation time. |
-| `paymentMethods / paymentMethod / mbway` | `array / string / object` |  | Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See "MB WAY (Portugal)". |
+### Test cards
 
-#### Statuses
+With your `sk_test_…` key no real card is charged. Use the test cards on the hosted page; any future expiry, any CVC and any postal code work.
 
-- **open**: A link waiting for the customer to pay. It is not a payment yet: no card has been charged.
-- **succeeded**: The card was charged. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.
-- **failed**: The card was declined or authentication failed. A failed session cannot be paid again: create a new one.
-- **refunded**: Refunded in full.
-- **expired**: Nobody paid before `expiresAt`. No payment was created and nothing was charged.
+| Card number | Brand | Result |
+| --- | --- | --- |
+| `4242 4242 4242 4242` | Visa | Payment succeeds |
+| `5555 5555 5555 4444` | Mastercard | Payment succeeds |
+| `4000 0025 0000 3155` | Visa | Requires 3-D Secure authentication |
+| `4000 0000 0000 9995` | Visa | Declined: insufficient funds |
+| `4000 0000 0000 0002` | Visa | Declined: generic decline |
+| `4000 0000 0000 0069` | Visa | Declined: expired card |
+| `4000 0000 0000 0127` | Visa | Declined: incorrect CVC |
 
-**Common mistakes**
+- Expiry: Any future date, e.g. 12/34
+- CVC: Any 3 digits (4 for American Express)
+- ZIP / postal code: Any, e.g. 12345
 
-- Sending the amount in major units (`25.00`): it must be an integer in minor units, `2500`.
-- An amount below `50` (0.50) or a currency other than `usd` / `eur`: both answer `400 validation_error` with the field named in `fields`.
-- Creating the session in the browser. Only your server may hold the key.
-- Retrying a timed-out request without an `Idempotency-Key`: you can end up with two sessions.
+- There are 7 test cards: they cover an approved payment, 3-D Secure and the common declines.
 
-## Retrieve a payment
+### Statuses and what to do
 
-Read a session’s current status, or page through all of them.
+**What each status means**
 
-### Get one payment
+| `status` | What it means | What to do |
+| --- | --- | --- |
+| `open` | The customer has not paid yet. | Wait. Do **not** deliver yet. |
+| `succeeded` | The card was charged. The money is in your balance. | Deliver the product or service. |
+| `failed` | The card was declined. | Tell the customer. They can try again on the same link. |
+| `refunded` | The whole amount was returned. | Update the order. |
+| `expired` | The link was not paid within 24 hours. | Create a new payment session. |
 
-**Endpoint:** `GET /v1/payment-sessions/:id` : Returns the payment session object. The session must belong to the mode of your key. (limit: 100 requests/min per key)
+### Webhooks, refunds and limits
 
-Headers: `Authorization`.
-
-Retrieve a payment session:
-
-cURL:
-
-```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY"
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-  },
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-What you’ll see: a session that was paid:
-
-```json
-{
-  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
-  "object": "payment_session",
-  "status": "succeeded",
-  "amount": 2500,
-  "currency": "USD",
-  "...": "(same fields as above)"
-}
-```
-
-### List, filter & paginate
-
-**Endpoint:** `GET /v1/payment-sessions` : Newest first. Pages through every session of the mode of your key. (limit: 100 requests/min per key)
-
-Headers: `Authorization`.
-
-**Query parameters**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `status` | `string` | no | `open`, `succeeded`, `failed`, `refunded` or `expired`. |
-| `currency` | `string` | no | `usd` or `eur` (any case). |
-| `limit` | `integer` | no | 1 to 100, default 25. |
-| `cursor` | `string` | no | Pass the `nextCursor` of the previous page. `nextCursor: null` means there are no more pages. |
-
-Filter: succeeded EUR sessions:
-
-cURL:
-
-```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY"
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5', {
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-  },
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-Next page (pass the previous nextCursor):
-
-cURL:
-
-```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY"
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE', {
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-  },
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-Loop through every page:
-
-cURL:
-
-```bash
-# Walk through every page (needs jq). Replace YOUR_SECRET_KEY, or export CASHEW_SECRET_KEY first.
-KEY="${CASHEW_SECRET_KEY:-YOUR_SECRET_KEY}"
-CURSOR=""
-while :; do
-  PAGE=$(curl -sS -G "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
-    -H "Authorization: Bearer $KEY" \
-    --data-urlencode "limit=100" \
-    --data-urlencode "cursor=$CURSOR")
-  echo "$PAGE" | jq -r '.data[] | [.id, .status, .amount, .currency] | @tsv'
-  CURSOR=$(echo "$PAGE" | jq -r '.nextCursor // empty')
-  [ -z "$CURSOR" ] && break
-done
-```
-
-Node.js:
-
-```js
-const BASE_URL = 'https://YOUR_CASHEW_BASE_URL';
-const headers = { Authorization: 'Bearer YOUR_SECRET_KEY' }; // server-side only
-
-async function* allSessions() {
-  let cursor;
-  do {
-    const url = new URL(`${BASE_URL}/v1/payment-sessions`);
-    url.searchParams.set('limit', '100');
-    if (cursor) url.searchParams.set('cursor', cursor);
-    const page = await (await fetch(url, { headers })).json();
-    yield* page.data;
-    cursor = page.nextCursor; // null on the last page
-  } while (cursor);
-}
-
-for await (const s of allSessions()) console.log(s.id, s.status, s.amount, s.currency);
-```
-
-What you’ll see:
-
-```json
-{
-  "data": [
-    { "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "succeeded", "...": "..." }
-  ],
-  "nextCursor": "opaque-cursor-string"
-}
-```
-
-**Common mistakes**
-
-- Expecting simulated payments created with “Add a simulated payment instantly” to appear: the list only contains sessions created through the API.
-- Building the cursor yourself: treat `nextCursor` as an opaque string.
-
-## Hosted checkout
-
-Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
-
-### What you do
-
-1. Create a payment session on your server and keep its `id` with your order.
-2. Redirect the customer (HTTP 303, or a link or button) to `checkoutUrl`.
-3. When the customer comes back (for example through your `returnUrl`) or after a short wait, read the result from the API.
-
-### What the checkout page does
-
-- Shows your business name, the amount, the currency and your `description`.
-- Collects the card in Cash.ew’s secure, encrypted card fields and handles card errors and 3-D Secure authentication for you.
-- Works the same in test and live mode. In test mode it also lists the "Cash.ew test cards".
-- Refuses to take a payment for a session that has expired (24 hours) or was already paid.
-
-### What happens after payment
-
-- The customer sees a confirmation (or a clear failure reason, such as a declined card) on the Cash.ew page.
-- If you sent a `returnUrl`, a **Return to merchant** button leads back to your site. Cash.ew does not add the result to that URL: never treat the visit itself as proof of payment.
-- Cash.ew confirms the result with the card network and updates the session’s `status` to `succeeded` or `failed`.
-
-### How to read the result
-
-- Call `GET /v1/payment-sessions/:id` from your server and fulfil the order only when `status` is `succeeded`.
-- If it is still `open`, poll every few seconds for a bounded time (see "Getting the result").
-- No card data ever touches your server or your website: the customer types the card only on the Cash.ew page.
-
-Redirect to the checkout (Node.js, Express):
-
-```js
-app.post('/checkout', async (req, res) => {
-  const response = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.CASHEW_SECRET_KEY}`, // server-side only
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `order-${req.body.orderId}`,
-    },
-    body: JSON.stringify({ amount: 2500, currency: 'usd', returnUrl: 'https://shop.example.com/complete' }),
-  });
-  const session = await response.json();
-  // Save session.id with the order, then send the customer to Cash.ew.
-  res.redirect(303, session.checkoutUrl);
-});
-
-// On https://shop.example.com/complete, ask YOUR server for GET /v1/payment-sessions/:id
-// and trust that status, never the URL the customer arrived with.
-```
-
-> **Do not trust the browser for the outcome** Landing on your `returnUrl` only means the customer left the checkout. Confirm the real result on your server with `GET /v1/payment-sessions/:id` before fulfilling an order.
-
-## Idempotency & retries
-
-Make creating a session safe to retry.
-
-Send a unique `Idempotency-Key` (1-64 characters: letters, numbers, `_` or `-`; for example your order id) when creating a session. If your request times out, repeat it with the same key within 24 hours: you get the original session back, with an `Idempotent-Replayed: true` response header, instead of a duplicate.
-
-Reusing a key with a **different** body, or while the first request is still running, answers `409 idempotency_conflict`. Only `POST /v1/payment-sessions` supports the header.
-
-1. First request (creates the session):
-
-cURL:
-
-```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: order-2001" \
-  -d '{
-  "amount": 2500,
-  "currency": "usd"
-}'
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
-  method: 'POST',
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-    'Content-Type': 'application/json',
-    'Idempotency-Key': 'order-2001',
-  },
-  body: JSON.stringify({
-    amount: 2500,
-    currency: 'usd',
-  }),
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-2. Same key and body again (curl -i shows the replay header):
-
-```bash
-curl -i -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: order-2001" \
-  -d '{
-  "amount": 2500,
-  "currency": "usd"
-}'
-```
-
-What you’ll see for the repeat:
-
-```http
-HTTP/1.1 201 Created
-idempotent-replayed: true
-content-type: application/json; charset=utf-8
-
-{ "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "open", "...": "(the original session)" }
-```
-
-3. Same key, different body:
-
-cURL:
-
-```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: order-2001" \
-  -d '{
-  "amount": 9900,
-  "currency": "usd"
-}'
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
-  method: 'POST',
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-    'Content-Type': 'application/json',
-    'Idempotency-Key': 'order-2001',
-  },
-  body: JSON.stringify({
-    amount: 9900,
-    currency: 'usd',
-  }),
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-What you’ll see (409):
-
-```json
-{ "error": { "code": "idempotency_conflict", "message": "This Idempotency-Key was already used with a different request.", "requestId": "d563720c67ac67d4" } }
-```
-
-**Common mistakes**
-
-- Generating a new random key on every retry: that defeats the protection. Derive it from your order id.
-- Changing the amount between retries with the same key: that is a 409, create a new key for a new payment.
-
-## Refunds
-
-Return money for a succeeded payment.
-
-> **MB WAY payments cannot be refunded here** A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See "MB WAY (Portugal)".
-
-**Endpoint:** `POST /v1/payment-sessions/:id/refunds` : Refund all or part of a succeeded payment. (limit: 100 requests/min per key)
-
-Headers: `Authorization`, `Content-Type`.
-
-**Refund request body**
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `amount` | `integer` | no | Minor units to refund, at least 1 and at most what is still refundable. Omit it (send `{}`) to refund the full remaining amount. |
-
-Full refund:
-
-cURL:
-
-```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{}'
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
-  method: 'POST',
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({}),
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-Partial refund (10.00):
-
-cURL:
-
-```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
-  -H "Authorization: Bearer YOUR_SECRET_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-  "amount": 1000
-}'
-```
-
-Node.js:
-
-```js
-// Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
-  method: 'POST',
-  headers: {
-    Authorization: 'Bearer YOUR_SECRET_KEY',
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    amount: 1000,
-  }),
-});
-const data = await res.json();
-console.log(res.status, data);
-```
-
-What you’ll see (201):
-
-```json
-{
-  "id": "ref_4Nf7aQ0cD2xK9mL3pQ8s",
-  "paymentId": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
-  "amount": 1000,
-  "currency": "USD",
-  "status": "succeeded",
-  "createdAt": "2026-01-02T11:00:00.000Z"
-}
-```
-
-Only `succeeded` payments can be refunded. Partial refunds are allowed: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. Processing fees are not returned. The refund `status` is `succeeded` or `pending`.
-
-What you’ll see: refunding something that is not refundable (409):
-
-```json
-{ "error": { "code": "payment_not_refundable", "message": "Only succeeded payments that are not fully refunded can be refunded.", "requestId": "..." } }
-```
-
-**Common mistakes**
-
-- Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).
-- Refunding more than what is left: the second partial refund is limited to the remaining amount.
-- Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.
+- Webhooks: `payment.succeeded`, `payment.failed` and `payment.refunded`. See "Webhooks overview".
+- Refunds: full or partial, through `POST /v1/payment-sessions/:id/refunds`. See "Refunds".
+- Live payments need your identity verification approved. See "Going live".
 
 ## MB WAY (Portugal)
 
@@ -1565,11 +1174,1461 @@ What a refund attempt answers:
 - **Can I refund an MB WAY payment?**: Not through the API. Contact support if a customer must be refunded.
 - **Do I need a different webhook?**: No. MB WAY uses `payment.succeeded` and `payment.failed`, like cards.
 
+## Pix (Brazil)
+
+Let your customers in Brazil pay with Pix: they scan a QR code or paste a “copia e cola” code in their bank app and the money arrives in seconds.
+
+**Endpoint:** `POST /v1/payment-sessions` : Create a payment session in BRL with paymentMethod "pix": the response carries the Pix code. (limit: 30 requests/min per key)
+
+Headers: `Authorization`, `Content-Type`, `Idempotency-Key` (optional).
+
+> **In short** Use the same call as for cards, price in **BRL**, add `"paymentMethod": "pix"` and the payer’s name, CPF or CNPJ and e-mail. The response has the Pix code in `pix.copyPaste`. The customer pays in their bank app. You get the result by webhook, or by reading the payment.
+
+### What is Pix?
+
+Pix is the instant payment system of Brazil. The customer opens their bank app, scans a QR code or pastes a code, checks the amount and confirms. The money moves in seconds, at any hour, every day.
+
+With Cash.ew you do not need a separate contract or a separate integration: it is one more way to pay, in the same API. Pix is the only way to be paid in Brazilian reais.
+
+### How it works
+
+1. Your customer chooses **Pix** in your shop and gives their name, CPF or CNPJ and e-mail.
+2. Your server calls `POST /v1/payment-sessions` with `currency: "brl"` and `paymentMethod: "pix"`.
+3. Cash.ew returns the **Pix code** (`pix.copyPaste`) and the `checkoutUrl`. The charge is `pending`.
+4. The customer **scans the QR code or pastes the code** in their bank app and pays. A code can be paid for 24 hours.
+5. Cash.ew confirms the payment, adds it to your balance and tells your server with a **webhook**. You can also read the payment at any time.
+
+Pix payment flow:
+
+1. Your server: POST /v1/payment-sessions
+2. Customer: scans or pastes the Pix code
+3. Customer’s bank: moves the money by Pix
+4. Your server: webhook or GET /v1/payment-sessions/:id
+
+Your server creates a payment session in BRL with paymentMethod pix and the payer’s name and CPF or CNPJ, or sends the customer to the hosted checkout. Cash.ew returns the Pix code. The customer scans the QR code or pastes the code in their bank app and pays. Cash.ew confirms the payment, tells your server by webhook, and you can always read the result with GET /v1/payment-sessions/:id. The customer pays in their own bank app, usually within seconds. Cash.ew confirms every Pix payment before it reaches you, so you never have to trust the customer’s browser.
+
+> **Nothing to confirm by yourself** Cash.ew checks every Pix payment with the payment network before it counts. A payment is only marked paid when it is confirmed, so you never have to trust the customer’s browser.
+
+### What you need
+
+- **Currency**: Brazilian real only. Send `"currency": "brl"`. Pix does not exist in other currencies, and BRL cannot be paid by card.
+- **The payer’s CPF or CNPJ**: Their **CPF** (11 digits) or, for a company, **CNPJ** (14 characters). Pix requires it.
+- **The payer’s name and e-mail**: The full name of the person who pays, and an e-mail address.
+- **A secret key**: Your `sk_test_…` key to try it, your `sk_live_…` key to be paid. Keys work like for cards: see "Authentication".
+- **A webhook endpoint**: Recommended: so your server learns the result by itself. See "Webhooks overview".
+
+> **Live mode** Pix in live mode must be switched on for your account. Until it is, live requests answer `503 payments_unavailable`. Test mode always works. Ask support to enable it when you are ready.
+
+### How much the customer pays
+
+There is **no tax on top**: the customer pays your price and **you receive your price**, before Cash.ew’s fee. The fee is calculated on your price. Your rate is in Settings > Pricing.
+
+**Examples**
+
+| You set (amount) | The customer pays | You receive (before fees) |
+| --- | --- | --- |
+| R$10.00 | R$10.00 | R$10.00 |
+| R$49.90 | R$49.90 | R$49.90 |
+| R$150.00 | R$150.00 | R$150.00 |
+| R$1000.00 | R$1000.00 | R$1000.00 |
+
+### Create a Pix payment
+
+**Request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | yes | The price in centavos: 15000 = R$150.00. This is exactly what the customer pays and what you receive (before fees). No tax is added on top. |
+| `currency` | `string` | yes | Always "brl". Pix exists only in Brazilian reais (any other currency is refused with `pix_currency_must_be_brl`), and BRL can only be paid with Pix (another method is refused with `brl_requires_pix`). |
+| `paymentMethod` | `string` | yes | Send "pix" to get the Pix code right away, in the response. (With `paymentMethods: ["pix"]` or no method at all the hosted page asks the payer instead: see “Or let the customer pay on the hosted page”.) |
+| `customer` | `object` | yes | The person who pays. `name` and `taxId` are required. |
+| `customer.name` | `string` | yes | Their full name, 2 to 80 characters. |
+| `customer.taxId` | `string` | yes | Their CPF (11 digits) or, for a company, their CNPJ (14 characters). Dots, dashes and slashes are fine: "529.982.247-25" works. Cash.ew checks the check digits. It is passed on to process the payment and is not kept. |
+| `customerEmail` | `string` | unless customer.email is sent | The payer’s e-mail. Pix needs one: send it here, or as `customer.email`. It is passed on to process the payment and is not kept. |
+| `customer.phone` | `string` | no | Optional. A Brazilian mobile number with area code, with or without +55: "(11) 91234-5678" works. |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer. Name the product or service you really sell: the Terms of Service require it. |
+| `metadata` | `object` | no | Your own data, echoed back on the payment. At most 10 keys. Never put secrets in it. |
+| `returnUrl` | `string` | no | Where the "Return to merchant" button leads (only used by the hosted checkout page). |
+
+Pix payment, BRL 150.00:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1050" \
+  -d '{
+  "amount": 15000,
+  "currency": "brl",
+  "paymentMethod": "pix",
+  "description": "Online course",
+  "customerEmail": "maria@example.com",
+  "metadata": {
+    "order_id": "1050"
+  },
+  "customer": {
+    "name": "Maria Souza",
+    "taxId": "52998224725"
+  }
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1050',
+  },
+  body: JSON.stringify({
+    amount: 15000,
+    currency: 'brl',
+    paymentMethod: 'pix',
+    description: 'Online course',
+    customerEmail: 'maria@example.com',
+    metadata: {
+      order_id: '1050',
+    },
+    customer: {
+      name: 'Maria Souza',
+      taxId: '52998224725',
+    },
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Python:
+
+```python
+import requests  # server-side only: keep the key out of client code
+
+res = requests.post(
+    "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions",
+    headers={
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "order-1050",
+    },
+    json={
+        "amount": 15000,
+        "currency": "brl",
+        "paymentMethod": "pix",
+        "description": "Online course",
+        "customerEmail": "maria@example.com",
+        "metadata": {
+            "order_id": "1050",
+        },
+        "customer": {
+            "name": "Maria Souza",
+            "taxId": "52998224725",
+        },
+    },
+    timeout=10,
+)
+print(res.status_code, res.json())
+```
+
+PHP:
+
+```php
+<?php
+// Server-side only: never expose the key to a browser.
+$ch = curl_init('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_SECRET_KEY',
+        'Content-Type: application/json',
+        'Idempotency-Key: order-1050',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'amount' => 15000,
+        'currency' => 'brl',
+        'paymentMethod' => 'pix',
+        'description' => 'Online course',
+        'customerEmail' => 'maria@example.com',
+        'metadata' => [
+            'order_id' => '1050',
+        ],
+        'customer' => [
+            'name' => 'Maria Souza',
+            'taxId' => '52998224725',
+        ],
+    ]),
+    CURLOPT_TIMEOUT => 10,
+]);
+$response = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+echo $status, ' ', $response;
+```
+
+Go:
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Server-side only: never ship the key in client code.
+func main() {
+	payload := strings.NewReader(`{
+  "amount": 15000,
+  "currency": "brl",
+  "paymentMethod": "pix",
+  "description": "Online course",
+  "customerEmail": "maria@example.com",
+  "metadata": {
+    "order_id": "1050"
+  },
+  "customer": {
+    "name": "Maria Souza",
+    "taxId": "52998224725"
+  }
+}`)
+	req, _ := http.NewRequest("POST", "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions", payload)
+	req.Header.Set("Authorization", "Bearer YOUR_SECRET_KEY")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "order-1050")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(res.StatusCode, string(body))
+}
+```
+
+> **Retrying safely** Send an `Idempotency-Key` header (like in the example). If your request times out and you send it again with the same key, Cash.ew returns the same payment and the **same code**: it does not create a second one. See "Idempotency & retries".
+
+### The response
+
+What you’ll see: response 201:
+
+```json
+{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 15000,
+  "currency": "BRL",
+  "status": "open",
+  "description": "Online course",
+  "customerEmail": "maria@example.com",
+  "metadata": { "order_id": "1050" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z",
+  "paymentMethods": ["pix"],
+  "pix": {
+    "status": "pending",
+    "amount": 15000,
+    "expiresAt": "2026-01-03T10:00:00.000Z",
+    "paidAt": null,
+    "refundedAt": null,
+    "failureCode": null,
+    "copyPaste": "00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-4789-a012-3456789abcde5204000053039865406150.005802BR5909Cash.ew6009SAO PAULO62070503***6304F1A2"
+  }
+}
+```
+
+**The fields that are new for Pix**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | The payment session id (`pay_…`). Use it to read the result later. |
+| `status` | `string` |  | The session: "open" while the code can be paid, then "succeeded" (paid), "refunded" (refunded in full) or "expired". A Pix payment that the bank took back (MED) stays "succeeded": read `pix.status`. |
+| `amount / currency` | `integer / "BRL"` |  | The price you set, in centavos, and the currency. |
+| `paymentMethods` | `array` |  | `["pix"]` for this payment. |
+| `paymentMethod` | `"pix"` |  | Appears once the payment exists: how it was paid. |
+| `pix.status` | `string` |  | "pending", "paid", "refund_requested", "refunded", "med" or "expired". See “The states of a Pix payment” below. |
+| `pix.amount` | `integer` |  | The amount in centavos: the same as `amount`. |
+| `pix.expiresAt` | `ISO 8601` |  | The code can be paid until this moment (24 hours after it was created). |
+| `pix.paidAt` | `ISO 8601 \| null` |  | When the payment was recognised. Null while pending or expired. |
+| `pix.refundedAt` | `ISO 8601 \| null` |  | When the refund was confirmed. Null otherwise. |
+| `pix.failureCode` | `string \| null` |  | Why a code was not paid: `pix_expired` or `pix_canceled`. Null otherwise. |
+| `pix.copyPaste` | `string \| null` |  | The “copia e cola” code: the customer pastes it in their bank app, or you turn it into a QR code. Only while `pix.status` is "pending"; null afterwards. |
+
+The other fields (`id`, `mode`, `amount`, `currency`, `checkoutUrl`, `expiresAt`…) are the same as for any payment session: see "Create a payment".
+
+Show the customer the code in `pix.copyPaste` with a copy button, or turn it into a QR code with any QR library. Or send them to `checkoutUrl`, where Cash.ew shows both.
+
+### Or let the customer pay on the hosted page
+
+Do not want to collect the CPF or CNPJ yourself? Create the payment link with `paymentMethods: ["pix"]` (or just `currency: "brl"`) and send the customer to `checkoutUrl`. The page asks for their name, CPF or CNPJ and e-mail, then shows the QR code and the code to copy, and updates by itself when the payment arrives.
+
+A link that asks the payer on the hosted page:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1051" \
+  -d '{
+  "amount": 4990,
+  "currency": "brl",
+  "paymentMethods": [
+    "pix"
+  ],
+  "description": "Order #1051",
+  "returnUrl": "https://shop.example.com/obrigado"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1051',
+  },
+  body: JSON.stringify({
+    amount: 4990,
+    currency: 'brl',
+    paymentMethods: [
+      'pix',
+    ],
+    description: 'Order #1051',
+    returnUrl: 'https://shop.example.com/obrigado',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see: response 201:
+
+```json
+{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 4990,
+  "currency": "BRL",
+  "status": "open",
+  "description": "Order #1051",
+  "customerEmail": null,
+  "metadata": {},
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "expiresAt": "2026-01-03T10:10:00.000Z",
+  "createdAt": "2026-01-02T10:10:00.000Z",
+  "paymentMethods": ["pix"],
+  "pix": null
+}
+```
+
+- `paymentMethods` is a list: `["pix"]`. Pix cannot be offered next to cards, because BRL has no cards. It needs `"currency": "brl"`.
+- Send either `paymentMethod` or `paymentMethods`, not both. Without either, a BRL payment is a Pix payment.
+- The page does not ask for the e-mail when you already sent `customerEmail`.
+
+### The states of a Pix payment
+
+The states of a Pix payment:
+
+1. `pending`: the code can be paid
+2. `paid`: money received
+3. `refund_requested`: a full refund is on its way
+4. `refunded`: the money went back
+- `pending` → `expired`: nobody paid in time, or it was cancelled
+- `paid` → `med`: the customer’s bank took it back (MED)
+
+A Pix charge starts as pending. When it is paid it becomes paid. A paid charge can be refunded in full: it goes to refund_requested and then to refunded. A pending charge that nobody pays becomes expired. A paid charge can also be taken back by the customer’s bank through the MED, and then it is med. pending and expired never move money. A paid charge is in your balance; a refund takes the amount out once it is confirmed, and a MED takes it out at once (a chargeback opens).
+
+**What each state means**
+
+| `pix.status` | `status` (payment) | What it means | What to do |
+| --- | --- | --- | --- |
+| `pending` | `open` | The code was generated and nobody has paid yet. | Wait. Show the code. Do **not** deliver yet. |
+| `paid` | `succeeded` | The payment was recognised. The money is in your balance. | Deliver the product or service. |
+| `refund_requested` | `succeeded` | You asked for a full refund and the bank is processing it. | Wait for `refunded`. Do not refund again. |
+| `refunded` | `refunded` | The whole amount went back to the customer. | Update the order. |
+| `med` | `succeeded` | The customer’s bank took the money back through the MED (Mecanismo Especial de Devolução) and a chargeback opened. | Answer it in Chargebacks. See “The MED” below. |
+| `expired` | `expired` or `open` | It can no longer be paid: time ran out, or it was cancelled. No money moved. | Offer a new code. |
+
+**What each state does to your balance**
+
+| State | Your balance |
+| --- | --- |
+| `pending` | Nothing. It is not a payment yet. |
+| `paid` | The amount, minus Cash.ew’s fee, is added (pending first, then available after the settlement time). |
+| `refund_requested` | Nothing changes yet: the money leaves your balance when the refund is confirmed. |
+| `refunded` | The refunded amount leaves your balance. The fee is not returned. |
+| `med` | The amount leaves your balance at once, while the chargeback is open. It comes back if it is decided in your favour. |
+| `expired` | Nothing. No money moved. |
+
+**Why a code was not paid (`pix.failureCode`)**
+
+| Code | Meaning |
+| --- | --- |
+| `pix_expired` | The Pix code was not paid in time. |
+| `pix_canceled` | The Pix code was cancelled and can no longer be paid. |
+
+A payment that was paid:
+
+```json
+{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": {
+    "status": "paid",
+    "amount": 15000,
+    "expiresAt": "2026-01-03T10:00:00.000Z",
+    "paidAt": "2026-01-02T10:00:07.000Z",
+    "refundedAt": null,
+    "failureCode": null,
+    "copyPaste": null
+  },
+  "...": "(same fields as above)"
+}
+```
+
+A code that expired:
+
+```json
+{
+  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "object": "payment_session",
+  "status": "expired",
+  "amount": 4990,
+  "currency": "BRL",
+  "pix": {
+    "status": "expired",
+    "amount": 4990,
+    "expiresAt": "2026-01-03T10:10:00.000Z",
+    "paidAt": null,
+    "refundedAt": null,
+    "failureCode": "pix_expired",
+    "copyPaste": null
+  },
+  "...": "(same fields as above)"
+}
+```
+
+> **There is no “pending payment”** While the customer has not paid, the payment session is `open` and `pix.status` is `pending`: a payment (a `succeeded` one) only exists once money moved. A pending or expired code is never counted in your balance, your reports or your approval rate. The dashboard shows them in the Pix list, so you can follow them.
+
+### Webhooks for Pix
+
+Pix uses the **same webhooks as every other payment**, signed the same way. Nothing new to set up. The object inside has two extra fields: `paymentMethod` (`"pix"`) and the `pix` object.
+
+**When each event is sent**
+
+| Event | When |
+| --- | --- |
+| `payment.succeeded` | The Pix payment was recognised (`pix.status` is `paid`). |
+| `payment.refunded` | The bank confirmed a refund (`pix.status` is `refunded`). |
+
+payment.succeeded for a Pix payment:
+
+```json
+{
+  "id": "evt_8Pq4aQ0cD2xK9mL3pQ8sTv",
+  "object": "event",
+  "type": "payment.succeeded",
+  "apiVersion": "2026-01-01",
+  "mode": "test",
+  "createdAt": "2026-01-02T10:00:08.000Z",
+  "data": {
+    "object": {
+      "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+      "object": "payment_session",
+      "status": "succeeded",
+      "paymentMethod": "pix",
+      "amount": 15000,
+      "currency": "BRL",
+      "failureCode": null,
+      "pix": { "status": "paid", "amount": 15000, "expiresAt": "2026-01-03T10:00:00.000Z", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "failureCode": null, "copyPaste": null },
+      "...": "(the other fields of the payment session)"
+    }
+  }
+}
+```
+
+- Nothing is sent when a code **expires**, and nothing when a **MED** opens: read the payment (`GET /v1/payment-sessions/:id`) to see `pix.status`. A MED also shows in Chargebacks in the dashboard, with an e-mail to you.
+- Verify the signature and answer `200` quickly: see "Verify signatures".
+- If you miss a webhook, `GET /v1/payment-sessions/:id` always tells the truth.
+
+### Refund a Pix payment
+
+A paid Pix payment can be refunded through the API, **in full only**: Pix does not do partial refunds. The refund is requested at once and **confirmed by the bank a little later**, so the answer says `pending`.
+
+Refund a Pix payment in full:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({}),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see (201):
+
+```json
+{
+  "id": "ref_7Hq2aQ0cD2xK9mL3pQ8s",
+  "paymentId": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "amount": 15000,
+  "currency": "BRL",
+  "status": "pending",
+  "createdAt": "2026-01-02T11:00:00.000Z"
+}
+```
+
+- Send `{}` (no `amount`). An `amount` smaller than the payment is refused: Pix payments are refunded in full.
+- Right after the request `pix.status` is `refund_requested`. When the bank confirms, it becomes `refunded`, the payment’s `status` becomes `refunded` and `payment.refunded` is sent.
+- The fee charged on the payment is not returned.
+- A payment with an open chargeback (a MED) cannot be refunded.
+
+After the request: the payment while the refund is processed:
+
+```json
+{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "refund_requested", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "...": "..." },
+  "...": "(same fields as above)"
+}
+```
+
+After the bank confirmed:
+
+```json
+{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "refunded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "refunded", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": "2026-01-02T11:00:12.000Z", "...": "..." },
+  "...": "(same fields as above)"
+}
+```
+
+A partial refund is refused:
+
+```json
+{ "error": { "code": "validation_error", "message": "A Pix payment can only be refunded in full.", "fields": { "amount": "A Pix payment can only be refunded in full" }, "requestId": "..." } }
+```
+
+### The MED
+
+The **MED** (Mecanismo Especial de Devolução) lets the customer’s bank take a Pix payment back, for example after a fraud or an error reported by the customer. It is not a refund you decide: it is like a card chargeback.
+
+- `pix.status` becomes `med` and a **chargeback** opens on the payment. The amount leaves your balance at once.
+- You are asked to answer it in **Chargebacks** in the dashboard, before the deadline: contest it with an explanation, or accept it. If it is decided in your favour, the money comes back. See the Chargebacks documentation of your dashboard.
+- The payment’s `status` stays `succeeded`. The chargeback is a record of its own.
+- No webhook is sent for a MED: you are notified in the dashboard and by e-mail.
+
+A payment that was taken back by the MED:
+
+```json
+{
+  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "object": "payment_session",
+  "status": "succeeded",
+  "paymentMethod": "pix",
+  "amount": 15000,
+  "currency": "BRL",
+  "pix": { "status": "med", "paidAt": "2026-01-02T10:00:07.000Z", "refundedAt": null, "...": "..." },
+  "...": "(same fields as above)"
+}
+```
+
+### Test Pix
+
+With your **`sk_test_…`** key, Pix runs in a **simulator**: no bank is involved and no money moves. The CPF you send decides what happens, so you can test every case.
+
+**Test CPF numbers**
+
+| CPF | What happens | When |
+| --- | --- | --- |
+| `52998224725` | The customer pays: the payment succeeds | About 5 seconds after the code |
+| `11144477735` | Nobody pays: the charge expires | After 120 seconds |
+| `39053344705` | The customer pays, then the bank returns it (MED): a chargeback opens | Pays after 5 s, MED after 20 s |
+| `16899535009` | Pix is unavailable: error processor_unavailable (503), nothing is created | Immediately |
+
+- **Any other valid CPF or CNPJ** is paid after about 5 seconds.
+- A code nobody pays expires after 120 seconds in test mode. The MED opens 20 seconds after the code was generated. A refund is confirmed about 3 seconds after you request it.
+- The simulator sends the **same webhooks** as the real thing, so your whole integration is tested.
+- The same CPF or CNPJ can ask for at most 10 codes per hour, and one payment link for at most 5: use different numbers when you test many payments.
+- The hosted page in test mode lists these numbers.
+
+> **Try it now** Run the request above, then read the payment two or three times: it moves from `pending` to `paid`. Then refund it and read it again.
+
+### Go live
+
+1. **Verify your account**: Live payments need your identity verification approved. See "Going live".
+2. **Ask for Pix to be enabled**: Contact support so that Pix is switched on for your live account.
+3. **Use your live key**: Replace `sk_test_…` with `sk_live_…` on your server. Everything else stays the same.
+4. **Add a live webhook endpoint**: Webhooks are separate for test and live. Create a live endpoint for `payment.succeeded` and `payment.refunded`. (Open webhooks in the dashboard)
+5. **Try one small real payment**: Pay R$1.00 yourself with your own bank app and check that the order is delivered once.
+6. **Handle every outcome**: Show the customer a clear message when a code expires, and let them ask for a new one. Watch Chargebacks for the MED.
+
+### Pix errors
+
+**Pix errors and how to fix them**
+
+| `error.code` | HTTP | Why | How to fix it |
+| --- | --- | --- | --- |
+| `pix_currency_must_be_brl` | 400 | You asked for Pix with a currency other than BRL. | Use `"currency": "brl"` with Pix. |
+| `brl_requires_pix` | 400 | You asked for BRL with another method (a card or MB WAY). | BRL is paid only with Pix: use `"paymentMethod": "pix"`, or leave the method out. |
+| `pix_tax_id_invalid` | 400 | The CPF or CNPJ is not valid (wrong length or wrong check digits). | Ask the customer to check their CPF (11 digits) or CNPJ (14 characters). |
+| `pix_phone_invalid` | 400 | The phone is not a Brazilian mobile number with area code. | Send a number like (11) 91234-5678 (with or without +55), or leave `customer.phone` out. |
+| `validation_error` | 400 | Something else is wrong: a missing name or e-mail, both `paymentMethod` and `paymentMethods`, an unknown field, or a refund of only part of the amount. | Read `error.fields` and fix the named fields. |
+| `payments_unavailable` | 503 | Pix is not switched on for live mode on your account. | Contact support. Test mode is not affected. |
+| `processor_unavailable` | 503 | Pix could not be reached. Nothing was created. | Wait a moment and send the request again (with the same `Idempotency-Key`). |
+| `rate_limited` | 429 | Too many requests, or the same CPF or CNPJ asked for too many codes. | Wait. The `Retry-After` header says how long. |
+| `payment_not_refundable` | 409 | The payment is not paid, is already refunded or being refunded, has an open chargeback, or the bank cannot refund it now. | Read the payment: `pix.status` says where it stands. |
+
+Example: Pix with another currency:
+
+```json
+{ "error": { "code": "pix_currency_must_be_brl", "message": "Pix is only available in BRL", "fields": { "currency": "Pix is only available in BRL" }, "requestId": "..." } }
+```
+
+Example: BRL with another method:
+
+```json
+{ "error": { "code": "brl_requires_pix", "message": "BRL can only be paid with Pix", "fields": { "currency": "BRL can only be paid with Pix" }, "requestId": "..." } }
+```
+
+Example: invalid CPF or CNPJ:
+
+```json
+{ "error": { "code": "pix_tax_id_invalid", "message": "Enter a valid CPF or CNPJ", "fields": { "customer.taxId": "Enter a valid CPF or CNPJ" }, "requestId": "..." } }
+```
+
+### Limits and notes
+
+- **Brazilian reais only.** Pix exists only in BRL, and BRL is paid only with Pix.
+- **A code can be paid for 24 hours.** After that `pix.status` is `expired`; the customer needs a new code.
+- **Whole refunds only.** A Pix payment is refunded in full, and the bank confirms it a little later.
+- **Amount limits** are set by the customer’s bank (for example at night). A payment above the customer’s limit does not go through, and the code stays `pending` until it expires.
+- **Your fee** is calculated on your price. See your rates in Settings > Pricing.
+- **Privacy.** The payer’s name, CPF or CNPJ and e-mail are passed on to process the payment and are not kept. Cash.ew keeps no document number.
+- **Withdrawals.** Reais you receive are a BRL balance. A withdrawal is paid in USDT: BRL is converted at the rate Cash.ew has set for it, which is shown before you confirm, and the minimum is in BRL. See "Balance".
+
+### Questions people ask
+
+- **Does the customer need an account with Cash.ew?**: No. They only need a bank app that supports Pix.
+- **Where does the customer find the code?**: On your page, from `pix.copyPaste` (or on the hosted checkout). The customer copies it and pastes it in the “Pix copia e cola” option of their bank app, or scans the QR code.
+- **How long does the customer have?**: 24 hours. `pix.expiresAt` tells you the exact moment.
+- **Can I charge in dollars or euros?**: Not with Pix. Pix is only in BRL; use cards for USD and EUR.
+- **Can I accept cards in BRL?**: No. BRL is paid only with Pix.
+- **Can I refund only part of a Pix payment?**: No. A Pix payment is refunded in full.
+- **What is the MED?**: A way for the customer’s bank to take a Pix payment back. It opens a chargeback you answer in the dashboard.
+- **Do I need a different webhook?**: No. Pix uses `payment.succeeded` and `payment.refunded`, like cards.
+
+## Create a payment
+
+A payment session is a checkout link waiting for your customer. Creating one returns the hosted checkout link; no payment exists until the customer’s card is charged or declined.
+
+**Endpoint:** `POST /v1/payment-sessions` : Create a payment session and get its checkout link. (limit: 30 requests/min per key)
+
+Headers: `Authorization`, `Content-Type`, `Idempotency-Key` (optional).
+
+Send the key as `Authorization: Bearer YOUR_SECRET_KEY` and the body as JSON (`Content-Type: application/json`). Unknown properties are rejected.
+
+### Parameters
+
+**Request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | yes | Amount in minor units (cents): 2500 = 25.00. Whole numbers only, from 50 (0.50) to 99,999,999. |
+| `currency` | `string` | yes | "usd", "eur" or "brl". Case-insensitive ("USD" and " Eur " work); responses always use upper case. Other currencies are rejected. "brl" can only be paid with Pix: see "Pix (Brazil)". |
+| `description` | `string` | no | Up to 200 characters. Shown to the customer on the checkout page. Name the product or service you really sell: the Terms of Service require it. |
+| `customerEmail` | `string` | no | A valid email address, up to 254 characters. Stored lower-cased. |
+| `metadata` | `object` | no | Your own data, echoed back on the session. At most 10 keys; keys are 1-40 characters of letters, numbers, "_", "." or "-"; values are strings up to 200 characters. Never put secrets in it. |
+| `returnUrl` | `string` | no | Where the "Return to merchant" button on the checkout leads after the payment. Must be https:// (http://localhost is accepted for development), up to 2048 characters. |
+| `paymentMethod` | `string` | no | "card" (the default for USD and EUR), "mbway" or "pix". With "mbway" (EUR only) the customer is asked in their MB WAY app right away: see "MB WAY (Portugal)". With "pix" (BRL only) the response carries the Pix code: see "Pix (Brazil)". Both need `customer`. |
+| `paymentMethods` | `array` | no | The ways the hosted checkout offers: `["card","mbway"]` shows a choice (EUR only); `["pix"]` is for BRL. Send either `paymentMethod` or `paymentMethods`. |
+| `customer` | `object` | with paymentMethod "mbway" or "pix" | The payer of an MB WAY payment (`name`, `phone`, a Portuguese mobile number, and `taxId`, their NIF) or of a Pix payment (`name` and `taxId`, their CPF or CNPJ; optionally `email` and `phone`). Not used for cards. |
+
+### Examples
+
+USD payment, all options:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1042" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1042',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+    description: 'Order #1042',
+    customerEmail: 'ada@example.com',
+    metadata: {
+      order_id: '1042',
+    },
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Python:
+
+```python
+import requests  # server-side only: keep the key out of client code
+
+res = requests.post(
+    "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions",
+    headers={
+        "Authorization": "Bearer YOUR_SECRET_KEY",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "order-1042",
+    },
+    json={
+        "amount": 2500,
+        "currency": "usd",
+        "description": "Order #1042",
+        "customerEmail": "ada@example.com",
+        "metadata": {
+            "order_id": "1042",
+        },
+        "returnUrl": "https://shop.example.com/thanks",
+    },
+    timeout=10,
+)
+print(res.status_code, res.json())
+```
+
+PHP:
+
+```php
+<?php
+// Server-side only: never expose the key to a browser.
+$ch = curl_init('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions');
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer YOUR_SECRET_KEY',
+        'Content-Type: application/json',
+        'Idempotency-Key: order-1042',
+    ],
+    CURLOPT_POSTFIELDS => json_encode([
+        'amount' => 2500,
+        'currency' => 'usd',
+        'description' => 'Order #1042',
+        'customerEmail' => 'ada@example.com',
+        'metadata' => [
+            'order_id' => '1042',
+        ],
+        'returnUrl' => 'https://shop.example.com/thanks',
+    ]),
+    CURLOPT_TIMEOUT => 10,
+]);
+$response = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+echo $status, ' ', $response;
+```
+
+Go:
+
+```go
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+// Server-side only: never ship the key in client code.
+func main() {
+	payload := strings.NewReader(`{
+  "amount": 2500,
+  "currency": "usd",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1042"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}`)
+	req, _ := http.NewRequest("POST", "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions", payload)
+	req.Header.Set("Authorization", "Bearer YOUR_SECRET_KEY")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "order-1042")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	fmt.Println(res.StatusCode, string(body))
+}
+```
+
+EUR payment:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1043" \
+  -d '{
+  "amount": 1999,
+  "currency": "eur",
+  "description": "Order #1043",
+  "customerEmail": "ada@example.com",
+  "metadata": {
+    "order_id": "1043"
+  },
+  "returnUrl": "https://shop.example.com/thanks"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-1043',
+  },
+  body: JSON.stringify({
+    amount: 1999,
+    currency: 'eur',
+    description: 'Order #1043',
+    customerEmail: 'ada@example.com',
+    metadata: {
+      order_id: '1043',
+    },
+    returnUrl: 'https://shop.example.com/thanks',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Smallest possible request:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+### Response
+
+What you’ll see: response 201 (USD):
+
+```json
+{
+  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 2500,
+  "currency": "USD",
+  "status": "open",
+  "description": "Order #1042",
+  "customerEmail": "ada@example.com",
+  "metadata": { "order_id": "1042" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "expiresAt": "2026-01-03T10:00:00.000Z",
+  "createdAt": "2026-01-02T10:00:00.000Z"
+}
+```
+
+What you’ll see: response 201 (EUR):
+
+```json
+{
+  "id": "pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "object": "payment_session",
+  "mode": "test",
+  "amount": 1999,
+  "currency": "EUR",
+  "status": "open",
+  "description": "Order #1043",
+  "customerEmail": "ada@example.com",
+  "metadata": { "order_id": "1043" },
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "expiresAt": "2026-01-03T10:05:00.000Z",
+  "createdAt": "2026-01-02T10:05:00.000Z"
+}
+```
+
+### The payment session object & statuses
+
+**Payment session fields**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | `string` |  | Unique id of the session (and of the payment it creates): `pay_` + 22 characters. |
+| `object` | `"payment_session"` |  | Always "payment_session". |
+| `mode` | `"test" \| "live"` |  | Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones. |
+| `amount` | `integer` |  | Minor units. |
+| `currency` | `"USD" \| "EUR" \| "BRL"` |  | Upper case. |
+| `status` | `string` |  | "open" while the customer has not paid, then "succeeded" or "failed"; "refunded" after a full refund; "expired" if it was never paid. |
+| `description` | `string \| null` |  | As sent, or null. |
+| `customerEmail` | `string \| null` |  | As sent (lower-cased), or null. |
+| `metadata` | `object` |  | As sent; an empty object when none. |
+| `checkoutUrl` | `string` |  | The hosted checkout page. Send the customer here. |
+| `expiresAt` | `ISO 8601` |  | Sessions expire 24 hours after creation. After that an unpaid session becomes "expired" and its checkout shows "expired". |
+| `createdAt` | `ISO 8601` |  | Creation time. |
+| `paymentMethods / paymentMethod / mbway` | `array / string / object` |  | Only on links that offer MB WAY: the ways it can be paid, how it was paid, and the MB WAY attempt (`awaiting_approval`, `succeeded`, `failed`, `expired`, with the VAT and the total). See "MB WAY (Portugal)". |
+| `pix` | `object \| null` |  | Only on Pix (BRL) links: the Pix charge (`pending`, `paid`, `refund_requested`, `refunded`, `med` or `expired`, with the code to pay while it is pending). `paymentMethods` and `paymentMethod` are present too. See "Pix (Brazil)". |
+
+#### Statuses
+
+- **open**: A link waiting for the customer to pay. It is not a payment yet: nothing has been charged.
+- **succeeded**: The payment was received: the card was charged, MB WAY was approved or Pix was paid. Funds enter your balance, net of your fee: the percentage of the amount first, then the fixed amount, at the rate shown in Settings > Pricing. Partial refunds keep this status.
+- **failed**: The card was declined or authentication failed. A failed session cannot be paid again: create a new one.
+- **refunded**: Refunded in full.
+- **expired**: Nobody paid before `expiresAt`. No payment was created and nothing was charged.
+
+**Common mistakes**
+
+- Sending the amount in major units (`25.00`): it must be an integer in minor units, `2500`.
+- An amount below `50` (0.50) or a currency other than `usd`, `eur` or `brl`: both answer `400 validation_error` with the field named in `fields`.
+- Creating the session in the browser. Only your server may hold the key.
+- Retrying a timed-out request without an `Idempotency-Key`: you can end up with two sessions.
+
+## Retrieve a payment
+
+Read a session’s current status, or page through all of them.
+
+### Get one payment
+
+**Endpoint:** `GET /v1/payment-sessions/:id` : Returns the payment session object. The session must belong to the mode of your key. (limit: 100 requests/min per key)
+
+Headers: `Authorization`.
+
+Retrieve a payment session:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see: a session that was paid:
+
+```json
+{
+  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "object": "payment_session",
+  "status": "succeeded",
+  "amount": 2500,
+  "currency": "USD",
+  "...": "(same fields as above)"
+}
+```
+
+### List, filter & paginate
+
+**Endpoint:** `GET /v1/payment-sessions` : Newest first. Pages through every session of the mode of your key. (limit: 100 requests/min per key)
+
+Headers: `Authorization`.
+
+**Query parameters**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `status` | `string` | no | `open`, `succeeded`, `failed`, `refunded` or `expired`. |
+| `currency` | `string` | no | `usd`, `eur` or `brl` (any case). |
+| `limit` | `integer` | no | 1 to 100, default 25. |
+| `cursor` | `string` | no | Pass the `nextCursor` of the previous page. `nextCursor: null` means there are no more pages. |
+
+Filter: succeeded EUR sessions:
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?status=succeeded&currency=eur&limit=5', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Next page (pass the previous nextCursor):
+
+cURL:
+
+```bash
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY"
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions?limit=10&cursor=NEXT_CURSOR_FROM_PREVIOUS_PAGE', {
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+  },
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Loop through every page:
+
+cURL:
+
+```bash
+# Walk through every page (needs jq). Replace YOUR_SECRET_KEY, or export CASHEW_SECRET_KEY first.
+KEY="${CASHEW_SECRET_KEY:-YOUR_SECRET_KEY}"
+CURSOR=""
+while :; do
+  PAGE=$(curl -sS -G "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+    -H "Authorization: Bearer $KEY" \
+    --data-urlencode "limit=100" \
+    --data-urlencode "cursor=$CURSOR")
+  echo "$PAGE" | jq -r '.data[] | [.id, .status, .amount, .currency] | @tsv'
+  CURSOR=$(echo "$PAGE" | jq -r '.nextCursor // empty')
+  [ -z "$CURSOR" ] && break
+done
+```
+
+Node.js:
+
+```js
+const BASE_URL = 'https://YOUR_CASHEW_BASE_URL';
+const headers = { Authorization: 'Bearer YOUR_SECRET_KEY' }; // server-side only
+
+async function* allSessions() {
+  let cursor;
+  do {
+    const url = new URL(`${BASE_URL}/v1/payment-sessions`);
+    url.searchParams.set('limit', '100');
+    if (cursor) url.searchParams.set('cursor', cursor);
+    const page = await (await fetch(url, { headers })).json();
+    yield* page.data;
+    cursor = page.nextCursor; // null on the last page
+  } while (cursor);
+}
+
+for await (const s of allSessions()) console.log(s.id, s.status, s.amount, s.currency);
+```
+
+What you’ll see:
+
+```json
+{
+  "data": [
+    { "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "succeeded", "...": "..." }
+  ],
+  "nextCursor": "opaque-cursor-string"
+}
+```
+
+**Common mistakes**
+
+- Expecting simulated payments created with “Add a simulated payment instantly” to appear: the list only contains sessions created through the API.
+- Building the cursor yourself: treat `nextCursor` as an opaque string.
+
+## Hosted checkout
+
+Send the customer to the session’s `checkoutUrl`: Cash.ew shows the payment page, collects the card and tells you the result through the API.
+
+### What you do
+
+1. Create a payment session on your server and keep its `id` with your order.
+2. Redirect the customer (HTTP 303, or a link or button) to `checkoutUrl`.
+3. When the customer comes back (for example through your `returnUrl`) or after a short wait, read the result from the API.
+
+### What the checkout page does
+
+- Shows your business name, the amount, the currency and your `description`.
+- Collects the card in Cash.ew’s secure, encrypted card fields and handles card errors and 3-D Secure authentication for you.
+- Offers the ways the link allows: the card form, MB WAY for a link in EUR that offers it ("MB WAY"), or Pix for a link in BRL, with the QR code and the code to copy ("Pix").
+- Works the same in test and live mode. In test mode it also lists the "Cash.ew test cards".
+- Refuses to take a payment for a session that has expired (24 hours) or was already paid.
+
+### What happens after payment
+
+- The customer sees a confirmation (or a clear failure reason, such as a declined card) on the Cash.ew page.
+- If you sent a `returnUrl`, a **Return to merchant** button leads back to your site. Cash.ew does not add the result to that URL: never treat the visit itself as proof of payment.
+- Cash.ew confirms the result with the card network and updates the session’s `status` to `succeeded` or `failed`.
+
+### How to read the result
+
+- Call `GET /v1/payment-sessions/:id` from your server and fulfil the order only when `status` is `succeeded`.
+- If it is still `open`, poll every few seconds for a bounded time (see "Getting the result").
+- No card data ever touches your server or your website: the customer types the card only on the Cash.ew page.
+
+Redirect to the checkout (Node.js, Express):
+
+```js
+app.post('/checkout', async (req, res) => {
+  const response = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.CASHEW_SECRET_KEY}`, // server-side only
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `order-${req.body.orderId}`,
+    },
+    body: JSON.stringify({ amount: 2500, currency: 'usd', returnUrl: 'https://shop.example.com/complete' }),
+  });
+  const session = await response.json();
+  // Save session.id with the order, then send the customer to Cash.ew.
+  res.redirect(303, session.checkoutUrl);
+});
+
+// On https://shop.example.com/complete, ask YOUR server for GET /v1/payment-sessions/:id
+// and trust that status, never the URL the customer arrived with.
+```
+
+> **Do not trust the browser for the outcome** Landing on your `returnUrl` only means the customer left the checkout. Confirm the real result on your server with `GET /v1/payment-sessions/:id` before fulfilling an order.
+
+## Idempotency & retries
+
+Make creating a session safe to retry.
+
+Send a unique `Idempotency-Key` (1-64 characters: letters, numbers, `_` or `-`; for example your order id) when creating a session. If your request times out, repeat it with the same key within 24 hours: you get the original session back, with an `Idempotent-Replayed: true` response header, instead of a duplicate.
+
+Reusing a key with a **different** body, or while the first request is still running, answers `409 idempotency_conflict`. Only `POST /v1/payment-sessions` supports the header.
+
+1. First request (creates the session):
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-2001',
+  },
+  body: JSON.stringify({
+    amount: 2500,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+2. Same key and body again (curl -i shows the replay header):
+
+```bash
+curl -i -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 2500,
+  "currency": "usd"
+}'
+```
+
+What you’ll see for the repeat:
+
+```http
+HTTP/1.1 201 Created
+idempotent-replayed: true
+content-type: application/json; charset=utf-8
+
+{ "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "open", "...": "(the original session)" }
+```
+
+3. Same key, different body:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-2001" \
+  -d '{
+  "amount": 9900,
+  "currency": "usd"
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+    'Idempotency-Key': 'order-2001',
+  },
+  body: JSON.stringify({
+    amount: 9900,
+    currency: 'usd',
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see (409):
+
+```json
+{ "error": { "code": "idempotency_conflict", "message": "This Idempotency-Key was already used with a different request.", "requestId": "d563720c67ac67d4" } }
+```
+
+**Common mistakes**
+
+- Generating a new random key on every retry: that defeats the protection. Derive it from your order id.
+- Changing the amount between retries with the same key: that is a 409, create a new key for a new payment.
+
+## Refunds
+
+Return money for a succeeded payment.
+
+> **MB WAY payments cannot be refunded here** A refund request for an MB WAY payment answers `409 payment_not_refundable`. If a customer must get their money back, contact support. See "MB WAY (Portugal)".
+
+> **Pix payments are refunded in full, and the bank confirms later** A Pix payment can only be refunded for its whole amount (send `{}`). The answer is `pending`; the payment becomes `refunded` when the bank confirms. See "Refund a Pix payment".
+
+**Endpoint:** `POST /v1/payment-sessions/:id/refunds` : Refund all or part of a succeeded payment (a Pix payment: all of it). (limit: 100 requests/min per key)
+
+Headers: `Authorization`, `Content-Type`.
+
+**Refund request body**
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `amount` | `integer` | no | Minor units to refund, at least 1 and at most what is still refundable. Omit it (send `{}`) to refund the full remaining amount. |
+
+Full refund:
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({}),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+Partial refund (10.00):
+
+cURL:
+
+```bash
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+  -H "Authorization: Bearer YOUR_SECRET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+  "amount": 1000
+}'
+```
+
+Node.js:
+
+```js
+// Server-side only: never run this in a browser or ship the key in client code.
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+  method: 'POST',
+  headers: {
+    Authorization: 'Bearer YOUR_SECRET_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    amount: 1000,
+  }),
+});
+const data = await res.json();
+console.log(res.status, data);
+```
+
+What you’ll see (201):
+
+```json
+{
+  "id": "ref_4Nf7aQ0cD2xK9mL3pQ8s",
+  "paymentId": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "amount": 1000,
+  "currency": "USD",
+  "status": "succeeded",
+  "createdAt": "2026-01-02T11:00:00.000Z"
+}
+```
+
+Only `succeeded` payments can be refunded. Partial refunds are allowed for cards: you can refund several times until the full amount has been returned, then the payment’s status becomes `refunded`. A Pix payment is refunded in full only. Processing fees are not returned. The refund `status` is `succeeded` or `pending` (a Pix refund stays `pending` until the bank confirms it).
+
+What you’ll see: refunding something that is not refundable (409):
+
+```json
+{ "error": { "code": "payment_not_refundable", "message": "Only succeeded payments that are not fully refunded can be refunded.", "requestId": "..." } }
+```
+
+**Common mistakes**
+
+- Refunding a session that is still `open`, `failed` or `expired`: only `succeeded` ones can be refunded (409 `payment_not_refundable`).
+- Refunding part of a Pix payment: Pix payments are refunded in full only.
+- Refunding more than what is left: the second partial refund is limited to the remaining amount.
+- Expecting the fee back: the fee charged on a payment is not returned on a refund, and a later change of your rate never changes a payment that was already made.
+
 ## Balance
 
 Your available and pending funds per currency, for the mode of your key.
 
-**Endpoint:** `GET /v1/balance` : Available and pending funds in USD and EUR. (limit: 100 requests/min per key)
+**Endpoint:** `GET /v1/balance` : Available and pending funds in USD, EUR and BRL. (limit: 100 requests/min per key)
 
 Headers: `Authorization`.
 
@@ -1822,7 +2881,7 @@ payment.failed:
 | `object` | `string` |  | `"payment_session"`. |
 | `mode` | `string` |  | `"test"` or `"live"`. |
 | `amount` | `integer` |  | Amount in minor units (cents): `2500` = 25.00. |
-| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `currency` | `string` |  | `"USD"`, `"EUR"` or `"BRL"`. |
 | `status` | `string` |  | `succeeded` for `payment.succeeded`, `failed` for `payment.failed`. |
 | `description` | `string \| null` |  | What you sent when you created the session. |
 | `customerEmail` | `string \| null` |  | The customer e-mail you provided, if any. |
@@ -1868,7 +2927,7 @@ payment.refunded:
 | `object` | `string` |  | `"refund"`. |
 | `paymentId` | `string` |  | The payment (session) that was refunded. |
 | `amount` | `integer` |  | Amount of THIS refund, in minor units. |
-| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `currency` | `string` |  | `"USD"`, `"EUR"` or `"BRL"`. |
 | `status` | `string` |  | `"succeeded"`. |
 | `totalRefunded` | `integer` |  | Everything refunded on the payment so far, this refund included. |
 | `fullyRefunded` | `boolean` |  | `true` when the whole payment has now been refunded. |
@@ -1947,7 +3006,7 @@ payout.failed:
 | `id` | `string` |  | The payout id (`po_…`). |
 | `object` | `string` |  | `"payout"`. |
 | `mode` | `string` |  | `"test"` or `"live"`. |
-| `currency` | `string` |  | `"USD"` or `"EUR"`. |
+| `currency` | `string` |  | `"USD"`, `"EUR"` or `"BRL"`. |
 | `amount` | `integer` |  | What left the balance, in minor units of `currency`. The fee is deducted from it. |
 | `status` | `string` |  | `paid` for `payout.paid`, `failed` for `payout.failed`. (A withdrawal also passes through `pending` and `in_transit`, and the merchant can `canceled` it while it is pending: that sends no event.) |
 | `destination` | `string` |  | The destination wallet, masked: the network and the start and end of the address (never the full address). |
@@ -2606,6 +3665,10 @@ Build and test the whole flow with test keys. No real money ever moves in test m
 
 MB WAY (Portugal, EUR) runs in a built-in **simulator** with test keys: no real phone is asked and no money moves. The phone number you send decides the outcome (approved, declined, expired, unavailable, rejected). See the full table of test numbers in "MB WAY (Portugal)".
 
+### Test Pix
+
+Pix (Brazil, BRL) runs in a built-in **simulator** with test keys: no bank is involved and no money moves. The CPF you send decides the outcome (paid, expired, MED, unavailable). See the full table of test numbers in "Pix (Brazil)".
+
 **Common mistakes**
 
 - Using a real card number in test mode: it is declined. Use the test cards above.
@@ -2658,6 +3721,8 @@ fi
 ```
 
 > **Also try MB WAY** Create an EUR payment with `"paymentMethod": "mbway"` and the test phone `910000001`, then read it twice: it goes from `awaiting_approval` to `succeeded`. See "Test MB WAY".
+
+> **Also try Pix** Create a BRL payment with `"paymentMethod": "pix"` and the test CPF `52998224725`, then read it twice: it goes from `pending` to `paid`. See "Test Pix".
 
 **Common mistakes**
 
@@ -2744,18 +3809,23 @@ Error envelope:
 | 400 | `mbway_phone_invalid` | MB WAY: the phone is not a Portuguese mobile number (9 digits starting 91, 92, 93 or 96). |
 | 400 | `mbway_tax_id_invalid` | MB WAY: the NIF is not a valid 9-digit Portuguese tax number. |
 | 400 | `mbway_currency_must_be_eur` | MB WAY exists only in EUR: you asked for it with another currency. |
+| 400 | `pix_currency_must_be_brl` | Pix exists only in BRL: you asked for it with another currency. |
+| 400 | `brl_requires_pix` | BRL is paid only with Pix: you asked for BRL with another method (a card or MB WAY). |
+| 400 | `pix_tax_id_invalid` | Pix: the CPF or CNPJ is not valid (wrong length or wrong check digits). |
+| 400 | `pix_phone_invalid` | Pix: the phone is not a Brazilian mobile number with area code. |
 | 401 | `invalid_api_key` | The Authorization header is missing or malformed, or the key is unknown or revoked. Keys sent in the URL are always refused. |
 | 403 | `kyc_required` | You used a live key but your account has not passed identity verification (KYC) yet. |
 | 403 | `account_blocked` | Your account was blocked by Cash.ew, so every call is refused (test and live keys) until it is unblocked. Do not retry: contact support@cajusub.com.br. |
 | 404 | `not_found` | No such payment session in the mode of your key (test and live data never mix), or the id is malformed. |
 | 409 | `idempotency_conflict` | The Idempotency-Key was already used with a different request, or a request with this key is still being processed. |
-| 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API). |
+| 409 | `payment_not_refundable` | The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API), or a Pix payment that is being refunded or has a chargeback open. |
 | 429 | `rate_limited` | Too many requests. Wait for the number of seconds in the Retry-After header, then retry. |
 | 500 | `internal_error` | Something went wrong on our side. Safe to retry (use an Idempotency-Key when creating sessions). |
 | 502 | `processor_unavailable` | The card processing service failed or is unreachable. Nothing was created; safe to retry. |
 | 503 | `payments_unavailable` | Card payments are not enabled for this mode yet. |
 | 503 | `processor_unavailable` | MB WAY could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key). |
-| 503 | `payments_unavailable` | MB WAY is not switched on for live mode on your account yet: ask support. Test mode is not affected. |
+| 503 | `payments_unavailable` | MB WAY or Pix is not switched on for live mode on your account yet: ask support. Test mode is not affected. |
+| 503 | `processor_unavailable` | Pix could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key). |
 
 ### 401 invalid_api_key
 
@@ -2817,7 +3887,7 @@ What you’ll see:
   "error": {
     "code": "validation_error",
     "message": "Please check the highlighted fields.",
-    "fields": { "amount": "Minimum amount is 50 (0.50)", "currency": "Unsupported currency. Use \"usd\" or \"eur\"." },
+    "fields": { "amount": "Minimum amount is 50 (0.50)", "currency": "Unsupported currency. Use \"usd\", \"eur\" or \"brl\"." },
     "requestId": "02836fa67386ed84"
   }
 }
@@ -2916,7 +3986,7 @@ retry-after: 12
 Requests are limited per API key to keep the API fast for everyone.
 
 - **100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.
-- MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Over the limit you get `429 rate_limited`.
+- MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Pix has the same idea: the **same CPF or CNPJ** can ask for at most **10 codes per hour**, and one payment link for at most 5. Over the limit you get `429 rate_limited`.
 - Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.
 - When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.
 - Creating sessions is safe to retry when you send an `Idempotency-Key`.
@@ -2934,5 +4004,7 @@ Everything to check before taking real payments.
 6. **Check live with a small real payment**: Pay a small amount with a real card, confirm it appears under Payments in Live mode, then refund it if you like.
 
 > **Taking MB WAY payments?** MB WAY has to be switched on for your live account (ask support). Until then live MB WAY requests answer `503 payments_unavailable`. See "MB WAY (Portugal)".
+
+> **Taking Pix payments?** Pix has to be switched on for your live account (ask support). Until then live Pix requests answer `503 payments_unavailable`. See "Pix (Brazil)".
 
 Cash.ew operates card processing for you: there is nothing to set up or configure on the card-processing side yourself.

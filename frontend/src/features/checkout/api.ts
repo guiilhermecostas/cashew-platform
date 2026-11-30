@@ -2,11 +2,13 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   CheckoutPublicSchema,
   CheckoutStatusSchema,
+  PixCheckoutSchema,
   type CheckoutPublicDto,
   type MbwayCustomer,
+  type PixStartRequest,
   type SandboxScenarioSchema,
 } from '@cashew/shared';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { get, isApiError, post } from '../../lib/api';
 import { msg, t } from '../../i18n';
 
@@ -58,7 +60,8 @@ export function checkoutState(c: CheckoutPublicDto, now = Date.now()): CheckoutS
   const expired = c.status === 'expired' || Date.parse(c.expiresAt) <= now;
   // The server only hands out the secrets while the payment can still be paid (sandbox included).
   // MB WAY needs no secrets: a link that offers it can be paid (again) until it expires.
-  const hasForm = (!!c.clientSecret && !!c.publishableKey) || c.paymentMethods.includes('mbway');
+  // Pix needs none either (the code is made when the customer asks for it).
+  const hasForm = (!!c.clientSecret && !!c.publishableKey) || c.paymentMethods.includes('mbway') || c.paymentMethods.includes('pix');
   if (c.status === 'expired') return 'expired';
   if (c.status === 'failed') return !expired && hasForm ? 'retry' : 'failed';
   if (expired) return 'expired';
@@ -91,9 +94,25 @@ const FAILURE: Record<string, string> = {
   mbway_declined: msg('The payment was declined in the MB WAY app. No money was taken.'),
   mbway_rejected: msg('MB WAY or your bank did not authorise the payment. No money was taken.'),
   mbway_expired: msg('The MB WAY request expired before it was approved. No money was taken.'),
+  pix_expired: msg('The Pix code was not paid in time. No money was taken.'),
+  pix_canceled: msg('The Pix code was cancelled and can no longer be paid. No money was taken.'),
   expired: msg('This payment link has expired.'),
   canceled: msg('This payment was canceled.'),
 };
 /** Human message for a failureCode (never shows raw codes to the customer). */
 export const failureMessage = (code: string | null | undefined) =>
   t((code && FAILURE[code]) || msg('The payment could not be completed. No money was taken. Please try again.'));
+
+/** The customer asks for the Pix code: the server answers with the charge (`pending`, with the code and the QR image). */
+const PixStartResponse = z.union([
+  PixCheckoutSchema,
+  z
+    .object({ pix: PixCheckoutSchema })
+    .passthrough()
+    .transform((r) => r.pix),
+]);
+export function usePixStart(id: string) {
+  return useMutation({
+    mutationFn: (body: PixStartRequest) => post(`/api/checkout/${enc(id)}/pix`, body, { schema: PixStartResponse, expect401: true }),
+  });
+}

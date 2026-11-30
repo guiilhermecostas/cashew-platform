@@ -16,6 +16,7 @@ import { newId } from '../../lib/ids.js';
 import type { HookRow } from './dto.js';
 import { sampleObject } from './samples.js';
 import { MBWAY_LATERAL, mbwayDtoOf, methodsOf, type MbwayCols } from '../checkout/mbway-dto.js';
+import { PIX_LATERAL, pixDtoOf, type PixCols } from '../checkout/pix-dto.js';
 
 /**
  * The outbox. `emit*` functions are called by the code that changes payment / payout state, INSIDE the same database transaction, so an
@@ -26,7 +27,7 @@ import { MBWAY_LATERAL, mbwayDtoOf, methodsOf, type MbwayCols } from '../checkou
 type Data = WebhookEventPayload['data']['object'];
 const DAY_MS = 86_400_000;
 
-interface PaymentEventRow extends Partial<MbwayCols> {
+interface PaymentEventRow extends Partial<MbwayCols>, Partial<PixCols> {
   id: string;
   method: string;
   payment_methods: string | null;
@@ -48,9 +49,11 @@ export async function paymentObject(ctx: Ctx, accountId: string, paymentId: stri
   const r = await ctx.db.one<PaymentEventRow>(
     `SELECT p.id, p.mode, p.amount, p.currency, p.status, p.description, p.customer_email, p.failure_code, p.created_at AS paid_at, p.method,
             s.metadata, s.expires_at, s.created_at AS session_created_at, s.payment_methods,
-            mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires
+            mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires,
+            px.px_id, px.px_status, px.px_failure_code, px.px_amount, px.px_expires, px.px_paid_at, px.px_refunded_at, px.px_copy_paste, px.px_qr
        FROM payments p LEFT JOIN checkout_sessions s ON s.id = p.id AND s.account_id = p.account_id
        ${MBWAY_LATERAL}
+       ${PIX_LATERAL}
       WHERE p.id = ? AND p.account_id = ?`,
     paymentId,
     accountId,
@@ -86,6 +89,10 @@ export async function paymentObject(ctx: Ctx, accountId: string, paymentId: stri
           ...(r.method === 'card' || r.method === 'mbway' ? { paymentMethod: r.method } : {}),
           mbway: mbwayDtoOf(r),
         }
+      : {}),
+    // Links paid with Pix carry the charge too (never the code once it was paid: `pixDtoOf` hides it outside `pending`).
+    ...(methodsOf(r.payment_methods).includes('pix')
+      ? { paymentMethods: methodsOf(r.payment_methods), ...(r.method === 'pix' ? { paymentMethod: 'pix' as const } : {}), pix: pixDtoOf(r) }
       : {}),
   };
 }

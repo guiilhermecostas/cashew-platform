@@ -297,7 +297,7 @@ describe('payments search: method filter', () => {
       within(method)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['All methods', 'Visa', 'Mastercard', 'Apple Pay', 'Google Pay', 'MB WAY']);
+    ).toEqual(['All methods', 'Visa', 'Mastercard', 'Apple Pay', 'Google Pay', 'MB WAY', 'Pix']);
     expect(await screen.findByText('SEPA Direct Debit')).toBeInTheDocument();
     await user.selectOptions(method, 'mastercard');
     await waitFor(() => expect(s.last().get('method')).toBe('mastercard'));

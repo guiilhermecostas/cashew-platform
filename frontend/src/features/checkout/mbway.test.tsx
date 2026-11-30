@@ -37,6 +37,9 @@ const checkout = (over: Partial<CheckoutPublicDto> = {}): CheckoutPublicDto => (
   paymentMethods: ['mbway'],
   mbway: null,
   mbwayTestNumbers: MBWAY_TEST_NUMBERS.map((n) => ({ phone: n.phone, outcome: n.outcome, timing: n.timing })),
+  pix: null,
+  pixTestDocuments: null,
+  hasCustomerEmail: false,
   ...over,
 });
 

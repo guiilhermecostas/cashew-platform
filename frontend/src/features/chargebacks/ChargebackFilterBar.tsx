@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHARGEBACK_REASONS, CHARGEBACK_STATUSES, PAYMENT_SEARCH_MAX_LENGTH } from '@cashew/shared';
+import { CHARGEBACK_REASONS, CHARGEBACK_STATUSES, CURRENCIES, PAYMENT_SEARCH_MAX_LENGTH } from '@cashew/shared';
 import { Button, Checkbox, Field, Icon, Input, Select } from '../../components/ui';
 import { t } from '../../i18n';
 import { useDebouncedCallback } from '../../lib/hooks';
@@ -141,11 +141,7 @@ export function ChargebackFilterBar({ filters, onChange, onClear }: ChargebackFi
         <Select
           label={t('Currency')}
           value={filters.currency ?? ''}
-          options={[
-            { value: '', label: t('All currencies') },
-            { value: 'USD', label: 'USD' },
-            { value: 'EUR', label: 'EUR' },
-          ]}
+          options={[{ value: '', label: t('All currencies') }, ...CURRENCIES.map((c) => ({ value: c, label: c }))]}
           onChange={(e) => onChange({ currency: e.target.value })}
         />
       </div>

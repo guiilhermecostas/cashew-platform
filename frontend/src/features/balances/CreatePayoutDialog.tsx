@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { formatRate, quoteWithdrawal, type Currency, type Mode } from '@cashew/shared';
+import { formatRate, isConvertedForWithdrawal, quoteWithdrawal, withdrawalMinimum, type Currency, type Mode } from '@cashew/shared';
 import { AccountBlockedNotice } from '../../components/AccountBlockedNotice';
 import { Banner, Button, Dialog, Input, LinkButton, Select, useToast } from '../../components/ui';
 import { rich, t } from '../../i18n';
@@ -71,7 +71,8 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
   const idem = useRef<{ sig: string; key: string } | null>(null);
   const fmt = (m: number) => money(m, currency);
 
-  const minimum = terms ? (currency === 'USD' ? terms.minUsd : terms.minEur) : 0;
+  const minimum = terms ? withdrawalMinimum(terms, currency) : 0;
+  const converted = isConvertedForWithdrawal(currency);
   const typed = validateWithdrawalAmount(amount, available, currency, minimum);
   const quote = useMemo(
     () => (terms && typed.ok ? quoteWithdrawal({ amount: typed.minor, currency, terms }) : null),
@@ -249,13 +250,13 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
                 <dt>{t('Amount')}</dt>
                 <dd>{fmt(quote.amount)}</dd>
               </div>
-              {currency === 'EUR' && (
+              {converted && (
                 <div>
                   <dt>{t('Exchange rate')}</dt>
-                  <dd>{t('1 EUR = {rate} USD', { rate: rateText(formatRate(quote.ratePpm)) })}</dd>
+                  <dd>{t('1 {currency} = {rate} USD', { currency, rate: rateText(formatRate(quote.ratePpm)) })}</dd>
                 </div>
               )}
-              {currency === 'EUR' && (
+              {converted && (
                 <div>
                   <dt>{t('Value in US dollars')}</dt>
                   <dd>{withdrawalAmount(quote.grossUsd, 'USD')}</dd>
@@ -273,7 +274,7 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
           )}
           {quote && !quote.ok && quote.reason === 'rate_unavailable' && (
             <Banner tone="warn">
-              {t('EUR balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.')}
+              {t('{currency} balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.', { currency })}
             </Banner>
           )}
           {live && (

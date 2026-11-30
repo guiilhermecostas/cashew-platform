@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { IsoDate, paginated } from './common.js';
 import { CURRENCIES, type Currency } from './currency.js';
 import { CardBrandSchema, ModeSchema, PaymentMethodSchema, PaymentStatusSchema, PayoutStatusSchema } from './enums.js';
+import { PixStatusSchema } from './pix.js';
 import { PayoutNetworkSchema } from './payout-networks.js';
 import { PayoutAccountSchema } from './payout-accounts.js';
 import { optionalText, totpCodeSchema } from './validators.js';
@@ -30,6 +31,8 @@ export const PaymentSchema = z.object({
   vatAmount: z.number().int().optional(),
   /** MB WAY only: what the customer paid (`amount` + `vatAmount`). Omitted for other methods. */
   customerTotal: z.number().int().optional(),
+  /** Pix only: where the charge stands (paid, refund_requested, refunded, med). Omitted for other methods. A Pix payment with `med` keeps `status: succeeded`; its chargeback is a record of its own. */
+  pixStatus: PixStatusSchema.optional(),
 });
 export type PaymentDto = z.infer<typeof PaymentSchema>;
 export const PaymentPageSchema = paginated(PaymentSchema).extend({
@@ -146,7 +149,7 @@ export const BalancesResponseSchema = z.object({ mode: ModeSchema, balances: z.a
 
 /**
  * A withdrawal, paid in USDT (ADR-0017). `amount` + `currency` is what left the balance; `fee` (US cents) is deducted from it and `usdtAmount`
- * (USDT cents) is what is sent: for a USD balance `usdtAmount = amount − fee`; for a EUR balance the amount is converted first at `exchangeRate`.
+ * (USDT cents) is what is sent: for a USD balance `usdtAmount = amount − fee`; for a EUR or BRL balance the amount is converted first at `exchangeRate`.
  */
 export const PayoutSchema = z.object({
   id: z.string(),
@@ -161,7 +164,7 @@ export const PayoutSchema = z.object({
   fee: z.number().int(),
   /** What is sent, in USDT cents. */
   usdtAmount: z.number().int(),
-  /** USD per 1 EUR as a decimal string, e.g. "1.0850"; null for USD balances (1:1). Frozen when the withdrawal was requested. */
+  /** USD per 1 unit of the balance's currency (EUR or BRL) as a decimal string, e.g. "1.0850"; null for USD balances (1:1). Frozen when the withdrawal was requested. */
   exchangeRate: z.string().nullable(),
   /** The blockchain transaction hash, once the withdrawal is `paid`. */
   txHash: z.string().nullable(),

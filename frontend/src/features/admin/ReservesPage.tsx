@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { RESERVE_STATUSES, parseMajorToMinor, type AdminReserveDto, type ReserveStatus } from '@cashew/shared';
+import { CURRENCIES, RESERVE_STATUSES, parseMajorToMinor, type AdminReserveDto, type Currency, type ReserveStatus } from '@cashew/shared';
 import { Badge, Button, EmptyState, Input, PageHeader, Select, type Column } from '../../components/ui';
 import { t, tc, tn } from '../../i18n';
 import { formatDate, formatDateTime, money } from '../../lib/format';
@@ -36,7 +36,7 @@ export function ReservesPage() {
   const [params] = useSearchParams();
   const [status, setStatus] = useState<ReserveStatus | ''>('');
   const [open, setOpen] = useState<Tri>('');
-  const [currency, setCurrency] = useState<'USD' | 'EUR' | ''>('');
+  const [currency, setCurrency] = useState<Currency | ''>('');
   const [accountId, setAccountId] = useState(params.get('accountId') ?? '');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
@@ -209,12 +209,8 @@ export function ReservesPage() {
             label={t('Currency')}
             hideLabel
             value={currency}
-            onChange={(e) => setCurrency(e.target.value as 'USD' | 'EUR' | '')}
-            options={[
-              { value: '', label: t('All currencies') },
-              { value: 'USD', label: 'USD' },
-              { value: 'EUR', label: 'EUR' },
-            ]}
+            onChange={(e) => setCurrency(e.target.value as Currency | '')}
+            options={[{ value: '', label: t('All currencies') }, ...CURRENCIES.map((c) => ({ value: c, label: c }))]}
           />
           <Input
             label={t('Merchant account id')}

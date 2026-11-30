@@ -1,3 +1,4 @@
+import { ACCEPT_OPTIONS, REGIONS } from './choose';
 import type { Block, DocSection } from './model';
 
 /** Strips the inline Markdown subset down to plain words (for search). */
@@ -49,7 +50,17 @@ function blockText(b: Block, base: string, tx: Translate = same): string {
     case 'testcards':
       return 'test cards expiry cvc zip';
     case 'flow':
-      return b.kind === 'mbway' ? 'flow diagram mb way customer approves in the mb way app' : 'flow diagram';
+      return b.kind === 'mbway'
+        ? 'flow diagram mb way customer approves in the mb way app'
+        : b.kind === 'pix'
+          ? 'flow diagram pix customer scans the qr code or pastes the copia e cola code in the bank app'
+          : 'flow diagram';
+    case 'pixstates':
+      return 'pix states pending paid refund_requested refunded med expired mecanismo especial de devolução diagram';
+    case 'chooser':
+      return `choose what to accept region country currency method ${REGIONS.map((r) => `${p(r.label)} ${p(r.detail)}`).join(' ')} ${ACCEPT_OPTIONS.map(
+        (o) => `${p(o.label)} ${p(o.summary)} ${o.currency} ${o.facts.map(([k, v]) => `${p(k)} ${p(v)}`).join(' ')}`,
+      ).join(' ')}`;
     case 'sub':
       return tx(b.title);
     case 'cta':

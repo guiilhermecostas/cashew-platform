@@ -62,6 +62,11 @@ export const ERROR_CODES = [
   'mbway_phone_invalid',
   'mbway_tax_id_invalid',
   'mbway_currency_must_be_eur',
+  /** Pix (ADR-0032): the payer's phone is not a Brazilian mobile number, the CPF/CNPJ is not valid, Pix was asked for in a currency other than BRL, or BRL was asked for without Pix. */
+  'pix_phone_invalid',
+  'pix_tax_id_invalid',
+  'pix_currency_must_be_brl',
+  'brl_requires_pix',
   /** Face verification (ADR-0031). The link in the e-mail is unknown, expired, replaced or malformed: one answer for all of them, so it reveals nothing. */
   'face_link_invalid',
   /** Staff cannot approve a Brazilian application before its face recording exists. */

@@ -102,6 +102,31 @@ describe('validateRuleForm', () => {
   });
 });
 
+describe('validateRuleForm: Pix and BRL belong together', () => {
+  const form = (over = {}) => emptyRuleForm({ percent: '1.99', fixed: '0', ...over });
+  it('accepts Pix in BRL, Pix for any currency, and any method in BRL when it is "any method"', () => {
+    expect(validateRuleForm(form({ method: 'pix', currency: 'BRL' })).value).toMatchObject({
+      method: 'pix',
+      currency: 'BRL',
+      percentBps: 199,
+    });
+    expect(validateRuleForm(form({ method: 'pix', currency: '*' })).value).toBeTruthy();
+    expect(validateRuleForm(form({ method: '*', currency: 'BRL' })).value).toBeTruthy();
+  });
+  it('refuses Pix in USD or EUR, and a card (or any other method) in BRL: such a rule could never apply', () => {
+    for (const currency of ['USD', 'EUR'] as const) {
+      const r = validateRuleForm(form({ method: 'pix', currency }));
+      expect(r.value).toBeUndefined();
+      expect(r.errors.currency).toBe('Pix is only charged in BRL');
+    }
+    for (const method of ['card', 'apple_pay', 'google_pay'] as const) {
+      const r = validateRuleForm(form({ method, currency: 'BRL' }));
+      expect(r.value).toBeUndefined();
+      expect(r.errors.currency).toBe('BRL payments are only made with Pix');
+    }
+  });
+});
+
 describe('parseChargeAmount (the preview calculator)', () => {
   it('accepts an amount a charge can have', () => {
     expect(parseChargeAmount('100')).toBe(10_000);

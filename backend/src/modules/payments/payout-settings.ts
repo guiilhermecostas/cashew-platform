@@ -18,7 +18,7 @@ import { Errors } from '../../lib/errors.js';
 import { permissionsOfUser, type UserRow } from '../../lib/session.js';
 
 /**
- * The terms of a withdrawal (ADR-0017): the platform's default flat fee, the minimums, the EUR→USD rate, the limits and the anti-takeover pauses live
+ * The terms of a withdrawal (ADR-0017): the platform's default flat fee, the minimums, the EUR→USD and BRL→USD rates, the limits and the anti-takeover pauses live
  * in ONE row (`payout_settings`); a merchant may have its own fee and limits (columns of `accounts`). Every change is a staff decision: step-up,
  * audited with before and after. A withdrawal reads the terms under the account row's lock and FREEZES what decides the amount on the payout row, so
  * a later change never touches a withdrawal already requested.
@@ -27,7 +27,9 @@ interface SettingsRow {
   fee_usd: number;
   min_usd: number;
   min_eur: number;
+  min_brl: number;
   eur_usd_rate_ppm: number | null;
+  brl_usd_rate_ppm: number | null;
   rate_updated_at: string | null;
   max_withdrawal_usd: number;
   max_daily_usd: number;
@@ -36,7 +38,7 @@ interface SettingsRow {
   updated_at: string | null;
 }
 const SETTINGS_COLUMNS =
-  'fee_usd, min_usd, min_eur, eur_usd_rate_ppm, rate_updated_at, max_withdrawal_usd, max_daily_usd, wallet_cooloff_hours, security_pause_hours, updated_at';
+  'fee_usd, min_usd, min_eur, min_brl, eur_usd_rate_ppm, brl_usd_rate_ppm, rate_updated_at, max_withdrawal_usd, max_daily_usd, wallet_cooloff_hours, security_pause_hours, updated_at';
 
 const nullable = (v: number | null | undefined): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -46,7 +48,9 @@ export async function loadPayoutSettings(db: Db): Promise<AdminPayoutSettingsDto
     feeUsd: Number(r?.fee_usd ?? PAYOUT_FEE_DEFAULT_USD),
     minUsd: Number(r?.min_usd ?? PAYOUT_MIN_DEFAULT),
     minEur: Number(r?.min_eur ?? PAYOUT_MIN_DEFAULT),
+    minBrl: Number(r?.min_brl ?? PAYOUT_MIN_DEFAULT),
     eurUsdRatePpm: nullable(r?.eur_usd_rate_ppm),
+    brlUsdRatePpm: nullable(r?.brl_usd_rate_ppm),
     rateUpdatedAt: r?.rate_updated_at ?? null,
     maxWithdrawalUsd: Number(r?.max_withdrawal_usd ?? PAYOUT_MAX_DEFAULT_USD),
     maxDailyUsd: Number(r?.max_daily_usd ?? PAYOUT_DAILY_MAX_DEFAULT_USD),
@@ -109,7 +113,9 @@ export async function withdrawalTermsFor(db: Db, accountId: string, now = Date.n
     feeUsd: own?.payout_fee_usd == null ? s.feeUsd : Number(own.payout_fee_usd),
     minUsd: s.minUsd,
     minEur: s.minEur,
+    minBrl: s.minBrl,
     eurUsdRatePpm: s.eurUsdRatePpm,
+    brlUsdRatePpm: s.brlUsdRatePpm,
     rateUpdatedAt: s.rateUpdatedAt,
     maxWithdrawalUsd: own?.payout_max_usd == null ? s.maxWithdrawalUsd : Number(own.payout_max_usd),
     maxDailyUsd: own?.payout_daily_max_usd == null ? s.maxDailyUsd : Number(own.payout_daily_max_usd),
@@ -118,7 +124,7 @@ export async function withdrawalTermsFor(db: Db, accountId: string, now = Date.n
   };
 }
 
-/** Staff: set the platform's terms. One transaction; the row is locked, so two edits queue up. The rate only changes when one is given. */
+/** Staff: set the platform's terms. One transaction; the row is locked, so two edits queue up. A rate only changes when one is given. */
 export async function updatePayoutSettings(
   ctx: Ctx,
   update: AdminPayoutSettingsUpdate,
@@ -129,15 +135,19 @@ export async function updatePayoutSettings(
     const before = (await ctx.db.one<SettingsRow>(`SELECT ${SETTINGS_COLUMNS} FROM payout_settings WHERE id = 1 FOR UPDATE`))!;
     const now = new Date().toISOString();
     const beforeRate = nullable(before.eur_usd_rate_ppm);
+    const beforeBrlRate = nullable(before.brl_usd_rate_ppm);
     const rateChanged = update.eurUsdRatePpm !== undefined && update.eurUsdRatePpm !== beforeRate;
+    const brlRateChanged = update.brlUsdRatePpm !== undefined && update.brlUsdRatePpm !== beforeBrlRate;
     await ctx.db.run(
-      `UPDATE payout_settings SET fee_usd = ?, min_usd = ?, min_eur = ?, eur_usd_rate_ppm = ?, rate_updated_at = ?,
+      `UPDATE payout_settings SET fee_usd = ?, min_usd = ?, min_eur = ?, min_brl = ?, eur_usd_rate_ppm = ?, brl_usd_rate_ppm = ?, rate_updated_at = ?,
               max_withdrawal_usd = ?, max_daily_usd = ?, wallet_cooloff_hours = ?, security_pause_hours = ?, updated_at = ?, updated_by = ? WHERE id = 1`,
       update.feeUsd,
       update.minUsd,
       update.minEur,
+      update.minBrl,
       rateChanged ? update.eurUsdRatePpm! : before.eur_usd_rate_ppm,
-      rateChanged ? now : before.rate_updated_at,
+      brlRateChanged ? update.brlUsdRatePpm! : before.brl_usd_rate_ppm,
+      rateChanged || brlRateChanged ? now : before.rate_updated_at,
       update.maxWithdrawalUsd,
       update.maxDailyUsd,
       update.walletCooloffHours,
@@ -151,7 +161,9 @@ export async function updatePayoutSettings(
       feeUsd: change(Number(before.fee_usd), update.feeUsd),
       minUsd: change(Number(before.min_usd), update.minUsd),
       minEur: change(Number(before.min_eur), update.minEur),
+      minBrl: change(Number(before.min_brl), update.minBrl),
       eurUsdRatePpm: change(beforeRate, rateChanged ? update.eurUsdRatePpm! : beforeRate),
+      brlUsdRatePpm: change(beforeBrlRate, brlRateChanged ? update.brlUsdRatePpm! : beforeBrlRate),
       maxWithdrawalUsd: change(Number(before.max_withdrawal_usd), update.maxWithdrawalUsd),
       maxDailyUsd: change(Number(before.max_daily_usd), update.maxDailyUsd),
       walletCooloffHours: change(Number(before.wallet_cooloff_hours), update.walletCooloffHours),

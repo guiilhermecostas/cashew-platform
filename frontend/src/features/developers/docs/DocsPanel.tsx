@@ -208,7 +208,7 @@ export function DocsPanel() {
               type="search"
               className="control"
               aria-label={t('Search the documentation')}
-              placeholder={t('Search topics, endpoints, error codes…  (press / )')}
+              placeholder={t('Search topics, methods, endpoints, error codes…  (press / )')}
               autoComplete="off"
               spellCheck={false}
               value={raw}

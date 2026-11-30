@@ -21,7 +21,7 @@ const EXPORT_PAGE_SIZE = 100;
  * Payments of the header's mode, narrowed by the filters. Changing a filter starts again from the first page; the rows of the previous
  * result stay on screen until the new ones arrive (no flash of an empty table), and a superseded request is cancelled.
  */
-export function usePaymentsList(mode: Mode, filters: PaymentFilters) {
+export function usePaymentsList(mode: Mode, filters: PaymentFilters, enabled = true) {
   return useInfiniteQuery({
     queryKey: ['payments', mode, filtersKey(filters)],
     initialPageParam: undefined as string | undefined,
@@ -33,6 +33,7 @@ export function usePaymentsList(mode: Mode, filters: PaymentFilters) {
       }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
@@ -64,6 +65,8 @@ export function usePayment(id: string | null, placeholder?: PaymentDto) {
     queryKey: ['payment', id],
     enabled: !!id,
     queryFn: () => get(`/api/payments/${encodeURIComponent(id!)}`, { schema: PaymentSchema }),
+    // A Pix refund is confirmed by the bank a few minutes later: the open details keep asking until it is.
+    refetchInterval: (q) => (q.state.data?.pixStatus === 'refund_requested' ? 10_000 : false),
     ...(placeholder ? { placeholderData: placeholder } : {}),
   });
 }

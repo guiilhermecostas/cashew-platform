@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { BalanceDto, Currency, PayoutDto, WithdrawalTerms } from '@cashew/shared';
+import { withdrawalMinimum, type BalanceDto, type Currency, type PayoutDto, type WithdrawalTerms } from '@cashew/shared';
 import {
   Banner,
   Button,
@@ -21,6 +21,7 @@ import { useAccess } from '../../lib/access';
 import { useDocumentTitle } from '../../lib/hooks';
 import { useMode } from '../../lib/mode';
 import { isFinalPayout, useBalances, usePayouts, useWithdrawalTerms } from './api';
+import { currenciesInUse, offeredCurrencies } from '../../lib/currencies';
 import { useRetained } from './reserves';
 import { CancelWithdrawalDialog } from './CancelWithdrawalDialog';
 import { CreatePayoutDialog } from './CreatePayoutDialog';
@@ -30,7 +31,7 @@ import { networkText, rateText, shortHash, usdt } from './payoutFormat';
 import '../payments/payments.css';
 import './balances.css';
 
-const currencyName = (c: Currency): string => (c === 'USD' ? t('US dollars') : t('Euros'));
+const currencyName = (c: Currency): string => ({ USD: t('US dollars'), EUR: t('Euros'), BRL: t('Brazilian reais') })[c];
 
 function BalanceCard({
   balance,
@@ -186,8 +187,7 @@ const makeColumns = (onCancel: ((p: PayoutDto) => void) | undefined): Array<Colu
 const bold = (c: string) => <b>{c}</b>;
 
 const DEFAULT_MIN = 10_000; // shown until the terms are loaded; the server decides
-const minimumOf = (terms: WithdrawalTerms | undefined, currency: Currency) =>
-  terms ? (currency === 'USD' ? terms.minUsd : terms.minEur) : DEFAULT_MIN;
+const minimumOf = (terms: WithdrawalTerms | undefined, currency: Currency) => (terms ? withdrawalMinimum(terms, currency) : DEFAULT_MIN);
 
 export function BalancesPage() {
   useDocumentTitle(t('Balances'));
@@ -206,6 +206,11 @@ export function BalancesPage() {
   const inFlight = rows.some((p) => !isFinalPayout(p));
   const settlement = balances.data?.settlementDays ?? 2;
   const target = balances.data?.balances.find((b) => b.currency === payoutFor);
+  // USD and EUR cards are always there; BRL (Pix only) appears once the account has BRL money, pending or retained, so nobody gets an empty card they cannot use.
+  const shown = new Set<Currency>([
+    ...offeredCurrencies(currenciesInUse({ balances: balances.data?.balances })),
+    ...[...(retained.data ?? [])].filter(([, amount]) => amount > 0).map(([currency]) => currency),
+  ]);
 
   return (
     <>
@@ -230,15 +235,17 @@ export function BalancesPage() {
                 <BalanceSkeleton />
               </>
             ) : (
-              balances.data.balances.map((b) => (
-                <BalanceCard
-                  key={b.currency}
-                  balance={b}
-                  minimum={minimumOf(termsQ.data, b.currency)}
-                  retained={retained.data?.get(b.currency)}
-                  onPayout={mayWithdraw ? () => setPayoutFor(b.currency) : undefined}
-                />
-              ))
+              balances.data.balances
+                .filter((b) => shown.has(b.currency))
+                .map((b) => (
+                  <BalanceCard
+                    key={b.currency}
+                    balance={b}
+                    minimum={minimumOf(termsQ.data, b.currency)}
+                    retained={retained.data?.get(b.currency)}
+                    onPayout={mayWithdraw ? () => setPayoutFor(b.currency) : undefined}
+                  />
+                ))
             )}
           </div>
         )}

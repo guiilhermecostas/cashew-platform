@@ -46,6 +46,8 @@ export function computeFee(amount: number, rate: FeeRate): { fee: number; net: n
 export const FALLBACK_FEE_RATES: Record<Currency, FeeRate> = {
   USD: { percentBps: 290, fixedAmount: 30 },
   EUR: { percentBps: 150, fixedAmount: 25 },
+  /** Pix: a placeholder until staff set the real price in Pricing (percent + fixed centavos). */
+  BRL: { percentBps: 199, fixedAmount: 0 },
 };
 
 // ── rules ───────────────────────────────────────────────────────────────────
@@ -60,6 +62,16 @@ export const FeeInstallmentsSchema = z.number().int().min(0).max(FEE_LIMITS.maxI
 
 export const PercentBpsSchema = z.number().int().min(0).max(FEE_LIMITS.maxPercentBps);
 export const FixedAmountSchema = z.number().int().min(0).max(FEE_LIMITS.maxFixedAmount);
+
+/**
+ * Pix is the only way to be paid in BRL, and BRL is the only currency Pix has. A rule (or a preview) that pairs them any other way could never apply
+ * to a payment, so it is refused instead of being saved and doing nothing. `*` fits any method or currency. Returns the reason, or null.
+ */
+export function feeRulePairingProblem(method: FeeMethod, currency: FeeCurrency): string | null {
+  if (method === 'pix' && currency !== 'BRL' && currency !== '*') return 'Pix is only charged in BRL';
+  if (currency === 'BRL' && method !== 'pix' && method !== '*') return 'BRL payments are only made with Pix';
+  return null;
+}
 
 /** The part of a rule that identifies it: at most one rule exists per (scope, method, currency, installments). */
 export interface FeeRuleKey {
@@ -123,7 +135,10 @@ export function effectiveSchedule<T extends ResolvableRule>(
 ): Array<ScheduleRow & { rule: T | null }> {
   const named = new Set<PaymentMethod>(opts.methods ?? SUPPORTED_PAYMENT_METHODS);
   for (const r of rules) if (r.method !== '*') named.add(r.method);
-  if (!opts.methods) named.add('mbway'); // MB WAY is a way to be paid like any other: its rate (EUR only) is always listed
+  if (!opts.methods) {
+    named.add('mbway'); // MB WAY and Pix are ways to be paid like any other: their rates (EUR only / BRL only) are always listed
+    named.add('pix');
+  }
   const methods = PAYMENT_METHODS.filter((m) => named.has(m));
   const counts = [
     SINGLE_PAYMENT,
@@ -134,6 +149,8 @@ export function effectiveSchedule<T extends ResolvableRule>(
     for (const method of methods)
       for (const installments of counts) {
         if (method === 'mbway' && (currency !== 'EUR' || installments !== SINGLE_PAYMENT)) continue; // EUR only, always one payment
+        if ((method === 'pix') !== (currency === 'BRL')) continue; // Pix is the only way to be paid in BRL, and BRL is the only currency Pix has
+        if (method === 'pix' && installments !== SINGLE_PAYMENT) continue; // always one payment
         const rule = resolveRule(rules, { method, currency, installments });
         const rate = rule ?? FALLBACK_FEE_RATES[currency];
         out.push({

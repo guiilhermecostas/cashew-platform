@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { CheckoutPublicDto } from '@cashew/shared';
 import { Banner, Button, Icon, Segmented, Skeleton } from '../../components/ui';
@@ -8,9 +8,13 @@ import { money } from '../../lib/format';
 import { useDocumentTitle } from '../../lib/hooks';
 import { checkoutState, failureMessage, safeReturnUrl, useCheckout } from './api';
 import { MbwayPanel } from './MbwayPanel';
+import type { OfferedMethod } from '@cashew/shared';
 import { SandboxForm } from './SandboxForm';
 import { StripeForm } from './StripeForm';
 import { TestCardsPanel } from './TestCardsPanel';
+
+// Pix is for BRL links only: its panel (form, QR, code) is its own chunk, so card and MB WAY pages do not carry it.
+const PixPanel = lazy(() => import('./PixPanel'));
 import { t } from '../../i18n';
 
 /** Public hosted checkout page: /pay/:id. */
@@ -67,11 +71,16 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
   const navigate = useNavigate();
   const state = checkoutState(c);
   const test = c.mode === 'test';
-  const both = c.paymentMethods.includes('card') && c.paymentMethods.includes('mbway');
-  // While the customer is being asked in their MB WAY app the choice is fixed (leaving the panel would lose the countdown).
+  const offered = c.paymentMethods;
+  // While the customer is being asked in their MB WAY app, or has a Pix code to pay, the choice is fixed (leaving the panel would lose the countdown).
   const waitingMbway = c.mbway?.status === 'awaiting_approval';
-  const [chosen, setChosen] = useState<'card' | 'mbway'>(c.paymentMethods.includes('card') ? 'card' : 'mbway');
-  const method = waitingMbway ? 'mbway' : chosen;
+  const waitingPix = c.pix?.status === 'pending';
+  const [chosen, setChosen] = useState<OfferedMethod>(offered.includes('card') ? 'card' : (offered[0] ?? 'card'));
+  const method: OfferedMethod = waitingPix ? 'pix' : waitingMbway ? 'mbway' : offered.includes(chosen) ? chosen : (offered[0] ?? 'card');
+  const choice: Array<{ value: OfferedMethod; label: string }> = offered.map((m) => ({
+    value: m,
+    label: m === 'card' ? t('Card') : m === 'mbway' ? 'MB WAY' : 'Pix',
+  }));
 
   if (state === 'paid') {
     const back = safeReturnUrl(c.returnUrl);
@@ -123,18 +132,28 @@ function CheckoutBody({ c }: { c: CheckoutPublicDto }) {
   return (
     <CheckoutCard test={test}>
       <Summary c={c} />
-      {both && !waitingMbway && (
-        <Segmented
-          label={t('Payment method')}
-          value={method}
-          onChange={setChosen}
-          options={[
-            { value: 'card', label: t('Card') },
-            { value: 'mbway', label: 'MB WAY' },
-          ]}
-        />
+      {offered.length > 1 && !waitingMbway && !waitingPix && (
+        <Segmented label={t('Payment method')} value={method} onChange={setChosen} options={choice} />
       )}
-      {method === 'mbway' ? (
+      {method === 'pix' ? (
+        <>
+          <Suspense
+            fallback={
+              <div className="stack" aria-busy="true" aria-label={t('Loading checkout')}>
+                <Skeleton height={38} />
+                <Skeleton height={38} />
+                <Skeleton height={38} />
+              </div>
+            }
+          >
+            <PixPanel c={c} onPaid={complete} />
+          </Suspense>
+          <p className="checkout-secure">
+            <Icon name="lock" size={14} />
+            <span>{t('Secure payment with Pix · Cash.ew')}</span>
+          </p>
+        </>
+      ) : method === 'mbway' ? (
         <>
           <MbwayPanel c={c} onPaid={complete} />
           <p className="checkout-secure">

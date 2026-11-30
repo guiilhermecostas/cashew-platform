@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { PAYMENT_SEARCH_MAX_LENGTH, PAYMENT_STATUSES, PaymentSearchSchema, hasControlChars } from '@cashew/shared';
+import { PAYMENT_SEARCH_MAX_LENGTH, PAYMENT_STATUSES, PIX_STATUSES, PaymentSearchSchema, hasControlChars } from '@cashew/shared';
 import { Button, Field, Icon, Input, Select } from '../../components/ui';
 import { t, tServer } from '../../i18n';
 import { useDebouncedCallback } from '../../lib/hooks';
@@ -15,6 +15,7 @@ import {
 } from './filters';
 import { methodFilterOptions } from './methodFilters';
 import { STATUS_LABEL } from './meta';
+import { PIX_STATUS_LABEL } from './pixLabels';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const DATE_DEBOUNCE_MS = 400;
@@ -23,10 +24,16 @@ const statusOptions = () => [
   { value: '', label: t('All statuses') },
   ...PAYMENT_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL(s) })),
 ];
+/** The states of a Pix charge (the Pix list, `method=pix`). */
+const pixStatusOptions = () => [
+  { value: '', label: t('All statuses') },
+  ...PIX_STATUSES.map((s) => ({ value: s, label: PIX_STATUS_LABEL(s) })),
+];
 const currencyOptions = () => [
   { value: '', label: t('All currencies') },
   { value: 'USD', label: 'USD' },
   { value: 'EUR', label: 'EUR' },
+  { value: 'BRL', label: 'BRL' },
 ];
 
 export type FilterPatch = Partial<Record<FilterParam, string | undefined>>;
@@ -250,27 +257,46 @@ export function PaymentFilterBar({ filters, onChange, onClear }: PaymentFilterBa
   const searchRef = useRef<HTMLInputElement>(null);
   useSlashToFocus(searchRef);
   const chips = filterChips(filters);
+  const pix = filters.method === 'pix'; // the Pix list has its own states and only BRL
   return (
     <form role="search" aria-label={t('Filter payments')} className="pay-filters" onSubmit={(e) => e.preventDefault()}>
       <div className="toolbar">
         <SearchBox value={filters.q ?? ''} onCommit={(q) => onChange({ q })} inputRef={searchRef} />
-        <Select
-          label={t('Status')}
-          value={filters.status ?? ''}
-          options={statusOptions()}
-          onChange={(e) => onChange({ status: e.target.value })}
-        />
-        <Select
-          label={t('Currency')}
-          value={filters.currency ?? ''}
-          options={currencyOptions()}
-          onChange={(e) => onChange({ currency: e.target.value })}
-        />
+        {pix ? (
+          <Select
+            label={t('Status')}
+            value={filters.pixStatus ?? ''}
+            options={pixStatusOptions()}
+            onChange={(e) => onChange({ pixStatus: e.target.value })}
+          />
+        ) : (
+          <Select
+            label={t('Status')}
+            value={filters.status ?? ''}
+            options={statusOptions()}
+            onChange={(e) => onChange({ status: e.target.value })}
+          />
+        )}
+        {!pix && (
+          <Select
+            label={t('Currency')}
+            value={filters.currency ?? ''}
+            options={currencyOptions()}
+            onChange={(e) => onChange({ currency: e.target.value })}
+          />
+        )}
         <Select
           label={t('Method')}
           value={filters.method ?? ''}
           options={methodFilterOptions()}
-          onChange={(e) => onChange({ method: e.target.value })}
+          // Pix is its own list: its states and its currency replace the payment status and currency filters, so they are cleared on the way in and out.
+          onChange={(e) =>
+            onChange(
+              e.target.value === 'pix'
+                ? { method: 'pix', status: undefined, currency: undefined }
+                : { method: e.target.value, pixStatus: undefined },
+            )
+          }
         />
         <DateRange from={filters.from} to={filters.to} onCommit={(from, to) => onChange({ from, to })} />
       </div>

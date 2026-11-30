@@ -102,7 +102,7 @@ verification is **approved**. After approval a wallet waits `wallet_cooloff_hour
 Test-mode withdrawals are simulated by the system and never appear as work for you to do.
 
 **Payout settings** (read: every role; change: `admin`). The platform's withdrawal terms: the **fee** (US$5.00 by default, deducted from the amount), the **minimum** per currency (US$100.00 and €100.00),
-the **EUR→USD rate** (set it before anyone withdraws from a EUR balance: with no rate those withdrawals are refused; update it as often as your policy needs), the per-withdrawal and rolling-24-hour
+the **EUR→USD and BRL→USD rates** (set each before anyone withdraws from a balance in that currency: with no rate those withdrawals are refused; update them as often as your policy needs), the BRL minimum, the per-withdrawal and rolling-24-hour
 **limits**, and the two anti-takeover pauses (wallet cooling-off and the pause after a password or two-factor change; 0 turns one off). Every change needs a fresh authenticator code and is written to the audit trail with the
 values before and after. They apply to withdrawals requested **after** the change: a withdrawal keeps the fee and rate it was created with. On a merchant's page, **Payout terms** sets a fee and limits for that merchant only
 (empty = the platform's).

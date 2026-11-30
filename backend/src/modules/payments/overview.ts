@@ -10,6 +10,7 @@ import {
 import type { Ctx } from '../../lib/context.js';
 import { DAY_MS } from './ledger.js';
 import { toPaymentDto, type PaymentRow } from './payments.js';
+import { withPixStatus } from '../checkout/pix-status.js';
 
 /** One grouped row of the breakdown queries: `slice` is the payment method or the card network. */
 interface SliceAgg {
@@ -140,12 +141,15 @@ export async function buildOverview(ctx: Ctx, accountId: string, mode: Mode, day
     };
   });
 
-  const recent = (
-    await ctx.db.all<PaymentRow>(
-      'SELECT * FROM payments WHERE account_id = ? AND mode = ? ORDER BY created_at DESC, id DESC LIMIT 8',
-      accountId,
-      mode,
-    )
-  ).map(toPaymentDto);
+  const recent = await withPixStatus(
+    ctx,
+    (
+      await ctx.db.all<PaymentRow>(
+        'SELECT * FROM payments WHERE account_id = ? AND mode = ? ORDER BY created_at DESC, id DESC LIMIT 8',
+        accountId,
+        mode,
+      )
+    ).map(toPaymentDto),
+  );
   return { mode, days, currencies, recent };
 }

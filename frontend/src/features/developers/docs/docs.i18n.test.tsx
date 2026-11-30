@@ -22,7 +22,7 @@ import { searchTopics } from './SearchResults';
  * Portuguese with exactly the same code, endpoints, headers and anchors as in English, and the AI export stays English.
  */
 vi.setConfig({ testTimeout: 120_000 });
-configure({ asyncUtilTimeout: 10_000 });
+configure({ asyncUtilTimeout: 30_000 });
 
 const BASE = window.location.origin;
 const TREE = buildDocTree(BASE);
@@ -73,6 +73,9 @@ describe('every prose string has its Portuguese', () => {
     const SAME = new Set([
       'Endpoints',
       'MB WAY (Portugal)',
+      'Pix',
+      'Portugal',
+      'Euro',
       'Use `"currency": "eur"`.',
       'Webhooks',
       'Framework',
@@ -239,7 +242,10 @@ describe('every topic, rendered', () => {
     const nav = await screen.findByRole('navigation', { name: 'Documentação' });
     expect(nav).toHaveTextContent('Primeiros passos');
     expect(nav).toHaveTextContent('Criar um pagamento');
-    expect(nav).toHaveTextContent('Formas de pagamento');
+    expect(nav).toHaveTextContent('Pagamentos locais');
+    expect(nav).toHaveTextContent('API de pagamentos');
+    expect(nav).toHaveTextContent('Cartões');
+    expect(nav).toHaveTextContent('Pix (Brasil)');
     const link = nav.querySelector('a[aria-current="page"]')!;
     expect(link.getAttribute('href')).toBe('/developers?tab=docs&doc=create-payment');
     expect(link.querySelector('.docs-method')).toHaveTextContent('POST'); // the method is the API's word

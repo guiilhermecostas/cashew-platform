@@ -1,10 +1,13 @@
 import {
   CURRENCIES,
   MBWAY_TEST_NUMBERS,
+  PIX_REFUND_MESSAGE,
+  PIX_TEST_DOCUMENTS,
   TEST_CARDS,
   offeredMethods,
   type CardBrand,
   type CheckoutPublicDto,
+  type MbwayCustomer,
   type CreatePaymentSessionRequest,
   type Currency,
   type GatewayName,
@@ -13,6 +16,7 @@ import {
   type PaymentMethod,
   type PaymentSessionDto,
   type PaymentStatus,
+  type PixStartRequest,
   type RefundDto,
   type SessionStatus,
   CHARGEBACK_REASONS,
@@ -33,6 +37,8 @@ import { feeForPayment } from '../fees/resolve.js';
 import { emitPaymentEvent, emitRefundEvent } from '../webhooks/events.js';
 import { MBWAY_LATERAL, mbwayDtoOf, methodsColumn, methodsOf, type MbwayCols } from './mbway-dto.js';
 import { reconcileIfDue, startMbway } from './mbway.js';
+import { PIX_LATERAL, pixCheckoutDtoOf, pixDtoOf, type PixCols } from './pix-dto.js';
+import { reconcilePixIfDue, requestPixRefund, startPix } from './pix.js';
 
 export const SESSION_TTL_MS = 24 * 3_600_000;
 export const IDEMPOTENCY_TTL_MS = 24 * 3_600_000;
@@ -45,7 +51,7 @@ export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
  * A checkout session (a payment LINK, never a payment) joined with its payment, if one exists. The payment created for a session
  * reuses the session's id, so `payment_*` / `failure_code` are NULL until the customer's card attempt has an outcome.
  */
-export interface SessionRow extends Partial<MbwayCols> {
+export interface SessionRow extends Partial<MbwayCols>, Partial<PixCols> {
   id: string;
   account_id: string;
   mode: Mode;
@@ -66,9 +72,9 @@ export interface SessionRow extends Partial<MbwayCols> {
   payment_status: PaymentStatus | null;
   payment_fee: number | null;
   failure_code: string | null;
-  /** The ways this link can be paid: `card`, `mbway` or `card,mbway`. */
+  /** The ways this link can be paid: `card`, `mbway`, `card,mbway` or `pix`. */
   payment_methods: string;
-  /** How the payment was made, once it exists (`card`, `mbway`…). */
+  /** How the payment was made, once it exists (`card`, `mbway`, `pix`…). */
   payment_method: PaymentMethod | null;
 }
 
@@ -76,9 +82,11 @@ export interface SessionRow extends Partial<MbwayCols> {
 const SELECT_SESSION = `SELECT s.id, s.account_id, s.mode, s.amount, s.currency, s.description, s.customer_email, s.metadata, s.return_url, s.provider,
        s.provider_ref, s.status, s.expires_at, s.created_at, COALESCE(p.card_brand, s.card_brand) AS card_brand,
        p.status AS payment_status, p.fee AS payment_fee, p.failure_code AS failure_code, s.payment_methods, p.method AS payment_method,
-       mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires
+       mb.mb_id, mb.mb_status, mb.mb_failure_code, mb.mb_phone, mb.mb_amount, mb.mb_vat, mb.mb_total, mb.mb_rate, mb.mb_expires,
+       px.px_id, px.px_status, px.px_failure_code, px.px_amount, px.px_expires, px.px_paid_at, px.px_refunded_at, px.px_copy_paste, px.px_qr
   FROM checkout_sessions s LEFT JOIN payments p ON p.id = s.id AND p.account_id = s.account_id
-  ${MBWAY_LATERAL}`;
+  ${MBWAY_LATERAL}
+  ${PIX_LATERAL}`;
 
 const gatewayDown = () =>
   new AppError('processor_unavailable', 'The card processing service is temporarily unavailable. Please try again.', 502);
@@ -109,7 +117,14 @@ export const isExpired = (row: SessionRow, now = Date.now()) => Date.parse(row.e
 export const isPayable = (row: SessionRow, now = Date.now()) => row.status === 'open' && !row.payment_status && !isExpired(row, now);
 /** What the merchant and the hosted page see: the payment's status once it exists, otherwise open | expired. */
 export const sessionStatusOf = (row: SessionRow, now = Date.now()): SessionStatus =>
-  row.payment_status ?? (row.status === 'expired' || isExpired(row, now) ? 'expired' : 'open');
+  row.payment_status ?? (row.status === 'expired' ? 'expired' : hasLivePixCode(row, now) || !isExpired(row, now) ? 'open' : 'expired');
+
+/**
+ * A Pix code that can still be paid keeps its link open even when the link's own 24 h are over: the customer has a valid code in hand, and a payment
+ * that arrives is booked. The link closes when the code does (paid, expired or cancelled).
+ */
+export const hasLivePixCode = (row: SessionRow, now = Date.now()): boolean =>
+  row.px_status === 'pending' && !!row.px_expires && Date.parse(row.px_expires) > now;
 
 /**
  * The merchant's view of a session. Deliberately processor-agnostic: no provider name, token, key or secret ever appears here
@@ -136,6 +151,14 @@ export const toSessionDto = (ctx: Ctx, row: SessionRow): PaymentSessionDto => ({
         mbway: mbwayDtoOf(row),
       }
     : {}),
+  // Links paid with Pix (BRL) carry the charge: its state, and the code while it can be paid.
+  ...(methodsOf(row.payment_methods).includes('pix')
+    ? {
+        paymentMethods: methodsOf(row.payment_methods),
+        ...(row.payment_method === 'pix' ? { paymentMethod: 'pix' as const } : {}),
+        pix: pixDtoOf(row),
+      }
+    : {}),
 });
 
 /** Can an MB WAY payment be (re)started on this link now? It must offer MB WAY, be unexpired and unpaid, and have no attempt still waiting for the customer. */
@@ -146,6 +169,15 @@ export const canStartMbway = (row: SessionRow, now = Date.now()): boolean =>
   row.payment_status !== 'succeeded' &&
   row.payment_status !== 'refunded' &&
   row.mb_status !== 'awaiting_approval';
+
+/** Can a Pix code be (re)generated on this link now? It must offer Pix, be unexpired and unpaid, and have no code still waiting to be paid. */
+export const canStartPix = (row: SessionRow, now = Date.now()): boolean =>
+  methodsOf(row.payment_methods).includes('pix') &&
+  row.status !== 'expired' &&
+  !isExpired(row, now) &&
+  row.payment_status !== 'succeeded' &&
+  row.payment_status !== 'refunded' &&
+  row.px_status !== 'pending';
 
 // ── create ──────────────────────────────────────────────────────────────────
 /**
@@ -171,7 +203,8 @@ export async function createSession(
   // Both gateways are resolved BEFORE anything is written: live without keys fails here (payments_unavailable), and MB WAY never falls back to the simulator in live.
   const gateway = methods.includes('card') ? ctx.gateways.forMode(p.mode) : null;
   const mbwayGateway = methods.includes('mbway') ? ctx.gateways.mbway(p.mode) : null;
-  const provider: GatewayName = gateway ? gateway.name : mbwayGateway!.name;
+  const pixGateway = methods.includes('pix') ? ctx.gateways.pix(p.mode) : null; // live without credentials: payments_unavailable (503), never the simulator
+  const provider: GatewayName = gateway ? gateway.name : mbwayGateway ? mbwayGateway.name : pixGateway!.name;
   const now = new Date();
   const id = newId('pay');
   await ctx.db.run(
@@ -197,6 +230,8 @@ export async function createSession(
   if (gateway) {
     let intent;
     try {
+      // A card intent exists only for USD and EUR (the request rules refuse BRL with a card): this guard is for the compiler, and a belt for the braces.
+      if (body.currency === 'BRL') throw new GatewayError('rejected', 'Card payments are not available in BRL.', 'currency');
       intent = await gateway.createIntent({
         paymentId: id,
         accountId: p.accountId,
@@ -219,7 +254,16 @@ export async function createSession(
   if (body.paymentMethod === 'mbway') {
     try {
       const row = (await loadSession(ctx, id))!;
-      await startMbway(ctx, row, body.customer!, { via: p.via, actor: p.actor });
+      await startMbway(ctx, row, body.customer as MbwayCustomer, { via: p.via, actor: p.actor });
+    } catch (e) {
+      await ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ?', id, p.accountId); // nothing was created
+      throw e;
+    }
+  }
+  if (body.paymentMethod === 'pix') {
+    try {
+      const row = (await loadSession(ctx, id))!;
+      await startPix(ctx, row, body.customer as PixStartRequest, { via: p.via, actor: p.actor });
     } catch (e) {
       await ctx.db.run('DELETE FROM checkout_sessions WHERE id = ? AND account_id = ?', id, p.accountId); // nothing was created
       throw e;
@@ -529,46 +573,56 @@ export function applyRefund(
   ctx: Ctx,
   ev: Evidence & { refundedTotal: number; source: 'api' | 'dashboard' | 'webhook'; refundId?: string },
 ): Promise<Outcome> {
-  return withSession(ctx, ev, async (row) => {
-    if (row.payment_status !== 'succeeded' && row.payment_status !== 'refunded') return 'noop';
-    const done = await refundedSoFar(ctx, row);
-    const delta = Math.min(ev.refundedTotal, Number(row.amount)) - done;
-    if (delta <= 0) return 'noop';
-    const at = new Date();
-    // Like the simulated refund: the money leaves immediately and the processing fee is not returned.
-    await addLedgerEntry(ctx.db, {
-      accountId: row.account_id,
-      mode: row.mode,
-      currency: row.currency,
-      amount: -delta,
-      type: 'refund',
-      refId: row.id,
-      availableOn: at,
-      createdAt: at,
-    });
-    const total = done + delta;
-    const full = total >= Number(row.amount);
-    await ctx.db.run(
-      'UPDATE payments SET status = ?, net = ? WHERE id = ? AND account_id = ?',
-      full ? 'refunded' : row.payment_status,
-      full ? 0 : Math.max(0, Number(row.amount) - Number(row.payment_fee) - total),
-      row.id,
-      row.account_id,
-    );
-    if (full) await releaseOnFullRefund(ctx, row.id); // the sale is void: what was held back from it goes back to the merchant
-    await ctx.audit.record('payment.refunded', systemActor(row), { paymentId: row.id, amount: delta, total, full, source: ev.source });
-    await emitRefundEvent(ctx, {
-      accountId: row.account_id,
-      mode: row.mode,
-      paymentId: row.id,
-      currency: row.currency,
-      amount: delta,
-      totalRefunded: total,
-      fullyRefunded: full,
-      ...(ev.refundId ? { refundId: ev.refundId } : {}),
-    });
-    return 'applied';
+  return withSession(ctx, ev, (row) => bookRefund(ctx, row, ev));
+}
+
+/**
+ * Books the part of a refund that is not booked yet (call inside a transaction, with the session row locked). Shared by the card webhook and the Pix
+ * confirmation: the same refund arriving twice, or through two paths, is booked once.
+ */
+export async function bookRefund(
+  ctx: Ctx,
+  row: SessionRow,
+  ev: { refundedTotal: number; source: 'api' | 'dashboard' | 'webhook'; refundId?: string | undefined },
+): Promise<Outcome> {
+  if (row.payment_status !== 'succeeded' && row.payment_status !== 'refunded') return 'noop';
+  const done = await refundedSoFar(ctx, row);
+  const delta = Math.min(ev.refundedTotal, Number(row.amount)) - done;
+  if (delta <= 0) return 'noop';
+  const at = new Date();
+  // Like the simulated refund: the money leaves immediately and the processing fee is not returned.
+  await addLedgerEntry(ctx.db, {
+    accountId: row.account_id,
+    mode: row.mode,
+    currency: row.currency,
+    amount: -delta,
+    type: 'refund',
+    refId: row.id,
+    availableOn: at,
+    createdAt: at,
   });
+  const total = done + delta;
+  const full = total >= Number(row.amount);
+  await ctx.db.run(
+    'UPDATE payments SET status = ?, net = ? WHERE id = ? AND account_id = ?',
+    full ? 'refunded' : row.payment_status,
+    full ? 0 : Math.max(0, Number(row.amount) - Number(row.payment_fee) - total),
+    row.id,
+    row.account_id,
+  );
+  if (full) await releaseOnFullRefund(ctx, row.id); // the sale is void: what was held back from it goes back to the merchant
+  await ctx.audit.record('payment.refunded', systemActor(row), { paymentId: row.id, amount: delta, total, full, source: ev.source });
+  await emitRefundEvent(ctx, {
+    accountId: row.account_id,
+    mode: row.mode,
+    paymentId: row.id,
+    currency: row.currency,
+    amount: delta,
+    totalRefunded: total,
+    fullyRefunded: full,
+    ...(ev.refundId ? { refundId: ev.refundId } : {}),
+  });
+  return 'applied';
 }
 
 /** Maps a verified gateway event onto the state functions above. */
@@ -767,6 +821,12 @@ export function refundSession(
     if (await blocksRefund(ctx, row.id)) throw notRefundable('This payment has a chargeback, so it cannot be refunded.');
     const done = await refundedSoFar(ctx, row);
     const remaining = Number(row.amount) - done;
+    if (row.payment_method === 'pix') {
+      // Pix is refunded in full only, and the bank confirms later: the money leaves the balance when the confirmation arrives (see pix.ts).
+      if (p.amount !== undefined && p.amount !== remaining)
+        throw Errors.validation(PIX_REFUND_MESSAGE, { amount: 'A Pix payment can only be refunded in full' });
+      return requestPixRefund(ctx, row, p.via);
+    }
     const amount = p.amount ?? remaining;
     if (amount < 1 || amount > remaining) throw notRefundable(`The refund exceeds the refundable amount (${remaining} remaining).`);
     if (!row.provider_ref) throw notRefundable('This payment has no provider reference.');
@@ -806,6 +866,7 @@ export function refundSession(
 export async function expireSession(ctx: Ctx, row: SessionRow): Promise<void> {
   if (row.status !== 'open' || row.payment_status) return;
   if (row.mb_status === 'awaiting_approval') return; // the customer is being asked in their MB WAY app: that attempt ends first, then the link can expire
+  if (hasLivePixCode(row)) return; // a Pix code that can still be paid keeps the link open: when the code ends, the link can expire
   if (row.provider_ref) {
     try {
       const r = await ctx.gateways.byName(row.provider, row.mode).cancel(row.provider_ref);
@@ -832,6 +893,11 @@ export async function freshSession(ctx: Ctx, row: SessionRow): Promise<SessionRo
   if (row.mb_status === 'awaiting_approval') {
     // Somebody is looking at a link whose customer is being asked in their MB WAY app: check the attempt now if it is due (never a flood of calls).
     await reconcileIfDue(ctx, row);
+    row = (await loadSession(ctx, row.id)) ?? row;
+  }
+  if (row.px_status === 'pending' || row.px_status === 'paid' || row.px_status === 'refund_requested') {
+    // Same for a Pix code that is waiting to be paid, and for a refund that is being processed.
+    await reconcilePixIfDue(ctx, row);
     row = (await loadSession(ctx, row.id)) ?? row;
   }
   if (row.status !== 'open' || row.payment_status || !isExpired(row)) return row;
@@ -915,7 +981,7 @@ export async function merchantName(ctx: Ctx, accountId: string): Promise<string>
 export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<CheckoutPublicDto> {
   // A link that can still be paid is withdrawn while its merchant is blocked (ADR-0016): to the customer it is simply not there, and nothing about the
   // merchant or the reason is revealed. Links that are already settled keep rendering (the receipt page, the status after a payment in flight).
-  if ((isPayable(row) || canStartMbway(row)) && (await isAccountBlocked(ctx.db, row.account_id)))
+  if ((isPayable(row) || canStartMbway(row) || canStartPix(row)) && (await isAccountBlocked(ctx.db, row.account_id)))
     throw Errors.notFound('Payment not found.');
   const methods = methodsOf(row.payment_methods);
   let publishableKey: string | null = null;
@@ -954,5 +1020,11 @@ export async function toCheckoutDto(ctx: Ctx, row: SessionRow): Promise<Checkout
       row.mode === 'test' && methods.includes('mbway')
         ? MBWAY_TEST_NUMBERS.map((t) => ({ phone: t.phone, outcome: t.outcome, timing: t.timing }))
         : null,
+    pix: pixCheckoutDtoOf(row),
+    pixTestDocuments:
+      row.mode === 'test' && methods.includes('pix')
+        ? PIX_TEST_DOCUMENTS.map((t) => ({ document: t.document, outcome: t.outcome, timing: t.timing }))
+        : null,
+    hasCustomerEmail: !!row.customer_email,
   };
 }

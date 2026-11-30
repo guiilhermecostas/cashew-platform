@@ -10,6 +10,7 @@ import {
   mailsTo,
   makeApp,
   payoutReadyUser,
+  setBrlRate,
   setEurRate,
   withdraw,
   type Client,
@@ -31,16 +32,22 @@ const TX_TRON = 'ab'.repeat(32);
 const WALLET_LABEL = 'Tron (TRC20) · TR7NHq…Lj6t';
 
 /** A merchant who can withdraw: verified, two-factor on, an approved wallet and live funds. */
-async function merchant(funds: { usd?: number; eur?: number } = { usd: 5_000_000 }) {
+async function merchant(funds: { usd?: number; eur?: number; brl?: number } = { usd: 5_000_000 }) {
   const u = await payoutReadyUser(t);
   const wallet = await addApprovedWallet(t, u.accountId, TRON_WALLET);
   if (funds.usd) await addLedger(t, u.accountId, 'live', 'USD', funds.usd);
   if (funds.eur) await addLedger(t, u.accountId, 'live', 'EUR', funds.eur);
+  if (funds.brl) await addLedger(t, u.accountId, 'live', 'BRL', funds.brl);
   return { ...u, walletId: wallet.id };
 }
 type M = Awaited<ReturnType<typeof merchant>>;
-const live = (m: M, amount: number, currency: 'USD' | 'EUR' = 'USD') => ({ mode: 'live', currency, amount, payoutAccountId: m.walletId });
-const balance = async (m: M, currency: 'USD' | 'EUR') =>
+const live = (m: M, amount: number, currency: 'USD' | 'EUR' | 'BRL' = 'USD') => ({
+  mode: 'live',
+  currency,
+  amount,
+  payoutAccountId: m.walletId,
+});
+const balance = async (m: M, currency: 'USD' | 'EUR' | 'BRL') =>
   Number((await m.c.get('/api/balances?mode=live')).body.balances.find((b: { currency: string }) => b.currency === currency).available);
 const ledgerOf = (id: string) =>
   t.db.all<{ amount: number; type: string }>('SELECT amount, type FROM ledger_entries WHERE ref_id = ? ORDER BY id', id);
@@ -113,6 +120,45 @@ describe('requesting a withdrawal', () => {
     await setEurRate(t, 1_085_000);
   });
 
+  it('BRL: converted at the BRL rate (never the euro one), THEN the US$ fee comes off; the rate is frozen on the withdrawal', async () => {
+    const m = await merchant({ brl: 1_000_000 });
+    await setEurRate(t, 1_085_000);
+    await setBrlRate(t, 180_000);
+    const r = await withdraw(t, m, live(m, 10_000, 'BRL'));
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    // R$100.00 × 0.1800 = US$18.00, minus the US$5.00 fee = 13.00 USDT
+    expect(r.body).toMatchObject({ currency: 'BRL', amount: 10_000, fee: 500, usdtAmount: 1_300, exchangeRate: '0.1800' });
+    expect(await balance(m, 'BRL')).toBe(990_000); // the BRL balance is debited in reais
+    expect(await ledgerOf(r.body.id)).toEqual([{ amount: -10_000, type: 'payout' }]);
+    expect((await t.db.one<{ fx_rate_ppm: number }>('SELECT fx_rate_ppm FROM payouts WHERE id = ?', r.body.id))!.fx_rate_ppm).toBe(180_000);
+    // a later rate does not touch it, and the euro rate never leaks into BRL
+    await setBrlRate(t, 200_000);
+    await setEurRate(t, 2_000_000);
+    const again = await withdraw(t, m, live(m, 10_000, 'BRL'));
+    expect(again.body).toMatchObject({ usdtAmount: 1_500, exchangeRate: '0.2000' });
+    expect((await m.c.get('/api/payouts?mode=live')).body.data.find((p: { id: string }) => p.id === r.body.id)).toMatchObject({
+      exchangeRate: '0.1800',
+    });
+    await setEurRate(t, 1_085_000);
+    await setBrlRate(t, 180_000);
+  });
+
+  it('BRL without a rate is refused with a clear message even when the EUR rate is set; BRL has its own minimum', async () => {
+    const m = await merchant({ usd: 500_000, brl: 500_000 });
+    await setEurRate(t, 1_085_000);
+    await setBrlRate(t, null);
+    const brl = await withdraw(t, m, live(m, 10_000, 'BRL'));
+    expect([brl.status, brl.body.error.code]).toEqual([409, 'fx_rate_unavailable']);
+    expect(brl.body.error.message).toBe(
+      'BRL balances cannot be withdrawn yet: the exchange rate has not been set. Please contact support.',
+    );
+    expect(await balance(m, 'BRL')).toBe(500_000);
+    await setBrlRate(t, 180_000);
+    const low = await withdraw(t, m, live(m, 9_999, 'BRL'));
+    expect(low.body.error.message).toBe('The minimum withdrawal is R$100.00.');
+    expect((await withdraw(t, m, live(m, 10_000, 'BRL'))).status).toBe(201);
+  });
+
   it('EUR without a rate is refused with a clear message (never a guessed rate); USD does not need one', async () => {
     const m = await merchant({ usd: 500_000, eur: 500_000 });
     await setEurRate(t, null);
@@ -160,13 +206,14 @@ describe('requesting a withdrawal', () => {
       feeUsd: 500,
       minUsd: 20_000,
       minEur: 15_000,
+      minBrl: 12_000,
       maxWithdrawalUsd: 5_000_000,
       maxDailyUsd: 10_000_000,
       walletCooloffHours: 0,
       securityPauseHours: 0,
     });
     expect(set.status, JSON.stringify(set.body)).toBe(200);
-    expect(set.body).toMatchObject({ minUsd: 20_000, minEur: 15_000 });
+    expect(set.body).toMatchObject({ minUsd: 20_000, minEur: 15_000, minBrl: 12_000 });
     const usd = await withdraw(t, m, live(m, 19_999));
     expect(usd.body.error.message).toBe('The minimum withdrawal is US$200.00.');
     expect((await withdraw(t, m, live(m, 20_000))).status).toBe(201);
@@ -178,12 +225,13 @@ describe('requesting a withdrawal', () => {
       amount: 10_000,
       status: 'pending',
     });
-    expect((await m.c.get('/api/payouts/terms')).body).toMatchObject({ minUsd: 20_000, minEur: 15_000 });
+    expect((await m.c.get('/api/payouts/terms')).body).toMatchObject({ minUsd: 20_000, minEur: 15_000, minBrl: 12_000 });
     // back to the defaults
     await desk.c.put('/api/admin/payout-settings', {
       feeUsd: 500,
       minUsd: 10_000,
       minEur: 10_000,
+      minBrl: 10_000,
       maxWithdrawalUsd: 5_000_000,
       maxDailyUsd: 10_000_000,
       walletCooloffHours: 0,
@@ -488,6 +536,7 @@ describe('the staff desk', () => {
       feeUsd: 500,
       minUsd: 10_000,
       minEur: 10_000,
+      minBrl: 10_000,
       maxWithdrawalUsd: 5_000_000,
       maxDailyUsd: 10_000_000,
       walletCooloffHours: 0,
@@ -514,6 +563,7 @@ describe('the staff desk', () => {
       feeUsd: 500,
       minUsd: 10_000,
       minEur: 10_000,
+      minBrl: 10_000,
       maxWithdrawalUsd: 5_000_000,
       maxDailyUsd: 10_000_000,
       walletCooloffHours: 0,
@@ -535,6 +585,27 @@ describe('the staff desk', () => {
       { feeUsd: 500 },
     ])
       expect((await desk.c.put('/api/admin/payout-settings', bad)).status, JSON.stringify(bad)).toBe(400);
+    for (const bad of [
+      { ...ok, minBrl: 99 },
+      { ...ok, minBrl: 1_000_001 },
+      { ...ok, brlUsdRatePpm: 9_999 },
+      { ...ok, brlUsdRatePpm: 10_000_001 },
+      { ...ok, brlUsdRatePpm: null },
+      {
+        feeUsd: 500,
+        minUsd: 10_000,
+        minEur: 10_000,
+        maxWithdrawalUsd: 5_000_000,
+        maxDailyUsd: 10_000_000,
+        walletCooloffHours: 0,
+        securityPauseHours: 0,
+      }, // no minBrl
+    ])
+      expect((await desk.c.put('/api/admin/payout-settings', bad)).status, JSON.stringify(bad)).toBe(400);
+    const brlSet = await desk.c.put('/api/admin/payout-settings', { ...ok, brlUsdRatePpm: 190_000 });
+    expect(brlSet.body).toMatchObject({ brlUsdRatePpm: 190_000, minBrl: 10_000 });
+    expect((await desk.c.put('/api/admin/payout-settings', ok)).body.brlUsdRatePpm).toBe(190_000); // no rate in the body: it stays
+    await setBrlRate(t);
     const set = await desk.c.put('/api/admin/payout-settings', { ...ok, eurUsdRatePpm: 1_100_000 });
     expect(set.body).toMatchObject({ eurUsdRatePpm: 1_100_000, rateUpdatedAt: expect.any(String) });
     const kept = await desk.c.put('/api/admin/payout-settings', ok); // no rate in the body: the rate stays

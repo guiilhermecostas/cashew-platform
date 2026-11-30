@@ -105,7 +105,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     return payoutReadiness(db, req.auth!, q.mode);
   });
 
-  /** What a withdrawal costs THIS merchant right now (its own fee or the platform's, the minimum, the EUR→USD rate). The preview is computed from it with the shared `quoteWithdrawal`. */
+  /** What a withdrawal costs THIS merchant right now (its own fee or the platform's, the minimum, the EUR→USD or BRL→USD rate). The preview is computed from it with the shared `quoteWithdrawal`. */
   app.get('/payouts/terms', { config: lim(120, '1 minute') }, async (req): Promise<WithdrawalTerms> =>
     withdrawalTermsFor(db, req.auth!.account.id),
   );

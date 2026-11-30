@@ -4,11 +4,13 @@ import {
   CHARGEBACK_REASONS,
   CHARGEBACK_SOURCES,
   CHARGEBACK_STATUSES,
+  CURRENCIES,
   parseMajorToMinor,
   type AdminChargebackDto,
   type ChargebackReason,
   type ChargebackSource,
   type ChargebackStatus,
+  type Currency,
   type Mode,
 } from '@cashew/shared';
 import { Badge, Button, EmptyState, Input, PageHeader, Segmented, Select, type Column } from '../../components/ui';
@@ -50,7 +52,7 @@ export function ChargebacksPage() {
   const [source, setSource] = useState<ChargebackSource | ''>('');
   const [answered, setAnswered] = useState<Tri>('');
   const [overdue, setOverdue] = useState<Tri>('');
-  const [currency, setCurrency] = useState<'USD' | 'EUR' | ''>('');
+  const [currency, setCurrency] = useState<Currency | ''>('');
   const [accountId, setAccountId] = useState(params.get('accountId') ?? '');
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
@@ -238,12 +240,8 @@ export function ChargebacksPage() {
             label={t('Currency')}
             hideLabel
             value={currency}
-            onChange={(e) => setCurrency(e.target.value as 'USD' | 'EUR' | '')}
-            options={[
-              { value: '', label: t('All currencies') },
-              { value: 'USD', label: 'USD' },
-              { value: 'EUR', label: 'EUR' },
-            ]}
+            onChange={(e) => setCurrency(e.target.value as Currency | '')}
+            options={[{ value: '', label: t('All currencies') }, ...CURRENCIES.map((c) => ({ value: c, label: c }))]}
           />
           <Input
             label={t('Merchant account id')}

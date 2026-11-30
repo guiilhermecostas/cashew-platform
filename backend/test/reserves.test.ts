@@ -153,6 +153,17 @@ describe('the default is 0 %, and it is configured by staff', () => {
     expect(r).toMatchObject({ currency: 'EUR', amount: 20_000 - (await feeOf(p.id)) });
   });
 
+  it('BRL (Pix) holds in BRL: the reserve follows the ticket and the fee is the Pix price', async () => {
+    const m = await merchantWith(1_000);
+    const p = await sale(m.accountId, { currency: 'BRL', amount: 20_000 });
+    expect(p).toMatchObject({ currency: 'BRL', method: 'pix' }); // a BRL sale can only be a Pix one
+    expect(await feeOf(p.id)).toBe(398); // 1.99 % of R$200.00: the built-in Pix price until staff set one in Pricing
+    const [r] = await reserves(m.accountId);
+    expect(r).toMatchObject({ currency: 'BRL', amount: 2_000 }); // 10 % of the ticket
+    const brl = (await balancesFor(t.db, m.accountId, 'live', LATER())).find((b) => b.currency === 'BRL')!;
+    expect(brl.available).toBe(20_000 - 398 - 2_000);
+  });
+
   it('changing the terms touches only FUTURE sales: what was held keeps the percentage and the days of its sale', async () => {
     const m = await merchantWith(1_000, 30);
     const d = await desk();

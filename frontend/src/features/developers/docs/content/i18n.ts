@@ -1,6 +1,21 @@
 import { TEST_CARDS, TEST_CARD_HELP } from '@cashew/shared';
 import { BUILDERS, BUILDER_MESSAGES } from './builders';
-import { FLOW_DESCRIPTION, FLOW_NOTE, FLOW_STEPS, MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './flow';
+import { ACCEPT_OPTIONS, REGIONS } from './choose';
+import {
+  FLOW_DESCRIPTION,
+  FLOW_NOTE,
+  FLOW_STEPS,
+  MBWAY_FLOW_DESCRIPTION,
+  MBWAY_FLOW_NOTE,
+  MBWAY_FLOW_STEPS,
+  PIX_FLOW_DESCRIPTION,
+  PIX_FLOW_NOTE,
+  PIX_FLOW_STEPS,
+  PIX_STATES_DESCRIPTION,
+  PIX_STATES_NOTE,
+  PIX_STATE_BRANCHES,
+  PIX_STATE_STEPS,
+} from './flow';
 import type { Block, DocSection } from './model';
 import { buildDocTree } from './tree';
 
@@ -41,7 +56,22 @@ export function isProse(s: string): boolean {
 }
 
 /** Plain words that are VALUES of the API (statuses, currencies, a column named after a field), shown unformatted in a table cell: never translated. */
-const API_VALUES = new Set(['open', 'succeeded', 'failed', 'refunded', 'expired', 'usd', 'eur', 'code', 't']);
+const API_VALUES = new Set([
+  'open',
+  'succeeded',
+  'failed',
+  'refunded',
+  'expired',
+  'usd',
+  'eur',
+  'brl',
+  'code',
+  't',
+  'pix',
+  'paid',
+  'pending',
+  'med',
+]);
 
 const ALWAYS = new Set<string>();
 
@@ -80,6 +110,22 @@ function addBlock(out: Set<string>, b: Block): void {
       return b.steps.forEach((s) => (add(s.title), add(s.text), s.link && add(s.link.label)));
     case 'sub':
       return add(b.title);
+    case 'chooser':
+      for (const r of REGIONS) {
+        add(r.label);
+        add(r.detail);
+      }
+      for (const o of ACCEPT_OPTIONS) {
+        add(o.label);
+        add(o.summary);
+        add(o.guide);
+        add(o.request.caption);
+        for (const [k, v] of o.facts) {
+          add(k);
+          add(v);
+        }
+      }
+      return;
     case 'cta':
       add(b.text);
       return add(b.link.label);
@@ -115,11 +161,23 @@ export function collectDocsText(base = 'https://example.test'): string[] {
       if (f.kind === 'select') f.options.forEach(([, l]) => add(l));
     }
   }
-  for (const s of [...FLOW_STEPS, ...MBWAY_FLOW_STEPS]) {
+  for (const s of [...FLOW_STEPS, ...MBWAY_FLOW_STEPS, ...PIX_FLOW_STEPS]) {
     add(s.actor);
     add(s.action);
   }
-  [FLOW_DESCRIPTION, FLOW_NOTE, MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE].forEach(add);
+  // the states of a Pix charge are API values (never translated); what each branch says is prose
+  for (const s of PIX_STATE_STEPS) add(s.action);
+  for (const s of PIX_STATE_BRANCHES) add(s.action);
+  [
+    FLOW_DESCRIPTION,
+    FLOW_NOTE,
+    MBWAY_FLOW_DESCRIPTION,
+    MBWAY_FLOW_NOTE,
+    PIX_FLOW_DESCRIPTION,
+    PIX_FLOW_NOTE,
+    PIX_STATES_DESCRIPTION,
+    PIX_STATES_NOTE,
+  ].forEach(add);
   Object.values(BUILDER_MESSAGES).forEach(add);
   TEST_CARDS.forEach((c) => add(c.outcome));
   Object.values(TEST_CARD_HELP).forEach(add);

@@ -1,0 +1,253 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PixPartnerClient, PixPartnerGateway, checkPixCredentials, lookupOf, partnerTime } from '../src/modules/gateway/pix/partner.js';
+import { GatewayError } from '../src/modules/gateway/types.js';
+import { startFakePixPartner, type FakePixPartner } from './fake-pix-partner.js';
+
+/** The partner's name, built from pieces so that no source file of the platform contains it. */
+const PARTNER = ['man', 'go', 'fy'].join('');
+const CREDS = { authorization: 'auth-token-123456', storeCode: 'store-code-654321' };
+const CHARGE = {
+  sessionId: 'pay_AAAAAAAAAAAAAAAAAAAAAA',
+  accountId: 'acct_x',
+  mode: 'live' as const,
+  amount: 10_000,
+  description: 'Online course',
+  customer: { name: 'Maria Cliente', email: 'maria@example.com', taxId: '52998224725', phone: null as string | null },
+  ip: null as string | null,
+  postbackUrl: 'https://app.example/webhooks/pix/pxc_AAAAAAAAAAAAAAAAAAAAAA.sig',
+  expiresInDays: 1,
+  now: new Date('2026-06-12T12:00:00.000Z'),
+};
+const failure = async (p: Promise<unknown>): Promise<GatewayError> => {
+  try {
+    await p;
+  } catch (e) {
+    expect(e).toBeInstanceOf(GatewayError);
+    return e as GatewayError;
+  }
+  throw new Error('expected a GatewayError');
+};
+
+let fake: FakePixPartner;
+beforeAll(async () => {
+  fake = await startFakePixPartner();
+});
+afterAll(async () => {
+  await fake.close();
+});
+beforeEach(() => {
+  fake.mode = {};
+  fake.calls.length = 0;
+});
+const client = (over: { timeoutMs?: number } = {}) => new PixPartnerClient(CREDS, { baseUrl: fake.url, ...over });
+
+describe('the payment partner client: creating a charge', () => {
+  it('sends the documented request: both credentials as headers, the amount in centavos, our session id as the reference, only what was given', async () => {
+    const r = await client().createCharge(CHARGE);
+    expect(r.providerRef).toMatch(/^pay[0-9a-f]{12}$/);
+    expect(r.copyPaste).toMatch(/^000201/);
+    expect(r.qrImage).toMatch(/^data:image\/png;base64,/);
+    const c = fake.calls[0]!;
+    expect(c.method).toBe('POST');
+    expect(c.path).toBe('/api/v1/payment');
+    expect(c.headers['authorization']).toBe(CREDS.authorization);
+    expect(c.headers['store-code']).toBe(CREDS.storeCode);
+    expect(c.headers['content-type']).toBe('application/json');
+    expect(c.body).toEqual({
+      external_code: CHARGE.sessionId,
+      payment_method: 'pix',
+      payment_format: 'regular',
+      installments: 1,
+      payment_amount: 10_000,
+      shipping_amount: 0,
+      postback_url: CHARGE.postbackUrl,
+      items: [
+        { code: CHARGE.sessionId, name: 'Online course', quantity: 1, price: 10_000, description: 'Online course', digital_flag: true },
+      ],
+      customer: { email: 'maria@example.com', name: 'Maria Cliente', document: '52998224725' },
+      pix: { expires_in_days: 1 },
+    });
+  });
+
+  it('adds the phone and the IP address when they are known, and names an undescribed charge "Payment"', async () => {
+    await client().createCharge({
+      ...CHARGE,
+      description: null,
+      customer: { ...CHARGE.customer, phone: '5511912345678' },
+      ip: '203.0.113.10',
+    });
+    const b = fake.calls[0]!.body as { customer: Record<string, string>; items: Array<{ name: string }> };
+    expect(b.customer).toMatchObject({ phone: '5511912345678', ip: '203.0.113.10' });
+    expect(b.items[0]!.name).toBe('Payment');
+  });
+
+  it('reads the expiry as Brasília time (UTC-3), or as it is when it carries a zone, and falls back to the lifetime we asked for', async () => {
+    expect((await client().createCharge(CHARGE)).expiresAt).toBe('2026-06-13T17:02:01.000Z');
+    fake.mode.create = 'iso-time';
+    expect((await client().createCharge(CHARGE)).expiresAt).toBe('2026-06-13T14:02:01.000Z');
+    expect(partnerTime('2026-06-13 14:02:01')).toBe('2026-06-13T17:02:01.000Z');
+    expect(partnerTime('not a date')).toBeNull();
+    expect(partnerTime(null)).toBeNull();
+  });
+
+  it('only accepts a raster image as the QR code: anything else is dropped, the copy-and-paste code stays', async () => {
+    fake.mode.create = 'bad-qr';
+    const r = await client().createCharge(CHARGE);
+    expect(r.qrImage).toBeNull();
+    expect(r.copyPaste).toMatch(/^000201/);
+  });
+
+  it.each([
+    ['400', 'rejected'],
+    ['422', 'rejected'],
+    ['401', 'unavailable'],
+    ['403', 'unavailable'],
+    ['405', 'unavailable'],
+    ['429', 'unavailable'],
+    ['500', 'unavailable'],
+    ['bad-json', 'unavailable'],
+    ['bad-shape', 'unavailable'],
+    ['bad-code', 'unavailable'],
+    ['huge', 'unavailable'],
+    ['redirect', 'unavailable'],
+    ['wrong-amount', 'rejected'],
+    ['not-pending', 'rejected'],
+  ] as const)(
+    'maps the partner answer "%s" to a %s error that tells nothing about the partner, the credentials or the payer',
+    async (mode, kind) => {
+      fake.mode.create = mode;
+      const e = await failure(client().createCharge({ ...CHARGE, customer: { ...CHARGE.customer, phone: '5511912345678' } }));
+      expect(e.kind).toBe(kind);
+      const shown = `${e.message} ${e.detail ?? ''} ${String(e)}`;
+      expect(shown).not.toMatch(/LEAK|maria@example|52998224725|5511912345678|sk_live/i);
+      expect(shown.toLowerCase()).not.toContain(PARTNER);
+      expect(shown).not.toContain(CREDS.authorization);
+      expect(shown).not.toContain(CREDS.storeCode);
+      expect(e.detail).toMatch(/^pix:/);
+    },
+  );
+
+  it('says a refused credential or origin in neutral words', async () => {
+    fake.mode.create = '401';
+    expect((await failure(client().createCharge(CHARGE))).detail).toBe('pix:credentials_or_origin_not_accepted');
+  });
+
+  it('treats an answer that never comes as unavailable, within the time allowed', async () => {
+    fake.mode.create = 'timeout';
+    const t0 = Date.now();
+    const e = await failure(client({ timeoutMs: 250 }).createCharge(CHARGE));
+    expect(e).toMatchObject({ kind: 'unavailable', detail: 'pix:timeout' });
+    expect(Date.now() - t0).toBeLessThan(3000);
+  });
+
+  it('is unavailable when the network is, and wrong credentials never reach a 2xx', async () => {
+    const dead = new PixPartnerClient(CREDS, { baseUrl: 'http://127.0.0.1:1' });
+    expect(await failure(dead.createCharge(CHARGE))).toMatchObject({ kind: 'unavailable', detail: 'pix:network' });
+    const wrong = new PixPartnerClient({ authorization: 'wrong-token-000000', storeCode: CREDS.storeCode }, { baseUrl: fake.url });
+    expect((await failure(wrong.createCharge(CHARGE))).kind).toBe('unavailable');
+  });
+});
+
+describe('the payment partner client: looking a charge up', () => {
+  const created = async () => (await client().createCharge(CHARGE)).providerRef;
+
+  it.each([
+    ['approved', { state: 'paid', paidAmount: 10_000 }],
+    ['pending', { state: 'awaiting' }],
+    ['in_process', { state: 'awaiting' }],
+    ['in_review', { state: 'awaiting' }],
+    ['review_question', { state: 'awaiting' }],
+    ['refunded_requested', { state: 'refund_requested' }],
+    ['refunded', { state: 'refunded' }],
+    ['partial_refunded', { state: 'partial_refund' }],
+    ['refunded_error', { state: 'refund_failed' }],
+    ['charge_back_requested', { state: 'med' }],
+    ['in_dispute', { state: 'med' }],
+    ['charge_back', { state: 'med' }],
+    ['refused', { state: 'expired', reason: 'pix_canceled' }],
+    ['canceled', { state: 'expired', reason: 'pix_canceled' }],
+    ['canceled_antifraud', { state: 'expired', reason: 'pix_canceled' }],
+    ['expired', { state: 'expired', reason: 'pix_expired' }],
+    ['gateway_error', { state: 'unknown' }],
+    ['system_error', { state: 'unknown' }],
+    ['', { state: 'unknown' }],
+    ['a-word-we-have-never-seen', { state: 'unknown' }],
+    ['APPROVED', { state: 'paid', paidAmount: 10_000 }],
+  ] as const)('reads the status "%s"', async (status, expected) => {
+    const code = await created();
+    fake.payments.get(code)!.status = status;
+    expect(await client().lookup(code)).toEqual(expected);
+  });
+
+  it('a charge the partner does not know, an amount that is not whole centavos, and an answer about another payment never book anything', async () => {
+    expect(await client().lookup('pay-does-not-exist')).toEqual({ state: 'unknown' });
+    const code = await created();
+    fake.payments.get(code)!.status = 'approved';
+    fake.mode.lookup = 'float-amount';
+    expect(await client().lookup(code)).toEqual({ state: 'unknown' });
+    fake.mode.lookup = 'wrong-id';
+    expect(await failure(client().lookup(code))).toMatchObject({ kind: 'rejected', detail: 'pix:id_mismatch' });
+  });
+
+  it('refuses a reference that is not a plain token before it goes into a path, and maps trouble to unavailable', async () => {
+    for (const bad of ['', '../x', 'a/b', 'a b', 'a?b', 'x'.repeat(101)])
+      expect((await failure(client().lookup(bad))).detail).toBe('pix:bad_ref');
+    expect(fake.calls).toHaveLength(0);
+    const code = await created();
+    fake.mode.lookup = '500';
+    expect((await failure(client().lookup(code))).kind).toBe('unavailable');
+    fake.mode.lookup = 'bad-json';
+    expect((await failure(client().lookup(code))).kind).toBe('unavailable');
+  });
+
+  it('lookupOf is the whole table: a paid charge with no amount reported is paid with an unknown amount', () => {
+    expect(lookupOf('approved', null)).toEqual({ state: 'paid', paidAmount: null });
+    expect(lookupOf(undefined, undefined)).toEqual({ state: 'unknown' });
+  });
+});
+
+describe('the payment partner client: refunding', () => {
+  it('asks for the whole refund and says it was requested; a refusal is not_allowed; anything else is an error', async () => {
+    const code = (await client().createCharge(CHARGE)).providerRef;
+    fake.calls.length = 0;
+    expect(await client().refund(code)).toBe('requested');
+    const c = fake.calls[0]!;
+    expect(c).toMatchObject({ method: 'POST', path: `/api/v1/payment/refund/${code}` });
+    expect(c.body).toBeNull();
+    fake.mode.refund = '409';
+    expect(await client().refund(code)).toBe('not_allowed');
+    fake.mode.refund = '500';
+    expect((await failure(client().refund(code))).kind).toBe('unavailable');
+    fake.mode.refund = '404';
+    expect((await failure(client().refund(code))).kind).toBe('rejected');
+    expect((await failure(client().refund('../x'))).detail).toBe('pix:bad_ref');
+  });
+});
+
+describe('checking credentials', () => {
+  it('asks about a payment that cannot exist (404 = accepted, 401 = refused), and never creates anything', async () => {
+    fake.calls.length = 0;
+    const before = fake.payments.size;
+    expect(await checkPixCredentials(CREDS, { baseUrl: fake.url })).toBe('valid');
+    expect(await checkPixCredentials({ authorization: 'nope-nope-nope', storeCode: CREDS.storeCode }, { baseUrl: fake.url })).toBe(
+      'invalid',
+    );
+    fake.mode.check = '500';
+    expect(await checkPixCredentials(CREDS, { baseUrl: fake.url })).toBe('unreachable');
+    fake.mode.check = '200';
+    expect(await checkPixCredentials(CREDS, { baseUrl: fake.url })).toBe('unreachable');
+    expect(await checkPixCredentials(CREDS, { baseUrl: 'http://127.0.0.1:1' })).toBe('unreachable');
+    expect(fake.calls.every((c) => c.method === 'GET')).toBe(true);
+    expect(fake.payments.size).toBe(before);
+  });
+});
+
+describe('the gateway object', () => {
+  it('is the live gateway "pix" and delegates', async () => {
+    const g = new PixPartnerGateway(CREDS, { baseUrl: fake.url });
+    expect(g.name).toBe('pix');
+    const r = await g.createCharge(CHARGE);
+    expect(await g.lookup(r.providerRef)).toEqual({ state: 'awaiting' });
+    expect(await g.refund(r.providerRef)).toBe('requested');
+  });
+});

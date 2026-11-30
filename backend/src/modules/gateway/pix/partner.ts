@@ -1,0 +1,283 @@
+import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import type { PixFailureCode } from '@cashew/shared';
+import { GatewayError } from '../types.js';
+import type { PixChargeCreated, PixChargeInput, PixGateway, PixLookup } from './types.js';
+
+/**
+ * The payment partner behind Pix (ADR-0032). A small, typed HTTPS client:
+ *  - ONE fixed host (a constant: it is never read from the database, the environment or a request), TLS verified, redirects refused;
+ *  - every call has a timeout and a cap on the size of the answer, and every answer is validated before it is used;
+ *  - the partner's own messages are NEVER forwarded or logged (they can echo parts of a request): errors carry a short code only, and no error,
+ *    log line or return value of this file carries the partner's name, the credentials or anything about the payer;
+ *  - the credentials are sent only as headers to that host;
+ *  - a POST is never retried (a second charge would be a second code); lookups are idempotent GETs and are retried by the sweeper.
+ * This constant is the only place in the platform where the partner's host is written.
+ */
+export const PIX_PARTNER_BASE_URL = 'https://checkout.mangofy.com.br';
+const TIMEOUT_MS = 12_000;
+const MAX_RESPONSE_BYTES = 512 * 1024;
+const MAX_QR_IMAGE_CHARS = 200_000;
+const MAX_COPY_PASTE_CHARS = 2_048;
+
+export interface PixPartnerCredentials {
+  /** The platform credential (`Authorization` header). */
+  authorization: string;
+  /** The store's code (`Store-Code` header). */
+  storeCode: string;
+}
+
+export interface PixPartnerOptions {
+  /** Tests point the client at a local fake server. Production never sets it. */
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+const unavailable = (detail: string) => new GatewayError('unavailable', 'Pix is temporarily unavailable', `pix:${detail}`);
+const rejected = (detail: string) => new GatewayError('rejected', 'Pix could not process this request', `pix:${detail}`);
+
+/** HTTP status → how the platform treats it. Credentials / origin problems and the partner's own trouble are "try later" (nothing the customer can fix). */
+function byStatus(status: number): GatewayError {
+  if (status === 401 || status === 403 || status === 405) return unavailable('credentials_or_origin_not_accepted');
+  if (status === 429 || status >= 500) return unavailable(`http_${status}`);
+  return rejected(`http_${status}`);
+}
+
+// ── what the partner answers (only what we use; anything else is ignored) ─────────────────────────────────────────────
+const Token = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+const CreateResponseSchema = z.object({
+  payment_code: Token,
+  payment_status: z.string().max(40).optional(),
+  payment_amount: z.number().optional(),
+  expires_at: z.string().max(40).nullable().optional(),
+  pix: z.object({
+    pix_qrcode_text: z
+      .string()
+      .min(1)
+      .max(MAX_COPY_PASTE_CHARS)
+      .regex(/^[\x20-\x7e]+$/),
+    pix_qrcode_image: z.string().max(MAX_QR_IMAGE_CHARS).nullable().optional(),
+    pix_expires_at: z.string().max(40).nullable().optional(),
+  }),
+});
+const LookupResponseSchema = z.object({
+  payment_code: z.string().max(100).optional(),
+  payment_status: z.string().max(40).nullable().optional(),
+  payment_amount: z.number().nullable().optional(),
+});
+
+/** The QR code is shown in an <img>: only a raster image data URI is accepted, anything else is dropped (the copy-and-paste code still works). */
+const safeQrImage = (v: string | null | undefined): string | null =>
+  v && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null;
+
+/**
+ * "2026-06-13 14:02:01" is Brazil's official time (Brasília, UTC-3, no daylight saving since 2019); an ISO string with a zone is taken as it is.
+ * Returns an ISO instant, or null when it is not a date.
+ */
+export function partnerTime(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})$/.exec(v.trim());
+  const ms = Date.parse(m ? `${m[1]}T${m[2]}-03:00` : v);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/**
+ * The partner's status word → what it means for a charge. Words we do not know change nothing (`unknown`: the charge is asked about again later), so a new
+ * word at the partner can never book money. Exported for the tests.
+ */
+export function lookupOf(status: string | null | undefined, amount: number | null | undefined): PixLookup {
+  switch ((status ?? '').trim().toLowerCase()) {
+    case 'approved':
+      // Money is only booked on an amount we understand: a non-integer amount is not trusted.
+      return amount === null || amount === undefined
+        ? { state: 'paid', paidAmount: null }
+        : Number.isInteger(amount)
+          ? { state: 'paid', paidAmount: amount }
+          : { state: 'unknown' };
+    case 'pending':
+    case 'in_process':
+    case 'in_review':
+    case 'review_question':
+      return { state: 'awaiting' };
+    case 'refunded_requested':
+      return { state: 'refund_requested' };
+    case 'refunded':
+      return { state: 'refunded' };
+    case 'partial_refunded':
+      return { state: 'partial_refund' };
+    case 'refunded_error':
+      return { state: 'refund_failed' };
+    case 'charge_back_requested':
+    case 'in_dispute':
+    case 'charge_back':
+      return { state: 'med' };
+    case 'refused':
+    case 'canceled':
+    case 'canceled_antifraud':
+      return { state: 'expired', reason: 'pix_canceled' satisfies PixFailureCode };
+    case 'expired':
+      return { state: 'expired', reason: 'pix_expired' satisfies PixFailureCode };
+    default:
+      return { state: 'unknown' }; // gateway_error, system_error, empty, or a word we do not know
+  }
+}
+
+async function readCapped(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw unavailable('response_too_large');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+export class PixPartnerClient {
+  private readonly base: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+  constructor(
+    private readonly creds: PixPartnerCredentials,
+    opts: PixPartnerOptions = {},
+  ) {
+    this.base = opts.baseUrl ?? PIX_PARTNER_BASE_URL;
+    this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
+  }
+
+  /** One HTTPS call. Returns the status and the (capped) text; network trouble and timeouts become `unavailable`. Never retries. */
+  private async send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; text: string }> {
+    const headers: Record<string, string> = {
+      authorization: this.creds.authorization,
+      'store-code': this.creds.storeCode,
+      accept: 'application/json',
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+    };
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.base}${path}`, {
+        method,
+        headers,
+        redirect: 'error', // a redirect would carry the credentials somewhere else
+        signal: AbortSignal.timeout(this.timeoutMs),
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    } catch (e) {
+      const name = (e as Error)?.name;
+      throw unavailable(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network');
+    }
+    return { status: res.status, text: await readCapped(res) };
+  }
+
+  private parse<T>(text: string, schema: z.ZodType<T>): T {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw unavailable('bad_json');
+    }
+    const parsed = schema.safeParse(json);
+    if (!parsed.success) throw unavailable('bad_shape');
+    return parsed.data;
+  }
+
+  async createCharge(input: PixChargeInput): Promise<PixChargeCreated> {
+    const name = input.description?.trim().slice(0, 120) || 'Payment';
+    const { status, text } = await this.send('POST', '/api/v1/payment', {
+      external_code: input.sessionId,
+      payment_method: 'pix',
+      payment_format: 'regular',
+      installments: 1,
+      payment_amount: input.amount,
+      shipping_amount: 0,
+      postback_url: input.postbackUrl,
+      items: [{ code: input.sessionId, name, quantity: 1, price: input.amount, description: name, digital_flag: true }],
+      customer: {
+        email: input.customer.email,
+        name: input.customer.name,
+        document: input.customer.taxId,
+        ...(input.customer.phone ? { phone: input.customer.phone } : {}),
+        ...(input.ip ? { ip: input.ip } : {}),
+      },
+      pix: { expires_in_days: input.expiresInDays },
+    });
+    if (status !== 200 && status !== 202) throw byStatus(status);
+    const r = this.parse(text, CreateResponseSchema);
+    // A charge the partner did not create as waiting for the payer is not one we can hand to a customer.
+    if (lookupOf(r.payment_status ?? 'pending', null).state !== 'awaiting') throw rejected('unexpected_status');
+    // It must be the amount we asked for.
+    if (r.payment_amount !== undefined && r.payment_amount !== input.amount) throw rejected('amount_mismatch');
+    const expires =
+      partnerTime(r.pix.pix_expires_at) ??
+      partnerTime(r.expires_at) ??
+      new Date(input.now.getTime() + input.expiresInDays * 86_400_000).toISOString();
+    return {
+      providerRef: r.payment_code,
+      copyPaste: r.pix.pix_qrcode_text,
+      qrImage: safeQrImage(r.pix.pix_qrcode_image),
+      expiresAt: expires,
+    };
+  }
+
+  async lookup(providerRef: string): Promise<PixLookup> {
+    // `providerRef` came from the partner (or from our own row) and goes into a path: it must be a plain token.
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(providerRef)) throw rejected('bad_ref');
+    const { status, text } = await this.send('GET', `/api/v1/payment/${providerRef}`);
+    if (status === 404) return { state: 'unknown' };
+    if (status !== 200) throw byStatus(status);
+    const r = this.parse(text, LookupResponseSchema);
+    if (r.payment_code !== undefined && r.payment_code !== providerRef) throw rejected('id_mismatch'); // an answer about another payment is never used
+    return lookupOf(r.payment_status, r.payment_amount);
+  }
+
+  async refund(providerRef: string): Promise<'requested' | 'not_allowed'> {
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(providerRef)) throw rejected('bad_ref');
+    const { status } = await this.send('POST', `/api/v1/payment/refund/${providerRef}`);
+    if (status === 200) return 'requested';
+    if (status === 409) return 'not_allowed';
+    throw byStatus(status);
+  }
+
+  /** `valid` = the partner accepted the credentials (it knows no such payment, which is the expected answer), `invalid` = it refused them, `unreachable` = no answer we can use. */
+  async checkCredentials(): Promise<'valid' | 'invalid' | 'unreachable'> {
+    try {
+      // A payment that cannot exist: the answer tells whether the credentials are accepted. A charge is NEVER created to verify.
+      const { status } = await this.send('GET', `/api/v1/payment/check-${randomBytes(12).toString('hex')}`);
+      if (status === 404) return 'valid';
+      if (status === 401 || status === 403) return 'invalid';
+      return 'unreachable';
+    } catch {
+      return 'unreachable';
+    }
+  }
+}
+
+/** Checks a pair of credentials with the partner without creating anything. Used when an administrator saves them. */
+export const checkPixCredentials = (creds: PixPartnerCredentials, options: PixPartnerOptions = {}) =>
+  new PixPartnerClient(creds, options).checkCredentials();
+
+export class PixPartnerGateway implements PixGateway {
+  readonly name = 'pix' as const;
+  private readonly client: PixPartnerClient;
+  constructor(creds: PixPartnerCredentials, opts: PixPartnerOptions = {}) {
+    this.client = new PixPartnerClient(creds, opts);
+  }
+  createCharge(input: PixChargeInput) {
+    return this.client.createCharge(input);
+  }
+  lookup(providerRef: string) {
+    return this.client.lookup(providerRef);
+  }
+  refund(providerRef: string) {
+    return this.client.refund(providerRef);
+  }
+}

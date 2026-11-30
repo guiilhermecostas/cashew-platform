@@ -9,6 +9,7 @@ import { useAccess } from '../../lib/access';
 import { SimulateChargebackDialog } from '../chargebacks/SimulateChargebackDialog';
 import { usePayment, useRefundPayment } from './api';
 import { StatusBadge } from './meta';
+import { PixStatusBadge } from './pixMeta';
 import { MethodCell } from './MethodLogo';
 
 export interface PaymentDrawerProps {
@@ -18,9 +19,20 @@ export interface PaymentDrawerProps {
   onClose: () => void;
 }
 
-/** A refund is only possible for succeeded payments made in the sandbox. */
-export const canRefund = (p: Pick<PaymentDto, 'status' | 'mode'> & { method?: PaymentDto['method'] }) =>
-  p.mode === 'test' && p.status === 'succeeded' && p.method !== 'mbway'; // MB WAY payments are not refundable through Cash.ew
+/**
+ * A refund from here is possible for succeeded payments made in the sandbox. MB WAY payments are not refundable through Cash.ew. A Pix payment can be
+ * refunded (in full, in either mode) while it is `paid`: once the request is made it is `refund_requested` and waits for the bank.
+ */
+export const canRefund = (
+  p: Pick<PaymentDto, 'status' | 'mode'> & { method?: PaymentDto['method']; pixStatus?: PaymentDto['pixStatus'] },
+) =>
+  p.method === 'pix'
+    ? p.status === 'succeeded' && p.pixStatus === 'paid'
+    : p.mode === 'test' && p.status === 'succeeded' && p.method !== 'mbway';
+
+/** The states of a Pix payment the payment status alone does not say. */
+const showPixBadge = (p: Pick<PaymentDto, 'method' | 'pixStatus'>) =>
+  p.method === 'pix' && (p.pixStatus === 'med' || p.pixStatus === 'refund_requested');
 
 export function PaymentDrawer({ paymentId, preview, onClose }: PaymentDrawerProps) {
   const open = !!paymentId;
@@ -108,11 +120,21 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
     refund.mutate(p.id, {
       onSuccess: () => {
         setConfirming(false);
-        toast({
-          title: t('Payment refunded'),
-          description: t('{amount} returned to the customer.', { amount: money(p.amount, p.currency) }),
-          tone: 'good',
-        });
+        toast(
+          p.method === 'pix'
+            ? {
+                title: t('Refund requested'),
+                description: t('The bank is processing the refund of {amount}. The payment shows as refunded once it is confirmed.', {
+                  amount: money(p.amount, p.currency),
+                }),
+                tone: 'good',
+              }
+            : {
+                title: t('Payment refunded'),
+                description: t('{amount} returned to the customer.', { amount: money(p.amount, p.currency) }),
+                tone: 'good',
+              },
+        );
       },
       onError: (e) => {
         setConfirming(false);
@@ -127,6 +149,7 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         <div className="drawer-amount">{money(p.amount, p.currency)}</div>
         <div className="row wrap">
           <StatusBadge status={p.status} />
+          {showPixBadge(p) && p.pixStatus && <PixStatusBadge status={p.pixStatus} />}
           <span className="muted small">{formatDateTime(p.createdAt)}</span>
         </div>
       </div>
@@ -140,6 +163,18 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         {p.method === 'mbway' && p.status === 'succeeded' && (
           <Banner tone="info">
             {t('MB WAY payments cannot be refunded here. The amount above is what you receive, before fees; the VAT is not part of it.')}
+          </Banner>
+        )}
+        {p.method === 'pix' && p.pixStatus === 'refund_requested' && (
+          <Banner tone="info" title={t('Refund requested')}>
+            {t('The whole amount is being returned to the customer through Pix. It stays in your balance until the bank confirms it.')}
+          </Banner>
+        )}
+        {p.method === 'pix' && p.pixStatus === 'med' && (
+          <Banner tone="warn" title={t('Returned by the customer’s bank (MED)')}>
+            {t(
+              'The customer’s bank took this payment back through the MED. A chargeback was opened for it: answer it in Chargebacks. The amount was debited from your balance.',
+            )}
           </Banner>
         )}
         {p.status === 'refunded' && !refundError && (
@@ -167,6 +202,11 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         <Row label={t('Method')}>
           <MethodCell method={p.method} brand={p.cardBrand} />
         </Row>
+        {p.method === 'pix' && p.pixStatus && (
+          <Row label={t('Pix status')}>
+            <PixStatusBadge status={p.pixStatus} />
+          </Row>
+        )}
         <Row label={t('Customer')}>{p.customerEmail ?? <span className="muted">—</span>}</Row>
         <Row label={t('Description')}>{p.description ?? <span className="muted">—</span>}</Row>
         <Row label={t('Environment')}>{p.mode === 'live' ? t('Live') : t('Test')}</Row>
@@ -183,7 +223,9 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
           <Button variant="danger" onClick={() => setConfirming(true)}>
             {t('Refund payment')}
           </Button>
-          <span className="muted small">{t('Test payments only.')}</span>
+          <span className="muted small">
+            {p.method === 'pix' ? t('Whole amount only. The bank confirms it a few minutes later.') : t('Test payments only.')}
+          </span>
         </div>
       )}
 
@@ -201,12 +243,23 @@ function DrawerBody({ id, preview, onClose, confirming, setConfirming }: BodyPro
         onConfirm={doRefund}
         loading={refund.isPending}
         danger
-        confirmLabel={t('Refund {amount}', { amount: money(p.amount, p.currency) })}
+        confirmLabel={
+          p.method === 'pix'
+            ? t('Request refund of {amount}', { amount: money(p.amount, p.currency) })
+            : t('Refund {amount}', { amount: money(p.amount, p.currency) })
+        }
         title={t('Refund this payment?')}
-        description={t(
-          'The full {amount} will be returned to the customer. The {fee} processing fee is not refunded. This cannot be undone.',
-          { amount: money(p.amount, p.currency), fee: money(p.fee, p.currency) },
-        )}
+        description={
+          p.method === 'pix'
+            ? t(
+                'The full {amount} will be returned to the customer through Pix. The bank processes it and confirms it a few minutes later; until then the payment shows “Refund requested”. A Pix payment can only be refunded in full. The {fee} processing fee is not refunded. This cannot be undone.',
+                { amount: money(p.amount, p.currency), fee: money(p.fee, p.currency) },
+              )
+            : t('The full {amount} will be returned to the customer. The {fee} processing fee is not refunded. This cannot be undone.', {
+                amount: money(p.amount, p.currency),
+                fee: money(p.fee, p.currency),
+              })
+        }
       />
     </div>
   );

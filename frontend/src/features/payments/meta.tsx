@@ -25,6 +25,9 @@ export const METHOD_LABEL = {
   get mbway() {
     return t('MB WAY');
   },
+  get pix() {
+    return t('Pix');
+  },
 } as Record<PaymentMethod, string>;
 
 const STATUS: Record<PaymentStatus, { tone: Tone; path: string }> = {

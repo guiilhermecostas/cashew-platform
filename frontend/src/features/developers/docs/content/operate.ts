@@ -21,6 +21,10 @@ export const ERROR_ROWS: ErrorRow[] = [
   },
   { status: 400, code: 'mbway_tax_id_invalid', when: 'MB WAY: the NIF is not a valid 9-digit Portuguese tax number.' },
   { status: 400, code: 'mbway_currency_must_be_eur', when: 'MB WAY exists only in EUR: you asked for it with another currency.' },
+  { status: 400, code: 'pix_currency_must_be_brl', when: 'Pix exists only in BRL: you asked for it with another currency.' },
+  { status: 400, code: 'brl_requires_pix', when: 'BRL is paid only with Pix: you asked for BRL with another method (a card or MB WAY).' },
+  { status: 400, code: 'pix_tax_id_invalid', when: 'Pix: the CPF or CNPJ is not valid (wrong length or wrong check digits).' },
+  { status: 400, code: 'pix_phone_invalid', when: 'Pix: the phone is not a Brazilian mobile number with area code.' },
   {
     status: 401,
     code: 'invalid_api_key',
@@ -45,7 +49,7 @@ export const ERROR_ROWS: ErrorRow[] = [
   {
     status: 409,
     code: 'payment_not_refundable',
-    when: 'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API).',
+    when: 'The payment has not succeeded, is already fully refunded, the amount exceeds what is left to refund, the refund could not be processed, or it is an MB WAY payment (those cannot be refunded through the API), or a Pix payment that is being refunded or has a chargeback open.',
   },
   { status: 429, code: 'rate_limited', when: 'Too many requests. Wait for the number of seconds in the Retry-After header, then retry.' },
   {
@@ -71,7 +75,12 @@ export const ERROR_ROWS: ErrorRow[] = [
   {
     status: 503,
     code: 'payments_unavailable',
-    when: 'MB WAY is not switched on for live mode on your account yet: ask support. Test mode is not affected.',
+    when: 'MB WAY or Pix is not switched on for live mode on your account yet: ask support. Test mode is not affected.',
+  },
+  {
+    status: 503,
+    code: 'processor_unavailable',
+    when: 'Pix could not be reached. Nothing was created; safe to retry (with the same Idempotency-Key).',
   },
 ];
 
@@ -130,6 +139,11 @@ export const operateSections = (base: string): DocSection[] => [
       {
         t: 'p',
         text: 'MB WAY (Portugal, EUR) runs in a built-in **simulator** with test keys: no real phone is asked and no money moves. The phone number you send decides the outcome (approved, declined, expired, unavailable, rejected). See the full table of test numbers in [MB WAY (Portugal)](#mbway).',
+      },
+      { t: 'sub', id: 'test-pix', title: 'Test Pix' },
+      {
+        t: 'p',
+        text: 'Pix (Brazil, BRL) runs in a built-in **simulator** with test keys: no bank is involved and no money moves. The CPF you send decides the outcome (paid, expired, MED, unavailable). See the full table of test numbers in [Pix (Brazil)](#pix).',
       },
       {
         t: 'mistakes',
@@ -235,7 +249,7 @@ export const operateSections = (base: string): DocSection[] => [
         t: 'ul',
         items: [
           '**100 requests per minute** per key across `/v1`, and **30 per minute** per key for creating payment sessions.',
-          'MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Over the limit you get `429 rate_limited`.',
+          'MB WAY has one more limit: the **same phone number** can be asked at most **3 times per hour**, and one payment link at most 5 times per hour (so nobody can bother a customer’s phone). Pix has the same idea: the **same CPF or CNPJ** can ask for at most **10 codes per hour**, and one payment link for at most 5. Over the limit you get `429 rate_limited`.',
           'Requests with an invalid key are limited per IP address (30 per minute), so a leaked or mistyped key cannot be hammered.',
           'When you exceed a limit the API answers **429** with code `rate_limited` and a `Retry-After` header (seconds). Back off for that long; do not retry in a tight loop.',
           'Creating sessions is safe to retry when you send an `Idempotency-Key`.',
@@ -261,6 +275,12 @@ export const operateSections = (base: string): DocSection[] => [
         text: 'Create an EUR payment with `"paymentMethod": "mbway"` and the test phone `910000001`, then read it twice: it goes from `awaiting_approval` to `succeeded`. See [Test MB WAY](#mbway).',
       },
       {
+        t: 'callout',
+        tone: 'info',
+        title: 'Also try Pix',
+        text: 'Create a BRL payment with `"paymentMethod": "pix"` and the test CPF `52998224725`, then read it twice: it goes from `pending` to `paid`. See [Test Pix](#pix/test).',
+      },
+      {
         t: 'mistakes',
         items: [
           'Running it with a live key: it would create a real payment session. Use a test key.',
@@ -280,6 +300,12 @@ export const operateSections = (base: string): DocSection[] => [
         tone: 'info',
         title: 'Taking MB WAY payments?',
         text: 'MB WAY has to be switched on for your live account (ask support). Until then live MB WAY requests answer `503 payments_unavailable`. See [MB WAY (Portugal)](#mbway).',
+      },
+      {
+        t: 'callout',
+        tone: 'info',
+        title: 'Taking Pix payments?',
+        text: 'Pix has to be switched on for your live account (ask support). Until then live Pix requests answer `503 payments_unavailable`. See [Pix (Brazil)](#pix).',
       },
       {
         t: 'p',

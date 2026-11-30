@@ -52,6 +52,8 @@ import { v1Routes } from './modules/checkout/v1-routes.js';
 import { webhookRoutes } from './modules/checkout/webhook-routes.js';
 import { sweepExpired } from './modules/checkout/service.js';
 import { sweepMbway } from './modules/checkout/mbway.js';
+import { sweepPix } from './modules/checkout/pix.js';
+import { pixChargeRoutes } from './modules/checkout/pix-routes.js';
 import { buildLoggerOptions } from './lib/logger.js';
 import { syncOpenPayouts } from './modules/payments/payouts.js';
 import { WebhookDispatcher, type DispatcherOptions } from './modules/webhooks/dispatcher.js';
@@ -240,6 +242,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(developerRoutes, { prefix: '/api/developers' });
   await app.register(endpointWebhookRoutes, { prefix: '/api/developers', dispatcher: webhooks });
   await app.register(checkoutRoutes, { prefix: '/api' });
+  await app.register(pixChargeRoutes, { prefix: '/api' });
   await app.register(v1Routes, { prefix: '/v1' });
   await app.register(webhookRoutes, { prefix: '/webhooks' });
   if (!env.isProd) await app.register(devRoutes, { prefix: '/api/dev' });
@@ -286,6 +289,9 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   // money unbooked); tests drive `sweepMbway(ctx, now)` themselves.
   const mbwaySweep = env.isTest ? null : setInterval(() => sweepMbway(ctx).catch((e) => app.log.warn({ e }, 'mbway sweep failed')), 15_000);
   mbwaySweep?.unref();
+  // Same for Pix: a lost postback never leaves a payment unbooked, and a requested refund is followed until the bank confirms it; tests drive `sweepPix(ctx, now)`.
+  const pixSweep = env.isTest ? null : setInterval(() => sweepPix(ctx).catch((e) => app.log.warn({ e }, 'pix sweep failed')), 15_000);
+  pixSweep?.unref();
   // Rolling reserves (ADR-0030): what has been held long enough is given back, every few minutes; tests drive `releaseDueReserves(ctx, now)` themselves.
   const reserveSweep = env.isTest
     ? null
@@ -321,6 +327,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     clearInterval(purge);
     clearInterval(sweep);
     if (mbwaySweep) clearInterval(mbwaySweep);
+    if (pixSweep) clearInterval(pixSweep);
     if (reserveSweep) clearInterval(reserveSweep);
     if (dispatch) clearInterval(dispatch);
     stopMaintenance?.();

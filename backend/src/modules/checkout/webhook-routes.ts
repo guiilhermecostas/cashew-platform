@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { AppError, Errors } from '../../lib/errors.js';
 import { GatewayError } from '../gateway/types.js';
 import { handleMbwayWebhook } from './mbway.js';
+import { handlePixWebhook } from './pix.js';
+import { verifyPixToken } from './pix-token.js';
 import { handleGatewayEvent } from './service.js';
 
 const MAX_BODY = 256 * 1024;
@@ -66,6 +68,28 @@ export async function webhookRoutes(app: FastifyInstance) {
       const work = handleMbwayWebhook(ctx, trigger)
         .then((outcome) => req.log.info({ outcome }, 'mbway webhook processed'))
         .catch((e: Error) => req.log.error({ err: e?.name }, 'mbway webhook processing failed: the sweeper will check it'));
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, 3000)))]);
+      clearTimeout(timer);
+      return reply.send({ received: true });
+    },
+  );
+  // Pix (ADR-0032): ONE address per charge, `/webhooks/pix/<charge id>.<token>`. The partner signs nothing, so authenticity = the token only this server can make
+  // (it is part of the address we gave the partner). The call only says WHICH charge changed: the result is booked from the partner's lookup, never from this
+  // body, so a replayed, forged or tampered call can change nothing. Test mode (the simulator) sends none. Always a quick 2xx once the token holds.
+  app.post(
+    '/pix/:token',
+    { bodyLimit: MAX_BODY, config: { rateLimit: { max: env.isTest ? 600_000 : 600, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const chargeId = verifyPixToken(ctx, (req.params as { token?: unknown }).token);
+      if (!chargeId) {
+        // Never say why: an unknown address, a wrong token and a malformed one all look the same from outside.
+        req.log.warn({}, 'pix webhook rejected');
+        throw new AppError('validation_error', 'Invalid webhook request.', 400);
+      }
+      const work = handlePixWebhook(ctx, chargeId)
+        .then((outcome) => req.log.info({ outcome }, 'pix webhook processed'))
+        .catch((e: Error) => req.log.error({ err: e?.name }, 'pix webhook processing failed: the sweeper will check it'));
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([work, new Promise<void>((resolve) => (timer = setTimeout(resolve, 3000)))]);
       clearTimeout(timer);

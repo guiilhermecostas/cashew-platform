@@ -3,10 +3,22 @@ import { TEST_CARDS, TEST_CARD_HELP } from '@cashew/shared';
 import { Checkbox, CopyButton, LinkButton, Table } from '../../../components/ui';
 import { digitsOnly } from '../../checkout/TestCardsPanel';
 import { Builder } from './Builder';
+import { Chooser } from './Chooser';
 import { Callout, CodeTabs, CopyLink, DataTable, EndpointLine, Mistakes, PanelPointer, ParamTable, Snippet } from './blocks';
 import { isPanelBlock, splitTopic, type Block, type DocTopic } from './content';
 import { useDocs } from './context';
-import { MBWAY_FLOW_DESCRIPTION, MBWAY_FLOW_NOTE, MBWAY_FLOW_STEPS } from './content/flow';
+import {
+  MBWAY_FLOW_DESCRIPTION,
+  MBWAY_FLOW_NOTE,
+  MBWAY_FLOW_STEPS,
+  PIX_FLOW_DESCRIPTION,
+  PIX_FLOW_NOTE,
+  PIX_FLOW_STEPS,
+  PIX_STATES_DESCRIPTION,
+  PIX_STATES_NOTE,
+  PIX_STATE_BRANCHES,
+  PIX_STATE_STEPS,
+} from './content/flow';
 import { FlowDiagram } from './FlowDiagram';
 import { Inline } from './Inline';
 import { SignatureCalculator } from './SignatureCalculator';
@@ -197,9 +209,31 @@ export function BlockView({ b }: { b: Block }) {
     case 'flow':
       return b.kind === 'mbway' ? (
         <FlowDiagram steps={MBWAY_FLOW_STEPS} title="MB WAY payment flow" description={MBWAY_FLOW_DESCRIPTION} note={MBWAY_FLOW_NOTE} />
+      ) : b.kind === 'pix' ? (
+        <FlowDiagram steps={PIX_FLOW_STEPS} title="Pix payment flow" description={PIX_FLOW_DESCRIPTION} note={PIX_FLOW_NOTE} />
       ) : (
         <FlowDiagram />
       );
+    case 'pixstates':
+      return (
+        <>
+          <FlowDiagram
+            steps={PIX_STATE_STEPS}
+            title="The states of a Pix payment"
+            description={PIX_STATES_DESCRIPTION}
+            note={PIX_STATES_NOTE}
+          />
+          <ul className="docs-list docs-states">
+            {PIX_STATE_BRANCHES.map((x) => (
+              <li key={x.to}>
+                <code className="mono">{x.from}</code> → <code className="mono">{x.to}</code>: {tr(x.action)}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    case 'chooser':
+      return <Chooser />;
     case 'testcards':
       return <TestCards />;
     case 'checklist':
