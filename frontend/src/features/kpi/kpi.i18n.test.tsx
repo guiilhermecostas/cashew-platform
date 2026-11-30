@@ -116,7 +116,7 @@ describe('KPI reports in Portuguese', () => {
       within(bar)
         .getAllByRole('radio')
         .map((r) => r.textContent),
-    ).toEqual(['7 dias', '30 dias', '90 dias', '12 meses', 'Este mês', 'Mês passado', 'Personalizado', 'USD', 'EUR']);
+    ).toEqual(['7 dias', '30 dias', '90 dias', '12 meses', 'Este mês', 'Mês passado', 'Personalizado', 'USD', 'EUR', 'BRL']);
     expect(within(bar).getByRole('combobox', { name: 'Comparar com' })).toBeInTheDocument();
     expect(within(bar).getByRole('combobox', { name: 'Agrupar por' })).toBeInTheDocument();
     const chips = within(bar).getByLabelText('Filtros ativos');

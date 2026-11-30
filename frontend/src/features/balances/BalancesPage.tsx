@@ -206,7 +206,7 @@ export function BalancesPage() {
   const inFlight = rows.some((p) => !isFinalPayout(p));
   const settlement = balances.data?.settlementDays ?? 2;
   const target = balances.data?.balances.find((b) => b.currency === payoutFor);
-  // USD and EUR cards are always there; BRL (Pix only) appears once the account has BRL money, pending or retained, so nobody gets an empty card they cannot use.
+  // Every currency has its card (USD, EUR and BRL, which is paid with Pix): a merchant can always see the balance of a currency, empty or not.
   const shown = new Set<Currency>([
     ...offeredCurrencies(currenciesInUse({ balances: balances.data?.balances })),
     ...[...(retained.data ?? [])].filter(([, amount]) => amount > 0).map(([currency]) => currency),

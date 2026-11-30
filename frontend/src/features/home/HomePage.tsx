@@ -228,7 +228,7 @@ function TransactionsCard({
 }
 
 function MethodCards({ c, currency, hidden }: { c: OverviewCurrencyDto | undefined; currency: Currency; hidden: boolean }) {
-  const rows = methodRows(c);
+  const rows = methodRows(c, currency);
   return (
     <section className="methods" aria-label={t('Payment methods')}>
       {rows.map((m) => (

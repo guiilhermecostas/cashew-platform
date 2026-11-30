@@ -45,8 +45,10 @@ export const trimZeros = (s: string) => s.replace(/[.,]00(?=\D*$)/, '');
  * The cards of the "payment methods" column on Home, in default order: each card network on its own (approval is tracked per network),
  * then the wallets. Only what Cash.ew processes today, the same in both currencies; other (legacy) methods are not listed.
  */
-export type MethodKey = CardBrand | Exclude<(typeof SUPPORTED_PAYMENT_METHODS)[number], 'card'>;
+export type MethodKey = CardBrand | Exclude<(typeof SUPPORTED_PAYMENT_METHODS)[number], 'card'> | 'pix';
 export const HOME_METHOD_KEYS: readonly MethodKey[] = [...CARD_BRANDS, ...SUPPORTED_PAYMENT_METHODS.filter((m) => m !== 'card')];
+/** BRL is paid with Pix only, so its column has the one card that can ever have data; the cards and wallets would be zeros that mean nothing. */
+const keysFor = (currency: Currency): readonly MethodKey[] => (currency === 'BRL' ? ['pix'] : HOME_METHOD_KEYS);
 
 export interface MethodRow {
   key: MethodKey;
@@ -64,18 +66,19 @@ export interface MethodRow {
 
 const isBrand = (k: MethodKey): k is CardBrand => (CARD_BRANDS as readonly string[]).includes(k);
 
-/** One row per entry of HOME_METHOD_KEYS (zero-filled when there is no data), most used first; ties keep the default order. */
-export function methodRows(c: Pick<OverviewCurrencyDto, 'cardBrands' | 'methods'> | undefined): MethodRow[] {
+/** One row per method the currency can be paid with (zero-filled when there is no data), most used first; ties keep the default order. */
+export function methodRows(c: Pick<OverviewCurrencyDto, 'cardBrands' | 'methods'> | undefined, currency: Currency = 'USD'): MethodRow[] {
   const brands = new Map((c?.cardBrands ?? []).map((b) => [b.brand, b]));
   const methods = new Map((c?.methods ?? []).map((m) => [m.method, m]));
   const empty = { total: 0, approved: 0, successRate: 0, amount: 0, series: [] as number[] };
-  return HOME_METHOD_KEYS.map((key, i) => {
-    const brand = isBrand(key) ? key : null;
-    const method: PaymentMethod = brand ? 'card' : (key as PaymentMethod);
-    const stats = brand ? brands.get(brand) : methods.get(method);
-    const { total, approved, successRate, amount, series } = stats ?? empty;
-    return { row: { key, method, brand, total, approved, successRate, amount, series } satisfies MethodRow, i };
-  })
+  return keysFor(currency)
+    .map((key, i) => {
+      const brand = isBrand(key) ? key : null;
+      const method: PaymentMethod = brand ? 'card' : (key as PaymentMethod);
+      const stats = brand ? brands.get(brand) : methods.get(method);
+      const { total, approved, successRate, amount, series } = stats ?? empty;
+      return { row: { key, method, brand, total, approved, successRate, amount, series } satisfies MethodRow, i };
+    })
     .sort((a, b) => b.row.total - a.row.total || a.i - b.i)
     .map((x) => x.row);
 }

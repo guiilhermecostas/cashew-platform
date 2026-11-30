@@ -75,6 +75,17 @@ describe('home metrics', () => {
     expect(rows[1]).toMatchObject({ key: 'mastercard', method: 'card', brand: 'mastercard', approved: 6, successRate: 0.75 });
     expect(rows[2]).toMatchObject({ key: 'google_pay', method: 'google_pay', brand: null });
   });
+
+  it('BRL is paid with Pix only: its column is the one Pix row, with its numbers, and nothing for cards or wallets', () => {
+    expect(methodRows(undefined, 'BRL').map((m) => m.key)).toEqual(['pix']);
+    const rows = methodRows(
+      { cardBrands: [], methods: [{ method: 'pix', total: 4, approved: 3, successRate: 0.75, amount: 7_500, series: [0, 1, 2] }] },
+      'BRL',
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ key: 'pix', method: 'pix', brand: null, total: 4, approved: 3, amount: 7_500 });
+    expect(methodRows(undefined, 'EUR').map((m) => m.key)).toEqual(['visa', 'mastercard', 'apple_pay', 'google_pay']);
+  });
   it('pluralises counts', () => {
     expect(countLabel(1)).toBe('1 transaction');
     expect(countLabel(0)).toBe('0 transactions');

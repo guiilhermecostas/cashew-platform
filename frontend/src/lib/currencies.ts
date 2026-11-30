@@ -1,11 +1,11 @@
 import { CURRENCIES, type BalanceDto, type Currency, type OverviewDto } from '@cashew/shared';
 
 /**
- * Which currencies a currency switch offers. USD and EUR are always there (every merchant can be paid in them). Every other currency (today BRL, which is only
- * paid with Pix) is offered only to an account that has some of it: money in the balance, or payments in the overview window. A merchant who never sold in
- * it sees no extra tab; one who did finds it, and a link that already names it (`?currency=BRL`) keeps working.
+ * Which currencies a currency switch offers. Every currency Cash.ew settles in is always offered (USD, EUR and BRL): a merchant must be able to open the BRL
+ * tab and see its Pix payments and balance (or an honest empty state) without having to sell in it first. `offeredCurrencies` keeps the same shape as before,
+ * so a currency that must one day be hidden until used only needs to leave this list.
  */
-export const ALWAYS_OFFERED_CURRENCIES = ['USD', 'EUR'] as const satisfies readonly Currency[];
+export const ALWAYS_OFFERED_CURRENCIES = ['USD', 'EUR', 'BRL'] as const satisfies readonly Currency[];
 
 /** The currencies in which the account has money or payments, from the data a page already has. */
 export function currenciesInUse(src: { overview?: OverviewDto | undefined; balances?: readonly BalanceDto[] | undefined }): Set<Currency> {

@@ -1,4 +1,4 @@
-import { act, configure, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, screen, waitFor, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import {
@@ -413,13 +413,14 @@ describe('withdraw dialog: the withdrawal itself', () => {
     expect(within(dialog).queryByLabelText('What you will receive')).not.toBeInTheDocument();
   });
 
-  it('the BRL card appears only for an account that has BRL: nobody gets an empty card they cannot use', async () => {
+  it('the BRL card is always there: empty before the first Pix payment, with the amount once there is BRL money', async () => {
     setup({ available: { USD: 1_000, EUR: 0, BRL: 0 } });
     renderApp('/balances');
     expect(await screen.findByRole('article', { name: 'USD balance' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'EUR balance' })).toBeInTheDocument();
-    expect(screen.queryByRole('article', { name: 'BRL balance' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: 'BRL balance' })).toHaveTextContent('R$0.00');
     vi.unstubAllGlobals();
+    cleanup(); // the first screen is gone before the second one is drawn
 
     setup({ available: { USD: 1_000, EUR: 0, BRL: 2_500 } });
     renderApp('/balances');
