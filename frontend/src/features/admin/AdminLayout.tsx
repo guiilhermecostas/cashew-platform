@@ -10,6 +10,7 @@ import { beginShellAnimation } from '../../lib/shell';
 import { useTheme } from '../../lib/theme';
 import { ROLE_LABEL } from './labels';
 import { useAuthedStaff } from './session';
+import { LOGO_SRC } from '../../assets/brand';
 
 interface NavItem {
   to: string;
@@ -211,7 +212,7 @@ export function AdminLayout() {
       <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
         <div className="side-top">
           <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
-            <img src="/logo.png" width={42} height={42} alt="" />
+            <img src={LOGO_SRC} width={42} height={42} alt="" />
             <span className="side-brand-text">
               <span className="side-brand-name">
                 Cash<i>.</i>ew

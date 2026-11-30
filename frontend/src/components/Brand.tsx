@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import { t } from '../i18n';
+import { LOGO_SRC } from '../assets/brand';
 
 /** Logo + "Cash.ew" wordmark with the orange dot. `to` makes it a link. */
 export function Brand({ to, size = 28 }: { to?: string; size?: number }) {
   const inner = (
     <>
-      <img src="/logo.png" width={size} height={size} alt="" />
+      <img src={LOGO_SRC} width={size} height={size} alt="" />
       <span className="brand-word">
         Cash<i>.</i>ew
       </span>

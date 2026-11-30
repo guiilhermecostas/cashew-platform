@@ -1,6 +1,7 @@
 import { t } from '../../i18n';
 import { money } from '../../lib/format';
 import { NavBack, NavHome, NavPay, NavWallet } from './icons';
+import { LOGO_SRC } from '../../assets/brand';
 
 /**
  * A picture of the dashboard for the landing page, drawn with HTML and SVG (no screenshot to go stale). Every number is EXAMPLE data and the page says so right
@@ -50,7 +51,7 @@ export function DashboardMock() {
     <div className="dm" aria-hidden="true">
       <aside className="dm-side">
         <div className="dm-brand">
-          <img src="/logo.png" alt="" width="24" height="24" />
+          <img src={LOGO_SRC} alt="" width="24" height="24" />
           <span>
             Cash<i>.</i>ew
           </span>

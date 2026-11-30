@@ -2,6 +2,7 @@ import { LEGAL_PATHS, SUPPORT_EMAIL } from '@cashew/shared';
 import { LanguageSelect } from '../../components/LanguageSelect';
 import { t } from '../../i18n';
 import { DOC } from './LandingHeader';
+import { LOGO_SRC } from '../../assets/brand';
 
 /** The two-row footer: every link goes to a page that exists (the documentation, the legal pages, the account pages). */
 export function LandingFooter() {
@@ -89,7 +90,7 @@ export function LandingFooter() {
         <div className="lp-foot-bar">
           <div className="lp-foot-brand">
             <a href="/welcome" className="lp-brand" aria-label={t('Cash.ew home')}>
-              <img src="/logo.png" alt="" width="32" height="32" />
+              <img src={LOGO_SRC} alt="" width="32" height="32" />
               <span>
                 Cash<i>.</i>ew
               </span>

@@ -29,6 +29,7 @@ import { useTheme } from '../lib/theme';
 import { NotificationsBell } from '../features/notifications/NotificationsBell';
 import { prefetchLikelyRoutes, prefetchRoute } from '../app/lazyRoutes';
 import { msg, t } from '../i18n';
+import { LOGO_SRC } from '../assets/brand';
 
 /** `need`: what the person's role must include for the entry to be shown (the same rule guards the page itself: see app/router.tsx). */
 export const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName; need?: Need }> }> = [
@@ -315,7 +316,7 @@ export function AppLayout() {
       <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
         <div className="side-top">
           <Link to="/home" className="side-brand" aria-label={t('Cash.ew home')}>
-            <img src="/logo.png" width={42} height={42} alt="" />
+            <img src={LOGO_SRC} width={42} height={42} alt="" />
             <span className="side-brand-text">
               <span className="side-brand-name">
                 Cash<i>.</i>ew

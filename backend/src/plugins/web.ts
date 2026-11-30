@@ -23,8 +23,8 @@ const pathOf = (url: string) => url.split('?')[0]!.split('#')[0]!;
 /** Paths that belong to the API surface (JSON everywhere, never the web app). */
 export const isMachinePath = (url: string): boolean => MACHINE_PATH.test(pathOf(url));
 
-/** Files that are safe to cache for a day (public logos, also used inside e-mails); everything else not hashed is revalidated. */
-const LOGO_FILES = new Set(['logo.png', 'email-logo.png']);
+/** Files that are safe to cache for a day (the logo of the e-mails: its address must stay fixed, clients fetch it from messages already sent); everything else not hashed is revalidated. The app's own logo is hashed under `assets/`. */
+const LOGO_FILES = new Set(['email-logo.png']);
 const ONE_YEAR = 31_536_000;
 const COMPRESSIBLE = /\.(?:html|js|mjs|css|svg|json|txt|xml|map|webmanifest)$/i;
 

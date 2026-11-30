@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../i18n';
 import { ArrowRight, Chevron, CloseIcon, MenuIcon } from './icons';
+import { LOGO_SRC } from '../../assets/brand';
 
 /** Where the header and the footer send people in the documentation: the topic ids of the public docs (`/docs?doc=…`). */
 export const DOC = (topic: string) => `/docs?doc=${topic}`;
@@ -70,7 +71,7 @@ export function LandingHeader() {
       <div className="lp-wrap">
         <div className="lp-pill">
           <a href="/welcome" className="lp-brand" aria-label={t('Cash.ew home')}>
-            <img src="/logo.png" alt="" width="32" height="32" />
+            <img src={LOGO_SRC} alt="" width="32" height="32" />
             <span>
               Cash<i>.</i>ew
             </span>
