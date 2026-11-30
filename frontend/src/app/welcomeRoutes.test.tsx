@@ -17,7 +17,7 @@ describe('the front door', () => {
   it('"/" sends a guest to the landing page, replacing the entry (Back does not come back to a redirect)', async () => {
     const api = guest();
     const { router } = renderApp('/');
-    expect(await screen.findByRole('heading', { level: 1, name: /Accept card and MB WAY payments/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Accept Pix, cards and MB.WAY with one integration/ })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/welcome');
     expect(router.state.historyAction).toBe('REPLACE');
     expect(router.state.location.search).toBe('');
@@ -34,7 +34,7 @@ describe('the front door', () => {
   it('"/index.html" ends up on the same front door', async () => {
     guest();
     const { router } = renderApp('/index.html');
-    await screen.findByRole('heading', { level: 1, name: /Accept card and MB WAY payments/ });
+    await screen.findByRole('heading', { level: 1, name: /Accept Pix, cards and MB.WAY with one integration/ });
     expect(router.state.location.pathname).toBe('/welcome');
   });
 
@@ -51,14 +51,14 @@ describe('the front door', () => {
     const { router } = renderApp(path);
     await waitFor(() => expect(screen.getByRole('main')).toBeInTheDocument());
     expect(router.state.location.pathname).toBe(path);
-    expect(screen.queryByRole('heading', { level: 1, name: /Accept card and MB WAY payments/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: /Accept Pix, cards and MB.WAY with one integration/ })).not.toBeInTheDocument();
   });
 
   it('a signed-in person who opens /welcome just sees it, with no API call', async () => {
     window.history.replaceState({}, '', '/welcome');
     const api = signedIn();
     const { router } = renderApp('/welcome');
-    expect(await screen.findByRole('heading', { level: 1, name: /Accept card and MB WAY payments/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Accept Pix, cards and MB.WAY with one integration/ })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/welcome');
     expect(api.calls).toEqual([]);
   });

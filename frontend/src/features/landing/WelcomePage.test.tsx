@@ -1,9 +1,9 @@
-import { act, configure, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LEGAL_PATHS } from '@cashew/shared';
+import { LEGAL_PATHS, SUPPORT_EMAIL } from '@cashew/shared';
 import { mockApi, renderApp, renderAppIn } from '../../test/helpers';
-import { CURL_SNIPPET, NODE_SNIPPET } from './snippets';
+import { GROUPS } from '../developers/docs/content/tree';
 
 vi.setConfig({ testTimeout: 30000 });
 configure({ asyncUtilTimeout: 8000 });
@@ -14,10 +14,10 @@ const open = async (language?: 'pt-BR') => {
   const api = mockApi(() => undefined);
   const app = language ? await renderAppIn('/welcome', language) : renderApp('/welcome');
   await screen.findByRole('heading', { level: 1 });
-  // the sections under the showpiece are a second chunk: wait for the last one
+  // everything under the hero is a second chunk: wait for the last section
   await screen.findByRole('heading', {
     level: 2,
-    name: language ? 'Experimente um pagamento no modo de teste' : 'Try a payment in test mode',
+    name: language ? /Pronto para receber o seu primeiro pagamento/ : 'Ready to accept your first payment?',
   });
   return { ...app, api };
 };
@@ -30,233 +30,223 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const TOPICS = new Set(GROUPS.flatMap((g) => g.topics));
+
 describe('/welcome', () => {
-  it('has the landmarks, one h1, ordered headings and a skip link', async () => {
+  it('has the landmarks, one h1, a skip link, and the whole page inside <main>', async () => {
     await open();
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main');
     expect(screen.getByRole('banner')).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main');
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Accept card and MB WAY payments with one integration');
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'A payment, from the API call to the hosted checkout',
-      'From one API call to a confirmed payment',
-      'Everything behind a payment, in one place',
-      'Start with one request',
-      'Try a payment in test mode',
-    ]);
-    // every h3 sits under an h2 (no level is skipped)
-    const levels = screen.getAllByRole('heading').map((h) => Number(h.tagName.slice(1)));
-    levels.forEach((level, i) => expect(level - (levels[i - 1] ?? 0)).toBeLessThanOrEqual(1));
-  });
-
-  it('lists the steps in order and only the features the platform has', async () => {
-    await open();
-    const how = screen.getByRole('region', { name: 'From one API call to a confirmed payment' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Accept Pix, cards and MB WAY with one integration');
+    // the sections, in order, all inside <main>
     expect(
-      within(how)
-        .getAllByRole('heading', { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(['Create a payment', 'Send the customer to the checkout', 'Read the verified result', 'Follow the money']);
-    const what = screen.getByRole('region', { name: 'Everything behind a payment, in one place' });
-    expect(
-      within(what)
-        .getAllByRole('heading', { level: 3 })
+      within(main)
+        .getAllByRole('heading', { level: 2 })
         .map((h) => h.textContent),
     ).toEqual([
-      'Hosted checkout',
-      'Signed webhooks',
-      'MB WAY',
-      'Test mode',
-      'Payouts in USDT',
-      'Team access by role',
-      'Identity verification',
-      'Audit trail',
+      'Your customers pay the way they prefer',
+      'Pix, cards, MB WAY. One integration.',
+      'Integrate the way you build.',
+      'A dashboard that speaks your language.',
+      'Simulate and see how much you really receive.',
+      'Everything you need to go live.',
+      'And support that does not leave you hanging.',
+      'Questions? Relax, we have the answers.',
+      'Ready to accept your first payment?',
     ]);
+    // the sign-in page of the app and the account pages are plain links
+    // (the pill and the phone drawer both carry them)
+    const banner = within(screen.getByRole('banner'));
+    for (const link of banner.getAllByRole('link', { name: 'Sign in' })) expect(link).toHaveAttribute('href', '/login');
+    for (const link of banner.getAllByRole('link', { name: /^Create account/ })) expect(link).toHaveAttribute('href', '/signup');
   });
 
-  it('points every call to action at the right page (plain links: the next page starts the app)', async () => {
-    await open();
-    const href = (name: string | RegExp, within_: HTMLElement = document.body) =>
-      within(within_)
-        .getAllByRole('link', { name })
-        .map((a) => a.getAttribute('href'));
-    const header = screen.getByRole('banner');
-    expect(href('Documentation', header)).toEqual(['/docs']);
-    expect(href('Sign in', header)).toEqual(['/login']);
-    expect(href('Create account', header)).toEqual(['/signup']);
-    expect(within(header).getByRole('link', { name: 'Cash.ew home' })).toHaveAttribute('href', '/welcome');
-    const main = screen.getByRole('main');
-    expect(href('Create account', main)).toEqual(['/signup', '/signup']); // the hero and the closing band
-    expect(href('Read the documentation', main)).toEqual(['/docs', '/docs']); // the hero and "For developers"
-
-    expect(href('Sign in', main)).toEqual(['/login']);
-    expect(href('Open the example project', main)).toEqual(['/docs?tab=example']);
-    const footer = screen.getByRole('contentinfo');
-    expect(href('Terms of Service', footer)).toEqual([LEGAL_PATHS.terms]);
-    expect(href('Privacy Policy', footer)).toEqual([LEGAL_PATHS.privacy]);
-    expect(href('Documentation', footer)).toEqual(['/docs']);
-    expect(href('Example project', footer)).toEqual(['/docs?tab=example']);
-    expect(href('Sign in', footer)).toEqual(['/login']);
-    expect(href('Create account', footer)).toEqual(['/signup']);
-    expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} Cash.ew`);
-  });
-
-  it('shows no price, statistic or customer claim', async () => {
-    await open();
-    // the mock checkout is an illustration with an example amount, and the code windows are code: neither is a price list
-    const page = document.body.cloneNode(true) as HTMLElement;
-    page.querySelectorAll('.lp-checkout, pre, .lp-url').forEach((el) => el.remove());
-    const text = page.textContent ?? '';
-    expect(text).not.toMatch(/[$€]\s?\d|\d\s?%|\bcertified\b|\bPCI\b|bank-grade|\bAI\b|trusted by|uptime/i);
-  });
-
-  it('makes NO API call at all: no session probe, nothing', async () => {
+  it('makes no API call and keeps no cookie: it is a page, not the app', async () => {
     const { api } = await open();
     expect(api.calls).toEqual([]);
-    expect(api.fn).not.toHaveBeenCalled();
+    expect(document.cookie).toBe('');
   });
 
-  it('hides the animated background from assistive technology and is fine without WebGL2', async () => {
+  it('every link leads somewhere that exists: documentation topics, the legal pages, the account pages, the calculator anchor, the support address', async () => {
     await open();
-    const canvas = document.querySelector('.landing-bg canvas');
-    expect(canvas).toHaveAttribute('aria-hidden', 'true');
-    expect(document.querySelector('.landing-bg')?.getAttribute('data-gl')).toBeNull(); // the CSS fallback is what shows
-    // the only image of the page (for assistive technology) is the labelled illustration of the checkout: no decorative pictures
-    expect(screen.getAllByRole('img').map((i) => i.getAttribute('aria-label'))).toEqual([
-      expect.stringMatching(/^Illustration of the hosted checkout/),
-    ]);
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('.landing a[href]')].map((a) => a.getAttribute('href')!);
+    expect(hrefs.length).toBeGreaterThan(25);
+    for (const href of new Set(hrefs)) {
+      if (href.startsWith('/docs?doc=')) {
+        const topic = new URL(href, 'https://x.test').searchParams.get('doc')!;
+        expect(TOPICS.has(topic), `${href} names a topic that does not exist`).toBe(true);
+      } else {
+        expect(
+          [
+            LEGAL_PATHS.terms,
+            LEGAL_PATHS.privacy,
+            '/docs',
+            '/docs?tab=example',
+            '/login',
+            '/signup',
+            '/welcome',
+            '#main',
+            '#calculator',
+            `mailto:${SUPPORT_EMAIL}`,
+          ],
+          `unexpected link ${href}`,
+        ).toContain(href);
+      }
+    }
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(`© ${new Date().getFullYear()} Cash.ew`);
   });
 
-  it('sets the title, the description and the canonical address, and puts the shell back when it leaves', async () => {
-    const meta = document.createElement('meta');
-    meta.name = 'description';
-    meta.content = 'shell description';
-    document.head.appendChild(meta);
-    document.title = 'shell title';
-    const { router, unmount } = await open();
-    expect(document.title).toBe('Cash.ew · Accept card and MB WAY payments');
-    expect(meta.getAttribute('content')).toMatch(/^Accept card payments, with Apple Pay and Google Pay, and MB WAY/);
-    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', `${window.location.origin}/welcome`);
-    await act(() => router.navigate('/terms'));
-    await waitFor(() => expect(document.title).toBe('shell title'));
-    expect(meta.getAttribute('content')).toBe('shell description');
-    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
-    unmount();
-    meta.remove();
+  it('says only what the product does, and never names the processors behind it', async () => {
+    await open();
+    const text = document.querySelector('.landing')!.textContent ?? '';
+    expect(text).not.toMatch(
+      /stripe|mangofy|eaglepay|eagle pay|bank-grade|certified|iso 27001|pci[- ]dss|guarantee|100%|uptime|trusted by/i,
+    );
+    // a testimonial or a customer count would be invented: there are none on the page
+    expect(text).not.toMatch(/testimonial|\d+,?\d*\s+(customers|merchants|businesses)/i);
   });
 
-  it('switches language without leaving the page, and the title follows', async () => {
+  it('the header menus open on click, close on Escape and list real documentation pages', async () => {
     const user = userEvent.setup();
-    const { api, router } = await open();
-    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Language' })[0] as HTMLElement, 'pt-BR');
+    await open();
+    const nav = within(screen.getByRole('navigation', { name: 'Main menu' }));
+    const payments = nav.getByRole('button', { name: 'Payments' });
+    expect(payments).toHaveAttribute('aria-expanded', 'false');
+    await user.click(payments);
+    expect(payments).toHaveAttribute('aria-expanded', 'true');
+    const menu = within(document.getElementById('menu-payments')!);
+    expect(menu.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/docs?doc=pix', '/docs?doc=cards', '/docs?doc=mbway']);
+    await user.keyboard('{Escape}');
+    expect(payments).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('menu-payments')).toBeNull();
+    // a click elsewhere closes it too, and opening the other one does not leave this one open
+    await user.click(payments);
+    await user.click(nav.getByRole('button', { name: 'Developers' }));
+    expect(payments).toHaveAttribute('aria-expanded', 'false');
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Receba pagamentos com cartão e MB WAY com uma única integração' }),
-    ).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('Cash.ew · Receba pagamentos com cartão e MB WAY')); // the title is set by an effect, a moment after the text
-    expect(router.state.location.pathname).toBe('/welcome');
-    expect(api.calls).toEqual([]);
+      within(document.getElementById('menu-developers')!)
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toContain('/docs?doc=use-with-ai');
   });
 
-  it('is translated: header, hero, sections, footer', async () => {
+  it('the phone menu is a button that opens a drawer and says so', async () => {
+    const user = userEvent.setup();
+    await open();
+    const burger = screen.getByRole('button', { name: 'Open menu' });
+    expect(burger).toHaveAttribute('aria-expanded', 'false');
+    await user.click(burger);
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('landing-drawer')).toHaveAttribute('data-open', 'true');
+  });
+
+  it('copies the llms.txt address and says so', async () => {
+    const user = userEvent.setup();
+    await open();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/llms.txt`);
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('each question opens and closes, and each answer is on the page', async () => {
+    const user = userEvent.setup();
+    await open();
+    const q = screen.getByText('Can I receive in BRL?');
+    const details = q.closest('details')!;
+    expect(details.open).toBe(false);
+    await user.click(q);
+    expect(details.open).toBe(true);
+    expect(details).toHaveTextContent('BRL is paid with Pix only');
+    await user.click(q);
+    expect(details.open).toBe(false);
+  });
+});
+
+describe('the calculator', () => {
+  it('starts with a Pix payment of 600,00 and the platform rate, and follows the tabs and the amount', async () => {
+    const user = userEvent.setup();
+    await open();
+    const sim = within(document.getElementById('calculator')!);
+    expect(sim.getByRole('tab', { name: 'Pix' })).toHaveAttribute('aria-selected', 'true');
+    const amount = sim.getByLabelText('How much do you sell?') as HTMLInputElement;
+    expect(amount.value).toBe('600.00');
+    expect(sim.getByText('R$588.06')).toBeInTheDocument(); // 600.00 − (1.99 % of it)
+    expect(sim.getByText('− R$11.94')).toBeInTheDocument();
+    expect(sim.getByText('Default rate: 1.99% per payment')).toBeInTheDocument();
+
+    await user.click(sim.getByRole('tab', { name: 'Cards · USD' }));
+    expect(amount.value).toBe('100.00'); // untouched: the tab's own sample
+    expect(sim.getByText('$96.80')).toBeInTheDocument(); // 2.9 % + 30¢
+    expect(sim.getByText('Default rate: 2.9% + $0.30 per payment')).toBeInTheDocument();
+
+    await user.clear(amount);
+    await user.type(amount, '1.234,56'); // both decimal marks are understood
+    expect(sim.getByText('$1,198.46')).toBeInTheDocument(); // 1234.56 − (35.80 + 0.30)
+    await user.click(sim.getByRole('tab', { name: 'Pix' }));
+    expect(amount.value).toBe('1.234,56'); // typed by the person: kept
+    expect(sim.getByText('R$1,209.99')).toBeInTheDocument();
+  });
+
+  it('says what is wrong with an amount that is not one, and shows nothing invented', async () => {
+    const user = userEvent.setup();
+    await open();
+    const sim = within(document.getElementById('calculator')!);
+    const amount = sim.getByLabelText('How much do you sell?');
+    await user.clear(amount);
+    await user.type(amount, 'abc');
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(sim.getByText('Type an amount such as 600,00')).toBeInTheDocument();
+    expect(sim.getByText('R$0.00')).toBeInTheDocument();
+  });
+
+  it("MB WAY: the Portuguese VAT is the customer's, and the note says it does not change what the merchant receives", async () => {
+    const user = userEvent.setup();
+    await open();
+    const sim = within(document.getElementById('calculator')!);
+    await user.click(sim.getByRole('tab', { name: 'MB WAY' }));
+    expect(sim.getByText(/pays 23% Portuguese VAT on top/)).toBeInTheDocument();
+    expect(sim.getByText('€98.25')).toBeInTheDocument(); // 100.00 − (1.5 % + 0.25)
+    await user.click(sim.getByRole('tab', { name: 'Cards · EUR' }));
+    expect(sim.queryByText(/Portuguese VAT/)).not.toBeInTheDocument();
+  });
+});
+
+describe('/welcome in Portuguese', () => {
+  it('is written in Brazilian Portuguese, with the amounts and the rates in the local format', async () => {
+    const user = userEvent.setup();
     await open('pt-BR');
-    expect(screen.getAllByRole('link', { name: 'Criar conta' }).length).toBeGreaterThan(2);
-    expect(screen.getAllByRole('link', { name: 'Entrar' })[0]).toHaveAttribute('href', '/login');
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'Um pagamento, da chamada à API ao checkout hospedado',
-      'De uma chamada à API a um pagamento confirmado',
-      'Tudo o que há por trás de um pagamento, em um só lugar',
-      'Comece com uma requisição',
-      'Experimente um pagamento no modo de teste',
-    ]);
-    expect(screen.getByText('Ilustração')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Abrir o projeto de exemplo' })).toHaveAttribute('href', '/docs?tab=example');
-    expect(screen.getByRole('navigation', { name: 'Rodapé' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Termos de Serviço' })).toHaveAttribute('href', LEGAL_PATHS.terms);
-    expect(screen.queryByText('How it works')).not.toBeInTheDocument();
-  });
-
-  it('everything is visible without IntersectionObserver (jsdom has none): nothing is hidden for a later entrance', async () => {
-    await open();
-    expect(document.querySelectorAll('[data-reveal-state]')).toHaveLength(0);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Receba com Pix, cartões e MB WAY com uma única integração');
+    expect(document.documentElement.lang).toBe('pt-BR');
+    expect(document.title).toBe('Cash.ew · Receba pagamentos com Pix, cartão e MB WAY');
+    const sim = within(document.getElementById('calculator')!);
+    expect((sim.getByLabelText('Quanto você vende?') as HTMLInputElement).value).toBe('600,00');
+    expect(sim.getByText(/R\$\s588,06/)).toBeInTheDocument();
+    expect(sim.getByText('Taxa padrão: 1,99% por pagamento')).toBeInTheDocument();
+    await user.click(sim.getByRole('tab', { name: 'Cartões · USD' }));
+    expect(sim.getByText('Taxa padrão: 2,9% + US$ 0,30 por pagamento')).toBeInTheDocument();
+    // nothing of the English page is left behind
+    const text = document.querySelector('.landing')!.textContent ?? '';
+    expect(text).not.toMatch(/Create account|Sign in|Documentation|Everything you need/);
   });
 });
 
-describe('/welcome showpiece', () => {
-  it('shows the real request and its answer, next to a labelled illustration of the checkout', async () => {
+describe('the document head', () => {
+  it('names the page and describes it, and points at its own address', async () => {
     await open();
-    const show = screen.getByRole('region', { name: 'A payment, from the API call to the hosted checkout' });
-    const request = within(show).getByRole('group', { name: 'Request that creates a payment session' });
-    expect(request.textContent).toContain('POST /v1/payment-sessions');
-    for (const field of ['"amount": 1999', '"currency": "eur"', '"description": "Order #1043"', '"metadata"'])
-      expect(request.textContent).toContain(field);
-    const response = within(show).getByRole('group', { name: 'Response with the address of the hosted checkout' });
-    expect(response.textContent).toContain('"checkoutUrl": "https://api.example.com/pay/');
-    expect(show).toHaveTextContent('Illustration');
-    const mock = within(show).getByRole('img', { name: /Example Shop.*€19\.99.*Card, Apple Pay, Google Pay or MB WAY/ });
-    for (const text of ['Example Shop', '€19.99', 'Card', 'Apple Pay', 'Google Pay', 'MB WAY', 'Pay €19.99'])
-      expect(mock.textContent).toContain(text);
-    // nothing in the mock can be focused or pressed: it must not look like a form that works
-    expect(mock.querySelectorAll('a, button, input, select, textarea, [tabindex]')).toHaveLength(0);
-  });
-
-  it('colours the code with plain spans of text, and the text is untouched', async () => {
-    await open();
-    const request = screen.getByRole('group', { name: 'Request that creates a payment session' });
-    expect(request.querySelector('.tk-str')).toHaveTextContent('"eur"');
-    expect(request.querySelector('.tk-key')).toHaveTextContent('"amount"');
-    expect(request.querySelector('script, style, img')).toBeNull();
+    expect(document.title).toBe('Cash.ew · Accept Pix, card and MB WAY payments');
+    expect(document.querySelector('meta[name="description"]')).toHaveAttribute(
+      'content',
+      expect.stringMatching(/^Accept Pix, cards with Apple Pay and Google Pay/),
+    );
+    expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute('href', expect.stringMatching(/\/welcome$/));
   });
 });
 
-describe('/welcome developer tabs', () => {
-  const tabs = () => screen.getAllByRole('tab');
-  const panel = () => screen.getByRole('tabpanel');
-
-  it('is an accessible tab set: roles, one tab in the tab order, panel wired to its tab', async () => {
-    await open();
-    expect(screen.getByRole('tablist', { name: 'Language of the example' })).toBeInTheDocument();
-    expect(tabs().map((t) => t.textContent)).toEqual(['cURL', 'Node.js']);
-    expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1]);
-    expect(panel()).toHaveAttribute('aria-labelledby', tabs()[0]?.id);
-    expect(tabs()[0]).toHaveAttribute('aria-controls', panel().id);
-    expect(panel()).toHaveTextContent('curl -X POST "https://api.example.com/v1/payment-sessions"');
-    // the other panel exists but is hidden, so it is neither read nor tabbed to
-    expect(document.querySelectorAll('[role="tabpanel"][hidden]')).toHaveLength(1);
-  });
-
-  it('moves with the arrow keys, Home and End (selection follows focus) and wraps around', async () => {
-    const user = userEvent.setup();
-    await open();
-    tabs()[0]?.focus();
-    await user.keyboard('{ArrowRight}');
-    expect(tabs()[1]).toHaveFocus();
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
-    expect(panel()).toHaveTextContent("const res = await fetch('https://api.example.com/v1/payment-sessions'");
-    await user.keyboard('{ArrowRight}');
-    expect(tabs()[0]).toHaveFocus();
-    await user.keyboard('{ArrowLeft}');
-    expect(tabs()[1]).toHaveFocus();
-    await user.keyboard('{Home}');
-    expect(tabs()[0]).toHaveFocus();
-    expect(tabs()[0]).toHaveAttribute('aria-selected', 'true');
-    await user.keyboard('{End}');
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0]);
-  });
-
-  it('selects with a click, and Copy puts the code of the selected tab on the clipboard', async () => {
-    const user = userEvent.setup();
-    await open();
-    const copy = screen.getByRole('button', { name: 'Copy code' });
-    await user.click(copy);
-    expect(await navigator.clipboard.readText()).toBe(CURL_SNIPPET);
-    await user.click(tabs()[1] as HTMLElement);
-    expect(tabs()[1]).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('button', { name: 'Copy code' }));
-    expect(await navigator.clipboard.readText()).toBe(NODE_SNIPPET);
-    expect(screen.getByRole('status')).toHaveTextContent('Copied to clipboard');
-  });
-});
+// keeps `act` referenced for the reveal observer tests of useReveal.test.tsx
+void act;

@@ -1,0 +1,738 @@
+/* Landing page (/welcome): base, header, hero and the dashboard picture. One LIGHT page (white sections, a warm-grey hero) with ONE orange accent, a dark panel for the
+   calculator and a dark footer. The layout follows the reference the product owner chose (a pill header, a left-aligned hero with the product under it, 4-card rows,
+   split sections, rounded dark panels, a two-row footer): measured values are in the custom properties and comments below. The colours are custom properties on purpose:
+   landing.contrast.test.ts reads them (from this file, landing-sections.css and landing-dark.css) and checks every text/background pair against WCAG AA. */
+
+/* Fustat (SIL OFL 1.1, see src/assets/fonts/README.md): self-hosted, Latin subset, only this page loads it. */
+@font-face {
+  font-family: 'Fustat Variable';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../../assets/fonts/fustat-latin.woff2') format('woff2');
+}
+
+.landing {
+  /* palette: warm near-black ink, warm greys, ONE orange */
+  --lp-ink: #221d18; /* headings, body, the dark panels */
+  --lp-ink-2: #57534e; /* secondary text on white and on the hero */
+  --lp-ink-3: #6b655e; /* captions, never smaller than 14px */
+  --lp-bg: #ffffff;
+  --lp-bg-weak: #f7f5f2; /* the hero and soft panels */
+  --lp-line: #e7e2dc;
+  --lp-line-2: #d6d0c8;
+  --lp-accent: #f59a23; /* buttons (ink text on top) */
+  --lp-accent-hover: #ffab40;
+  --lp-accent-text: #b45309; /* orange as TEXT on white / the hero (AA) */
+  --lp-accent-soft: #fff1dc; /* pills, chips */
+  --lp-accent-hi: #ffb347; /* orange as text on the dark panels */
+  --lp-dark: #221d18; /* the calculator panel and the footer */
+  --lp-dark-2: #2d2721; /* raised surfaces on the dark panels */
+  --lp-on-dark: #ffffff;
+  --lp-on-dark-2: #d9d4cd;
+  --lp-on-dark-3: #bdb7af;
+  --lp-good: #15803d;
+  --lp-bad: #b91c1c;
+  --lp-radius-pill: 999px;
+  --lp-radius-card: 32px;
+  --lp-radius-panel: 56px;
+  --lp-radius-faq: 16px;
+  --lp-container: 1216px;
+  --lp-pad: 20px; /* the page's side padding: 20 on phones, 32 on tablets, 48 from 1024 (the container is centred at 1216 on wide screens) */
+  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lp-font: 'Fustat Variable', Fustat, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* the app's tokens, light, so shared components (the copy button, the language select) look right here whatever theme the app is in */
+  --bg: var(--lp-bg);
+  --surface: #ffffff;
+  --surface-2: var(--lp-bg-weak);
+  --text: var(--lp-ink);
+  --text-2: var(--lp-ink-2);
+  --muted: var(--lp-ink-3);
+  --border: var(--lp-line);
+  --border-strong: var(--lp-line-2);
+  --accent-text: var(--lp-accent-text);
+  --neutral-bg: #f1ede8;
+  color-scheme: light;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: clip;
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font-family: var(--lp-font);
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.32px;
+  -webkit-font-smoothing: antialiased;
+}
+@media (min-width: 768px) {
+  .landing {
+    --lp-pad: 32px;
+  }
+}
+@media (min-width: 1024px) {
+  .landing {
+    --lp-pad: 48px;
+  }
+}
+.landing *,
+.landing *::before,
+.landing *::after {
+  box-sizing: border-box;
+}
+.landing a {
+  color: inherit;
+}
+.landing :focus-visible {
+  outline: 2px solid var(--lp-accent-text);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* ───────────── layout primitives ───────────── */
+.lp-wrap {
+  width: 100%;
+  max-width: calc(var(--lp-container) + 2 * var(--lp-pad));
+  margin-inline: auto;
+  padding-inline: var(--lp-pad);
+}
+.lp-section {
+  padding-block: 72px;
+}
+@media (min-width: 768px) {
+  .lp-section {
+    padding-block: 112px;
+  }
+  .lp-section--tight {
+    padding-block: 72px;
+  }
+}
+
+/* headings: 56 / 40 on the desktop, tracking -0.05em (the measured -2.8px and -2px) */
+.lp-h1,
+.lp-h2 {
+  margin: 0;
+  font-weight: 700;
+  color: var(--lp-ink);
+  text-wrap: balance;
+}
+.lp-h1 {
+  font-size: clamp(40px, 6.2vw, 56px);
+  line-height: 1.07;
+  letter-spacing: -0.05em;
+}
+.lp-h2 {
+  font-size: clamp(32px, 4.4vw, 40px);
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+}
+.lp-h2 em,
+.lp-h1 em {
+  font-style: normal;
+  color: var(--lp-accent-text);
+}
+.lp-lead {
+  margin: 16px 0 0;
+  font-size: 20px;
+  line-height: 30px;
+  letter-spacing: -0.6px;
+  color: var(--lp-ink-2);
+  text-wrap: pretty;
+}
+.lp-body {
+  margin: 16px 0 0;
+  font-size: 18px;
+  line-height: 27px;
+  letter-spacing: -0.4px;
+  color: var(--lp-ink-2);
+  text-wrap: pretty;
+}
+.lp-micro {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lp-ink);
+}
+.lp-micro strong {
+  font-weight: 600;
+}
+
+/* buttons: pills, 48px high (the hero ones 20px) */
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--lp-radius-pill);
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.32px;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--lp-ease),
+    transform 0.2s var(--lp-ease),
+    border-color 0.2s var(--lp-ease);
+}
+.lp-btn svg {
+  flex: none;
+}
+.lp-btn--primary {
+  background: var(--lp-accent);
+}
+.lp-btn--primary:hover {
+  background: var(--lp-accent-hover);
+}
+.lp-btn--ghost {
+  border-color: var(--lp-line);
+  font-weight: 500;
+}
+.lp-btn--ghost:hover {
+  border-color: var(--lp-line-2);
+}
+.lp-btn--lg {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+.lp-btn:active {
+  transform: scale(0.985);
+}
+.lp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 32px;
+}
+@media (max-width: 639px) {
+  .lp-actions .lp-btn {
+    width: 100%;
+  }
+}
+
+/* ───────────── header: a floating pill ───────────── */
+.lp-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  padding-top: 16px;
+}
+@media (min-width: 768px) {
+  .lp-head {
+    padding-top: 24px;
+  }
+}
+.lp-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 12px 0 20px;
+  border-radius: var(--lp-radius-pill);
+  background: rgb(255 255 255 / 50%);
+  box-shadow: inset 0 0 0 1px #fff;
+}
+@media (min-width: 1024px) {
+  .lp-pill {
+    height: 88px;
+    padding: 0 24px;
+  }
+}
+.lp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 12px;
+  text-decoration: none;
+  color: var(--lp-ink);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.lp-brand img {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+@media (max-width: 480px) {
+  .lp-brand {
+    margin-right: 4px;
+    font-size: 20px;
+  }
+  .lp-brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .lp-head-end .lp-btn {
+    padding: 0 12px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 359px) {
+  .lp-brand span {
+    display: none; /* the mark alone, so the pill (mark, button, menu) fits a 320 px phone */
+  }
+  .lp-pill {
+    padding-inline: 12px 8px;
+  }
+  .lp-head-end .lp-btn {
+    padding: 0 12px;
+    font-size: 15px;
+  }
+}
+.lp-brand i {
+  font-style: normal;
+  color: var(--lp-accent-text);
+}
+.lp-nav {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+@media (min-width: 1024px) {
+  .lp-nav {
+    display: flex;
+  }
+}
+.lp-nav > a,
+.lp-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lp-radius-pill);
+  background: transparent;
+  color: var(--lp-ink);
+  font: inherit;
+  font-size: 16px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lp-nav > a:hover,
+.lp-nav-btn:hover,
+.lp-nav-btn[aria-expanded='true'] {
+  background: rgb(34 29 24 / 6%);
+}
+.lp-nav-btn svg {
+  transition: transform 0.2s var(--lp-ease);
+}
+.lp-nav-btn[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.lp-menu-wrap {
+  position: relative;
+}
+.lp-menu {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  z-index: 30;
+  width: 340px;
+  padding: 8px;
+  margin: 0;
+  list-style: none;
+  border: 1px solid var(--lp-line);
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 24px 48px -20px rgb(34 29 24 / 28%);
+}
+.lp-menu a {
+  display: block;
+  padding: 12px 16px;
+  border-radius: 16px;
+  text-decoration: none;
+}
+.lp-menu a:hover,
+.lp-menu a:focus-visible {
+  background: var(--lp-bg-weak);
+}
+.lp-menu b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lp-menu span {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--lp-ink-2);
+}
+.lp-head-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.lp-signin {
+  display: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--lp-radius-pill);
+  text-decoration: none;
+  font-size: 16px;
+}
+.lp-signin:hover {
+  background: rgb(34 29 24 / 6%);
+}
+@media (min-width: 640px) {
+  .lp-signin {
+    display: inline-flex;
+  }
+}
+.lp-burger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--lp-ink);
+  cursor: pointer;
+}
+@media (min-width: 1024px) {
+  .lp-burger {
+    display: none;
+  }
+}
+.lp-drawer {
+  display: none;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--lp-line);
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 24px 48px -20px rgb(34 29 24 / 28%);
+}
+.lp-drawer[data-open='true'] {
+  display: block;
+}
+@media (min-width: 1024px) {
+  .lp-drawer,
+  .lp-drawer[data-open='true'] {
+    display: none;
+  }
+}
+.lp-drawer p {
+  margin: 8px 12px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--lp-ink-3);
+}
+.lp-drawer a {
+  display: block;
+  padding: 12px;
+  border-radius: 14px;
+  text-decoration: none;
+  font-size: 17px;
+}
+.lp-drawer a:hover {
+  background: var(--lp-bg-weak);
+}
+
+/* ───────────── hero ───────────── */
+.lp-hero {
+  padding-top: 80px; /* the floating header: 16 + a 64 pill (24 + 64 from 768, 24 + 88 from 1024) */
+  background: var(--lp-bg-weak);
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .lp-hero {
+    padding-top: 88px;
+  }
+}
+@media (min-width: 1024px) {
+  .lp-hero {
+    padding-top: 112px;
+  }
+}
+.lp-hero-copy {
+  padding-top: 40px;
+}
+@media (min-width: 768px) {
+  .lp-hero-copy {
+    padding-top: 48px;
+  }
+}
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+  font-size: 16px;
+  color: var(--lp-ink-2);
+}
+.lp-eyebrow i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lp-accent);
+  box-shadow: 0 0 0 4px var(--lp-accent-soft);
+}
+.lp-hero .lp-lead {
+  max-width: 720px;
+  margin-top: 16px;
+}
+.lp-hero .lp-actions {
+  margin-top: 32px;
+}
+.lp-hero-art {
+  margin-top: 48px;
+  max-height: 300px;
+  overflow: hidden;
+}
+@media (min-width: 768px) {
+  .lp-hero-art {
+    max-height: 390px;
+  }
+}
+
+/* ───────────── the dashboard picture (an illustration with example data) ───────────── */
+.dm {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  padding: 10px;
+  border-radius: 40px 40px 0 0;
+  background: rgb(255 255 255 / 55%);
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    0 -20px 60px -30px rgb(34 29 24 / 18%);
+  pointer-events: none;
+  user-select: none;
+}
+@media (min-width: 768px) {
+  .dm {
+    grid-template-columns: 220px 1fr;
+    padding: 12px;
+  }
+}
+.dm-side {
+  display: none;
+  padding: 14px 12px;
+}
+@media (min-width: 768px) {
+  .dm-side {
+    display: block;
+  }
+}
+.dm-side .dm-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.dm-side .dm-brand img {
+  width: 24px;
+  height: 24px;
+}
+.dm-side .dm-brand i {
+  font-style: normal;
+  color: var(--lp-accent-text);
+}
+.dm-biz {
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--lp-line);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dm-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--lp-ink);
+}
+.dm-item[data-on='true'] {
+  background: var(--lp-accent);
+  font-weight: 600;
+}
+.dm-item svg {
+  flex: none;
+  opacity: 0.85;
+}
+.dm-main {
+  min-width: 0;
+  padding: 14px 16px 0;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+}
+@media (min-width: 768px) {
+  .dm-main {
+    padding: 20px 20px 0;
+  }
+}
+.dm-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.dm-tabs span {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--lp-line);
+  border-radius: var(--lp-radius-pill);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--lp-ink-2);
+}
+.dm-tabs span[data-on='true'] {
+  border-color: transparent;
+  background: var(--lp-accent-soft);
+  color: var(--lp-ink);
+  font-weight: 600;
+}
+.dm-kpis {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .dm-kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+  }
+}
+.dm-kpi small {
+  display: block;
+  font-size: 13px;
+  color: var(--lp-ink-2);
+}
+.dm-kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+}
+.dm-kpi strong sup {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--lp-ink-3);
+  vertical-align: baseline;
+}
+.dm-kpi em {
+  display: inline-block;
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lp-good);
+}
+.dm-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px 12px;
+  margin-top: 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--lp-line);
+  border-radius: 20px;
+}
+@media (min-width: 768px) {
+  .dm-stats {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+.dm-stats small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--lp-ink-2);
+}
+.dm-stats b {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  line-height: 24px;
+  letter-spacing: -0.04em;
+}
+.dm-stats b em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lp-good);
+}
+.dm-stats b em[data-bad='true'] {
+  color: var(--lp-bad);
+}
+.dm-charts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+@media (min-width: 768px) {
+  .dm-charts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.dm-chart {
+  height: 180px;
+  padding: 14px 16px;
+  border: 1px solid var(--lp-line);
+  border-radius: 20px 20px 0 0;
+  font-size: 12px;
+  color: var(--lp-ink-2);
+}
+.dm-chart svg {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-top: 8px;
+}
+.dm-note {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--lp-ink-3);
+}
+
+/* the staggered entrance (see useReveal): content is visible unless the observer armed it */
+.landing [data-reveal-state='pending'] .rv,
+.landing [data-reveal-state='pending'][data-reveal-self] {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.landing [data-reveal-state='in'] .rv,
+.landing [data-reveal-state='in'][data-reveal-self] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.6s var(--lp-ease),
+    transform 0.6s var(--lp-ease);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

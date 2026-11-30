@@ -1,7 +1,13 @@
 # Landing page (`/welcome`)
 
-What a visitor sees when they open the site bare: a short, honest page about what Cash.ew does (hosted checkout for cards with Apple Pay and Google Pay, MB WAY,
-a simple API, signed webhooks, test mode), with an animated ASCII background in the hero. It is **one continuous dark page** (hero, sections, footer) in one palette, with one orange accent.
+What a visitor sees when they open the site bare: a short, honest page about what Cash.ew does (Pix in BRL, cards with Apple Pay and Google Pay in USD and EUR, MB WAY in EUR, a hosted checkout, a simple
+API, signed webhooks, test mode). It is **one light page**: a warm-grey hero, white sections, one dark calculator panel and a dark footer, with one orange accent.
+
+**Origin of the layout.** The product owner picked a reference landing page and asked for the same layout with Cash.ew's brand. What was taken from it is the **structure and the measures**: the floating
+pill header, the left-aligned hero with the product picture under it, the 4-card row, the split sections, the rounded dark panel with a calculator, the staggered 4-card row, the FAQ and the two-row footer; the
+container (1216 px), the heading scale (56 / 40 px, tracking −0.05em), the 48 px pill buttons, the radii (32 / 56 / 16 px) and the section paddings; and the typeface (**Fustat**, an open font, see
+`frontend/src/assets/fonts/README.md`). What was **not** taken, on purpose: its words, logo, mascot, illustrations, photos, customer logos and testimonials, the numbers it states, and its font files. Every text
+is Cash.ew's own, every picture is drawn here (HTML, CSS and SVG), and where the reference shows customers or people the page shows parts of the real product instead (see "What is on the page").
 
 ## Routes
 
@@ -17,106 +23,75 @@ Only the bare `/` probes the session, once, to decide where to go.
 
 ## Structure (top to bottom)
 
-1. **Header**: a pane of glass (`GlassSurface`, bending in Chromium, frosted elsewhere) over the hero, `Documentation`, `Sign in`, `Create account`, language select.
-2. **Hero** (`h1`): the ASCII horizon, the text on a soft scrim, two buttons. Its bottom melts into the page background.
-3. **Showpiece** (`Showpiece.tsx`, `aria-labelledby` an `sr-only` `h2`): rises over the bottom of the hero. Left, a code window with the real `POST /v1/payment-sessions` request and
-   its `201` answer (`checkoutUrl`); right, a **mock** of the hosted checkout (Example Shop, €19.99, the method chips, a Pay button) labelled **Illustration**. The mock is HTML and CSS;
-   to assistive technology it is one `role="img"` with a description and nothing in it can be focused.
-4. **How it works** (`h2`): four steps as a timeline (a line with an orange gradient that draws in, outlined numerals); vertical on phones.
-5. **What you get** (`h2`): a bento grid: hosted checkout (large, with the method chips and the `checkoutUrl`), signed webhooks (the `Cash.ew-Signature` header and the event), MB WAY, test mode,
-   USDT payouts, team access by role (the real presets), identity verification, audit trail. The border of a card glows along a gradient that follows the mouse (`--mx`, `--my`).
-6. **For developers** (`h2`): text and two buttons, and **tabbed code** (cURL / Node.js) with a Copy button (the app's `CopyButton`).
-7. **Closing call to action** (`h2`): a frosted glass band (`GlassSurface` with `refraction={false}`) with an animated-gradient primary button.
-8. **Footer**: brand, language select, three columns (Product, Legal, Account) in one `nav`, copyright.
+All of it is inside one `main` except the header and the footer. Measured on the reference at 1440 px and kept: header pill 1216 × 88 at `top: 24`, hero 917 px high, the 174 px strip, 4 cards of 280 × 262
+with a 32 px gap, section padding 112 px (split sections), 72 px (features), 96 px (questions).
 
-Landmarks: `header` (banner), one `main`, `footer` (contentinfo), a skip link, ONE `h1`, then `h2`s (and `h3`s inside them) in order. Focus is the app's orange ring everywhere.
+1. **Header** (`LandingHeader.tsx`): a pill with the brand, two menus (Payments, Developers: buttons with `aria-expanded`, closed by Escape, a click outside or leaving them), Pricing (the calculator),
+   Docs, Sign in and a Create account button. On phones: the brand, the button and a menu button that opens a drawer with every link.
+2. **Hero** (`h1`): an eyebrow, the headline, two lines of text, two buttons, and **the picture of the dashboard** (`DashboardMock.tsx`) cropped at the bottom of the hero.
+3. **Methods strip**: Pix, Visa, Mastercard, Apple Pay, Google Pay, MB WAY (the marks of `features/payments/MethodLogo`).
+4. **Statement** + 4 cards: "Pix, cards, MB WAY. One integration." and what each way to pay is for; a button to the calculator.
+5. **Integrate the way you build**: the real `llms.txt` address with a labelled Copy button (`CopyField.tsx`), a phone with a chat, buttons to the documentation. No logos of AI products.
+6. **A dashboard that speaks your language**: text and the dashboard picture cropped on the right.
+7. **Calculator** (`Calculator.tsx`, id `calculator`): a dark panel; tabs Pix · Cards USD · Cards EUR · MB WAY; the amount (either decimal mark is understood); what you receive, the fee and the effective rate.
+8. **Everything you need to go live**: four portrait cards that show real parts of the product (signed webhooks, test mode, the hosted checkout, the payment states). **There are no testimonials**: the
+   reference has people there and Cash.ew has none to show.
+9. **Support** (the real support address) and **Questions** (five answers, `<details>`), and the **final call**.
+10. **Footer** (`LandingFooter.tsx`): six columns in two rows of links that all exist (documentation topics, legal pages, account pages), the copyright and the language select.
+
+Landmarks: `header` (banner), one `main`, `footer` (contentinfo), a skip link, ONE `h1`, then `h2`s in order.
+
+## The calculator is not a second price list
+
+`feeCalc.ts` takes the platform's **default rates** (`FALLBACK_FEE_RATES` in `shared/src/fees.ts`, the constants the API falls back to and the staff console seeds the default rules with) and the platform's own
+arithmetic (`computeFee`). A test asserts both. The page says that an account may have different rates. **If the default rates change, the calculator changes with them; if a merchant's price is
+set, it is not the one shown here.** Today the Pix default is a placeholder (see `docs/pix.md`): set the real price in the staff console's Pricing and update `FALLBACK_FEE_RATES.BRL`.
+
+## What is on the page (and what is not)
+
+Only things the platform really does are claimed (see `docs/payments.md`, `docs/mbway.md`, `docs/pix.md`, `docs/webhooks.md`, `docs/security.md`). No customer logos, testimonials, statistics,
+certifications, uptime or "approval in N days" claims; never the name of a card processor or of a payment partner (white-label guard in `WelcomePage.test.tsx`). The dashboard picture is an
+**illustration with example data** and says so (`aria-hidden`, nothing in it can be focused).
 
 ## Files (`frontend/src/features/landing/`)
 
-| File                                          | Role                                                                                                                                                      |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WelcomePage.tsx` / `.css`                    | The page: header, hero, footer, the palette (custom properties on `.landing`) and the shared keyframes. Loads the sections as a second chunk.             |
-| `Showpiece.tsx` / `.css`                      | The code window and the mock checkout. The CSS also holds the look of code windows, syntax colours, chips and tags that the sections reuse.               |
-| `LandingSections.tsx` / `.css`                | **Second chunk**: how it works, what you get, for developers, the closing band. The reveal hook runs here.                                                |
-| `CodeTabs.tsx`                                | The cURL / Node.js tabs (ARIA tabs: arrow keys, Home, End; selection follows focus) and the Copy button.                                                  |
-| `snippets.ts`                                 | The code shown on the page, and `tokenize()`, a ~40-line static syntax colourer (regex, spans of text, never HTML). `Highlighted.tsx` renders its tokens. |
-| `useReveal.ts`                                | The entrance of sections (see Motion).                                                                                                                    |
-| `GlassSurface.tsx` / `.css`, `headerGlass.ts` | The glass pane (vendored) and the values of the header's glass (shared with the contrast test).                                                           |
-| `GradientASCII.tsx` / `.css`                  | The hero's background component (vendored, see below).                                                                                                    |
-| `gradientAsciiSettings.ts`                    | Props, defaults and the clamping of every number.                                                                                                         |
-| `gradientAsciiShaders.ts`                     | The GLSL programs, as published (do not edit).                                                                                                            |
-| `useDocumentHead.ts`                          | Title, `<meta name="description">` and `<link rel="canonical">` while the page is open; restored when it leaves.                                          |
-| `*.test.ts(x)`, `landing.contrast.test.ts`    | Component, page, tabs, snippets, reveal hook, routing (`app/welcomeRoutes.test.tsx`) and contrast tests.                                                  |
+| File                                                                       | Role                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WelcomePage.tsx`                                                          | The page: head, header, hero, footer. Loads `Sections` as a second chunk (it starts loading the moment the page runs).                                                                                     |
+| `landing.css`                                                              | Palette (custom properties on `.landing`), the Fustat `@font-face`, layout primitives, buttons, the header pill, the hero, the dashboard picture.                                                          |
+| `landing-sections.css`, `landing-dark.css`                                 | The sections on white; the calculator panel and the footer.                                                                                                                                                |
+| `Sections.tsx`                                                             | **Second chunk**: strip, statement, AI split, dashboard split, calculator, closing. The reveal hook runs here.                                                                                             |
+| `Closing.tsx`                                                              | The four portrait cards, support, questions and the final call.                                                                                                                                            |
+| `Calculator.tsx`, `feeCalc.ts`                                             | The calculator and its pure logic (`calculate`, `parseTypedAmount`).                                                                                                                                       |
+| `LandingHeader.tsx`, `LandingFooter.tsx`                                   | The pill with its menus and drawer; the footer. `DOC(topic)` builds `/docs?doc=<topic>` links (a test checks every topic exists).                                                                          |
+| `DashboardMock.tsx`, `icons.tsx`, `CopyField.tsx`                          | The dashboard picture; the few inline glyphs; the copyable line.                                                                                                                                           |
+| `useReveal.ts`, `useDocumentHead.ts`                                       | The entrance of sections (progressive enhancement, off under reduced motion); title, description and canonical while the page is open.                                                                     |
+| `landing.contrast.test.ts`, `WelcomePage.test.tsx`, `feeCalc.test.ts`      | WCAG AA of every pair (read from the CSS), the page, and the calculator.                                                                                                                                   |
+| `GradientASCII.*`, `GlassSurface.*`, `headerGlass.ts`, `gradientAscii*.ts` | **Not used by the page today.** The animated ASCII background and the glass pane of the previous design (from React Bits); kept, with their tests, as building blocks for the visual effects planned next. |
 
-Texts: English in the code, Portuguese in `frontend/src/i18n/pt-BR/landing.ts` (every `t()` needs an entry: `npm run i18n:check`). Only things the platform really does are claimed (see `docs/payments.md`,
-`docs/mbway.md`, `docs/webhooks.md`, `docs/team.md`, `docs/security.md`); no prices (fees are set per merchant), logos, testimonials, statistics, certifications or "AI"; never the name of a card processor
-(white-label guard); **no decorative icons or illustrations** (text, chips, code, gradients and type only). Keep it that way when editing.
+Texts: English in the code, Portuguese in `frontend/src/i18n/pt-BR/landing.ts` (every `t()` needs an entry: `npm run i18n:check`). Numbers and rates follow the language (`1,99%` in Portuguese).
 
-### Changing copy and code
+## Design tokens (custom properties on `.landing`, `landing.css`)
 
-- **Copy**: edit the `t('…')` text and its entry in `i18n/pt-BR/landing.ts`. Brand and product names (Apple Pay, Google Pay, MB WAY, cURL, Node.js) and code are not translated.
-- **Code samples** live in `snippets.ts`. `CURL_SNIPPET` and `NODE_SNIPPET` must equal what the documentation renders for `REQ.createEur` (`snippets.test.ts` compares them, so a change in the docs fails
-  the test until you copy it here); the request, the answer and the webhook snippet are checked against the same data. The landing does not import the docs content (it would weigh the chunk).
-- **Method chips, roles**: `WALLET_CHIPS` in `Showpiece.tsx`; the roles are the presets of Settings › Team.
+`--lp-ink` / `--lp-ink-2` / `--lp-ink-3` (text, secondary, captions), `--lp-bg-weak` (hero, panels), `--lp-line`, `--lp-accent` (buttons, with ink text on top), `--lp-accent-text` (orange as text, AA on white),
+`--lp-accent-soft` (pills), `--lp-accent-hi` (orange on the dark panel), `--lp-dark` / `--lp-dark-2` / `--lp-on-dark*` (calculator and footer), `--lp-good` / `--lp-bad`, the radii and `--lp-container`.
+`landing.contrast.test.ts` reads them from the CSS: change a colour and the test tells you. `.landing` also sets the app's own tokens to light values, so shared components (the language select) look right
+whatever theme the app is in. No blue anywhere.
 
-## Design tokens (custom properties on `.landing`, `WelcomePage.css`)
+## Responsive
 
-| Token                                                  | Meaning                                                                                                                                                  |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--lp-bg` `#0e0f11`, `--lp-bg-deep` `#0a0b0d`          | The page; code windows.                                                                                                                                  |
-| `--lp-text`, `--lp-text-2`, `--lp-soft`, `--lp-dim`    | White, near-white, calm secondary text, labels.                                                                                                          |
-| `--lp-accent` `#f59a23`, `--lp-accent-hi`, `--lp-warm` | The ONE accent, its hover, and the warm yellow of the animation (strings in code, highlights; sparingly).                                                |
-| `--lp-code-*`                                          | Code colours that are not the accent or the yellow.                                                                                                      |
-| `--lp-card-a`, `--lp-card-hover-a`, `--lp-glow-a`      | White opacity of a card and of a hovered card; the brightest an orange glow may be behind text. **The contrast test builds its backgrounds from these.** |
-| `--lp-overlap`                                         | How far the showpiece rises over the hero.                                                                                                               |
-
-`.landing` also sets the app's own tokens (`--surface`, `--text`, `--border`, …) to dark values, so shared components (buttons, the language select, `CopyButton`) look right whatever theme the app is in.
-No blue anywhere. Spacing follows an 8 px rhythm, type is fluid (`clamp()`), line lengths are capped (`ch`).
+Breakpoints at 480, 640, 768, 1024 and 1280 px. Phones: one column, full-width buttons, the menu drawer, 2-column cards and footer; at 320 px the header shows the mark only. Checked at 320, 375, 390, 768, 1024,
+1280, 1440 and 1920 px: no horizontal scroll.
 
 ## Motion
 
-CSS first. `useReveal.ts` is the only script: sections fade and slide in as they scroll into view (`data-reveal` marks what reveals, `.rv` + `--i` the staggered children, the timeline line draws in).
-It is **progressive enhancement**: the stylesheet hides nothing by itself; only elements still below the fold get `data-reveal-state="pending"` (hidden) and an `IntersectionObserver` turns it into `"in"`
-(the entrance animation). Without `IntersectionObserver`, without JavaScript, or with `prefers-reduced-motion: reduce`, nothing is hidden and nothing animates (the stylesheet also switches every
-entrance, the card lift and the primary button's sheen off under reduced motion, and `print` shows everything). The hero's background freezes on its own (see below).
+CSS first; `useReveal.ts` is the only script: sections fade and slide in as they scroll into view (`data-reveal` marks what reveals, `.rv` + `--i` the staggered children). The stylesheet hides nothing
+by itself; with no `IntersectionObserver`, no JavaScript or `prefers-reduced-motion: reduce`, nothing is hidden and nothing animates.
 
 ## Performance
 
-- **Two chunks**: the first (`WelcomePage`) has the header, the hero, the showpiece and the footer; `LandingSections` (the rest) starts loading the moment the first one runs, and the page reserves
-  `min-height: 80vh` for it so nothing jumps.
-- **Glass**: the header uses the bending SVG glass (small). The closing band is **frosted only** (`refraction={false}`, `blur(6px)`): an SVG displacement backdrop filter on an element that wide dropped
-  scrolling to ~44 fps in Chrome (p95 frame 100 ms); frosted glass scrolls at 60. Everything else is translucent CSS. Do not add more glass.
-- No external fonts, images or scripts (CSP is `'self'`); no new dependencies.
-
-## The background: `GradientASCII`
-
-Vendored from **React Bits** (<https://reactbits.dev>, "Gradient ASCII"), ported to TypeScript. Shaders and logic are the published ones. What differs:
-
-- the default font is a system monospace stack (the CSP allows fonts from `'self'` only; nothing is downloaded);
-- no WebGL2, `ResizeObserver` or `IntersectionObserver` (old browsers, jsdom): nothing is drawn and nothing throws. The hero has a CSS fallback (dark neutral with a soft orange
-  glow) that also shows before the first frame. The component sets `data-gl="ready"` on its container after the first frame (the page then drops the orange glow of the fallback);
-- a lost WebGL context (`webglcontextlost`) shows the fallback again, and the component builds itself anew on `webglcontextrestored`;
-- `prefers-reduced-motion` is followed live: the background draws one still frame and the pointer and click effects are off, and the page's own entrances stop too (see Motion);
-- the pointer and click effects are **passive** `window` listeners (never block scrolling, selecting text or links) and are removed on unmount; it pauses when it is off-screen or the tab is hidden;
-- the canvas is `aria-hidden`; the page gives the container `pointer-events: none`.
-
-### Tuning (props in `WelcomePage.tsx`)
-
-`colors` (the ramp, dark to light), `shape` (`horizon` | `pinch` | `rise` | `eclipse`), `characters` (faint to strong), `cellSize`, `density`, `dpr` (pixel-ratio cap; never above 2) and the
-rest of the table in `gradientAsciiSettings.ts` (`glyphOpacity`, `gradientOpacity`, `glow`, `depthOfField`, `flicker`, `softness`, `scale`, `flow`, `speed`, `grain`, `variation`,
-`mouseInteraction`, `scrambleRadius`, `clickEffect`, `intro`, `lightMode`, `fontFamily`). Today: the orange/yellow horizon, `cellSize` 18, `density` 0.8; **up to 640 px wide**
-`cellSize` 24 and `dpr` 1 (phones stay smooth), otherwise `dpr` 1.5. The hero is `min-height: clamp(560px, 100svh, 720px)`.
-
-### Text contrast
-
-The hero text sits over an animation, so it sits on a **scrim** (a soft dark panel behind the text block, and a dark header bar). The colours and opacities are custom properties in
-`WelcomePage.css` (`--lp-text`, `--lp-text-2`, `--lp-accent`, `--lp-scrim`, `--lp-bar-scrim`); `landing.contrast.test.ts` reads them and checks WCAG AA (4.5:1) against pure white, the
-brightest yellow and the orange of the ramp behind the scrim. Change a colour or an opacity and the test tells you.
-
-## Bundle
-
-Landing, brotli: first chunk about 12.3 KB JS + 3.1 KB CSS, second chunk (`LandingSections`) about 2.4 KB JS + 2.3 KB CSS (before the redesign: 10.9 KB JS + 1.9 KB CSS in one chunk). The entry chunk's source is untouched (its compiled
-size moved by about 0.1 KB because it lists the landing chunk's files); `frontend/bundle-budget.json` is unchanged. Measure with `cd frontend && npx vite build && node scripts/precompress.mjs && node scripts/check-bundle-budget.mjs`.
+Two chunks: `WelcomePage` (header, hero, footer) and `Sections` (the rest). The font is one 24 KB Latin subset loaded only by this page (`font-display: swap`, same origin: the CSP allows `'self'`). No external
+images or scripts, no new dependencies. The entry chunk is unchanged (`frontend/bundle-budget.json` untouched; measure with `cd frontend && npx vite build && node scripts/precompress.mjs && node scripts/check-bundle-budget.mjs`).
 
 ## Search engines
 
