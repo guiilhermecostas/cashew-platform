@@ -427,9 +427,10 @@ describe('the queue', () => {
     const u = await user(true);
     const c = await create([u]);
     await send(c.id);
-    const spy = vi.spyOn(t.app.ctx.mailer, 'send').mockRejectedValueOnce(new Error(`550 mailbox ${u.email} unavailable`));
+    // `send` is already the recording spy of `beforeAll`: refuse ONE message through it. (A second `spyOn` + `mockRestore` would take that spy away, and every later
+    // test would find an empty box.)
+    vi.mocked(t.app.ctx.mailer.send).mockRejectedValueOnce(new Error(`550 mailbox ${u.email} unavailable`));
     await t.app.campaigns.tick();
-    spy.mockRestore();
     const rows = await rowsOf(c.id);
     expect(rows[0]).toMatchObject({ status: 'failed', error: 'mail_rejected' });
     expect((await get(c.id)).status).toBe('failed');
