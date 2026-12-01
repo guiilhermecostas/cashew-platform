@@ -19,7 +19,7 @@ import {
   PercentBpsSchema,
   feeRulePairingProblem,
 } from './fees.js';
-import { AdminFaceSchema } from './face-verification.js';
+import { ADMIN_FACE_NONE, AdminFaceHoldSchema, AdminFaceSchema } from './face-verification.js';
 import { DocumentRequirementStateSchema, DocumentSideSchema } from './kyc-countries.js';
 import { PayoutAccountStatusSchema } from './payout-accounts.js';
 import {
@@ -290,6 +290,10 @@ export const AdminMerchantDetailSchema = AdminMerchantSchema.extend({
   /** The internal note written when the account was blocked. Staff only: it is NEVER sent to the merchant. */
   blockReason: z.string().nullable(),
   users: z.array(AdminOwnerSchema),
+  /** Face verification (Brazil): the state of the latest e-mail and recording. */
+  face: AdminFaceSchema.default(ADMIN_FACE_NONE),
+  /** Set while the account owes a new face verification (ADR-0036): its money cannot leave. */
+  faceHold: AdminFaceHoldSchema.nullable().default(null),
   payoutAccounts: z.array(AdminPayoutAccountSchema),
   /** LIVE figures (minor units), per currency. `balance` = what the ledger holds for the merchant (available + pending). */
   live: z.array(

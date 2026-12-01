@@ -11,6 +11,7 @@ import {
   AcquirerStatusSchema,
   AdminAuditPageSchema,
   AdminBlockStateSchema,
+  AdminFaceRecheckSchema,
   AdminPasswordResetSentSchema,
   AdminFeeDefaultsSchema,
   AdminFeePreviewSchema,
@@ -164,6 +165,13 @@ export const documentUrl = (accountId: string, docId: string) =>
  */
 export const faceVideoUrl = (accountId: string) => `${ADMIN_BASE}/verifications/${enc(accountId)}/face/video`;
 /** Sends the person a new e-mail with the link (the older link stops working). The server limits how often; its message says when to try again. */
+/** Re-verification of an APPROVED account (ADR-0036): ask for it (money stops leaving until it is recorded), send a new e-mail, or cancel it. */
+export const requestFaceRecheck = (accountId: string) =>
+  adminPost(`/merchants/${enc(accountId)}/face-recheck`, {}, { schema: AdminFaceRecheckSchema });
+export const resendFaceRecheck = (accountId: string) =>
+  adminPost(`/merchants/${enc(accountId)}/face-recheck/resend`, {}, { schema: AdminFaceRecheckSchema });
+export const cancelFaceRecheck = (accountId: string) =>
+  adminPost(`/merchants/${enc(accountId)}/face-recheck/cancel`, {}, { schema: AdminFaceRecheckSchema });
 export const resendFaceEmail = (accountId: string) => adminPost(`/verifications/${enc(accountId)}/face/resend`, {});
 
 // ── decisions (each one needs a fresh authenticator code, see StaffActionDialog) ──

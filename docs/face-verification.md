@@ -31,6 +31,28 @@ In the database a row is `sent | opened | recorded | superseded`; `expired` is c
 | Staff `kyc:review`           | `POST /api/admin/verifications/:accountId/face/resend` | New e-mail, returns `AdminFaceDto`. No step-up; rate-limited; audited.                                                                                                                                                                                                                           |
 | Staff `kyc:review` + step-up | `POST /api/admin/verifications/:accountId/approve`     | `409 face_required` ("The face verification has not been recorded yet.") for a Brazilian application without a recording.                                                                                                                                                                        |
 
+## Re-verification of an approved account ([ADR-0036](adr/0036-face-reverification-of-approved-accounts.md))
+
+Staff can ask an account that is **already approved** for a new recording. From the request until the person records it (or staff cancel), **money cannot leave the account**: withdrawals, Pix withdrawals, PIX OUT, and
+changes to payout accounts answer `403 face_verification_pending`; the staff desk does not start or pay a withdrawal. Receiving payments, refunds and signing in keep working.
+
+1. Staff open the merchant page, **Face verification** › **Request face verification** (confirmation + authenticator code). The owner gets an e-mail in Portuguese ("Confirme sua identidade para liberar os saques") with the
+   same kind of link (5 minutes, one use). The hold goes on in the same transaction as the link.
+2. The merchant sees a notice on every page and in the withdrawal dialogs; it shows the masked address and a "send again" button (60 s cooldown, 5 an hour). `GET /api/kyc` carries `face`; the session carries `account.faceCheckPending`.
+3. The person records the video on `/face`: the recording and the end of the hold are one transaction. Staff can then watch it on the merchant page (the card's player is the application's).
+4. Or staff **Cancel request** (code): the hold is lifted and the live link stops working.
+
+| Who                          | Endpoint                                            | Notes                                                                                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staff `kyc:review` + step-up | `POST /api/admin/merchants/:accountId/face-recheck` | `{ hold, face }`. `409 kyc_invalid_state` (not approved), `409 face_unavailable` (not Brazilian / feature off), `409 conflict` (already waiting), `502 face_mail_failed` (the hold is NOT left on). 10/min. |
+| Staff `kyc:review`           | `POST …/face-recheck/resend`                        | A new e-mail while the hold is on (the older link stops working). `409 conflict` when nothing is owed. 30/min.                                                                                              |
+| Staff `kyc:review` + step-up | `POST …/face-recheck/cancel`                        | Lifts the hold, ends the live link. Idempotent. 10/min.                                                                                                                                                     |
+| Merchant                     | `POST /api/kyc/face/resend`                         | The same button as for the application: while the hold is on it sends the re-verification link.                                                                                                             |
+
+Storage: `face_verifications.purpose` (`kyc` | `recheck`; one recorded row per account and purpose) and `accounts.face_hold_at / face_hold_by`. The database refuses a `recheck` row unless the account is
+approved with the hold on, refuses a hold on an account that is not an approved Brazilian one, and refuses to INSERT a withdrawal for an account with the hold (`payouts_face_hold_guard`).
+Audit: `admin.kyc.face_recheck_requested`, `kyc.face_recheck_completed`, `admin.kyc.face_recheck_canceled`. Tests: `backend/test/face-recheck.test.ts`.
+
 ## Configuration
 
 `FACE_VERIFICATION=on|off` ([environment.md](environment.md)). Default `on`; `off` under `NODE_ENV=test`. There is no other setting: the e-mail uses the configured mailer (`MAIL_DRIVER`, `SMTP_*`).

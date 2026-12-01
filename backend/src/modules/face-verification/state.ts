@@ -1,4 +1,5 @@
 import {
+  ADMIN_FACE_NONE,
   FACE_COUNTRY,
   FACE_LIMITS,
   FACE_NOT_REQUIRED,
@@ -23,6 +24,8 @@ export interface FaceRow {
   id: string;
   account_id: string;
   user_id: string;
+  /** `kyc`: the application's own verification (ADR-0031). `recheck`: asked for by staff on an approved account (ADR-0036). */
+  purpose: 'kyc' | 'recheck';
   email_masked: string;
   token_hash: string;
   status: 'sent' | 'opened' | 'recorded' | 'superseded';
@@ -39,7 +42,7 @@ export interface FaceRow {
   erased_at: string | null;
 }
 export const COLUMNS =
-  'id, account_id, user_id, email_masked, token_hash, status, created_at, expires_at, opened_at, recorded_at, consent_at, video_mime, video_size, video_storage_key, video_dek_enc, meta_json, erased_at';
+  'id, account_id, user_id, purpose, email_masked, token_hash, status, created_at, expires_at, opened_at, recorded_at, consent_at, video_mime, video_size, video_storage_key, video_dek_enc, meta_json, erased_at';
 
 export type FaceAccount = Pick<AccountRow, 'id' | 'kyc_country' | 'kyc_status' | 'kyc_submitted_at'>;
 
@@ -83,17 +86,7 @@ export async function faceStateOf(ctx: Ctx, a: FaceAccount, now = Date.now()): P
 }
 
 // ── what staff see ──────────────────────────────────────────────────────────────────────────────────────────────────
-const NOT_REQUIRED_ADMIN: AdminFaceDto = {
-  required: false,
-  status: 'none',
-  emailMasked: null,
-  sentAt: null,
-  openedAt: null,
-  recordedAt: null,
-  expiresAt: null,
-  sends: 0,
-  video: null,
-};
+const NOT_REQUIRED_ADMIN: AdminFaceDto = ADMIN_FACE_NONE;
 
 /** The timings the page sent; null when the row has none or they are unreadable. */
 function metaOf(r: Pick<FaceRow, 'meta_json'>): FaceMeta | null {

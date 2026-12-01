@@ -170,6 +170,8 @@ function UserMenu({ variant }: { variant: 'card' | 'avatar' }) {
 
 // The reminder about chargebacks that wait for an answer: its own small chunk, fetched only for the people who may read chargebacks.
 const ChargebackBanner = lazy(() => import('../features/chargebacks/ChargebackBanner'));
+// The notice about a face verification that staff asked for (ADR-0036): only an account on hold ever fetches it.
+const FaceCheckNotice = lazy(() => import('../features/face/FaceCheckNotice'));
 
 /** Global banners: email verification + KYC state. */
 function GlobalBanners() {
@@ -192,6 +194,11 @@ function GlobalBanners() {
   return (
     <>
       {account.blocked && <AccountBlockedNotice />}
+      {account.faceCheckPending && (
+        <Suspense fallback={null}>
+          <FaceCheckNotice />
+        </Suspense>
+      )}
       {!user.emailVerified && (
         <Banner
           tone="warn"

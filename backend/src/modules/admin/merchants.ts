@@ -10,6 +10,7 @@ import {
 import type { Ctx } from '../../lib/context.js';
 import { Errors } from '../../lib/errors.js';
 import { toPaymentDto, type PaymentRow } from '../payments/payments.js';
+import { adminFaceOf } from '../face-verification/state.js';
 import { listPayoutAccountsOf } from './payout-accounts.js';
 import { faceJoin, pendingCondition, PENDING_COLUMNS, toPendingDto, type PendingRow } from './pending.js';
 import { ACCOUNT_ID, keyset, likeContains, OWNER_COLUMNS, OWNER_JOIN, pageBy, toOwnerDto, type OwnerRow } from './query.js';
@@ -74,10 +75,13 @@ export async function merchantDetail(ctx: Ctx, accountId: string): Promise<Admin
       kyc_rejection_reason: string | null;
       blocked_by_name: string | null;
       block_reason: string | null;
+      face_hold_at: string | null;
+      face_hold_by_name: string | null;
     }
   >(
     `SELECT a.id, a.created_at, a.kyc_status, a.kyc_business_type, a.kyc_country, a.kyc_submitted_at, a.kyc_reviewed_at, a.kyc_rejection_reason,
             a.blocked_at, a.block_reason, (SELECT s.name FROM staff_users s WHERE s.id = a.blocked_by) AS blocked_by_name,
+            a.face_hold_at, (SELECT s.name FROM staff_users s WHERE s.id = a.face_hold_by) AS face_hold_by_name,
             ${OWNER_COLUMNS}, ${PENDING_COLUMNS}
        FROM accounts a ${OWNER_JOIN} ${face.sql} WHERE a.id = ?`,
     ...face.params,
@@ -116,6 +120,8 @@ export async function merchantDetail(ctx: Ctx, accountId: string): Promise<Admin
     blockedBy: a.blocked_at ? (a.blocked_by_name ?? 'Staff') : null,
     blockReason: a.block_reason,
     users: users.map(toOwnerDto),
+    face: await adminFaceOf(ctx, a),
+    faceHold: a.face_hold_at ? { since: a.face_hold_at, by: a.face_hold_by_name ?? 'Staff' } : null,
     payoutAccounts: await listPayoutAccountsOf(ctx, accountId),
     live: CURRENCIES.map((currency) => {
       const t = totals.find((x) => x.currency === currency);

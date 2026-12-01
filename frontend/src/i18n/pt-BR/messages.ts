@@ -595,5 +595,13 @@ const catalogue: Catalogue = {
     'Já foram enviados vários e-mails de redefinição para esta pessoa na última hora. Peça que verifique a caixa de entrada e o spam e tente de novo mais tarde.',
   'The e-mail could not be queued. Nothing was changed. Try again in a moment.':
     'Não foi possível colocar o e-mail na fila. Nada foi alterado. Tente de novo em instantes.',
+  'Withdrawals are paused until you complete the face verification we e-mailed you. Open the link in that message to continue.':
+    'Os saques estão pausados até você concluir a verificação facial que enviamos por e-mail. Abra o link da mensagem para continuar.',
+  'This account is not waiting for a face verification.': 'Esta conta não está aguardando uma verificação facial.',
+  'Only an approved account can be asked for a new face verification.':
+    'Só uma conta aprovada pode receber um novo pedido de verificação facial.',
+  'A face verification was already requested for this account.': 'Já foi pedida uma verificação facial para esta conta.',
+  'This merchant owes a face verification. Wait for it or cancel it first, or fail the withdrawal to return the amount to its balance.':
+    'Este lojista deve uma verificação facial. Aguarde a conclusão ou cancele o pedido antes, ou marque o saque como falho para devolver o valor ao saldo.',
 };
 export default catalogue;

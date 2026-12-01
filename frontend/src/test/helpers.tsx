@@ -30,7 +30,7 @@ export const session = (over: Partial<SessionDto['user']> = {}, account: Partial
     createdAt: '2026-01-01T00:00:00.000Z',
     ...over,
   },
-  account: { id: 'acct_1', kycStatus: 'not_started', liveEnabled: false, blocked: false, ...account },
+  account: { id: 'acct_1', kycStatus: 'not_started', liveEnabled: false, blocked: false, faceCheckPending: false, ...account },
   access: ownerAccess(),
   csrfToken: 'csrf-token-123',
   expiresAt: '2099-01-01T00:00:00.000Z',

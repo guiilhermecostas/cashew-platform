@@ -11,7 +11,7 @@ import {
 } from '@cashew/shared';
 import { AppError, Errors, parse } from '../../lib/errors.js';
 import { UploadGuard } from '../../lib/upload-guard.js';
-import { actorOf, requireAuth, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
+import { actorOf, requireAuth, requireNoFaceHold, requireNotBlocked, requireVerifiedEmail } from '../../plugins/guards.js';
 import { faceRequiredFor } from '../face-verification/state.js';
 import { sendFaceLink } from '../face-verification/service.js';
 import { readDocument, removeDocument, storeDocument } from './documents.js';
@@ -156,7 +156,7 @@ export async function kycRoutes(app: FastifyInstance) {
   // Only BEFORE approval. Rows are created `in_review` (at most MAX_ACTIVE_PAYOUT_ACCOUNTS active) and are approved together with the business. Once the
   // business is approved, payout accounts are managed in Settings > Payouts (`/api/payout-accounts`: authenticator code + e-mail code + review),
   // so these routes refuse: the stronger protections cannot be bypassed through the old path.
-  app.post('/payout-accounts', { preHandler: requireNotBlocked, config: lim(20, '1 hour') }, async (req, reply) => {
+  app.post('/payout-accounts', { preHandler: [requireNotBlocked, requireNoFaceHold], config: lim(20, '1 hour') }, async (req, reply) => {
     const body = parse(PayoutAccountRequestBodySchema, req.body);
     const accountId = req.auth!.account.id;
     await guardPayoutChange(accountId);
@@ -166,7 +166,7 @@ export async function kycRoutes(app: FastifyInstance) {
     return reply.status(201).send(await state(accountId));
   });
 
-  app.delete('/payout-accounts/:id', { preHandler: requireNotBlocked, config: lim(30, '1 hour') }, async (req) => {
+  app.delete('/payout-accounts/:id', { preHandler: [requireNotBlocked, requireNoFaceHold], config: lim(30, '1 hour') }, async (req) => {
     const id = idParam(req);
     const accountId = req.auth!.account.id;
     await guardPayoutChange(accountId);

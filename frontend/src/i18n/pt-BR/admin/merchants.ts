@@ -274,6 +274,28 @@ const catalogue: Catalogue = {
   'US dollars per 1 real': 'Dólares americanos por 1 real',
   'USDT wallets merchants want to be paid out to. Only the masked address is shown.':
     'Carteiras USDT para onde os lojistas querem receber os saques. Apenas o endereço mascarado é exibido.',
+  'Ask this merchant for a new short video. Until it is recorded, money cannot leave the account.':
+    'Peça a este lojista um novo vídeo curto. Até ele ser gravado, o dinheiro não pode sair da conta.',
+  'Request face verification': 'Solicitar verificação facial',
+  'Cancel request': 'Cancelar pedido',
+  Withdrawals: 'Saques',
+  Paused: 'Pausados',
+  'Not paused': 'Sem pausa',
+  'Requested by': 'Solicitado por',
+  'Requested on': 'Solicitado em',
+  Link: 'Link',
+  'Last recording': 'Última gravação',
+  'The merchant is e-mailed a link that works for 5 minutes. If it expires, send a new e-mail, or cancel the request to release the money.':
+    'O lojista recebe por e-mail um link que vale por 5 minutos. Se ele expirar, envie um novo e-mail ou cancele o pedido para liberar o dinheiro.',
+  'Ask for a new face verification?': 'Pedir uma nova verificação facial?',
+  '{name} is e-mailed a link, valid for 5 minutes, to record a short video. Until it is recorded, withdrawals, Pix withdrawals, PIX OUT and changes to payout accounts stop for this account. Receiving payments is not affected. You can cancel the request at any time.':
+    '{name} recebe por e-mail um link, válido por 5 minutos, para gravar um vídeo curto. Até a gravação, os saques, os saques por Pix, o PIX OUT e as alterações nas contas de saque ficam parados nesta conta. O recebimento de pagamentos não é afetado. Você pode cancelar o pedido a qualquer momento.',
+  'Request verification': 'Solicitar verificação',
+  'Face verification requested': 'Verificação facial solicitada',
+  'Cancel the face verification request?': 'Cancelar o pedido de verificação facial?',
+  'Withdrawals are released at once, without a new recording, and the link in the e-mail stops working. The merchant keeps the earlier recording on file.':
+    'Os saques são liberados na hora, sem nova gravação, e o link do e-mail deixa de funcionar. O lojista mantém a gravação anterior arquivada.',
+  'Request canceled': 'Pedido cancelado',
   'Send password reset': 'Enviar redefinição de senha',
   'Send password reset to {name}': 'Enviar redefinição de senha para {name}',
   'Send a password reset?': 'Enviar redefinição de senha?',

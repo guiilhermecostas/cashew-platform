@@ -87,6 +87,7 @@ interface SwitchRow {
   pix_out_enabled_at: string | null;
   kyc_status: string;
   blocked_at: string | null;
+  face_hold_at: string | null;
 }
 
 /** The merchant's owner has two-factor authentication on (PIX OUT needs it: switching it on and off is protected by the authenticator code). */
@@ -104,7 +105,7 @@ export async function ownerHasTwoStep(db: Db, accountId: string): Promise<boolea
  */
 export async function pixOutStateFor(db: Db, accountId: string, now = Date.now()): Promise<PixOutState> {
   const a = await db.one<SwitchRow>(
-    'SELECT pix_out_staff_enabled_at, pix_out_enabled_at, kyc_status, blocked_at FROM accounts WHERE id = ?',
+    'SELECT pix_out_staff_enabled_at, pix_out_enabled_at, kyc_status, blocked_at, face_hold_at FROM accounts WHERE id = ?',
     accountId,
   );
   if (!a) throw Errors.notFound('Account not found.');
@@ -120,6 +121,7 @@ export async function pixOutStateFor(db: Db, accountId: string, now = Date.now()
   }
   let inactiveReason: PixOutState['inactiveReason'] = null;
   if (a.blocked_at) inactiveReason = 'blocked';
+  else if (a.face_hold_at) inactiveReason = 'face_check';
   else if (a.kyc_status !== 'approved') inactiveReason = 'kyc';
   else if (!staffEnabled) inactiveReason = 'staff_off';
   else if (!merchantEnabled) inactiveReason = 'merchant_off';
@@ -174,7 +176,7 @@ export async function updatePixSettings(
 }
 
 export async function adminPixOutMerchant(db: Db, accountId: string): Promise<AdminPixOutMerchant> {
-  const a = await db.one<SwitchRow & OwnRow>(
+  const a = await db.one<Omit<SwitchRow, 'face_hold_at' | 'blocked_at'> & OwnRow>(
     `SELECT pix_out_staff_enabled_at, pix_out_enabled_at, kyc_status, blocked_at, ${OWN_COLUMNS} FROM accounts WHERE id = ?`,
     accountId,
   );

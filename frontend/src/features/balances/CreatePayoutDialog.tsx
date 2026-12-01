@@ -51,14 +51,16 @@ function WithdrawFlow({ onClose, currency, available, mode }: Omit<CreatePayoutD
   const terms = termsQ.data;
   const checking = live && readiness.isLoading;
   const unmet = live && readiness.data ? blockedReason(readiness.data.requirements, readiness.data.payoutAccounts) : undefined;
-  const accountBlocked = useAuthedSession().account.blocked; // ADR-0016: the server refuses it too; this says so before the user types
+  const { blocked: accountBlocked, faceCheckPending } = useAuthedSession().account; // ADR-0016, ADR-0036: the server refuses it too; this says so before the user types
   const wallets = (readiness.data?.payoutAccounts ?? []).filter((w) => w.status === 'approved');
   const paused = live && terms?.pausedUntil ? terms.pausedUntil : null;
   const blockedBy = accountBlocked
     ? undefined
-    : checking
-      ? t('Checking your withdrawal requirements…')
-      : (unmet ?? (paused ? t('Withdrawals are paused until {date}.', { date: formatDateTime(paused) }) : undefined));
+    : faceCheckPending
+      ? t('Withdrawals are paused until you finish the face verification we e-mailed you.')
+      : checking
+        ? t('Checking your withdrawal requirements…')
+        : (unmet ?? (paused ? t('Withdrawals are paused until {date}.', { date: formatDateTime(paused) }) : undefined));
 
   const [amount, setAmount] = useState('');
   const [walletChoice, setWalletChoice] = useState('');

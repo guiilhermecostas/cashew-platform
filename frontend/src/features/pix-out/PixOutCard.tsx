@@ -30,6 +30,8 @@ export function inactiveText(reason: PixOutState['inactiveReason'], until: strin
       return t('Withdrawals are paused for a while because your password or two-factor authentication changed. This protects your money.');
     case 'blocked':
       return t('Your account is blocked. Contact support.');
+    case 'face_check':
+      return t('Withdrawals are paused until you finish the face verification we e-mailed you.');
     case 'kyc':
       return t('Complete identity verification to use PIX OUT.');
     case 'two_step':

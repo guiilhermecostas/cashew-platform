@@ -10,6 +10,7 @@ import {
   type PayoutAccountRequestResponse,
 } from '@cashew/shared';
 import { assertNotBlocked } from '../../lib/account-block.js';
+import { assertNoFaceHold } from '../../lib/face-hold.js';
 import type { Ctx } from '../../lib/context.js';
 import { decryptField, encryptField, randomToken, safeEqual, sha256 } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
@@ -34,7 +35,7 @@ const STARTS_PER_USER = { max: 10, windowMs: 3_600_000 };
 
 export interface Principal {
   user: UserRow;
-  account: Pick<AccountRow, 'id' | 'kyc_status' | 'blocked_at'>;
+  account: Pick<AccountRow, 'id' | 'kyc_status' | 'blocked_at' | 'face_hold_at'>;
 }
 export interface Actor {
   accountId: string | null;
@@ -105,6 +106,7 @@ export class PayoutAccountService {
   /** Throws unless this principal may change payout accounts at all. */
   assertAllowed(p: Principal): void {
     assertNotBlocked(p.account); // a blocked account cannot change where its money goes (ADR-0016)
+    assertNoFaceHold(p.account); // nor can one that owes a face verification (ADR-0036)
     if (p.account.kyc_status !== 'approved')
       throw new AppError('kyc_required', 'Complete identity verification before changing payout accounts here.', 403);
     if (!p.user.mfa_enabled_at)

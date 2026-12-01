@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FACE_STEPS, type AdminFaceDto, type FaceStatus, type FaceStep } from '@cashew/shared';
+import type { AdminFaceDto, FaceStatus } from '@cashew/shared';
 import { Badge, Banner, Button, Card, CardBody, CardHeader, ConfirmDialog, useToast, type Tone } from '../../components/ui';
 import { isApiError } from '../../lib/api';
 import { formatDateTime, mmss } from '../../lib/format';
 import { msg, t } from '../../i18n';
-import { ADMIN_KEY, faceVideoUrl, resendFaceEmail } from './api';
+import { ADMIN_KEY, resendFaceEmail } from './api';
+import { FaceVideo } from './FaceVideo';
 import { KeyValues } from './components';
 import { formatBytes } from './labels';
 
@@ -30,9 +31,6 @@ const SHOWN_TONE: Record<Shown, Tone> = {
   expired: 'warn',
   recorded: 'good',
 };
-
-/** The words on the buttons that jump to a movement. The step names are API values: they are not shown as they are. */
-const STEP_LABEL: Record<FaceStep, string> = { left: msg('Left'), right: msg('Right'), smile: msg('Smile') };
 
 /**
  * The state the reviewer should read now: the server computes `expired` when the page is loaded, but a page left open past `expiresAt` must not
@@ -65,23 +63,12 @@ export function FaceVerificationCard({
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const video = useRef<HTMLVideoElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [broken, setBroken] = useState(false);
 
   const shown = shownStatus(face);
   const recorded = face.status === 'recorded' && face.video !== null;
-
-  const jump = (step: FaceStep) => {
-    const el = video.current;
-    const s = face.video?.steps.find((x) => x.step === step);
-    if (!el || !s) return;
-    el.currentTime = s.startMs / 1000;
-    // Autoplay is allowed here (a click by the reviewer); a refusal must not break the page.
-    void Promise.resolve(el.play()).catch(() => undefined);
-  };
 
   const resend = async () => {
     setSending(true);
@@ -153,36 +140,7 @@ export function FaceVerificationCard({
               </Banner>
             )}
             <KeyValues items={items} />
-            {recorded && face.video && (
-              <div className="stack stack-2">
-                {/* No captions track: the recording has no sound (the microphone is never used), there is nothing to caption. */}
-                <video
-                  ref={video}
-                  className="adm-face-video"
-                  controls
-                  playsInline
-                  preload="metadata"
-                  src={faceVideoUrl(accountId)}
-                  aria-label={t('Face verification video')}
-                  onError={() => setBroken(true)}
-                />
-                {broken && <p className="muted small">{t('The video could not be loaded. Reload the page, or send a new e-mail.')}</p>}
-                <div className="row" role="group" aria-label={t('Jump to a movement')}>
-                  {FACE_STEPS.map((step) => {
-                    const s = face.video?.steps.find((x) => x.step === step);
-                    return (
-                      <Button key={step} size="sm" disabled={!s} onClick={() => jump(step)}>
-                        {t(STEP_LABEL[step])}
-                        {s && <span className="muted"> {mmss(Math.floor(s.startMs / 1000))}</span>}
-                      </Button>
-                    );
-                  })}
-                </div>
-                <p className="muted small">
-                  {t('The video has no sound. It is decrypted only while it plays and is kept with the application documents.')}
-                </p>
-              </div>
-            )}
+            {recorded && face.video && <FaceVideo accountId={accountId} video={face.video} />}
             {shown === 'expired' && (
               <p className="muted small">{t('The link expired before a video was recorded. Send a new e-mail to try again.')}</p>
             )}

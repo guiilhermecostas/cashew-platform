@@ -44,7 +44,7 @@ function PixWithdrawFlow({ onClose, available, mode }: Omit<CreatePixPayoutDialo
   const readiness = usePayoutReadiness(mode);
   const termsQ = usePixTerms();
   const terms = termsQ.data;
-  const accountBlocked = useAuthedSession().account.blocked;
+  const { blocked: accountBlocked, faceCheckPending } = useAuthedSession().account;
   const keys = (readiness.data?.payoutAccounts ?? []).filter((a) => a.kind === 'pix' && a.status === 'approved');
   const checking = live && readiness.isLoading;
   const open = live && readiness.data ? readiness.data.requirements.filter((r) => r.required && !r.met && r.id !== 'payout_account') : [];
@@ -52,15 +52,17 @@ function PixWithdrawFlow({ onClose, available, mode }: Omit<CreatePixPayoutDialo
   const noKey = live && !checking && !readiness.isError && !!readiness.data && keys.length === 0;
   const blockedBy = accountBlocked
     ? undefined
-    : checking
-      ? t('Checking your withdrawal requirements…')
-      : open.length
-        ? t('Verify your identity and turn on two-factor authentication to withdraw in live mode.')
-        : paused
-          ? t('Withdrawals are paused until {date}.', { date: formatDateTime(paused) })
-          : noKey
-            ? t('Add a Pix key in Settings and wait for it to be approved.')
-            : undefined;
+    : faceCheckPending
+      ? t('Withdrawals are paused until you finish the face verification we e-mailed you.')
+      : checking
+        ? t('Checking your withdrawal requirements…')
+        : open.length
+          ? t('Verify your identity and turn on two-factor authentication to withdraw in live mode.')
+          : paused
+            ? t('Withdrawals are paused until {date}.', { date: formatDateTime(paused) })
+            : noKey
+              ? t('Add a Pix key in Settings and wait for it to be approved.')
+              : undefined;
 
   const [amount, setAmount] = useState('');
   const [keyChoice, setKeyChoice] = useState('');

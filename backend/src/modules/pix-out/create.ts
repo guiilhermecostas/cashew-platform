@@ -130,7 +130,7 @@ const notEnabledFor = (reason: string | null): AppError => {
 export async function createPixPayout(ctx: Ctx, p: NewPixPayout): Promise<PixCreated> {
   const live = p.mode === 'live';
   const created = await ctx.db.tx(async (): Promise<PixCreated> => {
-    await assertAccountActive(ctx.db, p.accountId, { lock: true });
+    await assertAccountActive(ctx.db, p.accountId, { lock: true, moneyOut: true });
 
     const prior = await findPixIdempotent(ctx, p.accountId, p.idempotencyKey, p.requestHash);
     if (prior) return { row: prior, payout: toPayoutDto(prior), replayed: true };

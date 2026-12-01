@@ -223,7 +223,13 @@ describe('what the merchant is told, and what they are not', () => {
     const { c } = await staffClient(t, 'admin');
     await block(c, m.accountId);
     const s = await m.c.get('/api/auth/session');
-    expect(s.body.account).toEqual({ id: m.accountId, kycStatus: 'not_started', liveEnabled: false, blocked: true });
+    expect(s.body.account).toEqual({
+      id: m.accountId,
+      kycStatus: 'not_started',
+      liveEnabled: false,
+      blocked: true,
+      faceCheckPending: false,
+    });
     expect(JSON.stringify(s.body)).not.toContain('Chargeback');
   });
 });

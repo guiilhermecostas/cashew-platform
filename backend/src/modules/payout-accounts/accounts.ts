@@ -167,7 +167,7 @@ export async function insertPayoutAccount(
   const label = labelOf(target);
   try {
     await ctx.db.tx(async () => {
-      await assertAccountActive(ctx.db, p.accountId, { lock: true }); // ADR-0016: the same lock as a payout takes, so a block and an insert cannot interleave
+      await assertAccountActive(ctx.db, p.accountId, { lock: true, moneyOut: true }); // ADR-0016, ADR-0036: the same lock as a payout takes, so a block and an insert cannot interleave
       if (await findActiveDuplicate(ctx.db, ctx.env, p.accountId, target)) throw duplicateError(target.kind);
       if ((await activeCount(ctx.db, p.accountId, target.kind)) >= MAX_ACTIVE_PAYOUT_ACCOUNTS) throw limitError(target.kind);
       await ctx.db.run(
@@ -213,7 +213,7 @@ export function softDeletePayoutAccount(
   allowed: readonly PayoutAccountStatus[] = ['in_review', 'approved', 'rejected'],
 ): Promise<Pick<PayoutAccountRow, 'kind' | 'network' | 'label' | 'status'>> {
   return db.tx(async () => {
-    await assertAccountActive(db, accountId, { lock: true }); // ADR-0016
+    await assertAccountActive(db, accountId, { lock: true, moneyOut: true }); // ADR-0016, ADR-0036
     const row = await db.one<Pick<PayoutAccountRow, 'kind' | 'network' | 'label' | 'status'>>(
       'SELECT kind, network, label, status FROM bank_accounts WHERE id = ? AND account_id = ? AND deleted_at IS NULL',
       id,

@@ -15,7 +15,7 @@ import {
 } from '@cashew/shared';
 import type { z } from 'zod';
 import { AppError, Errors, parse } from '../../lib/errors.js';
-import { actorOf, requireAuth, requireNotBlocked, requireRecentAuth } from '../../plugins/guards.js';
+import { actorOf, requireAuth, requireNoFaceHold, requireNotBlocked, requireRecentAuth } from '../../plugins/guards.js';
 import { loadSession, refundSession } from '../checkout/service.js';
 import { SETTLEMENT_DAYS, balancesFor } from './ledger.js';
 import { buildOverview } from './overview.js';
@@ -123,7 +123,9 @@ export async function paymentRoutes(app: FastifyInstance) {
    * transaction (account lock, terms, pauses, limits, wallet lock, balance, claim of the code, debit + payout row + snapshot). Public API keys never
    * reach it: they are accepted on `/v1` only. Every refusal answers a stable error code and is audited with the request id.
    */
-  app.post('/payouts', { preHandler: requireNotBlocked, bodyLimit: 4 * 1024, config: lim(5, '1 hour') }, async (req, reply) => {
+  // Money leaving: not for a blocked account (ADR-0016), nor one that owes a face verification (ADR-0036).
+  const moneyOut = [requireNotBlocked, requireNoFaceHold];
+  app.post('/payouts', { preHandler: moneyOut, bodyLimit: 4 * 1024, config: lim(5, '1 hour') }, async (req, reply) => {
     const a = req.auth!;
     const raw = req.body as { mode?: unknown; currency?: unknown; amount?: unknown } | null;
     const refuse = async (e: unknown): Promise<never> => {

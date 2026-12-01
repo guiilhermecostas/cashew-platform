@@ -3,6 +3,7 @@ import type { Ctx } from '../lib/context.js';
 import { AppError, Errors } from '../lib/errors.js';
 import { safeEqual } from '../lib/crypto.js';
 import { assertNotBlocked } from '../lib/account-block.js';
+import { assertNoFaceHold } from '../lib/face-hold.js';
 import { REAUTH_WINDOW_MS, type AuthContext, type SessionService } from '../lib/session.js';
 import type { WebhookDispatcher } from '../modules/webhooks/dispatcher.js';
 
@@ -105,6 +106,12 @@ export const requireRecentAuth: preHandlerAsyncHookHandler = async (req) => {
 export const requireNotBlocked: preHandlerAsyncHookHandler = async (req) => {
   if (!req.auth) throw Errors.unauthorized();
   assertNotBlocked(req.auth.account);
+};
+
+/** No face verification is owed (ADR-0036): money may leave the account. Read from the signed-in account row on every request, so a hold applies at once. */
+export const requireNoFaceHold: preHandlerAsyncHookHandler = async (req) => {
+  if (!req.auth) throw Errors.unauthorized();
+  assertNoFaceHold(req.auth.account);
 };
 
 /** Live mode, live API keys and live payouts need an approved KYC. */

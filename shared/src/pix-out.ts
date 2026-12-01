@@ -95,7 +95,7 @@ export const PixOutStateSchema = z.object({
   /** The API accepts nothing before this instant (the pause after switching on); null = no pause. */
   cooloffUntil: IsoDate.nullable(),
   /** Why it is not active, in one stable word for the screen: `staff_off` | `merchant_off` | `cooling_off` | `paused` | `blocked` | `kyc` | `two_step`; null when active. */
-  inactiveReason: z.enum(['staff_off', 'merchant_off', 'cooling_off', 'paused', 'blocked', 'kyc', 'two_step']).nullable(),
+  inactiveReason: z.enum(['staff_off', 'merchant_off', 'cooling_off', 'paused', 'blocked', 'face_check', 'kyc', 'two_step']).nullable(),
   terms: PixPayoutTermsSchema,
 });
 export type PixOutState = z.infer<typeof PixOutStateSchema>;

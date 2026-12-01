@@ -25,6 +25,8 @@ export const ERROR_CODES = [
   'recent_auth_required',
   /** The account was blocked by Cash.ew staff: no payouts, no payments API. Contact support. */
   'account_blocked',
+  /** Staff asked the account for a new face verification: money cannot leave (payouts, Pix, payout accounts) until it is recorded (ADR-0036). */
+  'face_verification_pending',
   /** Staff console: a temporary password must be replaced before anything else. */
   'password_change_required',
   'kyc_required',

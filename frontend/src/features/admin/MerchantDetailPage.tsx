@@ -22,6 +22,7 @@ import { StatusBadge } from '../payments/meta';
 import { useMerchant } from './api';
 import { KeyValues, KycBadge, PayoutBadge, PendingBadges, Person } from './components';
 import { AccountStatusCard } from './AccountStatusCard';
+import { FaceRecheckCard } from './FaceRecheckCard';
 import { PasswordResetAction } from './PasswordResetAction';
 import { MerchantPayoutTerms } from './MerchantPayoutTerms';
 import { MerchantPixOutCard } from './PixOutAdmin';
@@ -116,6 +117,7 @@ export function MerchantDetailPage() {
       <div className="adm-detail">
         <aside className="adm-detail-aside stack" aria-label={t('Summary')}>
           <AccountStatusCard merchant={m} />
+          <FaceRecheckCard merchant={m} />
           <Card as="section" aria-label={t('Verification')}>
             <CardHeader title={t('Verification')} level={2} />
             <CardBody>
@@ -175,7 +177,11 @@ export function MerchantDetailPage() {
                   <span className="muted small">
                     {u.lastLoginAt ? t('Last sign-in {date}', { date: formatDateTime(u.lastLoginAt) }) : t('Never signed in')}
                   </span>
-                  {can('merchants:reset_password') && <PasswordResetAction accountId={m.accountId} user={u} />}
+                  {can('merchants:reset_password') && (
+                    <span className="adm-person-actions">
+                      <PasswordResetAction accountId={m.accountId} user={u} />
+                    </span>
+                  )}
                 </div>
               ))}
             </div>

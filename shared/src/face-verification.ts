@@ -10,6 +10,13 @@ import { IsoDate } from './common.js';
  */
 export const FACE_COUNTRY = 'BR';
 
+/**
+ * Face verification of an account that is ALREADY approved (ADR-0036): staff ask for a new recording; until it is recorded (or staff cancel) money cannot
+ * leave the account. The same words on every surface the hold refuses (the API's message, the dashboard's notice), like `ACCOUNT_BLOCKED_MESSAGE`.
+ */
+export const FACE_HOLD_MESSAGE =
+  'Withdrawals are paused until you complete the face verification we e-mailed you. Open the link in that message to continue.';
+
 export const FACE_LIMITS = {
   /** How long the link in the e-mail works, from the moment it is sent. */
   linkMinutes: 5,
@@ -148,3 +155,27 @@ export const AdminFaceSchema = z.object({
     .nullable(),
 });
 export type AdminFaceDto = z.infer<typeof AdminFaceSchema>;
+
+/** The state of an account with no verification to show (what the console reads when the feature is off or the account is of another country). */
+export const ADMIN_FACE_NONE: AdminFaceDto = {
+  required: false,
+  status: 'none',
+  emailMasked: null,
+  sentAt: null,
+  openedAt: null,
+  recordedAt: null,
+  expiresAt: null,
+  sends: 0,
+  video: null,
+};
+
+/**
+ * A re-verification of an approved account (ADR-0036): money cannot leave the account since `since`, because the staff member named `by` asked for a new
+ * recording. It ends when the person records it or staff cancel. The staff member's NAME, never an id the reader cannot place.
+ */
+export const AdminFaceHoldSchema = z.object({ since: IsoDate, by: z.string() });
+export type AdminFaceHoldDto = z.infer<typeof AdminFaceHoldSchema>;
+
+/** What the three re-verification actions answer: the hold as it is now (`null` after a cancel) and the verification's state. */
+export const AdminFaceRecheckSchema = z.object({ hold: AdminFaceHoldSchema.nullable(), face: AdminFaceSchema });
+export type AdminFaceRecheckDto = z.infer<typeof AdminFaceRecheckSchema>;

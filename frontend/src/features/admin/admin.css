@@ -117,9 +117,13 @@
 .adm-people {
   display: grid;
 }
+.adm-person-actions {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .adm-person {
   display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) minmax(110px, 0.8fr) auto minmax(150px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(110px, 0.8fr) auto minmax(150px, 1fr);
   gap: var(--sp-4);
   align-items: center;
   padding: 8px var(--card-pad);

@@ -59,6 +59,8 @@ export const AccountSchema = z.object({
   liveEnabled: z.boolean(),
   /** True while staff have blocked the account (no payouts, no payments API). The reason is internal and is never sent. */
   blocked: z.boolean(),
+  /** True while staff wait for a new face verification of this approved account (ADR-0036): money cannot leave (payouts, Pix, payout accounts) until it is recorded. */
+  faceCheckPending: z.boolean().default(false),
 });
 export type AccountDto = z.infer<typeof AccountSchema>;
 

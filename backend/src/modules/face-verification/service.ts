@@ -34,8 +34,12 @@ const HOUR = 60 * MINUTE;
 // ── sending the e-mail ──────────────────────────────────────────────────────────────────────────────────────────────
 export interface SendOptions {
   accountId: string;
-  /** `submit`: the application was just submitted (a fresh start); `merchant` / `staff`: a new e-mail for the current application. */
-  via: 'submit' | 'merchant' | 'staff';
+  /**
+   * `submit`: the application was just submitted (a fresh start); `merchant` / `staff`: a new e-mail for the current application, or, on an approved
+   * account whose withdrawals are on hold, for the re-verification; `recheck`: staff ask an APPROVED account for a new verification (ADR-0036): the hold
+   * that stops money leaving is put on in the same transaction as the link, so there is never a hold without a link nor a link without its hold.
+   */
+  via: 'submit' | 'merchant' | 'staff' | 'recheck';
   /** Whose address gets the e-mail. Default: the person who got the previous one, else the account's owner. */
   userId?: string;
   actor: AuditActor;
@@ -61,18 +65,30 @@ export async function sendFaceLink(ctx: Ctx, o: SendOptions): Promise<void> {
   if (!ctx.env.faceVerification) throw new AppError('face_unavailable', 'The face verification is not available.', 409);
   const token = randomToken(32);
   const id = newId('fv');
-  const { to, accountId } = await ctx.db.tx(async () => {
+  const { to, accountId, purpose } = await ctx.db.tx(async () => {
     const a = await ctx.db.one<AccountRow>('SELECT * FROM accounts WHERE id = ? FOR UPDATE', o.accountId);
     if (!a) throw Errors.notFound();
     if (a.kyc_country !== FACE_COUNTRY)
       throw new AppError('face_unavailable', 'The face verification does not apply to this account.', 409);
-    if (a.kyc_status !== 'pending_review') throw new AppError('kyc_invalid_state', 'The verification is not waiting for review.', 409);
+    // Which verification is this: the application's own, or a re-verification of an approved account.
+    let purpose: FaceRow['purpose'] = 'kyc';
+    if (o.via === 'recheck') {
+      if (a.kyc_status !== 'approved')
+        throw new AppError('kyc_invalid_state', 'Only an approved account can be asked for a new face verification.', 409);
+      if (a.face_hold_at) throw new AppError('conflict', 'A face verification was already requested for this account.', 409);
+      if (!o.staffId) throw new Error('A re-verification is requested by a staff member');
+      purpose = 'recheck';
+    } else if (a.kyc_status === 'approved' && a.face_hold_at) {
+      purpose = 'recheck'; // a new e-mail for the re-verification that is under way
+    } else if (a.kyc_status !== 'pending_review') {
+      throw new AppError('kyc_invalid_state', 'The verification is not waiting for review.', 409);
+    }
     const current = (await rowsOfApplication(ctx, a))[0] ?? null;
-    if (o.via !== 'submit' && current?.status === 'recorded')
+    if (o.via !== 'submit' && current?.status === 'recorded' && current.purpose === purpose)
       throw new AppError('face_already_recorded', 'The face verification was already recorded.', 409);
 
     // The person: given, else the one who got the last e-mail, else the owner of the account.
-    const userId = o.userId ?? current?.user_id;
+    const userId = o.userId ?? (o.via === 'recheck' ? undefined : current?.user_id);
     const user = userId
       ? await ctx.db.one<{ id: string; email: string; first_name: string }>(
           'SELECT id, email, first_name FROM users WHERE id = ? AND account_id = ? AND disabled_at IS NULL',
@@ -89,8 +105,9 @@ export async function sendFaceLink(ctx: Ctx, o: SendOptions): Promise<void> {
     const last = (
       await ctx.db.one<{ created_at: string }>('SELECT max(created_at) AS created_at FROM face_verifications WHERE account_id = ?', a.id)
     )?.created_at;
-    // A new submission starts fresh: the first e-mail of an application never waits for the cooldown of the previous one.
-    if (o.via !== 'submit' && last) {
+    // A new submission starts fresh: the first e-mail of an application never waits for the cooldown of the previous one. Nor does a staff member's request
+    // for a re-verification (a deliberate act behind a fresh authenticator code, not a button anyone can press again and again); the hourly limit still counts it.
+    if (o.via !== 'submit' && o.via !== 'recheck' && last) {
       const wait = at(last) + FACE_LIMITS.resendCooldownSeconds * 1000 - now;
       if (wait > 0) throw tooMany('Please wait a moment before asking for another e-mail.', wait / 1000);
     }
@@ -104,38 +121,61 @@ export async function sendFaceLink(ctx: Ctx, o: SendOptions): Promise<void> {
     if (perHour >= FACE_LIMITS.maxSendsPerHour)
       throw tooMany('Too many e-mails were sent for this application. Please try again in a while.', HOUR / 1000);
 
-    // The older link stops working (and, on a new submission, the older recording is history: only the latest verification counts).
+    // The older link stops working (on a new submission the older recording is history: only the latest verification counts; a re-verification replaces
+    // the previous RE-verification's recording, never the application's own).
+    const ended =
+      o.via === 'submit'
+        ? "status IN ('sent','opened','recorded')"
+        : o.via === 'recheck'
+          ? "(status IN ('sent','opened') OR (status = 'recorded' AND purpose = 'recheck'))"
+          : "status IN ('sent','opened')";
+    await ctx.db.run(`UPDATE face_verifications SET status = 'superseded' WHERE account_id = ? AND ${ended}`, a.id);
+    // The hold goes on BEFORE the row (the database refuses a re-verification row for an account without it) and in this same transaction.
+    if (o.via === 'recheck')
+      await ctx.db.run('UPDATE accounts SET face_hold_at = ?, face_hold_by = ? WHERE id = ?', iso(now), o.staffId!, a.id);
     await ctx.db.run(
-      `UPDATE face_verifications SET status = 'superseded' WHERE account_id = ? AND status IN (${o.via === 'submit' ? "'sent','opened','recorded'" : "'sent','opened'"})`,
-      a.id,
-    );
-    await ctx.db.run(
-      `INSERT INTO face_verifications (id, account_id, user_id, email_masked, token_hash, status, created_at, expires_at) VALUES (?,?,?,?,?,'sent',?,?)`,
+      `INSERT INTO face_verifications (id, account_id, user_id, purpose, email_masked, token_hash, status, created_at, expires_at) VALUES (?,?,?,?,?,?,'sent',?,?)`,
       id,
       a.id,
       user.id,
+      purpose,
       maskAddress(user.email),
       sha256(token),
       iso(now),
       iso(now + FACE_LIMITS.linkMinutes * MINUTE),
     );
-    return { to: user, accountId: a.id };
+    return { to: user, accountId: a.id, purpose };
   });
 
-  const staff = o.via === 'staff';
+  const staff = o.via === 'staff' || o.via === 'recheck';
   const meta = { verificationId: id, via: o.via, ...(o.staffId ? { staffId: o.staffId } : {}) };
   const origin = ctx.env.origins[0]!;
   try {
-    await ctx.mailer.send(faceVerificationMail(to.email, to.first_name, `${origin}/face#${token}`, FACE_LIMITS.linkMinutes, origin));
+    await ctx.mailer.send(
+      faceVerificationMail(to.email, to.first_name, `${origin}/face#${token}`, FACE_LIMITS.linkMinutes, origin, purpose === 'recheck'),
+    );
   } catch (e) {
     // Nobody holds this link: end it, so the account is not left with a "sent" verification that never left.
     await ctx.db.run("UPDATE face_verifications SET status = 'superseded' WHERE id = ? AND status = 'sent'", id);
+    // A re-verification that never left must not leave the account on hold with nobody holding a link: this request put the hold on, so it takes it off.
+    if (o.via === 'recheck')
+      await ctx.db.run(
+        'UPDATE accounts SET face_hold_at = NULL, face_hold_by = NULL WHERE id = ? AND face_hold_at = ?',
+        accountId,
+        iso(now),
+      );
     const category = e instanceof Error ? e.name : 'unknown';
     ctx.log.warn({ verificationId: id, category }, 'face verification e-mail failed'); // never the address, the link or the transport's message
     await ctx.audit.record(staff ? 'admin.kyc.face_link_failed' : 'kyc.face_link_failed', { ...o.actor, accountId }, { ...meta, category });
     throw new AppError('face_mail_failed', 'We could not send the e-mail. Please try again in a moment.', 502);
   }
-  await ctx.audit.record(staff ? 'admin.kyc.face_link_sent' : 'kyc.face_link_sent', { ...o.actor, accountId }, meta);
+  await ctx.audit.record(
+    staff ? 'admin.kyc.face_link_sent' : 'kyc.face_link_sent',
+    { ...o.actor, accountId },
+    { ...meta, ...(purpose === 'recheck' ? { purpose } : {}) },
+  );
+  if (o.via === 'recheck')
+    await ctx.audit.record('admin.kyc.face_recheck_requested', { ...o.actor, accountId }, { staffId: o.staffId, verificationId: id });
 }
 
 // ── the public capture page ─────────────────────────────────────────────────────────────────────────────────────────
@@ -218,25 +258,38 @@ export async function recordVideo(ctx: Ctx, i: UploadInput): Promise<void> {
 
   const stored = await storeVideo(ctx, r.account_id, r.id, i.data);
   let changed = 0;
+  let released = false;
   try {
-    changed = (
-      await ctx.db.run(
-        `UPDATE face_verifications SET status = 'recorded', recorded_at = ?, consent_at = ?, privacy_version = ?, video_mime = ?, video_size = ?,
+    // One transaction: the recording and, for a re-verification (ADR-0036), the end of the hold on the account's money. A recording that is stored without
+    // lifting the hold, or a lifted hold without a recording, cannot happen.
+    await ctx.db.tx(async () => {
+      changed = (
+        await ctx.db.run(
+          `UPDATE face_verifications SET status = 'recorded', recorded_at = ?, consent_at = ?, privacy_version = ?, video_mime = ?, video_size = ?,
                 video_storage_key = ?, video_dek_enc = ?, meta_json = ?, user_agent = ?
           WHERE id = ? AND status IN ('sent','opened') AND expires_at > ?`,
-        iso(now),
-        iso(now), // the page sends the recording only after the person agreed to the notice: the consent is stamped when it arrives
-        PRIVACY_VERSION,
-        real,
-        i.data.length,
-        stored.storageKey,
-        stored.sealed.dekEnc,
-        JSON.stringify(parsed.data),
-        i.userAgent ? i.userAgent.slice(0, 200) : null,
-        r.id,
-        iso(now),
-      )
-    ).changes;
+          iso(now),
+          iso(now), // the page sends the recording only after the person agreed to the notice: the consent is stamped when it arrives
+          PRIVACY_VERSION,
+          real,
+          i.data.length,
+          stored.storageKey,
+          stored.sealed.dekEnc,
+          JSON.stringify(parsed.data),
+          i.userAgent ? i.userAgent.slice(0, 200) : null,
+          r.id,
+          iso(now),
+        )
+      ).changes;
+      if (changed === 1 && r.purpose === 'recheck')
+        released =
+          (
+            await ctx.db.run(
+              'UPDATE accounts SET face_hold_at = NULL, face_hold_by = NULL WHERE id = ? AND face_hold_at IS NOT NULL',
+              r.account_id,
+            )
+          ).changes === 1;
+    });
   } catch (e) {
     await stored.remove();
     throw e;
@@ -254,6 +307,12 @@ export async function recordVideo(ctx: Ctx, i: UploadInput): Promise<void> {
     { ...i.actor, accountId: r.account_id, userId: r.user_id },
     { verificationId: r.id, sizeBytes: i.data.length, mime: real },
   );
+  if (released)
+    await ctx.audit.record(
+      'kyc.face_recheck_completed',
+      { ...i.actor, accountId: r.account_id, userId: r.user_id },
+      { verificationId: r.id },
+    );
 }
 
 // ── erasure (privacy) ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -280,4 +339,25 @@ export async function eraseFaceVerifications(ctx: Ctx, accountId: string, now = 
 
 export async function removeVideoFiles(ctx: Ctx, accountId: string, keys: string[]): Promise<void> {
   for (const k of keys) await rm(storagePath(ctx.env, accountId, k), { force: true });
+}
+
+// ── staff cancel a re-verification (ADR-0036) ─────────────────────────────────────────────
+/**
+ * Staff end a re-verification that is under way: the hold on the account's money is lifted and the live link stops working. Idempotent (an account with no
+ * hold answers `false` and changes nothing). A recording already made is untouched (history). Returns whether a hold was lifted.
+ */
+export async function cancelFaceRecheck(ctx: Ctx, actor: AuditActor, staffId: string, accountId: string): Promise<boolean> {
+  const lifted = await ctx.db.tx(async () => {
+    const a = await ctx.db.one<{ id: string; face_hold_at: string | null }>(
+      'SELECT id, face_hold_at FROM accounts WHERE id = ? FOR UPDATE',
+      accountId,
+    );
+    if (!a) throw Errors.notFound('Merchant not found.');
+    if (!a.face_hold_at) return false;
+    await ctx.db.run("UPDATE face_verifications SET status = 'superseded' WHERE account_id = ? AND status IN ('sent','opened')", accountId);
+    await ctx.db.run('UPDATE accounts SET face_hold_at = NULL, face_hold_by = NULL WHERE id = ?', accountId);
+    await ctx.audit.record('admin.kyc.face_recheck_canceled', { ...actor, accountId }, { staffId });
+    return true;
+  });
+  return lifted;
 }

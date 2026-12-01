@@ -4,6 +4,13 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Face verification of an approved account (ADR-0036)
+
+- Staff can ask an **approved** (Brazilian) merchant for a new face recording: **Face verification** card on the merchant page (`kyc:review` + authenticator code). From the request until the person records the video, **money cannot leave the account** (withdrawals, Pix withdrawals, PIX OUT, payout-account changes; the staff desk does not start or pay a withdrawal): `403 face_verification_pending`. Receiving payments and signing in are unaffected. Staff can send a new e-mail or cancel the request.
+- Migration `0022_face_recheck`: `accounts.face_hold_at/by`, `face_verifications.purpose`, one recorded row per account and purpose, trigger rules (a re-verification row needs an approved account with the hold; a hold needs an approved Brazilian account; **no withdrawal row can be inserted for an account on hold**). `database/schema.sql` regenerated.
+- The hold goes on in the same transaction as the link, and ends in the same transaction as the recording. The merchant sees a notice on every page (lazy chunk), disabled withdrawal buttons and `account.faceCheckPending` on the session; PIX OUT says `face_check`.
+- Tests: `backend/test/face-recheck.test.ts` (16), `frontend` notice (4), staff card (11), withdraw dialog (1). `docs/adr/0036-…`, `docs/face-verification.md`, `docs/admin.md`, `docs/api.md`, `docs/security.md`.
+
 ### Password reset from the staff console
 
 - **Send password reset** on a merchant's page (People): e-mails the person the usual single-use link (30 minutes) to the address on file. New permission `merchants:reset_password` (administrators) + a fresh authenticator code; 3 an hour per person; the link is never shown to staff and nothing changes until the person uses it. Audit `admin.user.password_reset_sent|failed` (staff id and person id, no address, no token). `docs/adr/0035-staff-password-reset.md`, `docs/admin.md`, `docs/api.md`.

@@ -128,5 +128,18 @@ const catalogue: Catalogue = {
   'Your application stays in review until the video is recorded.': 'Seu cadastro continua em análise até que o vídeo seja gravado.',
   'One step is left on your side: the face verification below. Your application can’t be edited while it is being reviewed.':
     'Falta uma etapa da sua parte: a verificação facial abaixo. Seu cadastro não pode ser editado enquanto está em análise.',
+  'Confirm your identity to release withdrawals': 'Confirme sua identidade para liberar os saques',
+  'Withdrawals are paused until you record a short video. We e-mailed a link to {email}: it works for 5 minutes and only once. Receiving payments is not affected.':
+    'Os saques estão pausados até você gravar um vídeo curto. Enviamos um link para {email}: ele vale por 5 minutos e só pode ser usado uma vez. O recebimento de pagamentos não é afetado.',
+  'Withdrawals are paused until you record a short video. Open the link we e-mailed you. Receiving payments is not affected.':
+    'Os saques estão pausados até você gravar um vídeo curto. Abra o link que enviamos por e-mail. O recebimento de pagamentos não é afetado.',
+  'The link we e-mailed {email} has expired. Ask for a new e-mail to continue.':
+    'O link que enviamos para {email} expirou. Peça um novo e-mail para continuar.',
+  'The link we e-mailed you has expired. Ask for a new e-mail to continue.':
+    'O link que enviamos por e-mail expirou. Peça um novo e-mail para continuar.',
+  'E-mail sent': 'E-mail enviado',
+  'Open the link in it to continue.': 'Abra o link dele para continuar.',
+  'Withdrawals are paused until you finish the face verification we e-mailed you.':
+    'Os saques estão pausados até você concluir a verificação facial que enviamos por e-mail.',
 };
 export default catalogue;

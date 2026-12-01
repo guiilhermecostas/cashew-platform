@@ -98,6 +98,8 @@ interface Setup {
   terms?: Partial<WithdrawalTerms>;
   payouts?: PayoutDto[];
   available?: { USD: number; EUR: number; BRL?: number };
+  /** Staff asked for a new face verification: money cannot leave (ADR-0036). */
+  faceCheck?: boolean;
 }
 function setup(o: Setup = {}) {
   const mode = o.mode ?? 'live';
@@ -106,7 +108,13 @@ function setup(o: Setup = {}) {
   let cancels = 0;
   const available = o.available ?? { USD: 50_000, EUR: 0 };
   return mockApi((url, init) => {
-    if (url === '/api/auth/session') return { body: session({}, mode === 'live' ? { kycStatus: 'approved', liveEnabled: true } : {}) };
+    if (url === '/api/auth/session')
+      return {
+        body: session(
+          {},
+          { ...(mode === 'live' ? { kycStatus: 'approved' as const, liveEnabled: true } : {}), faceCheckPending: !!o.faceCheck },
+        ),
+      };
     if (url.startsWith('/api/balances'))
       return {
         body: {
@@ -150,6 +158,18 @@ const submit = (dialog: HTMLElement) => within(dialog).getByRole('button', { nam
 const listName = 'Live withdrawal requirements';
 /** Waits for the fee terms (the submit button stays disabled until they arrive). */
 const ready = (dialog: HTMLElement) => waitFor(() => expect(within(dialog).getByText(/Minimum:/)).toBeInTheDocument());
+
+describe('withdraw dialog: a face verification is owed (ADR-0036)', () => {
+  it('the submit is disabled and the dialog says why; nothing is sent', async () => {
+    const user = userEvent.setup();
+    const api = setup({ faceCheck: true });
+    renderApp('/balances');
+    const dialog = await openDialog(user);
+    expect(within(dialog).getByText('Withdrawals are paused until you finish the face verification we e-mailed you.')).toBeInTheDocument();
+    expect(submit(dialog)).toBeDisabled();
+    expect(posts(api)).toHaveLength(0);
+  });
+});
 
 describe('withdraw dialog: live-mode checklist', () => {
   it('asks the server first: two unmet items, each with a precise link, and a disabled submit that says why', async () => {

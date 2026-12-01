@@ -131,6 +131,11 @@ code and a confirmation. The list can be filtered to **Blocked only** and shows 
 The merchant sees a red notice on every page of the dashboard — "Your account is blocked … contact support@cajusub.com.br" — and the API error carries the same address. Everything comes back at once on
 unblock. Write the note as you would for a colleague who takes over the case: it is kept in the audit trail (`admin.merchant.blocked`, with your staff id) and shown on the merchant page.
 
+**Face verification of an approved merchant** (`kyc:review` + a fresh authenticator code; Brazil, with `FACE_VERIFICATION=on`). On the merchant's page, **Face verification** › **Request face verification** e-mails the owner a
+link to record a short video. **Until it is recorded, money cannot leave the account** (withdrawals, Pix withdrawals, PIX OUT, changes to payout accounts); receiving payments is not affected. The card shows who asked,
+since when, the masked address and the link; use **Send a new e-mail** if the link expired, or **Cancel request** to release the money without a recording (for a person who cannot be reached, or a request made by
+mistake). The recording lifts the hold by itself, and you can watch it on the same card. Audited ([ADR-0036](adr/0036-face-reverification-of-approved-accounts.md), [`face-verification.md`](face-verification.md)).
+
 **Password reset** (`merchants:reset_password`: `admin` by default). On a merchant's page, under **People**, **Send password reset** e-mails that person the usual single-use link (30 minutes) **to the address on
 file**, after a confirmation and a fresh authenticator code. You never see the link and no password is set: nothing changes until the person opens it. At most 3 a person per hour. The console says
 "sent to a***@…", which means queued for that address, not delivered: if people report that nothing arrives, check the sender domain at the e-mail provider ([`deployment.md`](deployment.md) step 6). Audited as

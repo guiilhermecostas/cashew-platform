@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
+import type { AdminFaceRecheckDto } from '@cashew/shared';
 import { AppError, Errors } from '../../lib/errors.js';
 import { adminFaceOf, recordedVideoOf, type FaceAccount } from '../face-verification/state.js';
-import { sendFaceLink } from '../face-verification/service.js';
+import { cancelFaceRecheck, sendFaceLink } from '../face-verification/service.js';
 import { parseRange, readVideo } from '../face-verification/video.js';
 import { guard, staffActor, staffId } from './guards.js';
 import { ACCOUNT_ID, idParam } from './query.js';
@@ -52,6 +53,50 @@ export async function faceVideoRoutes(app: FastifyInstance) {
       .header('content-length', part.length)
       .send(part);
   });
+
+  // ── re-verification of an APPROVED account (ADR-0036) ─────────────────────────────────────────────────────────────────────────────────────
+  // Staff ask for a new recording; until it is made (or staff cancel) money cannot leave the account. Each action needs `kyc:review` AND a fresh
+  // authenticator code: it stops a merchant's withdrawals, like a block does.
+  const recheckState = async (accountId: string): Promise<AdminFaceRecheckDto> => {
+    const a = await ctx.db.one<FaceAccount & { face_hold_at: string | null; by: string | null }>(
+      `SELECT id, kyc_country, kyc_status, kyc_submitted_at, face_hold_at, (SELECT s.name FROM staff_users s WHERE s.id = accounts.face_hold_by) AS by
+         FROM accounts WHERE id = ?`,
+      accountId,
+    );
+    if (!a) throw Errors.notFound('Merchant not found.');
+    return { hold: a.face_hold_at ? { since: a.face_hold_at, by: a.by ?? 'Staff' } : null, face: await adminFaceOf(ctx, a) };
+  };
+  const merchantId = (raw: unknown) => idParam((raw as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.');
+
+  app.post(
+    '/merchants/:accountId/face-recheck',
+    { preHandler: guard('kyc:review', { stepUp: true }), config: lim(10, '1 minute') },
+    async (req) => {
+      const accountId = merchantId(req.params);
+      await sendFaceLink(ctx, { accountId, via: 'recheck', actor: staffActor(req), staffId: staffId(req) });
+      return recheckState(accountId);
+    },
+  );
+
+  // A new e-mail while the re-verification is under way (the old link stops working). Same limits as the application's: cooldown and hourly.
+  app.post('/merchants/:accountId/face-recheck/resend', { preHandler: guard('kyc:review'), config: lim(30, '1 minute') }, async (req) => {
+    const accountId = merchantId(req.params);
+    const state = await recheckState(accountId);
+    if (!state.hold) throw new AppError('conflict', 'This account is not waiting for a face verification.', 409);
+    await sendFaceLink(ctx, { accountId, via: 'staff', actor: staffActor(req), staffId: staffId(req) });
+    return recheckState(accountId);
+  });
+
+  // Lifts the hold and ends the live link. For a person who cannot be reached, a request made by mistake, a case settled another way.
+  app.post(
+    '/merchants/:accountId/face-recheck/cancel',
+    { preHandler: guard('kyc:review', { stepUp: true }), config: lim(10, '1 minute') },
+    async (req) => {
+      const accountId = merchantId(req.params);
+      await cancelFaceRecheck(ctx, staffActor(req), staffId(req), accountId);
+      return recheckState(accountId);
+    },
+  );
 
   // A new e-mail to the person who submitted (the old link stops working). The same limits as the merchant's own button.
   app.post('/verifications/:accountId/face/resend', { preHandler: guard('kyc:review'), config: lim(30, '1 minute') }, async (req) => {

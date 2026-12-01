@@ -14,6 +14,7 @@ import {
   type WithdrawalQuote,
 } from '@cashew/shared';
 import { assertAccountActive, isAccountBlocked } from '../../lib/account-block.js';
+import { hasFaceHold } from '../../lib/face-hold.js';
 import type { AuditActor } from '../../lib/audit.js';
 import type { Ctx } from '../../lib/context.js';
 import { decryptField, encryptField } from '../../lib/crypto.js';
@@ -217,7 +218,7 @@ const utcText = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
  */
 export async function createPayout(ctx: Ctx, p: NewPayout): Promise<Created> {
   const created = await ctx.db.tx(async (): Promise<Created> => {
-    await assertAccountActive(ctx.db, p.accountId, { lock: true });
+    await assertAccountActive(ctx.db, p.accountId, { lock: true, moneyOut: true });
 
     if (p.idempotencyKey) {
       const prior = await findIdempotent(ctx, p.accountId, p.idempotencyKey, p.requestHash ?? '');
@@ -528,6 +529,13 @@ async function assertMerchantNotBlocked(ctx: Ctx, accountId: string): Promise<vo
     throw new AppError(
       'account_blocked',
       'This merchant is blocked. Unblock it first, or fail the withdrawal to return the amount to its balance.',
+      409,
+    );
+  // The same for a merchant that owes a face verification (ADR-0036): nothing is started or paid until it is recorded (or staff cancel it).
+  if (await hasFaceHold(ctx.db, accountId))
+    throw new AppError(
+      'face_verification_pending',
+      'This merchant owes a face verification. Wait for it or cancel it first, or fail the withdrawal to return the amount to its balance.',
       409,
     );
 }
