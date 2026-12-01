@@ -53,6 +53,8 @@ export const STAFF_SHARED_TEXTS: readonly string[] = [
   msg('Add, change or remove fee rules for the platform or a merchant.'),
   msg('Block and unblock merchants'),
   msg('Stop a merchant from withdrawing and from using the payments API, and lift it again.'),
+  msg('Send password resets'),
+  msg('E-mail a merchant’s user a link to choose a new password. The link goes to the address on file; you never see it.'),
   msg('View withdrawals'),
   msg('See the withdrawal queue and each withdrawal.'),
   msg('Process withdrawals'),

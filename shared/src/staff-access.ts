@@ -48,6 +48,12 @@ export const PERMISSION_META: Record<StaffPermission, PermissionMeta> = {
     description: 'Stop a merchant from withdrawing and from using the payments API, and lift it again.',
     implies: ['merchants:read'],
   },
+  'merchants:reset_password': {
+    area: 'merchants',
+    label: 'Send password resets',
+    description: 'E-mail a merchant’s user a link to choose a new password. The link goes to the address on file; you never see it.',
+    implies: ['merchants:read'],
+  },
   'payments:read': { area: 'payments', label: 'View payments', description: 'See every payment of every merchant.', implies: [] },
   'kyc:review': {
     area: 'verifications',

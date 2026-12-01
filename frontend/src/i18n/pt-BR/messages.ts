@@ -589,5 +589,11 @@ const catalogue: Catalogue = {
     'Informe um telefone brasileiro com DDD, por exemplo (11) 91234-5678',
   'Enter the random key as it appears in your bank app (36 characters)':
     'Informe a chave aleatória como aparece no aplicativo do seu banco (36 caracteres)',
+  'Person not found.': 'Pessoa não encontrada.',
+  'This person was removed from the team and cannot sign in.': 'Esta pessoa foi removida da equipe e não pode entrar.',
+  'A reset e-mail was already sent to this person several times in the last hour. Ask them to check the inbox and the spam folder, then try again later.':
+    'Já foram enviados vários e-mails de redefinição para esta pessoa na última hora. Peça que verifique a caixa de entrada e o spam e tente de novo mais tarde.',
+  'The e-mail could not be queued. Nothing was changed. Try again in a moment.':
+    'Não foi possível colocar o e-mail na fila. Nada foi alterado. Tente de novo em instantes.',
 };
 export default catalogue;

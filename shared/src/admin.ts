@@ -76,6 +76,7 @@ export const STAFF_PERMISSIONS = [
   'chargebacks:manage', // register a chargeback, record the provider's decision (moves money), write internal notes
   'reserves:read', // see every merchant's rolling reserve: the sales it was held from, when, and what is still held (ADR-0030)
   'reserves:manage', // set a merchant's reserve terms, release held money by hand (a fresh authenticator code), lock a reserve permanently
+  'merchants:reset_password', // e-mail a merchant's user a link to choose a new password, to the address on file (ADR-0035)
   'pix_out:manage', // allow or stop PIX OUT for a merchant, set its Pix terms, approve a large Pix withdrawal (ADR-0034): a fresh authenticator code, administrators only
 ] as const;
 export const StaffPermissionSchema = z.enum(STAFF_PERMISSIONS);
@@ -331,6 +332,18 @@ export const AdminBlockStateSchema = z.object({
   blockReason: z.string().nullable(),
 });
 export type AdminBlockStateDto = z.infer<typeof AdminBlockStateSchema>;
+
+/**
+ * "Send a password reset" for one person of a merchant account (ADR-0035). The link goes ONLY to the address on file: the console never sees it, never
+ * sets a password and never signs anyone out. The answer says where it went (masked) and for how long the link works.
+ */
+export const AdminPasswordResetSentSchema = z.object({
+  userId: z.string(),
+  /** The address the link was queued for, masked (`a***@example.com`). */
+  sentTo: z.string(),
+  expiresInMinutes: z.number().int().positive(),
+});
+export type AdminPasswordResetSentDto = z.infer<typeof AdminPasswordResetSentSchema>;
 
 // ── payments (sales across all merchants) ───────────────────────────────────
 export const AdminListPaymentsQuerySchema = z

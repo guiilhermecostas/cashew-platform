@@ -15,13 +15,14 @@ import { deleteRule, listDefaults, merchantFees, previewFee, upsertRule } from '
 import { readDocument } from '../kyc/documents.js';
 import { staffAuthRoutes } from './auth/routes.js';
 import { setAccountBlocked } from './blocking.js';
+import { sendPasswordReset } from './password-reset.js';
 import { listAudit } from './audit.js';
 import { guard, registerStaffRealm, staffActor, staffId } from './guards.js';
 import { listMerchants, merchantDetail } from './merchants.js';
 import { overview } from './overview.js';
 import { listAdminPayments } from './payments.js';
 import { approveAccount, listPayoutAccounts, rejectAccount } from './payout-accounts.js';
-import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID } from './query.js';
+import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID, USER_ID } from './query.js';
 import { type StaffSessionService } from './session.js';
 import { staffPermissions } from './access.js';
 import { inviteRoutes } from './invites/routes.js';
@@ -81,6 +82,21 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
         idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Merchant not found.'),
         null,
       ),
+  );
+
+  // ── password reset (ADR-0035): e-mails the person a link, to the address on file. `merchants:reset_password` + a fresh authenticator code. ─
+  app.post(
+    '/merchants/:accountId/users/:userId/password-reset',
+    { preHandler: guard('merchants:reset_password', { stepUp: true }), config: lim(20, '1 minute') },
+    async (req) => {
+      const params = req.params as { accountId?: string; userId?: string };
+      return sendPasswordReset(
+        ctx,
+        { id: staffId(req), ...staffActor(req) },
+        idParam(params.accountId, ACCOUNT_ID, 'Person not found.'),
+        idParam(params.userId, USER_ID, 'Person not found.'),
+      );
+    },
   );
 
   // ── fees (ADR-0015): platform defaults, each merchant's own rules, a calculator ─

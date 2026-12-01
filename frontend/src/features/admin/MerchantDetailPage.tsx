@@ -22,6 +22,7 @@ import { StatusBadge } from '../payments/meta';
 import { useMerchant } from './api';
 import { KeyValues, KycBadge, PayoutBadge, PendingBadges, Person } from './components';
 import { AccountStatusCard } from './AccountStatusCard';
+import { PasswordResetAction } from './PasswordResetAction';
 import { MerchantPayoutTerms } from './MerchantPayoutTerms';
 import { MerchantPixOutCard } from './PixOutAdmin';
 import { MerchantReserveCard } from './MerchantReserveCard';
@@ -174,6 +175,7 @@ export function MerchantDetailPage() {
                   <span className="muted small">
                     {u.lastLoginAt ? t('Last sign-in {date}', { date: formatDateTime(u.lastLoginAt) }) : t('Never signed in')}
                   </span>
+                  {can('merchants:reset_password') && <PasswordResetAction accountId={m.accountId} user={u} />}
                 </div>
               ))}
             </div>

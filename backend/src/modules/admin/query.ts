@@ -7,6 +7,7 @@ export const ACCOUNT_ID = /^acct_[A-Za-z0-9_-]{16,40}$/;
 export const BANK_ID = /^bank_[A-Za-z0-9_-]{16,40}$/;
 export const DOC_ID = /^doc_[A-Za-z0-9_-]{16,40}$/;
 export const FEE_ID = /^fee_[A-Za-z0-9_-]{3,40}$/;
+export const USER_ID = /^usr_[A-Za-z0-9_-]{16,40}$/;
 export const STAFF_ID = /^stf_[A-Za-z0-9_-]{16,40}$/;
 export const NOTIF_ID = /^ntf_[A-Za-z0-9_-]{16,40}$/;
 export const CAMPAIGN_ID = /^cmp_[A-Za-z0-9_-]{16,40}$/;

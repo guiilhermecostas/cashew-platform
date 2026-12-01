@@ -134,6 +134,8 @@ const EVENT_LABEL: Record<string, string> = {
   'admin.payout_account.rejected': msg('Payout wallet rejected'),
   'admin.merchant.blocked': msg('Merchant blocked'),
   'admin.merchant.unblocked': msg('Merchant unblocked'),
+  'admin.user.password_reset_sent': msg('Password reset e-mailed'),
+  'admin.user.password_reset_failed': msg('Password reset e-mail not sent'),
   'admin.acquirer.updated': msg('Provider keys changed'),
   'admin.fees.rule_set': msg('Fee rate changed'),
   'login.success': msg('Merchant signed in'),

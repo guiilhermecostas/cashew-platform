@@ -117,6 +117,9 @@ const catalogue: Catalogue = {
   'Block and unblock merchants': 'Bloquear e desbloquear lojistas',
   'Stop a merchant from withdrawing and from using the payments API, and lift it again.':
     'Impeça um lojista de sacar e de usar a API de pagamentos, e retire o bloqueio depois.',
+  'Send password resets': 'Enviar redefinições de senha',
+  'E-mail a merchant’s user a link to choose a new password. The link goes to the address on file; you never see it.':
+    'Envie por e-mail a um usuário do lojista um link para escolher uma nova senha. O link vai para o endereço cadastrado; você nunca o vê.',
   'See every payment of every merchant.': 'Veja todos os pagamentos de todos os lojistas.',
   'Review verifications': 'Analisar verificações',
   'Open identity applications and their documents, then approve or reject them.':

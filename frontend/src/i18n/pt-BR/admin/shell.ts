@@ -140,6 +140,8 @@ const catalogue: Catalogue = {
   'Verification rejected': 'Verificação rejeitada',
   'Application opened': 'Solicitação aberta',
   'Document opened': 'Documento aberto',
+  'Password reset e-mailed': 'Redefinição de senha enviada por e-mail',
+  'Password reset e-mail not sent': 'E-mail de redefinição de senha não enviado',
   'Merchant blocked': 'Lojista bloqueado',
   'Merchant unblocked': 'Lojista desbloqueado',
   'Fee rate changed': 'Taxa alterada',

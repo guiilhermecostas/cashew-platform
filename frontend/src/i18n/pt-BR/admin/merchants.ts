@@ -274,6 +274,12 @@ const catalogue: Catalogue = {
   'US dollars per 1 real': 'Dólares americanos por 1 real',
   'USDT wallets merchants want to be paid out to. Only the masked address is shown.':
     'Carteiras USDT para onde os lojistas querem receber os saques. Apenas o endereço mascarado é exibido.',
+  'Send password reset': 'Enviar redefinição de senha',
+  'Send password reset to {name}': 'Enviar redefinição de senha para {name}',
+  'Send a password reset?': 'Enviar redefinição de senha?',
+  'A link to choose a new password will be e-mailed to {email}. It works once and expires in 30 minutes. You will not see the link, and {name} keeps the current password until they use it.':
+    'Um link para escolher uma nova senha será enviado por e-mail para {email}. Ele funciona uma vez e expira em 30 minutos. Você não verá o link, e {name} continua com a senha atual até usá-lo.',
+  'Reset e-mail sent to {email}': 'E-mail de redefinição enviado para {email}',
   'Unblock account': 'Desbloquear conta',
   'Unblock this account?': 'Desbloquear esta conta?',
   Uploaded: 'Enviado',

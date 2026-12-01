@@ -4,6 +4,11 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Password reset from the staff console
+
+- **Send password reset** on a merchant's page (People): e-mails the person the usual single-use link (30 minutes) to the address on file. New permission `merchants:reset_password` (administrators) + a fresh authenticator code; 3 an hour per person; the link is never shown to staff and nothing changes until the person uses it. Audit `admin.user.password_reset_sent|failed` (staff id and person id, no address, no token). `docs/adr/0035-staff-password-reset.md`, `docs/admin.md`, `docs/api.md`.
+- Tests: `backend/test/admin-password-reset.test.ts` (11), `frontend/src/features/admin/passwordReset.test.tsx` (7); the permission matrix lists the new route.
+
 ### Landing page at `/welcome`
 
 - **`/` now shows a landing page to people who are not signed in** (signed-in people still go to the dashboard). The entry is replaced, so Back never returns to a redirect. `/login`, `/signup` and `/forgot-password` are unchanged, a protected link still goes to `/login?next=…`, and sign-out still ends on `/login`.

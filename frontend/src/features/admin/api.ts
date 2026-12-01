@@ -11,6 +11,7 @@ import {
   AcquirerStatusSchema,
   AdminAuditPageSchema,
   AdminBlockStateSchema,
+  AdminPasswordResetSentSchema,
   AdminFeeDefaultsSchema,
   AdminFeePreviewSchema,
   AdminFeeRuleSchema,
@@ -173,6 +174,8 @@ export const rejectPayoutAccount = (id: string, reason: string) => adminPost(`/p
 // Blocking (ADR-0016): the reason is an internal note, never shown to the merchant.
 export const blockMerchant = (accountId: string, reason: string) =>
   adminPost(`/merchants/${enc(accountId)}/block`, { reason }, { schema: AdminBlockStateSchema });
+export const sendPasswordReset = (accountId: string, userId: string) =>
+  adminPost(`/merchants/${enc(accountId)}/users/${enc(userId)}/password-reset`, {}, { schema: AdminPasswordResetSentSchema });
 export const unblockMerchant = (accountId: string) =>
   adminPost(`/merchants/${enc(accountId)}/unblock`, {}, { schema: AdminBlockStateSchema });
 export const setStaffDisabled = (id: string, disabled: boolean) => adminPost(`/staff/${enc(id)}/${disabled ? 'disable' : 'enable'}`, {});

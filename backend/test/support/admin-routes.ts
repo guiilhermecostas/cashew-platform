@@ -1,6 +1,6 @@
 import type { STAFF_PERMISSIONS } from '@cashew/shared';
 
-// [method, url template, permission]. `:acct`, `:doc`, `:bank`, `:stf` are valid-looking ids of records that do not exist: an allowed role then
+// [method, url template, permission]. `:acct`, `:doc`, `:bank`, `:stf`, `:usr` are valid-looking ids of records that do not exist: an allowed role then
 // gets past the guards and ends at a 404/400 of its own, a refused role gets 403 `forbidden` before anything is looked up.
 export const ADMIN_ROUTES: [string, string, (typeof STAFF_PERMISSIONS)[number]][] = [
   ['GET', '/api/admin/overview', 'merchants:read'],
@@ -8,6 +8,7 @@ export const ADMIN_ROUTES: [string, string, (typeof STAFF_PERMISSIONS)[number]][
   ['GET', '/api/admin/merchants/:acct', 'merchants:read'],
   ['POST', '/api/admin/merchants/:acct/block', 'merchants:block'],
   ['POST', '/api/admin/merchants/:acct/unblock', 'merchants:block'],
+  ['POST', '/api/admin/merchants/:acct/users/:usr/password-reset', 'merchants:reset_password'],
   ['GET', '/api/admin/payments', 'payments:read'],
   ['GET', '/api/admin/verifications', 'kyc:review'],
   ['GET', '/api/admin/verifications/:acct', 'kyc:review'],
@@ -56,6 +57,7 @@ export const fill = (u: string) =>
     .replace(':doc', 'doc_AAAAAAAAAAAAAAAAAAAAAA')
     .replace(':bank', 'bank_AAAAAAAAAAAAAAAAAAAAAA')
     .replace(':stf', 'stf_AAAAAAAAAAAAAAAAAAAAAA')
+    .replace(':usr', 'usr_AAAAAAAAAAAAAAAAAAAAAA')
     .replace(':po', 'po_AAAAAAAAAAAAAAAAAAAAAA')
     .replace(':inv', 'inv_AAAAAAAAAAAAAAAAAAAAAA');
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

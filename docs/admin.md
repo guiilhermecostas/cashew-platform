@@ -131,6 +131,11 @@ code and a confirmation. The list can be filtered to **Blocked only** and shows 
 The merchant sees a red notice on every page of the dashboard — "Your account is blocked … contact support@cajusub.com.br" — and the API error carries the same address. Everything comes back at once on
 unblock. Write the note as you would for a colleague who takes over the case: it is kept in the audit trail (`admin.merchant.blocked`, with your staff id) and shown on the merchant page.
 
+**Password reset** (`merchants:reset_password`: `admin` by default). On a merchant's page, under **People**, **Send password reset** e-mails that person the usual single-use link (30 minutes) **to the address on
+file**, after a confirmation and a fresh authenticator code. You never see the link and no password is set: nothing changes until the person opens it. At most 3 a person per hour. The console says
+"sent to a***@…", which means queued for that address, not delivered: if people report that nothing arrives, check the sender domain at the e-mail provider ([`deployment.md`](deployment.md) step 6). Audited as
+`admin.user.password_reset_sent` ([ADR-0035](adr/0035-staff-password-reset.md)).
+
 **Fees** (read: every role; change: `admin`). What a merchant pays on each successful payment is a rate (a percentage plus a fixed amount) per payment method, currency and number of installments. The full
 model, the order in which rates are chosen and worked examples are in [`fees.md`](fees.md). In short:
 
