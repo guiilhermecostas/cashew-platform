@@ -10,6 +10,8 @@ let t: TestCtx;
 let admin: Awaited<ReturnType<typeof staffClient>>;
 const sent: MailMessage[] = [];
 const campaignMails = () => sent.filter((m) => m.kind?.startsWith('campaign_'));
+/** The mailer is handed the message in the background (a tick that overlaps another is ignored; the test mail is queued after the answer): wait for it, never read the box at once. */
+const mailsArrived = (n: number) => vi.waitFor(() => expect(campaignMails()).toHaveLength(n), { timeout: 5000, interval: 25 });
 
 beforeAll(async () => {
   t = await makeApp();
@@ -458,8 +460,8 @@ describe('the queue', () => {
     const c = await create([u]);
     const r = await admin.c.post(`/api/admin/marketing/campaigns/${c.id}/test`, { to: 'victim@example.com' });
     expect(r.status).toBe(202);
+    await mailsArrived(1);
     const mails = campaignMails();
-    expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ to: admin.staff.email, subject: '[Test] What is new in Cash.ew' });
     expect(mails[0]!.text).not.toContain(unsubscribeToken(t.env, u.userId));
     expect((await rowsOf(c.id)).length).toBe(0); // a test is not a send
@@ -473,6 +475,7 @@ describe('unsubscribe', () => {
     const c = await create([u]);
     await send(c.id);
     await t.app.campaigns.tick();
+    await mailsArrived(1);
     return { u, token: tokenIn(campaignMails()[0]!) };
   }
 

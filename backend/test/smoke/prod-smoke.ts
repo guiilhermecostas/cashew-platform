@@ -351,7 +351,11 @@ async function main() {
       browser = await chromium.launch({ headless: true, channel: 'chrome' });
     }
     cleanups.unshift(() => browser.close());
-    const context: BrowserContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1360, height: 900 } });
+    const context: BrowserContext = await browser.newContext({
+      ignoreHTTPSErrors: true,
+      viewport: { width: 1360, height: 900 },
+      locale: 'en-US',
+    });
     const problems: string[] = [];
     const cspViolations: string[] = [];
     const watch = (page: Page) => {
@@ -443,9 +447,9 @@ async function main() {
     await page.getByLabel('First name').fill('Ada');
     await page.getByLabel('Last name').fill('Lovelace');
     await page.getByLabel('Work email').fill(email);
-    await page.getByRole('textbox', { name: 'Phone' }).fill('(11) 96123-4567');
+    await page.getByRole('textbox', { name: 'Phone' }).fill('(201) 555-0123');
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.getByRole('checkbox').check();
+    await page.getByRole('checkbox', { name: /I agree to the Terms/ }).check(); // the form also has the optional marketing box
     await page.getByRole('button', { name: 'Create account' }).click();
     const dialog = page.getByRole('dialog', { name: 'Verify your email' });
     await dialog.waitFor({ timeout: 20_000 });
