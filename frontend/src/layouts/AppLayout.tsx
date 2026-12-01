@@ -15,14 +15,12 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
-  Tooltip,
   useToast,
   type IconName,
 } from '../components/ui';
 import { post, isApiError } from '../lib/api';
 import { useMediaQuery, usePersistentState } from '../lib/hooks';
 import { useAccess, type Need } from '../lib/access';
-import { useMode } from '../lib/mode';
 import { beginShellAnimation } from '../lib/shell';
 import { useAuthedSession } from '../lib/session';
 import { useTheme } from '../lib/theme';
@@ -30,6 +28,7 @@ import { NotificationsBell } from '../features/notifications/NotificationsBell';
 import { prefetchLikelyRoutes, prefetchRoute } from '../app/lazyRoutes';
 import { msg, t } from '../i18n';
 import { LOGO_SRC } from '../assets/brand';
+import { ModeSwitch } from '../components/ModeSwitch';
 
 /** `need`: what the person's role must include for the entry to be shown (the same rule guards the page itself: see app/router.tsx). */
 export const NAV: Array<{ label: string; items: Array<{ to: string; label: string; icon: IconName; need?: Need }> }> = [
@@ -93,40 +92,6 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
     </nav>
-  );
-}
-
-function ModeSwitch() {
-  const { mode, setMode, liveEnabled } = useMode();
-  const live = (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={mode === 'live'}
-      aria-disabled={!liveEnabled || undefined}
-      className="seg-btn"
-      tabIndex={mode === 'live' ? 0 : -1}
-      onClick={() => {
-        if (liveEnabled) setMode('live');
-      }}
-    >
-      {t('Live')}
-    </button>
-  );
-  return (
-    <div className="seg mode-switch" role="radiogroup" aria-label={t('Environment')}>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={mode === 'test'}
-        className="seg-btn"
-        tabIndex={mode === 'test' ? 0 : -1}
-        onClick={() => setMode('test')}
-      >
-        {t('Test')}
-      </button>
-      {liveEnabled ? live : <Tooltip content={t('Live mode unlocks once your identity is verified.')}>{live}</Tooltip>}
-    </div>
   );
 }
 

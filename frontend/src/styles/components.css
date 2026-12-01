@@ -665,6 +665,67 @@ select.control {
   cursor: not-allowed;
 }
 
+/* ───────────── Test / Live switch (components/ModeSwitch.tsx): a fully rounded pill with a thumb that slides between the two sides ───────────── */
+.mode-switch {
+  --thumb-gap: 3px;
+  position: relative;
+  isolation: isolate; /* the thumb sits above the pill's own background and under the labels */
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr; /* two equal halves: the thumb is exactly one of them */
+  gap: 0;
+  padding: var(--thumb-gap);
+  border-radius: 999px;
+}
+.mode-switch::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: var(--thumb-gap);
+  bottom: var(--thumb-gap);
+  left: var(--thumb-gap);
+  width: calc((100% - 2 * var(--thumb-gap)) / 2);
+  border-radius: 999px;
+  background: var(--brand);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 18%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
+  transform: translateX(0);
+  transition: transform 0.32s cubic-bezier(0.3, 1.15, 0.4, 1); /* a slight settle at the end of the slide */
+}
+.mode-switch[data-active='live']::before {
+  transform: translateX(100%);
+}
+.mode-switch .seg-btn,
+.mode-switch .tt {
+  border-radius: 999px;
+}
+.mode-switch .tt {
+  display: flex;
+}
+.mode-switch .tt .seg-btn {
+  width: 100%;
+}
+.mode-switch .seg-btn {
+  min-width: 64px;
+  min-height: 26px;
+  padding: 3px 14px;
+  text-align: center;
+  background: transparent;
+  transition: color 0.25s var(--ease);
+}
+.mode-switch .seg-btn[aria-checked='true'] {
+  background: transparent; /* the thumb is the background */
+  color: var(--on-brand);
+}
+.mode-switch .seg-btn:focus-visible {
+  outline-offset: 1px;
+  border-radius: 999px;
+}
+.mode-switch .seg-btn[aria-disabled='true'] {
+  opacity: 0.55;
+}
+
 /* ───────────── Dialog / Drawer ───────────── */
 .overlay {
   position: fixed;
