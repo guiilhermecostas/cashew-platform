@@ -64,18 +64,24 @@ describe('KPI sub-tabs: routing and accessibility', () => {
     const { router } = renderApp('/kpi/sales?currency=EUR&method=card');
     const tab = (name: string) => screen.findByRole('tab', { name });
     (await tab('Sales')).focus();
+    /** The next key is only pressed once the previous one has finished: the page moved AND the focus arrived on the now-selected tab (on a slow machine the key can otherwise land on the old tab). */
+    const settled = (pathname: string) =>
+      waitFor(() => {
+        expect(router.state.location.pathname).toBe(pathname);
+        expect(document.activeElement).toHaveAttribute('aria-selected', 'true');
+      });
     await user.keyboard('{ArrowRight}');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/kpi/payments'));
+    await settled('/kpi/payments');
     expect(router.state.location.search).toBe('?currency=EUR&method=card');
     expect(await tab('Payments')).toHaveFocus();
     await user.keyboard('{End}');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/kpi/compare'));
+    await settled('/kpi/compare');
     await user.keyboard('{ArrowRight}'); // wraps around
-    await waitFor(() => expect(router.state.location.pathname).toBe('/kpi/overview'));
+    await settled('/kpi/overview');
     await user.keyboard('{ArrowLeft}');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/kpi/compare'));
+    await settled('/kpi/compare');
     await user.keyboard('{Home}');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/kpi/overview'));
+    await settled('/kpi/overview');
     // roving tabindex: only the active tab is in the tab order
     await waitFor(async () => expect((await tab('Overview')).getAttribute('tabindex')).toBe('0'));
     expect((await tab('Sales')).getAttribute('tabindex')).toBe('-1');
