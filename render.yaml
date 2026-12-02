@@ -111,7 +111,7 @@ services:
       # Card processor, LIVE mode (real money: only after docs/deployment.md section 9):
       #   STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_PUBLISHABLE_KEY, STRIPE_LIVE_WEBHOOK_SECRET
       # Mail:      MAIL_REPLY_TO (e.g. support@your-domain.com)
-      # Meet:      MEET_STUN_URLS, MEET_TURN_URLS + MEET_TURN_SECRET (an optional relay for strict networks; docs/environment.md)
+      # Meet:      MEET_CLOUDFLARE_TURN_KEY_ID + MEET_CLOUDFLARE_TURN_API_TOKEN (Cloudflare's relay) or MEET_TURN_URLS + MEET_TURN_SECRET (your own), MEET_STUN_URLS; all optional (docs/environment.md)
       # Staff console: ADMIN_ALLOWED_IPS (office / VPN addresses allowed to use /api/admin, e.g. 203.0.113.7, 198.51.100.0/24; docs/admin.md)
       #   STRICT_ADMIN_NETWORK=true makes it mandatory (the server then refuses to boot without it); ADMIN_ALLOW_ANY_IP=true is the explicit "open on purpose".
       # Headers:   HSTS_PRELOAD=true (2-year HSTS + preload; only for a domain ready for the browsers' preload list), SECURITY_CONTACT (security.txt)

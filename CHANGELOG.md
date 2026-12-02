@@ -16,6 +16,7 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ### Meet: video meetings inside the staff console (ADR-0038)
 
+- **Relay for strict networks:** support for **Cloudflare's TURN service** (`MEET_CLOUDFLARE_TURN_KEY_ID`, `MEET_CLOUDFLARE_TURN_API_TOKEN`): the server asks Cloudflare for short-lived credentials at every join; if it cannot, the call uses STUN only. Verified against the real service (relay candidates over UDP, TCP and TLS). Tests: 12 new.
 - New **Meet** section for every member of the console: start a meeting (optionally shown to the whole team) or join with a code or link; lobby with a preview, microphone, camera and **screen sharing**, up to **6 people**, the call keeps going while you use other sections (a small bar leads back), leave or (whoever started it) end it for everybody. Links keep the code after `#`, so it is in no log; opening one while signed out signs you in and comes back to it.
 - Audio and video go **straight between the browsers** (WebRTC, encrypted); the server only introduces people (in memory, over server-sent events + POSTs, no new dependency). The staff session is re-checked every 20 s for the whole call; a revoked, idle or disabled member is removed.
 - `Permissions-Policy` now allows camera, microphone and screen capture on `/admin/*` (still denied everywhere else; `display-capture` is now explicitly denied elsewhere). New settings `MEET_STUN_URLS`, `MEET_TURN_URLS`, `MEET_TURN_SECRET` (optional relay for strict networks). Audit `admin.meet.created|joined|ended`.

@@ -4,7 +4,7 @@ import { Keyring } from '../lib/keyring.js';
 import { PepperRing } from '../lib/peppers.js';
 import { parseIpAllowList } from '../lib/ip-allowlist.js';
 import { parseMailbox } from '../lib/mailbox.js';
-import { DEFAULT_STUN, parseIceUrls, type MeetIceConfig } from '../lib/ice-servers.js';
+import { CLOUDFLARE_KEY_ID, DEFAULT_STUN, parseIceUrls, type MeetIceConfig } from '../lib/ice-servers.js';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -154,6 +154,9 @@ const EnvSchema = z.object({
   MEET_STUN_URLS: emptyToUndefined(z.string().trim().max(1000).optional()),
   MEET_TURN_URLS: emptyToUndefined(z.string().trim().max(1000).optional()),
   MEET_TURN_SECRET: emptyToUndefined(z.string().max(512).optional()),
+  /** Or Cloudflare's TURN service instead of your own relay: the id of the TURN key and its API token (the server asks Cloudflare for credentials at every join). */
+  MEET_CLOUDFLARE_TURN_KEY_ID: emptyToUndefined(z.string().trim().max(64).optional()),
+  MEET_CLOUDFLARE_TURN_API_TOKEN: emptyToUndefined(z.string().trim().max(512).optional()),
   /** Adds `preload` (and a 2-year max-age) to Strict-Transport-Security. Only for a domain that is ready for the browsers' HSTS preload list. */
   HSTS_PRELOAD: bool.default('false'),
   /** Contact published in /.well-known/security.txt (RFC 9116): an e-mail address or an https URL. Defaults to the support address. */
@@ -353,6 +356,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!!e.MEET_TURN_URLS !== !!e.MEET_TURN_SECRET) problems.push('MEET_TURN_URLS and MEET_TURN_SECRET: set both or neither');
   if (e.MEET_TURN_SECRET && e.MEET_TURN_SECRET.length < 16) problems.push('MEET_TURN_SECRET: must be at least 16 characters');
   if (e.MEET_TURN_SECRET && isProd && looksLikePlaceholder(e.MEET_TURN_SECRET)) problems.push('MEET_TURN_SECRET: looks like a placeholder');
+  if (!!e.MEET_CLOUDFLARE_TURN_KEY_ID !== !!e.MEET_CLOUDFLARE_TURN_API_TOKEN)
+    problems.push('MEET_CLOUDFLARE_TURN_KEY_ID and MEET_CLOUDFLARE_TURN_API_TOKEN: set both or neither');
+  if (e.MEET_CLOUDFLARE_TURN_KEY_ID && !CLOUDFLARE_KEY_ID.test(e.MEET_CLOUDFLARE_TURN_KEY_ID))
+    problems.push('MEET_CLOUDFLARE_TURN_KEY_ID: must be the 32-character TURN key id (letters a-f and digits)');
+  if (e.MEET_CLOUDFLARE_TURN_API_TOKEN && e.MEET_CLOUDFLARE_TURN_API_TOKEN.length < 32)
+    problems.push('MEET_CLOUDFLARE_TURN_API_TOKEN: looks too short to be the API token');
+  if (e.MEET_CLOUDFLARE_TURN_KEY_ID && e.MEET_TURN_URLS)
+    problems.push('MEET_CLOUDFLARE_TURN_* and MEET_TURN_*: choose one relay, Cloudflare or your own');
   if (problems.length) return fail(problems);
 
   const { TRUST_PROXY: _tp, ...rest } = e;
@@ -385,6 +396,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     meet: {
       stun: stunUrls as string[],
       turn: e.MEET_TURN_URLS && e.MEET_TURN_SECRET ? { urls: turnUrls as string[], secret: e.MEET_TURN_SECRET } : null,
+      cloudflare:
+        e.MEET_CLOUDFLARE_TURN_KEY_ID && e.MEET_CLOUDFLARE_TURN_API_TOKEN
+          ? { keyId: e.MEET_CLOUDFLARE_TURN_KEY_ID, apiToken: e.MEET_CLOUDFLARE_TURN_API_TOKEN }
+          : null,
     },
     stripe: {
       test: {

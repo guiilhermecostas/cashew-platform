@@ -11,7 +11,7 @@ import {
   type MeetJoinedDto,
 } from '@cashew/shared';
 import { AppError, Errors, parse } from '../../lib/errors.js';
-import { iceServersFor } from '../../lib/ice-servers.js';
+import { buildIceServers } from '../../lib/ice-servers.js';
 import { requireStaff, staffActor, staffId } from '../admin/guards.js';
 import type { StaffSessionService } from '../admin/session.js';
 import { peerDto, type MeetHub, type Member, type Peer, type Sink } from './hub.js';
@@ -89,7 +89,9 @@ export async function meetRoutes(app: FastifyInstance, opts: { sessions: StaffSe
       room: hub.dto(peer.room),
       peers: others.map(peerDto),
       host: peer.room.hostStaffId === peer.staffId,
-      iceServers: iceServersFor(env.meet, peer.staffId),
+      iceServers: await buildIceServers(env.meet, peer.staffId, {
+        onFallback: () => app.log.warn('meet: the relay credentials could not be fetched; this call uses STUN only'),
+      }),
     };
   });
 

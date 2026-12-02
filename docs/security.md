@@ -336,7 +336,7 @@ Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) block
 - **The session is enforced for the whole call.** Every 20 s the server re-checks the session of everybody in a call without refreshing it: revoked, expired, idle or disabled means removed. The page's heartbeat counts as activity; an open stream alone does not keep a session alive.
 - **Bounded:** 6 people per meeting, 40 meetings, 3 per member, 12 hours, per-member request ceiling, per-stream backlog cap (a client that stops reading is cut), 300 events / 512 KB kept per person. Shutting the server down ends every stream first.
 - **Camera, microphone and screen** are allowed by `Permissions-Policy` only on `/admin/*` for the console's own origin (the policy belongs to the document, and the console changes address without reloading), and the browser asks the person each time. The CSP is unchanged. Nothing is recorded and no one's picture is sent to the server.
-- **A relay is only ever yours:** TURN credentials are made per call from a secret that never leaves the server and expire with the staff session; addresses in the settings are validated (`stun:`/`turn:` only).
+- **A relay is only ever yours:** coturn credentials are made per call from a secret that never leaves the server, Cloudflare's are fetched per join with an API token that never leaves the server (fixed host, validated answer, a failure falls back to STUN, nothing logged), both expire with the staff session; addresses in the settings and in Cloudflare's answer are validated (`stun:`/`turn:`/`turns:` only).
 
 ## 13. Acquirer keys (`/admin` › Acquirer)
 

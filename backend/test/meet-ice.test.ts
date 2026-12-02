@@ -1,8 +1,17 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MeetJoinedSchema } from '@cashew/shared';
 import { loadEnv } from '../src/config/env.js';
-import { DEFAULT_STUN, iceServersFor, parseIceUrls, TURN_CREDENTIAL_SECONDS } from '../src/lib/ice-servers.js';
+import {
+  buildIceServers,
+  CLOUDFLARE_TURN_BASE,
+  cloudflareIceServers,
+  DEFAULT_STUN,
+  iceServersFor,
+  parseIceUrls,
+  TURN_CREDENTIAL_SECONDS,
+  type MeetIceConfig,
+} from '../src/lib/ice-servers.js';
 import { makeApp } from './helpers.js';
 import { staffClient } from './admin-helpers.js';
 
@@ -35,13 +44,15 @@ describe('the addresses', () => {
 
 describe('what is handed to a browser', () => {
   it('STUN alone has no credentials', () => {
-    expect(iceServersFor({ stun: [...DEFAULT_STUN], turn: null }, 'stf_x')).toEqual([{ urls: ['stun:stun.cloudflare.com:3478'] }]);
+    expect(iceServersFor({ stun: [...DEFAULT_STUN], turn: null, cloudflare: null }, 'stf_x')).toEqual([
+      { urls: ['stun:stun.cloudflare.com:3478'] },
+    ]);
   });
 
   it('a relay gets short-lived credentials the relay can check: expiry and member in the name, an HMAC under the shared secret as the password', () => {
     const now = 1_800_000_000_000;
     const [stun, turn] = iceServersFor(
-      { stun: ['stun:s.example.com'], turn: { urls: ['turn:r.example.com:3478'], secret: SECRET } },
+      { stun: ['stun:s.example.com'], turn: { urls: ['turn:r.example.com:3478'], secret: SECRET }, cloudflare: null },
       'stf_abc',
       now,
     );
@@ -75,7 +86,7 @@ describe('the settings', () => {
   };
   it('defaults to public STUN and no relay', () => {
     const e = env({}).ok!;
-    expect(e.meet).toEqual({ stun: [...DEFAULT_STUN], turn: null });
+    expect(e.meet).toEqual({ stun: [...DEFAULT_STUN], turn: null, cloudflare: null });
   });
   it('a relay needs its address AND its secret', () => {
     expect(env({ MEET_TURN_URLS: 'turn:r.example.com:3478' }).error).toContain('MEET_TURN_URLS and MEET_TURN_SECRET');
@@ -109,6 +120,159 @@ describe('over HTTP', () => {
       expect(joined.iceServers[1]!.username).toMatch(new RegExp(`^\\d+:${staff.id}$`));
       expect(joined.iceServers[1]!.credential).toBeTruthy();
       expect(JSON.stringify(r.body)).not.toContain(SECRET);
+    } finally {
+      await t.app.close();
+    }
+  });
+});
+
+/** Cloudflare's TURN service (the server asks it for credentials at every join). */
+const KEY_ID = '0123456789abcdef0123456789abcdef';
+const TOKEN = 'cf-api-token-0123456789abcdef0123456789abcdef';
+const CF = { keyId: KEY_ID, apiToken: TOKEN };
+const answer = (over: object = {}) => ({
+  iceServers: [
+    {
+      urls: [
+        'stun:stun.cloudflare.com:3478',
+        'turn:turn.cloudflare.com:3478?transport=udp',
+        'turn:turn.cloudflare.com:3478?transport=tcp',
+        'turns:turn.cloudflare.com:5349?transport=tcp',
+      ],
+      username: 'user-xyz',
+      credential: 'cred-xyz',
+      ...over,
+    },
+  ],
+});
+const replying = (body: unknown, init: ResponseInit = {}) =>
+  vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200, ...init }));
+
+describe('Cloudflare TURN credentials', () => {
+  it('asks the one fixed address, with the token in a header and a lifetime no longer than a staff session, and hands over what it answers', async () => {
+    const f = replying(answer());
+    const out = await cloudflareIceServers(CF, f as unknown as typeof fetch);
+    expect(f).toHaveBeenCalledTimes(1);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${CLOUDFLARE_TURN_BASE}/v1/turn/keys/${KEY_ID}/credentials/generate-ice-servers`);
+    expect(CLOUDFLARE_TURN_BASE).toBe('https://rtc.live.cloudflare.com');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${TOKEN}`);
+    expect(JSON.parse(init.body as string)).toEqual({ ttl: TURN_CREDENTIAL_SECONDS });
+    expect(init.redirect).toBe('error');
+    expect(url).not.toContain(TOKEN);
+    expect(out).toEqual([{ urls: answer().iceServers[0]!.urls, username: 'user-xyz', credential: 'cred-xyz' }]);
+  });
+
+  it('a single address string is accepted, and a STUN-only entry needs no credentials', async () => {
+    const out = await cloudflareIceServers(
+      CF,
+      replying({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] }) as unknown as typeof fetch,
+    );
+    expect(out).toEqual([{ urls: ['stun:stun.cloudflare.com:3478'] }]);
+  });
+
+  it('anything unexpected is "no relay", never an error and never passed on: a refusal, a bad answer, a foreign address, a relay without credentials, too big, not JSON, a network failure, a timeout', async () => {
+    const cases: Array<typeof fetch> = [
+      replying({ error: 'nope' }, { status: 403 }) as unknown as typeof fetch,
+      replying({ iceServers: [] }) as unknown as typeof fetch,
+      replying({ nothing: true }) as unknown as typeof fetch,
+      replying(answer({ urls: ['https://evil.example/turn'] })) as unknown as typeof fetch,
+      replying(answer({ urls: ['javascript:alert(1)'] })) as unknown as typeof fetch,
+      replying(answer({ urls: ['turn:turn.cloudflare.com:3478?transport=sctp'] })) as unknown as typeof fetch,
+      replying(answer({ username: undefined })) as unknown as typeof fetch,
+      replying('x'.repeat(20_000)) as unknown as typeof fetch,
+      replying('not json') as unknown as typeof fetch,
+      vi.fn(async () => {
+        throw new TypeError('network');
+      }) as unknown as typeof fetch,
+      vi.fn(async () => {
+        throw Object.assign(new Error('t'), { name: 'TimeoutError' });
+      }) as unknown as typeof fetch,
+    ];
+    for (const [i, f] of cases.entries()) expect(await cloudflareIceServers(CF, f), `case ${i}`).toBeNull();
+  });
+
+  const cfg = (over: Partial<MeetIceConfig> = {}): MeetIceConfig => ({
+    stun: ['stun:s.example.com:3478'],
+    turn: null,
+    cloudflare: CF,
+    ...over,
+  });
+  it("a join gets Cloudflare's servers when it answers, and the STUN servers (told to the log) when it does not", async () => {
+    expect(await buildIceServers(cfg(), 'stf_x', { fetchImpl: replying(answer()) as unknown as typeof fetch })).toEqual([
+      { urls: answer().iceServers[0]!.urls, username: 'user-xyz', credential: 'cred-xyz' },
+    ]);
+    const fell = vi.fn();
+    const down = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+    expect(await buildIceServers(cfg(), 'stf_x', { fetchImpl: down, onFallback: fell })).toEqual([{ urls: ['stun:s.example.com:3478'] }]);
+    expect(fell).toHaveBeenCalledTimes(1);
+  });
+
+  it('without Cloudflare configured nothing is asked of anybody', async () => {
+    const f = vi.fn();
+    expect(await buildIceServers(cfg({ cloudflare: null }), 'stf_x', { fetchImpl: f as unknown as typeof fetch })).toEqual([
+      { urls: ['stun:s.example.com:3478'] },
+    ]);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('Cloudflare TURN settings', () => {
+  const env = (over: Record<string, string>) => {
+    try {
+      return {
+        ok: loadEnv({
+          NODE_ENV: 'test',
+          DATABASE_URL: 'postgresql://u:p@localhost/db',
+          ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+          PASSWORD_PEPPER: randomBytes(32).toString('base64url'),
+          ...over,
+        } as NodeJS.ProcessEnv),
+      };
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+  };
+  it('both values or neither; the id has its exact shape; the token is not a stub; one relay only', () => {
+    expect(env({ MEET_CLOUDFLARE_TURN_KEY_ID: KEY_ID }).error).toContain('set both or neither');
+    expect(env({ MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN }).error).toContain('set both or neither');
+    expect(env({ MEET_CLOUDFLARE_TURN_KEY_ID: 'abc', MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN }).error).toContain('32-character');
+    expect(env({ MEET_CLOUDFLARE_TURN_KEY_ID: KEY_ID, MEET_CLOUDFLARE_TURN_API_TOKEN: 'short' }).error).toContain('too short');
+    expect(
+      env({
+        MEET_CLOUDFLARE_TURN_KEY_ID: KEY_ID,
+        MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN,
+        MEET_TURN_URLS: 'turn:r.example.com:3478',
+        MEET_TURN_SECRET: SECRET,
+      }).error,
+    ).toContain('choose one relay');
+    expect(env({ MEET_CLOUDFLARE_TURN_KEY_ID: KEY_ID, MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN }).ok!.meet.cloudflare).toEqual(CF);
+  });
+  it('the error never contains the token', () => {
+    expect(env({ MEET_CLOUDFLARE_TURN_KEY_ID: 'bad', MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN }).error).not.toContain(TOKEN);
+  });
+});
+
+describe('Cloudflare TURN over HTTP', () => {
+  it('a join carries the credentials Cloudflare made, never the API token, and still works when Cloudflare is down', async () => {
+    const t = await makeApp({ MEET_CLOUDFLARE_TURN_KEY_ID: KEY_ID, MEET_CLOUDFLARE_TURN_API_TOKEN: TOKEN });
+    try {
+      const { c } = await staffClient(t, 'support');
+      const join = async () => {
+        const room = (await c.post('/api/admin/meet/rooms', {})).body;
+        return c.post('/api/admin/meet/join', { code: room.code });
+      };
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(replying(answer()) as unknown as typeof fetch);
+      const ok = await join();
+      expect(MeetJoinedSchema.parse(ok.body).iceServers[0]).toMatchObject({ username: 'user-xyz', credential: 'cred-xyz' });
+      expect(JSON.stringify(ok.body)).not.toContain(TOKEN);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockImplementation(async () => new Response('', { status: 503 }));
+      const down = await join();
+      expect(down.status).toBe(200);
+      expect(MeetJoinedSchema.parse(down.body).iceServers).toEqual([{ urls: ['stun:stun.cloudflare.com:3478'] }]);
+      spy.mockRestore();
     } finally {
       await t.app.close();
     }
