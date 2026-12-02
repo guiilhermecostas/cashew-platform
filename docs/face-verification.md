@@ -19,15 +19,17 @@ video — look to one side, to the other, then smile — which staff watch next 
 The page decides, while the person is recorded, whether they really made every movement. A face-landmark model (MediaPipe Face Landmarker, WebAssembly, on the device) reads each frame; a pure state machine (`frontend/src/features/face/check/`)
 turns the numbers into progress:
 
-1. **Neutral**: looking straight, steady, for 1 s: the zero the movements are measured from. (Hints: "move closer", "center your face", "hold still"…)
+1. **Neutral**: looking straight, steady, for 1 s: the zero the movements are measured from. (Hints over the camera: "move closer", "center your face in the oval", "hold still"…)
 2. **Five movements**, each ticked off when seen: one side, the **other** side, up, down, smile. A movement counts when its gain reaches `FACE_CHECK.minGain` and holds for 300 ms; each has 10 s. The two sides (and up/down) are checked as
    opposites, not as "left"/"right", because that depends on the camera.
 3. **A movement not seen in time, or a face that cannot be read: the recording is thrown away, nothing is sent**, and the person tries again with the camera still on.
 4. The page sends the video and `FaceMeta` v2: the five movements with the weakest gain of each hold and the times they were asked and seen. The server refuses (`400`) a recording without all five above their minimums, with timings that
    cannot belong to the check, or from a page that does not measure.
 
+**What the person sees** ([ADR-0037](adr/0037-face-movement-check.md), addendum): an **oval drawn over the camera**, as in a bank's identity check, instead of written steps under the picture. It is dashed while the face is not found, **amber** while it must move (closer, farther, to the centre), **green** when it fits; the button stays disabled until it fits. During the check a ring fills around the oval as each movement is made, five dots count the movements, arrows pulse on the side to turn to (up and down point inside the oval; a curve for the smile), and ONE short line at the bottom of the picture says what to do (it is also read out to screen readers). The picture is always 3:4 and the check judges what is inside the oval (`check/geometry.ts`), so a wide laptop camera and a tall phone camera give the same result. The e-mail calls it **"Fazer validação facial"** (the button and the text; "gravar vídeo" is no longer said).
+
 The figures are in `shared/src/face-verification.ts` (`FACE_CHECK`, `FACE_LIMITS`); change them in one place and bump `FACE_CHECK.version`. They were chosen from the geometry of the face and tested on scripted data, **not on real faces on
-many phones: try it on the devices your customers use**, and loosen or tighten from what you see (the progress bar on screen shows how close a movement was). The automatic check is a plausibility check on figures the page reports, not proof:
+many phones: try it on the devices your customers use**, and loosen or tighten from what you see (the ring that fills around the oval shows how close a movement was). The automatic check is a plausibility check on figures the page reports, not proof:
 a person still watches every video, and the link works only for the account's own e-mail.
 
 **Assets.** `/face-assets/` (served from our origin): `vision_bundle.mjs` and `wasm/vision_wasm_internal.{js,wasm}` are copied from the pinned `@mediapipe/tasks-vision` by `frontend/scripts/copy-face-assets.mjs` before `dev` and `build` (not in git);

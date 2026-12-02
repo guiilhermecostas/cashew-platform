@@ -167,7 +167,7 @@ describe('the whole flow: submit, e-mail, open, record, staff watch, approve', (
     expect(token).toHaveLength(43);
     expect(msgs[0]!.body).toContain(`${ORIGIN}/face#${token}`);
     expect(msgs[0]!.body).toMatch(/^Olá, Ada!/);
-    expect(msgs[0]!.body).toMatch(/olhe para um lado, depois para o outro e sorria/);
+    expect(msgs[0]!.body).toMatch(/siga as instruções na tela: olhe para os lados, para cima, para baixo e sorria/);
     expect(msgs[0]!.body).toMatch(/expira em 5 minutos/);
     expect(msgs[0]!.body).toMatch(/Não compartilhe/);
     expect(msgs[0]!.body).toMatch(/Se você não pediu isto, ignore/);

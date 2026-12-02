@@ -17,6 +17,20 @@ import {
 } from './faceHarness';
 
 configure({ asyncUtilTimeout: 6000 });
+/** What the oval over the camera shows (FaceGuide): how many movements are ticked off, and which arrow is pulsing. */
+const doneDots = () => document.querySelectorAll('.face-dot[data-state="done"]').length;
+const cue = () =>
+  document.querySelector('.face-cue-sides')
+    ? 'sides'
+    : document.querySelector('.face-cue-up')
+      ? 'up'
+      : document.querySelector('.face-cue-down')
+        ? 'down'
+        : document.querySelector('.face-cue-smile')
+          ? 'smile'
+          : null;
+const tone = () => document.querySelector('.face-guide-svg')?.getAttribute('data-tone');
+
 vi.setConfig({ testTimeout: 30000 });
 
 let model: ReturnType<typeof installFaceDetector>;
@@ -59,13 +73,13 @@ async function toPreview() {
 /** The face is in the frame: the readiness line says so and the button is live. */
 async function readyToStart() {
   await advance(300);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Start recording' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start face validation' })).toBeEnabled());
 }
 
 /** Starts the recording (the person is in the frame). */
 async function record(u: ReturnType<typeof user>) {
   await readyToStart();
-  await u.click(screen.getByRole('button', { name: 'Start recording' }));
+  await u.click(screen.getByRole('button', { name: 'Start face validation' }));
   await screen.findByRole('heading', { name: 'Recording in progress' });
 }
 
@@ -284,10 +298,10 @@ describe('the capture page: getting ready', () => {
   it('does not let the recording start until the face can be read, and says what to fix', async () => {
     serve();
     await toPreview();
-    const start = screen.getByRole('button', { name: 'Start recording' });
+    const start = screen.getByRole('button', { name: 'Start face validation' });
     model.detector.current = null;
     await advance(300);
-    expect(await screen.findByText('We cannot see your face. Move into the frame and look at the camera.')).toBeInTheDocument();
+    expect(await screen.findByText('We cannot see your face. Fit it inside the oval and look at the camera.')).toBeInTheDocument();
     expect(start).toBeDisabled();
     model.detector.current = pose({ size: 0.1 });
     await advance(300);
@@ -297,12 +311,38 @@ describe('the capture page: getting ready', () => {
     expect(await screen.findByText('Move a little farther from the camera.')).toBeInTheDocument();
     model.detector.current = pose({ cx: 0.9 });
     await advance(300);
-    expect(await screen.findByText('Center your face in the frame.')).toBeInTheDocument();
+    expect(await screen.findByText('Center your face in the oval.')).toBeInTheDocument();
     expect(start).toBeDisabled();
     model.detector.current = POSES.neutral;
     await advance(300);
     expect(await screen.findByText('We can see you. Press the button when you are ready.')).toBeInTheDocument();
     expect(start).toBeEnabled();
+  });
+
+  it('draws an oval over the camera, dashed while the face is not found, amber while it must move, green when it fits', async () => {
+    serve();
+    await toPreview();
+    expect(document.querySelector('.face-ring')).toBeInTheDocument();
+    expect(document.querySelector('.face-dim')).toBeInTheDocument();
+    model.detector.current = null;
+    await advance(300);
+    expect(tone()).toBe('adjust'); // no face: asked to fit it inside
+    model.detector.current = pose({ size: 0.9 });
+    await advance(300);
+    expect(tone()).toBe('adjust');
+    model.detector.current = POSES.neutral;
+    await advance(300);
+    expect(tone()).toBe('ready');
+    expect(document.querySelector('.face-dot')).not.toBeInTheDocument(); // the five dots belong to the check
+    expect(document.querySelector('.face-ring-fill')).not.toBeInTheDocument();
+  });
+
+  it('the guidance is over the camera, not under it: the line sits inside the picture and nothing explains the oval below it', async () => {
+    serve();
+    await toPreview();
+    const stage = document.querySelector('.face-stage')!;
+    expect(stage.querySelector('.face-caption')).toBeInTheDocument();
+    expect(document.querySelectorAll('.face-card > p, .face-card p.face-msg').length).toBe(0);
   });
 
   it('the model is let go when the page is left', async () => {
@@ -323,26 +363,30 @@ describe('the capture page: the guided recording and the upload', () => {
     expect(rec.options).toMatchObject({ mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 1_000_000 });
     // the recording is unmistakable
     expect(screen.getByText('Recording')).toBeInTheDocument();
-    const instruction = () => document.querySelector('.face-instruction')!;
+    const instruction = () => document.querySelector('.face-caption')!;
     expect(instruction()).toHaveAttribute('aria-live', 'polite');
     expect(instruction()).toHaveTextContent('Look straight at the camera and hold still');
 
     await see(POSES.neutral, 1300);
     expect(instruction()).toHaveTextContent('Turn your head slowly to one side');
-    expect(screen.getByText('Movement 1 of 5')).toBeInTheDocument();
+    expect(doneDots()).toBe(0);
+    expect(cue()).toBe('sides');
     await see(POSES.side(1), 500);
     expect(instruction()).toHaveTextContent('Now turn it to the other side');
-    expect(screen.getByText('Movement 2 of 5')).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Movements' })).getAllByText('(done)')).toHaveLength(1);
+    expect(doneDots()).toBe(1);
     await see(POSES.neutral, 160);
     await see(POSES.side(-1), 500);
     expect(instruction()).toHaveTextContent('Look up');
+    expect(cue()).toBe('up');
     await see(POSES.neutral, 160);
     await see(POSES.tilt(-1), 500);
     expect(instruction()).toHaveTextContent('Now look down');
+    expect(cue()).toBe('down');
     await see(POSES.neutral, 160);
     await see(POSES.tilt(1), 500);
     expect(instruction()).toHaveTextContent('Smile at the camera');
+    expect(cue()).toBe('smile');
+    expect(doneDots()).toBe(4);
     expect(rec.state).toBe('recording'); // nothing is sent before the last movement is seen
     expect(FakeXhr.instances).toHaveLength(0);
     await see(POSES.neutral, 160);
@@ -591,7 +635,7 @@ describe('the capture page: a movement that is not made is not accepted (ADR-003
     await record(u);
     await see(POSES.neutral, 1300);
     await see(null, 600);
-    expect(screen.getByText('We cannot see your face. Move into the frame and look at the camera.')).toBeInTheDocument();
+    expect(screen.getByText('We cannot see your face. Fit it inside the oval and look at the camera.')).toBeInTheDocument();
     await see(pose({ size: 0.05 }), 300);
     expect(screen.getByText('Move a little closer to the camera.')).toBeInTheDocument();
   });

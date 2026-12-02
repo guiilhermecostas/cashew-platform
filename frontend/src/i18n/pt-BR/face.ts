@@ -56,15 +56,11 @@ const catalogue: Catalogue = {
   'Get ready': 'Prepare-se',
   'Camera preview': 'Pré-visualização da câmera',
   'Camera on, not recording': 'Câmera ligada, sem gravar',
-  'Hold the device at eye level, with your face inside the frame and good light on it. Then press the button: the recording starts.':
-    'Segure o dispositivo na altura dos olhos, com o rosto dentro do quadro e bem iluminado. Depois toque no botão: a gravação começa.',
-  'Start recording': 'Iniciar gravação',
+  'Start face validation': 'Fazer validação facial',
 
   'Recording in progress': 'Gravação em andamento',
   Recording: 'Gravando',
   'Smile at the camera': 'Sorria para a câmera',
-  'Movement {current} of {total}': 'Movimento {current} de {total}',
-  'The first movement is next.': 'O primeiro movimento vem a seguir.',
   'Stop and start over': 'Parar e recomeçar',
 
   'Sending your video': 'Enviando o seu vídeo',
@@ -146,10 +142,7 @@ const catalogue: Catalogue = {
     'A câmera está ligada. Estamos carregando a verificação que confirma seus movimentos. Isso pode levar um instante em uma conexão lenta.',
   'Looking for your face…': 'Procurando o seu rosto…',
   'We can see you. Press the button when you are ready.': 'Estamos vendo você. Toque no botão quando estiver pronto.',
-  Movements: 'Movimentos',
-  '(done)': '(feito)',
   'Look straight at the camera and hold still': 'Olhe direto para a câmera e fique parado',
-  'How far along this movement is': 'Quanto falta para concluir este movimento',
   'We could not confirm your movements': 'Não conseguimos confirmar seus movimentos',
   'We did not see you {movement}. Nothing was sent.': 'Não vimos você {movement}. Nada foi enviado.',
   'We could not see your face clearly enough. Nothing was sent. Check the light and hold the device at eye level.':
@@ -167,11 +160,11 @@ const catalogue: Catalogue = {
   'look up': 'olhar para cima',
   'look down': 'olhar para baixo',
   smile: 'sorrir',
-  'We cannot see your face. Move into the frame and look at the camera.':
-    'Não conseguimos ver seu rosto. Entre no quadro e olhe para a câmera.',
+  'We cannot see your face. Fit it inside the oval and look at the camera.':
+    'Não conseguimos ver seu rosto. Encaixe-o dentro do oval e olhe para a câmera.',
   'Move a little closer to the camera.': 'Aproxime-se um pouco da câmera.',
   'Move a little farther from the camera.': 'Afaste-se um pouco da câmera.',
-  'Center your face in the frame.': 'Centralize o rosto no quadro.',
+  'Center your face in the oval.': 'Centralize o rosto no oval.',
   'Hold still and look straight at the camera.': 'Fique parado e olhe direto para a câmera.',
   'The video takes about a minute, with no sound. You will be asked to:':
     'O vídeo leva cerca de um minuto, sem som. Você será convidado a:',

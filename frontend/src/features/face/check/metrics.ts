@@ -6,6 +6,8 @@
  * width and height, so it does not depend on how near the camera is held. Which way is "positive" depends on how the camera hands over the picture
  * (mirrored or not), so nothing here assumes it: ./movementCheck.ts asks for a turn to one side and then a turn to the OPPOSITE side.
  */
+import { OVAL } from './geometry';
+
 export interface Point {
   x: number;
   y: number;
@@ -60,13 +62,18 @@ export function measureFace(landmarks: readonly Point[] | undefined, smile: numb
 export const smileScore = (left: number | undefined, right: number | undefined): number =>
   Number.isFinite(left) && Number.isFinite(right) ? clamp01(((left as number) + (right as number)) / 2) : 0;
 
-/** Whether the face is where the check can read it: not too far, not too near, not at the edge of the picture. */
+/** Whether the face is where the check can read it: not too far, not too near, not away from the oval. Measured on what the person sees (`./geometry.ts`). */
 export type Framing = 'ok' | 'too_far' | 'too_near' | 'off_center';
-export const FRAMING = { minSize: 0.2, maxSize: 0.8, maxOffsetX: 0.2, maxOffsetY: 0.25 } as const;
+/**
+ * Two tolerances around the oval. `fit` is "ready to start" (the face sits inside the drawing: the ring turns green); `FRAMING` is what the check puts up with
+ * once it is under way (a head that turns or tips moves a little, and a flicker of one frame must not throw the person out). Both are shares of the stage.
+ */
+export const FIT = { minSize: 0.35, maxSize: 0.62, maxOffsetX: 0.09, maxOffsetY: 0.1 } as const;
+export const FRAMING = { minSize: 0.27, maxSize: 0.76, maxOffsetX: 0.16, maxOffsetY: 0.18 } as const;
 
-export function framingOf(m: Measurement): Framing {
-  if (m.size < FRAMING.minSize) return 'too_far';
-  if (m.size > FRAMING.maxSize) return 'too_near';
-  if (Math.abs(m.centerX - 0.5) > FRAMING.maxOffsetX || Math.abs(m.centerY - 0.5) > FRAMING.maxOffsetY) return 'off_center';
+export function framingOf(m: Measurement, tolerance: typeof FRAMING | typeof FIT = FRAMING): Framing {
+  if (m.size < tolerance.minSize) return 'too_far';
+  if (m.size > tolerance.maxSize) return 'too_near';
+  if (Math.abs(m.centerX - OVAL.cx) > tolerance.maxOffsetX || Math.abs(m.centerY - OVAL.cy) > tolerance.maxOffsetY) return 'off_center';
   return 'ok';
 }

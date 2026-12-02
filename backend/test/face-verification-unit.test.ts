@@ -51,13 +51,21 @@ describe('the e-mail', () => {
       links: [url],
     });
     expect(m.text).toContain(url);
-    expect(m.text).toMatch(/olhe para um lado, depois para o outro e sorria/);
+    expect(m.text).toMatch(/siga as instruções na tela: olhe para os lados, para cima, para baixo e sorria/);
     expect(m.text).toMatch(/expira em 5 minutos/);
     expect(m.text).toMatch(/Não compartilhe/);
     expect(m.text).toMatch(/Se você não pediu isto, ignore este e-mail/);
     expect(m.html).toContain('lang="pt-BR"');
     expect(m.html).toContain('Você recebeu esta mensagem');
     expect(m.html).not.toContain('You received this message');
+  });
+  it('calls it a face validation ("Fazer validação facial"), never "recording a video", in the first message and the re-verification', () => {
+    for (const recheck of [false, true]) {
+      const mail = faceVerificationMail('ada@example.com', 'Ada', url, 5, 'https://x.test', recheck);
+      expect(mail.html).toContain('>Fazer validação facial<');
+      expect(mail.text).toMatch(/faça a validação facial/i);
+      expect(mail.text + mail.html).not.toMatch(/gravar|grave |vídeo/i);
+    }
   });
   it('escapes everything it puts in the HTML and carries nothing about the account but the first name', () => {
     expect(m.html).toContain('Ada &lt;b&gt;');
@@ -107,9 +115,15 @@ describe('small pieces', () => {
 describe('Permissions-Policy: the camera only for the face page, never the microphone', () => {
   it('decides by path', () => {
     for (const p of ['/face', '/face/', '/face/anything']) expect(permissionsPolicy(p), p).toContain('camera=(self)');
-    for (const p of ['/', '/faces', '/facebook', '/face.html', '/api/face/open', '/dashboard/face', '/admin'])
+    for (const p of ['/', '/faces', '/facebook', '/face.html', '/api/face/open', '/dashboard/face', '/administrator', '/api/admin/meet'])
       expect(permissionsPolicy(p), p).toContain('camera=()');
     for (const p of ['/face', '/']) expect(permissionsPolicy(p)).toContain('microphone=()');
+  });
+  it('lets the staff console (every /admin address, not only Meet) use the camera, the microphone and the screen, and nothing else', () => {
+    for (const p of ['/admin', '/admin/', '/admin/login', '/admin/meet', '/admin/overview'])
+      expect(permissionsPolicy(p), p).toBe('camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
+    for (const p of ['/', '/welcome', '/login', '/administrator', '/admins', '/api/admin/meet/rooms', '/pay/cs_1', '/face'])
+      expect(permissionsPolicy(p), p).toContain('display-capture=()');
   });
   it('is sent on the page and the app serves the SPA at /face (noindex), while the API keeps camera=()', async () => {
     const dist = mkdtempSync(join(tmpdir(), 'cashew-face-web-'));
@@ -120,7 +134,9 @@ describe('Permissions-Policy: the camera only for the face page, never the micro
       const page = await t.app.inject({ method: 'GET', url: '/face' });
       expect(page.statusCode).toBe(200);
       expect(page.headers['content-type']).toMatch(/text\/html/);
-      expect(page.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=(), payment=(), usb=()'); // the camera page does not get the payment API
+      expect(page.headers['permissions-policy']).toBe(
+        'camera=(self), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()',
+      ); // the camera page does not get the payment API
       expect(page.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect(page.headers['referrer-policy']).toBe('no-referrer');
       const home = await t.app.inject({ method: 'GET', url: '/' });

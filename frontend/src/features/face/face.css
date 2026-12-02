@@ -71,9 +71,10 @@
 
 .face-stage {
   position: relative;
-  width: 100%;
+  /* Always exactly 3:4, whatever the height of the screen: the oval and the check read the picture as that shape (check/geometry.ts). */
+  width: min(100%, calc(62vh * 0.75));
+  margin-inline: auto;
   aspect-ratio: 3 / 4;
-  max-height: 60vh;
   overflow: hidden;
   background: #101010;
   border-radius: var(--radius);
@@ -113,82 +114,11 @@
   background: var(--on-bad);
 }
 
-.face-guide {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-5);
-  min-height: 44px;
-}
-.face-instruction {
-  margin: 0;
-  font-size: 24px;
-  line-height: 1.2;
-  font-weight: 650;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.face-arrow {
-  display: inline-block;
-  min-width: 1.2em;
-  color: var(--accent-text);
-}
-.face-count {
-  font-size: 32px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  color: var(--accent-text);
-}
-.face-progress {
-  width: 100%;
-  height: 8px;
-  accent-color: var(--brand);
-}
-
-/* The movement check (ADR-0037): the readiness line, the list of movements and the visually hidden text for screen readers. */
+/* The movement check (ADR-0037): the readiness line and the visually hidden text for screen readers. */
 .face-msg[data-ok='true'] {
   border-color: var(--good);
   background: var(--good-bg);
   color: var(--good);
-}
-.face-card .face-checklist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-3);
-}
-.face-checklist li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  font-size: var(--font-sm);
-  color: var(--muted);
-}
-.face-checklist li > span:first-child {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  font-weight: 650;
-  font-size: 12px;
-}
-.face-checklist li[data-state='now'] {
-  color: var(--text);
-  font-weight: 650;
-}
-.face-checklist li[data-state='now'] > span:first-child {
-  border-color: var(--brand);
-  color: var(--accent-text);
-}
-.face-checklist li[data-state='done'] {
-  color: var(--good);
-}
-.face-checklist li[data-state='done'] > span:first-child {
-  border-color: var(--good);
-  background: var(--good-bg);
 }
 .face-sr {
   position: absolute;
@@ -197,4 +127,145 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ── The oval over the camera (ADR-0037, FaceGuide.tsx): colours are literals on purpose, they sit on a camera picture, not on the page. ── */
+.face-guide-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  --guide: rgb(255 255 255 / 0.9);
+}
+.face-guide-svg[data-tone='adjust'] {
+  --guide: #f5a524;
+}
+.face-guide-svg[data-tone='ready'] {
+  --guide: #3ddc84;
+}
+.face-dim {
+  fill: rgb(8 8 8 / 0.58);
+}
+.face-ring {
+  fill: none;
+  stroke: var(--guide);
+  stroke-width: 3;
+  transition: stroke 0.2s ease;
+}
+.face-guide-svg[data-tone='looking'] .face-ring {
+  stroke-dasharray: 7 7; /* dashed while the face has not been found */
+}
+.face-ring-fill {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.12s linear;
+}
+.face-cue {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: face-cue 1s ease-in-out infinite;
+}
+.face-cue-sides polyline:first-child {
+  transform-origin: center;
+  animation: face-nudge-left 1s ease-in-out infinite;
+}
+.face-cue-sides polyline:last-child {
+  animation: face-nudge-right 1s ease-in-out infinite;
+}
+.face-cue-up {
+  animation: face-nudge-up 1s ease-in-out infinite;
+}
+.face-cue-down {
+  animation: face-nudge-down 1s ease-in-out infinite;
+}
+.face-dot {
+  fill: rgb(255 255 255 / 0.35);
+}
+.face-dot[data-state='done'] {
+  fill: #3ddc84;
+}
+.face-dot[data-state='now'] {
+  fill: #fff;
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+@keyframes face-cue {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes face-nudge-left {
+  50% {
+    transform: translateX(-6px);
+  }
+}
+@keyframes face-nudge-right {
+  50% {
+    transform: translateX(6px);
+  }
+}
+@keyframes face-nudge-up {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes face-nudge-down {
+  50% {
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .face-cue,
+  .face-cue-sides polyline,
+  .face-cue-up,
+  .face-cue-down {
+    animation: none;
+  }
+  .face-ring,
+  .face-ring-fill {
+    transition: none;
+  }
+}
+.face-card .face-caption {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  margin: 0;
+  padding: var(--sp-6) var(--sp-5) calc(var(--sp-6) + 4px);
+  text-align: center;
+  font-size: clamp(14px, 4.2vw, 18px);
+  line-height: 1.25;
+  font-weight: 650;
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0));
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+.face-count {
+  position: absolute;
+  top: var(--sp-4);
+  right: var(--sp-4);
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: var(--font-sm);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.face-progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--brand);
 }

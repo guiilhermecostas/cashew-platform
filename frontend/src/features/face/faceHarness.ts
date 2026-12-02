@@ -178,7 +178,9 @@ export function installFaceDetector(opts: { fail?: boolean; manual?: boolean } =
   );
   overrideFaceDetector(loads);
   Object.defineProperty(HTMLVideoElement.prototype, 'readyState', { configurable: true, get: () => 4 });
-  Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
+  // A 3:4 picture is exactly what the stage shows, so the scripted poses reach the check unchanged.
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 480 });
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 640 });
   return { detector, loads, release: () => release(), rejectLoad: (e = new Error('failed')) => rejectLoad(e) };
 }
 export const removeFaceDetector = () => overrideFaceDetector(null);

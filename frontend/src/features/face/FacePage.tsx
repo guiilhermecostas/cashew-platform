@@ -5,7 +5,8 @@ import { Button, Checkbox, Spinner } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 import { msg, rich, t } from '../../i18n';
 import './face.css';
-import { FACE_ARROW, FACE_HINT, FACE_INSTRUCTION, FACE_STEP_NAME } from './texts';
+import { FACE_HINT, FACE_INSTRUCTION, FACE_STEP_NAME } from './texts';
+import { FaceGuide, type GuideTone } from './FaceGuide';
 import { formatClock, tokenFromHash } from './timeline';
 import { useFaceFlow, type CameraProblem, type FaceFlow } from './useFaceFlow';
 import type { FaceFailure } from './api';
@@ -43,10 +44,13 @@ function CameraView({
   stream,
   recording,
   videoRef,
+  children,
 }: {
   stream: MediaStream | null;
   recording: boolean;
   videoRef: (el: HTMLVideoElement | null) => void;
+  /** What is drawn over the picture: the oval, the caption, the clock. */
+  children?: ReactNode;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
@@ -65,6 +69,7 @@ function CameraView({
         playsInline
         aria-label={t('Camera preview')}
       />
+      {children}
       <span className="face-pill" data-recording={recording}>
         {recording ? t('Recording') : t('Camera on, not recording')}
       </span>
@@ -137,14 +142,16 @@ function Preparing() {
   );
 }
 
-/** What the person needs to know before pressing the button: is the face where the check can read it? Read out when it changes. */
-function Readiness({ f }: { f: FaceFlow }) {
-  const r = f.readiness;
-  const text =
-    r === null ? t('Looking for your face…') : r === 'ready' ? t('We can see you. Press the button when you are ready.') : t(FACE_HINT[r]);
+/** The short line over the camera while getting ready: is the face inside the oval? Also read out when it changes. */
+const readinessText = (r: FaceFlow['readiness']): string =>
+  r === null ? t('Looking for your face…') : r === 'ready' ? t('We can see you. Press the button when you are ready.') : t(FACE_HINT[r]);
+const readinessTone = (r: FaceFlow['readiness']): GuideTone => (r === null ? 'looking' : r === 'ready' ? 'ready' : 'adjust');
+
+/** The line over the camera, at the bottom, on a soft shade so it can be read on any picture. The same words go to screen readers (`role="status"`). */
+function Caption({ children }: { children: ReactNode }) {
   return (
-    <p className="face-msg" data-ok={r === 'ready'} role="status">
-      {text}
+    <p className="face-caption" role="status" aria-live="polite">
+      {children}
     </p>
   );
 }
@@ -153,37 +160,17 @@ function Preview({ f }: { f: FaceFlow }) {
   return (
     <>
       <Title>{t('Get ready')}</Title>
-      <CameraView stream={f.stream} recording={false} videoRef={f.videoRef} />
-      <p>
-        {t(
-          'Hold the device at eye level, with your face inside the frame and good light on it. Then press the button: the recording starts.',
-        )}
-      </p>
-      <Readiness f={f} />
+      <CameraView stream={f.stream} recording={false} videoRef={f.videoRef}>
+        <FaceGuide tone={readinessTone(f.readiness)} step={null} progress={0} done={0} total={FACE_STEPS.length} showDots={false} />
+        <Caption>{readinessText(f.readiness)}</Caption>
+      </CameraView>
       <div className="face-actions">
         <Button variant="primary" size="lg" block disabled={f.readiness !== 'ready'} onClick={f.startRecording}>
-          {t('Start recording')}
+          {t('Start face validation')}
         </Button>
         <LinkClock seconds={f.linkSecondsLeft} />
       </div>
     </>
-  );
-}
-
-/** The five movements, as the person ticks them off: done, the one being asked, still to come. */
-function Checklist({ done }: { done: number }) {
-  return (
-    <ol className="face-checklist" aria-label={t('Movements')}>
-      {FACE_STEPS.map((step, i) => (
-        <li key={step} data-state={i < done ? 'done' : i === done ? 'now' : 'next'}>
-          <span aria-hidden="true">{i < done ? '✓' : i + 1}</span>
-          <span>
-            {t(FACE_STEP_NAME[step])}
-            {i < done && <span className="face-sr"> {t('(done)')}</span>}
-          </span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -196,39 +183,23 @@ function Recording({ f }: { f: FaceFlow }) {
   return (
     <>
       <Title>{t('Recording in progress')}</Title>
-      <CameraView stream={f.stream} recording videoRef={f.videoRef} />
-      <div className="face-guide">
-        {/* One instruction at a time; read out when it changes (the countdown beside it is not, so it does not chatter every second). */}
-        <p className="face-instruction" role="status" aria-live="polite">
-          {step && FACE_ARROW[step] && (
-            <>
-              <span className="face-arrow" aria-hidden="true">
-                {FACE_ARROW[step]}
-              </span>{' '}
-            </>
-          )}
-          {instruction}
-        </p>
+      <CameraView stream={f.stream} recording videoRef={f.videoRef}>
+        <FaceGuide
+          tone={hint ? 'adjust' : 'ready'}
+          step={step}
+          progress={c.phase === 'step' ? c.progress : 0}
+          done={done}
+          total={FACE_STEPS.length}
+          showDots
+        />
         {(c.phase === 'neutral' || c.phase === 'step') && (
           <span className="face-count" aria-hidden="true">
             {c.secondsLeft}
           </span>
         )}
-      </div>
-      {c.phase === 'step' && (
-        <progress className="face-progress" value={c.progress} max={1} aria-label={t('How far along this movement is')} />
-      )}
-      {hint && (
-        <p className="face-msg" role="status">
-          {t(FACE_HINT[hint])}
-        </p>
-      )}
-      <p className="face-small">
-        {c.phase === 'step'
-          ? t('Movement {current} of {total}', { current: c.index + 1, total: FACE_STEPS.length })
-          : t('The first movement is next.')}
-      </p>
-      <Checklist done={done} />
+        {/* One line at a time, read out when it changes: the movement asked, or what is wrong with the framing. */}
+        <Caption>{hint ? t(FACE_HINT[hint]) : instruction}</Caption>
+      </CameraView>
       <Button size="lg" block onClick={f.cancelRecording}>
         {t('Stop and start over')}
       </Button>

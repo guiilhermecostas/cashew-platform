@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type FaceCheckStep, type FaceMeta, type FaceSessionDto } from '@cashew/shared';
 import { FaceCallError, openFaceSession, uploadFaceVideo, type FaceFailure } from './api';
-import { framingOf } from './check/metrics';
+import { toStage } from './check/geometry';
+import { FIT, framingOf } from './check/metrics';
 import { buildMeta } from './check/meta';
 import { faceDetectorLoader } from './check/loader';
 import { MovementCheck, NEUTRAL_TIMEOUT_MS, type CheckHint, type CheckState, type StepEvidence } from './check/movementCheck';
@@ -191,7 +192,9 @@ export function useFaceFlow(token: string | null): FaceFlow {
     const el = video.current;
     const d = detector.current;
     if (!d || !el || el.readyState < 2 || el.videoWidth === 0) return undefined;
-    return d.measure(el, now);
+    const m = d.measure(el, now);
+    // What the check judges is what the person sees inside the oval, not the whole camera frame (check/geometry.ts).
+    return m && toStage(m, { w: el.videoWidth, h: el.videoHeight });
   }, []);
 
   // ── opening the link ────────────────────────────────────────────────────────────────────────────────────────
@@ -327,7 +330,7 @@ export function useFaceFlow(token: string | null): FaceFlow {
         if (m === undefined) return;
         if (m === null) setReadiness('no_face');
         else {
-          const f = framingOf(m);
+          const f = framingOf(m, FIT); // ready = the face sits inside the oval
           setReadiness(f === 'ok' ? 'ready' : f);
         }
       } catch {
