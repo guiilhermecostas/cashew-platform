@@ -36,6 +36,7 @@ import { reserveAdminRoutes } from './reserves-routes.js';
 import { acquirerRoutes } from './acquirer-routes.js';
 import { campaignAdminRoutes } from './campaigns-routes.js';
 import { notificationAdminRoutes } from './notifications-routes.js';
+import { meetRoutes } from '../meet/routes.js';
 
 /**
  * The staff console API (`/api/admin`, ADR-0014). A separate realm: its own cookie, session table and CSRF secret; merchant sessions never work here.
@@ -49,6 +50,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
   registerStaffRealm(app, ctx, sessions);
 
   await app.register(staffAuthRoutes, { prefix: '/auth', sessions });
+  await app.register(meetRoutes, { prefix: '/meet', sessions }); // video meetings between members of the team: ADR-0038
 
   app.get('/overview', { preHandler: guard('merchants:read') }, async () => overview(ctx));
 

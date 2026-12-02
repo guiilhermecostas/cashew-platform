@@ -43,7 +43,7 @@ export function registerStaffRealm(app: FastifyInstance, ctx: Ctx, sessions: Sta
     if (!allowed(req.ip)) throw Errors.notFound();
     const token = req.cookies[staffCookieName(ctx.env.isProd)];
     if (token) req.staff = await sessions.resolve(token);
-    if (req.staff) {
+    if (req.staff && !(req.routeOptions.config.staffRate === 'own' && !SAFE_METHODS.has(req.method))) {
       const r = await (SAFE_METHODS.has(req.method) ? staffReads : staffWrites)(req);
       if (!r.isAllowed && r.isExceeded)
         throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', 429, undefined, {

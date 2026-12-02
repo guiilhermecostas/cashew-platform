@@ -1,0 +1,286 @@
+/* Meet (ADR-0038). Tokens only: it follows the console's design in light and dark. */
+.meet-home {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.meet-open {
+  grid-column: 1 / -1;
+}
+@media (max-width: 860px) {
+  .meet-home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.stack {
+  display: grid;
+  gap: var(--sp-4);
+}
+.meet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3);
+}
+.meet-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.meet-list li:last-child {
+  border-bottom: 0;
+}
+.meet-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0;
+}
+.meet-code code {
+  font-family: var(--mono);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  user-select: all;
+}
+.meet-problems {
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+/* the lobby */
+.meet-lobby {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .meet-lobby {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.meet-lobby-preview {
+  position: relative;
+}
+.meet-lobby-ctls {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--sp-4);
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-3);
+}
+
+/* the call */
+.meet-call {
+  display: grid;
+  gap: var(--gap);
+  grid-template-rows: auto auto 1fr auto auto;
+  min-height: calc(100dvh - var(--head-h) - 2 * var(--page-pad) - var(--shell-gap) * 2);
+}
+.meet-call-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.meet-call-head h1 {
+  margin: 0;
+  font-size: 1.15em;
+}
+.meet-call-head .meet-code {
+  margin: 0;
+}
+.meet-call-title {
+  display: grid;
+  gap: var(--sp-1);
+}
+.meet-alone {
+  text-align: center;
+  margin: 0;
+}
+.meet-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-content: center;
+  min-height: 0;
+}
+.meet-grid[data-count='1'] {
+  grid-template-columns: minmax(0, 720px);
+  justify-content: center;
+}
+.meet-grid[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.meet-grid[data-count='3'],
+.meet-grid[data-count='4'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.meet-grid[data-count='5'],
+.meet-grid[data-count='6'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .meet-grid[data-count] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}
+.meet-tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #111;
+  color: #fff;
+}
+.meet-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.meet-tile[data-screen] video {
+  object-fit: contain;
+  background: #000;
+}
+.meet-mirror {
+  transform: scaleX(-1);
+}
+.meet-avatar {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #1c1c1c;
+}
+.meet-status {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  padding: var(--sp-2) var(--sp-4);
+  text-align: center;
+  font-size: var(--font-sm);
+  background: rgb(0 0 0 / 55%);
+}
+.meet-name {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: var(--sp-3);
+  max-width: calc(100% - 2 * var(--sp-3));
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: 999px;
+  font-size: var(--font-sm);
+  background: rgb(0 0 0 / 60%);
+}
+.meet-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meet-tile[data-muted] .meet-name svg:first-child {
+  color: #ff8a80;
+}
+
+/* the bar */
+.meet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  position: sticky;
+  bottom: 0;
+}
+.meet-ctl {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background 0.15s var(--ease),
+    transform 0.15s var(--ease);
+}
+.meet-ctl:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.meet-ctl:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.meet-ctl:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.meet-ctl:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.meet-ctl[data-off] {
+  background: var(--bad-bg);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.meet-ctl[data-active] {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+.meet-ctl[data-danger] {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--on-bad);
+}
+
+/* the bar that follows the person to the other sections of the console */
+.meet-dock {
+  position: fixed;
+  right: var(--sp-5);
+  bottom: var(--sp-5);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.meet-dock-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.meet-dock .meet-ctl {
+  width: 34px;
+  height: 34px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meet-ctl {
+    transition: none;
+  }
+}

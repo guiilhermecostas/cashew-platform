@@ -45,17 +45,24 @@ export const serializeCsp = (d: Record<string, string[]>) =>
     .join('; ');
 
 /**
- * Everything is denied, except that the face-verification page (`/face`, ADR-0031) may use the camera of its own origin. The microphone is never allowed:
- * the page asks for video only. The `/face` match is exact on the path (or `/face/…`), never a prefix of another word.
+ * Everything is denied, except:
+ *  - the face-verification page (`/face`, ADR-0031) may use the camera of its own origin (never the microphone);
+ *  - the staff console (`/admin`, ADR-0038) may use the camera, the microphone and the screen of its own origin, for Meet. The policy belongs to the DOCUMENT:
+ *    the console is one page that changes its address without reloading, so it has to be allowed on every `/admin/…` address, not only on `/admin/meet`.
+ *    A page still has to ask the person (the browser's own prompt) every time, and nothing is allowed for an embedded frame.
+ * Each match is exact on the path (or `/x/…`), never a prefix of another word.
  */
 const FACE_PAGE = /^\/face(\/|$)/;
+const ADMIN_PAGE = /^\/admin(\/|$)/;
 /**
  * The hosted checkout (`/pay/…`) may use the Payment Request API (Apple Pay, Google Pay): the card form is Stripe's iframe, which needs `payment` for its own
  * origin as well as ours. Nothing else on the site may.
  */
 const CHECKOUT_PAGE = /^\/pay(\/|$)/;
-export const permissionsPolicy = (path: string): string =>
-  `camera=${FACE_PAGE.test(path) ? '(self)' : '()'}, microphone=(), geolocation=(), payment=${CHECKOUT_PAGE.test(path) ? '(self "https://js.stripe.com")' : '()'}, usb=()`;
+export const permissionsPolicy = (path: string): string => {
+  const admin = ADMIN_PAGE.test(path) ? '(self)' : '()';
+  return `camera=${FACE_PAGE.test(path) || ADMIN_PAGE.test(path) ? '(self)' : '()'}, microphone=${admin}, display-capture=${admin}, geolocation=(), payment=${CHECKOUT_PAGE.test(path) ? '(self "https://js.stripe.com")' : '()'}, usb=()`;
+};
 
 const NO_STORE_PATHS = new Set(['/healthz', '/readyz']);
 

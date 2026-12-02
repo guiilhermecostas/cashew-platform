@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
-import { EmptyState, LinkButton } from '../../components/ui';
+import { EmptyState, LinkButton, PageSpinner } from '../../components/ui';
+import { lazy, Suspense } from 'react';
 import { AdminTexts } from '../../i18n';
 import { AcquirerPage } from './AcquirerPage';
 import { AdminLayout } from './AdminLayout';
@@ -28,6 +29,9 @@ import { VerificationsPage } from './VerificationsPage';
 import { WithdrawalsPage } from './WithdrawalsPage';
 import { AdminIndexRedirect, ADMIN_HOME, RequirePermission, RequireStaff, StaffGuestOnly, StartPage } from './guards';
 import { AcceptInvitePage } from './AcceptInvitePage';
+
+// Meet (ADR-0038) is its own chunk: its code is fetched when somebody opens it, not with the rest of the console.
+const MeetPage = lazy(() => import('./meet/MeetPage').then((m) => ({ default: m.MeetPage })));
 import { useNoIndex } from './hooks';
 import { StaffSessionProvider } from './session';
 import './admin.css';
@@ -74,6 +78,14 @@ export default function AdminApp() {
           <Route element={<RequireStaff />}>
             <Route element={<AdminLayout />}>
               <Route path="overview" element={<StartPage overview={<OverviewPage />} />} />
+              <Route
+                path="meet"
+                element={
+                  <Suspense fallback={<PageSpinner />}>
+                    <MeetPage />
+                  </Suspense>
+                }
+              />
               <Route element={<RequirePermission permission="merchants:read" />}>
                 <Route path="merchants" element={<MerchantsPage />} />
                 <Route path="merchants/:accountId" element={<MerchantDetailPage />} />

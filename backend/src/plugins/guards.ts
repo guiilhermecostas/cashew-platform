@@ -24,6 +24,8 @@ declare module 'fastify' {
     realm?: 'staff';
     /** Staff routes that stay usable while the staff member still has to replace a temporary password. */
     mustChangeOk?: boolean;
+    /** Staff routes that count their own calls (a call's signalling is many small requests): the general per-member write ceiling leaves them alone. */
+    staffRate?: 'own';
   }
 }
 

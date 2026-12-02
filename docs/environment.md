@@ -73,6 +73,14 @@ with a hint (no secrets) and **`/readyz` answers 503 until it works**, so a depl
 trouble only shows as `"mail":"degraded"` (still 200): a provider outage must not make the platform restart the service. The queue lives in memory: a crash loses messages
 that were not delivered yet (the user can ask for a new code).
 
+### Meet (video meetings in the staff console, [ADR-0038](adr/0038-meet-staff-video-meetings.md))
+
+| Name               | Required in production?   | What it does                                                                                                                                                                                                      | Example                                        |
+| ------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `MEET_STUN_URLS`   | no (default Cloudflare's) | Comma-separated `stun:` / `stuns:` addresses browsers use to learn their own public address. Carries no media. Anything else is refused at boot.                                                                  | `stun:stun.cloudflare.com:3478`                |
+| `MEET_TURN_URLS`   | no                        | Comma-separated `turn:` / `turns:` addresses of YOUR relay (coturn with `use-auth-secret`). Without a relay, people behind strict firewalls or some mobile networks cannot join a call. Needs `MEET_TURN_SECRET`. | `turns:turn.your-domain.com:443?transport=tcp` |
+| `MEET_TURN_SECRET` | no                        | At least 16 characters: the relay's shared secret. The server derives per-call credentials from it (valid for at most 8 h); the secret itself is never sent to a browser.                                         | (a long random value)                          |
+
 ### Face verification (Brazil)
 
 | Name                 | Required in production?     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Typical value           |

@@ -11,6 +11,8 @@ import { useTheme } from '../../lib/theme';
 import { ROLE_LABEL } from './labels';
 import { useAuthedStaff } from './session';
 import { LOGO_SRC } from '../../assets/brand';
+import { MeetDock } from './meet/MeetDock';
+import { MeetingProvider } from './meet/MeetingProvider';
 
 interface NavItem {
   to: string;
@@ -20,7 +22,14 @@ interface NavItem {
   permission?: StaffPermission;
 }
 const NAV: Array<{ label: string; items: NavItem[] }> = [
-  { label: msg('Main menu'), items: [{ to: '/admin/overview', label: msg('Overview'), icon: 'home', permission: 'merchants:read' }] },
+  {
+    label: msg('Main menu'),
+    items: [
+      { to: '/admin/overview', label: msg('Overview'), icon: 'home', permission: 'merchants:read' },
+      // Open to every member (no permission of its own): video meetings between the people of the console (ADR-0038).
+      { to: '/admin/meet', label: msg('Meet'), icon: 'video' },
+    ],
+  },
   {
     label: msg('Operations'),
     items: [
@@ -72,6 +81,7 @@ const TITLES: Array<[string, string]> = [
   ['/admin/marketing', msg('Marketing')],
   ['/admin/audit', msg('Audit log')],
   ['/admin/team', msg('Team')],
+  ['/admin/meet', msg('Meet')],
 ];
 const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? msg('Staff console');
 
@@ -207,52 +217,55 @@ export function AdminLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
-      <SkipLink />
-      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
-        <div className="side-top">
-          <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
-            <img src={LOGO_SRC} width={32} height={32} alt="" />
-            <span className="side-brand-text">
-              <span className="side-brand-name">
-                Cash<i>.</i>ew
+    <MeetingProvider>
+      <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
+        <SkipLink />
+        <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
+          <div className="side-top">
+            <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
+              <img src={LOGO_SRC} width={32} height={32} alt="" />
+              <span className="side-brand-text">
+                <span className="side-brand-name">
+                  Cash<i>.</i>ew
+                </span>
+                <span className="side-brand-sub">{t('Staff console')}</span>
               </span>
-              <span className="side-brand-sub">{t('Staff console')}</span>
-            </span>
-          </Link>
-        </div>
-        <SideNav onNavigate={() => setOpen(false)} />
-        <div className="side-foot">
-          <StaffMenu variant="card" />
-        </div>
-      </aside>
-      {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
-      <div className="panel">
-        <header className="panel-head">
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
-            aria-expanded={expanded}
-            aria-controls="sidebar"
-            onClick={toggle}
-          >
-            <Icon name="sidebar" />
-          </button>
-          <span className="vr" aria-hidden="true" />
-          <span className="panel-title">{t(pageTitle(location.pathname))}</span>
-          <div className="head-actions">
-            <Badge tone="brand">{t('Staff console')}</Badge>
-            <Badge>{t(ROLE_LABEL[staff.role])}</Badge>
-            <StaffMenu variant="avatar" />
+            </Link>
           </div>
-        </header>
-        <main id="main" className="content" tabIndex={-1}>
-          <div className="content-inner">
-            <Outlet />
+          <SideNav onNavigate={() => setOpen(false)} />
+          <div className="side-foot">
+            <StaffMenu variant="card" />
           </div>
-        </main>
+        </aside>
+        {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
+        <div className="panel">
+          <header className="panel-head">
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+              aria-expanded={expanded}
+              aria-controls="sidebar"
+              onClick={toggle}
+            >
+              <Icon name="sidebar" />
+            </button>
+            <span className="vr" aria-hidden="true" />
+            <span className="panel-title">{t(pageTitle(location.pathname))}</span>
+            <div className="head-actions">
+              <Badge tone="brand">{t('Staff console')}</Badge>
+              <Badge>{t(ROLE_LABEL[staff.role])}</Badge>
+              <StaffMenu variant="avatar" />
+            </div>
+          </header>
+          <main id="main" className="content" tabIndex={-1}>
+            <div className="content-inner">
+              <Outlet />
+            </div>
+          </main>
+          <MeetDock />
+        </div>
       </div>
-    </div>
+    </MeetingProvider>
   );
 }

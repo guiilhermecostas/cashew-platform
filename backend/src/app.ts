@@ -40,6 +40,7 @@ import { accountRoutes } from './modules/account/routes.js';
 import { kycRoutes } from './modules/kyc/routes.js';
 import { faceRoutes } from './modules/face-verification/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
+import { MeetHub } from './modules/meet/hub.js';
 import { StaffSessionService } from './modules/admin/session.js';
 import { payoutAccountRoutes } from './modules/payout-accounts/routes.js';
 import { paymentRoutes } from './modules/payments/routes.js';
@@ -144,6 +145,10 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   app.decorate('webhooks', webhooks);
   const campaigns = new CampaignWorker(ctx);
   app.decorate('campaigns', campaigns);
+  // The open meetings of the staff console (ADR-0038). In memory by design; every stream is ended first when the server stops, or closing would wait for them.
+  const meet = new MeetHub();
+  app.decorate('meet', meet);
+  app.addHook('preClose', async () => meet.closeAll());
   app.decorateRequest('auth', null);
   app.decorateRequest('staff', null);
   app.decorateRequest('apiKey', null);

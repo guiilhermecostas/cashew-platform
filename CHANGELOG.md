@@ -4,6 +4,23 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Fix: a success and a failure at the same moment could end in a 500
+
+- Found by a test that failed now and then in CI and locally: when a sign-in succeeded (clearing the failure counter) at the very instant another attempt of the same person failed, the counter row could vanish between "create it if missing" and "read it for update", and the second request answered `500` instead of `401`. The row is now created-or-locked in ONE statement (`ON CONFLICT DO UPDATE … RETURNING`) in `LoginGuard.fail`, `claim` and `throttle`. A race test (150 rounds on two connections) fails without the fix and passes with it.
+
+### Face validation: an oval over the camera, and the e-mail says "Fazer validação facial"
+
+- The capture page shows an **oval over the camera** (like a bank's identity check) instead of written steps under the picture: dashed while the face is not found, amber while it must move, green when it fits (the start button waits for green); during the check a ring fills as each movement is made, five dots count them, arrows pulse on the side to turn to, and one short line sits on the picture (also read out to screen readers). The picture is always 3:4 and the check now judges what is inside the oval (`check/geometry.ts`: a wide laptop camera and a tall phone camera behave the same). The button reads "Start face validation" / "Fazer validação facial".
+- The **e-mail** (first request and re-verification) now says "faça a validação facial" with a **"Fazer validação facial"** button and lists the five movements; no more "gravar um vídeo". ADR-0037 addendum, `docs/face-verification.md`.
+- Tests: oval and geometry (14 new), page (45, Portuguese included), e-mail wording (1 new). **Not tried on real faces: tune the oval and the `FIT`/`FRAMING` margins on the phones your customers use.**
+
+### Meet: video meetings inside the staff console (ADR-0038)
+
+- New **Meet** section for every member of the console: start a meeting (optionally shown to the whole team) or join with a code or link; lobby with a preview, microphone, camera and **screen sharing**, up to **6 people**, the call keeps going while you use other sections (a small bar leads back), leave or (whoever started it) end it for everybody. Links keep the code after `#`, so it is in no log; opening one while signed out signs you in and comes back to it.
+- Audio and video go **straight between the browsers** (WebRTC, encrypted); the server only introduces people (in memory, over server-sent events + POSTs, no new dependency). The staff session is re-checked every 20 s for the whole call; a revoked, idle or disabled member is removed.
+- `Permissions-Policy` now allows camera, microphone and screen capture on `/admin/*` (still denied everywhere else; `display-capture` is now explicitly denied elsewhere). New settings `MEET_STUN_URLS`, `MEET_TURN_URLS`, `MEET_TURN_SECRET` (optional relay for strict networks). Audit `admin.meet.created|joined|ended`.
+- Tests: ~140 new (hub, HTTP, stream, limits, settings, controller, signalling, connections, devices, page) and a three-window real-browser check on the production build.
+
 ### Face recording: five movements, judged while it is made (ADR-0037)
 
 - The capture page now **checks the movements on the device**: one side, the **other** side, up, down, smile, after a neutral pose. A face-landmark model (MediaPipe, WebAssembly) reads the camera; the recording is sent **only when all five were seen**. A movement not seen in 10 s, or a face that cannot be read, discards the recording (nothing is sent) and the person tries again with the camera on. The page guides the framing ("move closer", "center your face"), ticks the movements off and names the one that was missed.

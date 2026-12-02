@@ -118,6 +118,19 @@ export class StaffSessionService {
     return { staff, session: s };
   }
 
+  /**
+   * Whether a session is still valid, WITHOUT counting as activity (`resolve` does): the meetings use it to take somebody out of a call whose session ended,
+   * was revoked, went idle, or whose member was disabled, while an open stream alone never keeps a session alive.
+   */
+  async isLive(id: string): Promise<boolean> {
+    const s = await this.db.one<StaffSessionRow>('SELECT * FROM staff_sessions WHERE id = ?', id);
+    if (!s || s.revoked_at) return false;
+    const now = Date.now();
+    if (!(Date.parse(s.expires_at) > now) || !(now - Date.parse(s.last_seen_at) <= STAFF_IDLE_MS)) return false;
+    const staff = await this.db.one<{ disabled_at: string | null }>('SELECT disabled_at FROM staff_users WHERE id = ?', s.staff_id);
+    return !!staff && !staff.disabled_at;
+  }
+
   async revoke(id: string) {
     await this.db.run('UPDATE staff_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', new Date().toISOString(), id);
   }

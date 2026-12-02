@@ -19,7 +19,7 @@ describe('Permissions-Policy and the payment request API (Apple Pay, Google Pay)
 
   it('keeps everything else denied on the checkout (camera, microphone, location, usb)', () => {
     expect(permissionsPolicy('/pay/pay_1')).toBe(
-      'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com"), usb=()',
+      'camera=(), microphone=(), display-capture=(), geolocation=(), payment=(self "https://js.stripe.com"), usb=()',
     );
   });
 });

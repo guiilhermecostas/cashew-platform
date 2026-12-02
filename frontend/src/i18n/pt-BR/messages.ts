@@ -607,5 +607,13 @@ const catalogue: Catalogue = {
   'The recording does not show all the movements. Record it again and follow each instruction.':
     'A gravação não mostra todos os movimentos. Grave de novo e siga cada instrução.',
   'A movement was not completed': 'Um movimento não foi concluído',
+  // Meet (ADR-0038)
+  'This meeting does not exist or has ended.': 'Esta reunião não existe ou já terminou.',
+  'Too many meetings are open right now. Try again in a few minutes.': 'Há reuniões demais abertas agora. Tente de novo em alguns minutos.',
+  'You already have the most meetings open at once. End one first.':
+    'Você já tem o máximo de reuniões abertas ao mesmo tempo. Encerre uma antes.',
+  'This meeting is full.': 'Esta reunião está lotada.',
+  'Only the person who started this meeting can end it.': 'Só quem iniciou esta reunião pode encerrá-la.',
+  'This is not a meeting code': 'Isto não é um código de reunião',
 };
 export default catalogue;

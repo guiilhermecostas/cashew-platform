@@ -4,6 +4,7 @@ import { Keyring } from '../lib/keyring.js';
 import { PepperRing } from '../lib/peppers.js';
 import { parseIpAllowList } from '../lib/ip-allowlist.js';
 import { parseMailbox } from '../lib/mailbox.js';
+import { DEFAULT_STUN, parseIceUrls, type MeetIceConfig } from '../lib/ice-servers.js';
 
 const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -146,6 +147,13 @@ const EnvSchema = z.object({
   STRICT_ADMIN_NETWORK: bool.default('false'),
   /** The owner's explicit decision to serve the staff console from any address (silences the warning and satisfies STRICT_ADMIN_NETWORK). */
   ADMIN_ALLOW_ANY_IP: bool.default('false'),
+  /**
+   * Meet (ADR-0038): how the browsers of a meeting find each other. `MEET_STUN_URLS`: comma-separated `stun:host:port` addresses (default: Cloudflare's
+   * public STUN server). `MEET_TURN_URLS` + `MEET_TURN_SECRET`: OPTIONAL relay (coturn with `use-auth-secret`), for people behind strict firewalls: set both or neither.
+   */
+  MEET_STUN_URLS: emptyToUndefined(z.string().trim().max(1000).optional()),
+  MEET_TURN_URLS: emptyToUndefined(z.string().trim().max(1000).optional()),
+  MEET_TURN_SECRET: emptyToUndefined(z.string().max(512).optional()),
   /** Adds `preload` (and a 2-year max-age) to Strict-Transport-Security. Only for a domain that is ready for the browsers' HSTS preload list. */
   HSTS_PRELOAD: bool.default('false'),
   /** Contact published in /.well-known/security.txt (RFC 9116): an e-mail address or an https URL. Defaults to the support address. */
@@ -211,6 +219,8 @@ export type Env = Omit<z.infer<typeof EnvSchema>, 'TRUST_PROXY' | 'PASSWORD_PEPP
   faceVerification: boolean;
   /** The request header that carries the visitor's country (lower-case), or null when no header is trusted (GEO_COUNTRY_HEADER=off). */
   geoCountryHeader: string | null;
+  /** Meet's connection servers (MEET_STUN_URLS, MEET_TURN_URLS, MEET_TURN_SECRET): validated. */
+  meet: MeetIceConfig;
   stripe: { test: StripeModeConfig; live: StripeModeConfig };
 };
 
@@ -336,6 +346,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (typeof keyring === 'string') problems.push(`ENCRYPTION_KEY / ENCRYPTION_KEYRING: ${keyring}`);
   const peppers = PepperRing.parse({ peppers: e.PASSWORD_PEPPERS, active: e.PASSWORD_PEPPER_ACTIVE, legacy: e.PASSWORD_PEPPER });
   if (typeof peppers === 'string') problems.push(`PASSWORD_PEPPER / PASSWORD_PEPPERS: ${peppers}`);
+  const stunUrls = e.MEET_STUN_URLS === undefined ? [...DEFAULT_STUN] : parseIceUrls(e.MEET_STUN_URLS, 'stun');
+  if ('problem' in stunUrls) problems.push(`MEET_STUN_URLS: ${stunUrls.problem}`);
+  const turnUrls = parseIceUrls(e.MEET_TURN_URLS, 'turn');
+  if ('problem' in turnUrls) problems.push(`MEET_TURN_URLS: ${turnUrls.problem}`);
+  if (!!e.MEET_TURN_URLS !== !!e.MEET_TURN_SECRET) problems.push('MEET_TURN_URLS and MEET_TURN_SECRET: set both or neither');
+  if (e.MEET_TURN_SECRET && e.MEET_TURN_SECRET.length < 16) problems.push('MEET_TURN_SECRET: must be at least 16 characters');
+  if (e.MEET_TURN_SECRET && isProd && looksLikePlaceholder(e.MEET_TURN_SECRET)) problems.push('MEET_TURN_SECRET: looks like a placeholder');
   if (problems.length) return fail(problems);
 
   const { TRUST_PROXY: _tp, ...rest } = e;
@@ -365,6 +382,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     faceVerification: (e.FACE_VERIFICATION ?? (e.NODE_ENV === 'test' ? 'off' : 'on')) === 'on',
     geoCountryHeader:
       (e.GEO_COUNTRY_HEADER ?? 'cf-ipcountry').toLowerCase() === 'off' ? null : (e.GEO_COUNTRY_HEADER ?? 'cf-ipcountry').toLowerCase(),
+    meet: {
+      stun: stunUrls as string[],
+      turn: e.MEET_TURN_URLS && e.MEET_TURN_SECRET ? { urls: turnUrls as string[], secret: e.MEET_TURN_SECRET } : null,
+    },
     stripe: {
       test: {
         secretKey: e.STRIPE_TEST_SECRET_KEY,

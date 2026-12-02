@@ -17,7 +17,8 @@ const Full = () => (
 
 /** Only an in-console path is ever followed after sign-in (no open redirect). */
 export const safeAdminNext = (next: string | null): string =>
-  next && /^\/admin\/(?!login|password)[A-Za-z0-9/_-]*$/.test(next) ? next : ADMIN_HOME;
+  // The only `#` that is followed is a meeting code (letters, digits and dashes): Meet's links keep the code there (ADR-0038).
+  next && /^\/admin\/(?!login|password)[A-Za-z0-9/_-]*(#[a-z0-9-]{0,40})?$/.test(next) ? next : ADMIN_HOME;
 
 /** Signed-out visitors go to the staff sign-in; a temporary password must be replaced before anything else. */
 export function RequireStaff({ children }: { children?: ReactNode }) {
@@ -25,7 +26,7 @@ export function RequireStaff({ children }: { children?: ReactNode }) {
   const location = useLocation();
   if (status === 'loading') return <Full />;
   if (status === 'anonymous') {
-    const next = location.pathname;
+    const next = location.pathname + (location.pathname === '/admin/meet' ? location.hash : '');
     const target = next === '/admin' || next === ADMIN_HOME ? ADMIN_LOGIN : `${ADMIN_LOGIN}?next=${encodeURIComponent(next)}`;
     return <Navigate to={target} replace />;
   }
