@@ -56,21 +56,28 @@ export class LoginGuard {
     }
   }
   /**
+   * The counter row of `key`, created if missing and LOCKED for the rest of the transaction, in ONE statement. It used to be two (insert if missing, then
+   * `SELECT ... FOR UPDATE`): a success that cleared the counter (`reset`) between them left the second one empty-handed and the request ended in a 500.
+   * `ON CONFLICT DO UPDATE` always hands the row back (it is created, or the existing one is locked), whatever happens around it. Call inside `db.tx`.
+   */
+  private async lockRow<T>(key: string, now: number, subject: string | null = null): Promise<T> {
+    return (await this.db.one<T>(
+      `INSERT INTO login_attempts (key, failures, window_start, lock_level, subject) VALUES (?,0,?,0,?)
+       ON CONFLICT (key) DO UPDATE SET key = login_attempts.key
+       RETURNING failures, window_start, lock_level, locked_until`,
+      key,
+      new Date(now).toISOString(),
+      subject,
+    ))!;
+  }
+  /**
    * Counts a failure. The counter row is created if missing (ON CONFLICT DO NOTHING, so two first failures cannot collide) and then LOCKED
    * (FOR UPDATE) for the read-modify-write: parallel guesses are counted one after the other, none is lost.
    */
   async fail(key: string) {
     await this.db.tx(async () => {
       const now = Date.now();
-      await this.db.run(
-        'INSERT INTO login_attempts (key, failures, window_start, lock_level) VALUES (?,0,?,0) ON CONFLICT (key) DO NOTHING',
-        key,
-        new Date(now).toISOString(),
-      );
-      const r = (await this.db.one<{ failures: number; window_start: string; lock_level: number; locked_until: string | null }>(
-        'SELECT failures, window_start, lock_level, locked_until FROM login_attempts WHERE key = ? FOR UPDATE',
-        key,
-      ))!;
+      const r = await this.lockRow<{ failures: number; window_start: string; lock_level: number; locked_until: string | null }>(key, now);
       let failures = now - Date.parse(r.window_start) > WINDOW_MS ? 1 : r.failures + 1;
       const windowStart = failures === 1 ? new Date(now).toISOString() : r.window_start;
       // A failure that was already in flight when the lock was set must not lift it: keep the current lock unless this failure sets a new one.
@@ -108,16 +115,7 @@ export class LoginGuard {
     const windowMs = o.windowMs ?? WINDOW_MS;
     return this.db.tx(async () => {
       const now = Date.now();
-      await this.db.run(
-        'INSERT INTO login_attempts (key, failures, window_start, lock_level, subject) VALUES (?,0,?,0,?) ON CONFLICT (key) DO NOTHING',
-        key,
-        new Date(now).toISOString(),
-        o.subject ?? null,
-      );
-      const r = (await this.db.one<LoginAttemptRow>(
-        'SELECT failures, window_start, lock_level, locked_until FROM login_attempts WHERE key = ? FOR UPDATE',
-        key,
-      ))!;
+      const r = await this.lockRow<LoginAttemptRow>(key, now, o.subject ?? null);
       // An unreadable date fails CLOSED: it counts as "still locked" (a NaN comparison would be false and let the guess through).
       const lockedUntil = r.locked_until === null ? null : Date.parse(r.locked_until);
       if (r.locked_until !== null && (lockedUntil === null || Number.isNaN(lockedUntil) || lockedUntil > now)) {
@@ -195,15 +193,7 @@ export class LoginGuard {
     const key = lockoutKey(`${scope}:${id.toLowerCase()}`);
     return this.db.tx(async () => {
       const now = Date.now();
-      await this.db.run(
-        'INSERT INTO login_attempts (key, failures, window_start, lock_level) VALUES (?,0,?,0) ON CONFLICT (key) DO NOTHING',
-        key,
-        new Date(now).toISOString(),
-      );
-      const r = (await this.db.one<{ failures: number; window_start: string }>(
-        'SELECT failures, window_start FROM login_attempts WHERE key = ? FOR UPDATE',
-        key,
-      ))!;
+      const r = await this.lockRow<{ failures: number; window_start: string }>(key, now);
       if (now - Date.parse(r.window_start) > windowMs) {
         await this.db.run(
           'UPDATE login_attempts SET failures = 1, window_start = ?, lock_level = 0 WHERE key = ?',

@@ -1,5 +1,6 @@
 import { authenticator } from 'otplib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LoginGuard } from '../src/modules/auth/service.js';
 import {
   ApiClient,
   Client,
@@ -159,6 +160,25 @@ describe('authentication', () => {
     ]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 401]);
     void authenticator;
+  });
+
+  it('a failure counted at the very moment a success clears the counter never crashes (the row can vanish between creating it and reading it)', async () => {
+    const guards = [new LoginGuard(a.db), new LoginGuard(b.db)];
+    const outcomes: Array<PromiseSettledResult<unknown>> = [];
+    for (let i = 0; i < 150; i++) {
+      const key = `race-${Date.now()}-${i}`;
+      await guards[0]!.fail(key); // the counter exists, as it does for a person who has already tried
+      outcomes.push(
+        ...(await Promise.allSettled([
+          guards[0]!.fail(key),
+          guards[1]!.reset(key),
+          guards[1]!.claim(key),
+          guards[0]!.reset(key),
+          guards[1]!.throttle('race', key, 5, 60_000),
+        ])),
+      );
+    }
+    expect(outcomes.filter((o) => o.status === 'rejected').map((o) => String((o as PromiseRejectedResult).reason))).toEqual([]);
   });
 
   it('parallel wrong sign-up codes can never exceed the 5 attempts: the registration dies and the right code no longer works', async () => {
