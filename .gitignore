@@ -34,3 +34,7 @@ test-results/
 playwright-report/
 .playwright/
 *.tgz
+
+# The face check's runtime is copied from node_modules at build time (frontend/scripts/copy-face-assets.mjs); only the model file is committed
+frontend/public/face-assets/vision_bundle.mjs
+frontend/public/face-assets/wasm/

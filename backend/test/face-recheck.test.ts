@@ -16,6 +16,7 @@ import {
   type TestCtx,
 } from './helpers.js';
 import { staffClient, makeStaff, staffLogin } from './admin-helpers.js';
+import { FACE_META as META } from './support/face-meta.js';
 
 /**
  * Face verification of an account that is ALREADY approved (ADR-0036): staff ask for a new recording, money cannot leave until it is made (or staff cancel),
@@ -34,15 +35,6 @@ afterAll(async () => {
 
 const BR_DETAILS = { ...KYC_DETAILS, taxId: '529.982.247-25', city: 'São Paulo', postalCode: '01310-100' } as const;
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('PLAIN-VIDEO-MARKER'), randomBytes(4000)]);
-const META = {
-  consent: true,
-  durationMs: 12_000,
-  steps: [
-    { step: 'left', startMs: 0, endMs: 4000 },
-    { step: 'right', startMs: 4000, endMs: 8000 },
-    { step: 'smile', startMs: 8000, endMs: 12_000 },
-  ],
-};
 const FIRST_SUBJECT = 'Confirme sua identidade no Cash.ew';
 const RECHECK_SUBJECT = 'Confirme sua identidade para liberar os saques';
 
@@ -386,6 +378,27 @@ describe('ending it', () => {
     expect((await record(fresh)).statusCode).toBe(404); // the previous link was replaced
     expect((await record(await lastToken(m.email, RECHECK_SUBJECT))).statusCode).toBe(200);
     expect((await holdOf(m.accountId))!.face_hold_at).toBeNull();
+  });
+
+  it('a second request after the first one was completed starts a new one: the earlier recording stays as history', async () => {
+    const m = await approvedMerchant();
+    const { c } = await staffClient(t, 'admin');
+    expect((await recheck(c, m.accountId)).status).toBe(200);
+    expect((await record(await lastToken(m.email, RECHECK_SUBJECT))).statusCode).toBe(200);
+    expect((await holdOf(m.accountId))!.face_hold_at).toBeNull();
+    await cooldownPassed(m.accountId);
+    expect((await recheck(c, m.accountId)).status).toBe(200); // the account is asked again, months later or minutes later
+    expect((await holdOf(m.accountId))!.face_hold_at).not.toBeNull();
+    expect((await record(await lastToken(m.email, RECHECK_SUBJECT))).statusCode).toBe(200);
+    const rows = await t.db.all<{ purpose: string; status: string }>(
+      'SELECT purpose, status FROM face_verifications WHERE account_id = ? ORDER BY created_at',
+      m.accountId,
+    );
+    expect(rows).toEqual([
+      { purpose: 'kyc', status: 'recorded' },
+      { purpose: 'recheck', status: 'superseded' },
+      { purpose: 'recheck', status: 'recorded' },
+    ]);
   });
 
   it('staff can cancel: the hold is lifted, the live link stops working, it is audited once and cancelling again changes nothing', async () => {

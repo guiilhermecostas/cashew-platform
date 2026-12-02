@@ -20,13 +20,9 @@ const catalogue: Catalogue = {
   'Try again': 'Tentar novamente',
 
   'Record a short video to confirm your identity': 'Grave um vídeo curto para confirmar sua identidade',
-  'We need to see that you are the person who sent the application. It takes about {seconds} seconds.':
-    'Precisamos ver que você é a pessoa que enviou o cadastro. Leva cerca de {seconds} segundos.',
   'Before you start': 'Antes de começar',
   'The camera turns on and records a video of your face. The microphone is not used: there is no sound.':
     'A câmera é ligada e grava um vídeo do seu rosto. O microfone não é usado: o vídeo não tem som.',
-  'You look to your left, then to your right, then smile. Each movement lasts {seconds} seconds.':
-    'Você olha para a sua esquerda, depois para a sua direita e então sorri. Cada movimento dura {seconds} segundos.',
   'A person on our team watches the video to compare your face with your documents. Nobody else sees it.':
     'Uma pessoa da nossa equipe assiste ao vídeo para comparar o seu rosto com os seus documentos. Ninguém mais o vê.',
   'The video is stored encrypted and handled as described in our <link>Privacy Policy</link>.':
@@ -66,9 +62,6 @@ const catalogue: Catalogue = {
 
   'Recording in progress': 'Gravação em andamento',
   Recording: 'Gravando',
-  'Look straight at the camera': 'Olhe direto para a câmera',
-  'Look to your left': 'Olhe para a sua esquerda',
-  'Look to your right': 'Olhe para a sua direita',
   'Smile at the camera': 'Sorria para a câmera',
   'Movement {current} of {total}': 'Movimento {current} de {total}',
   'The first movement is next.': 'O primeiro movimento vem a seguir.',
@@ -105,8 +98,6 @@ const catalogue: Catalogue = {
   'We sent an e-mail to <b>{email}</b> with a link to record a short video. Open it, on your phone for the best result.':
     'Enviamos um e-mail para <b>{email}</b> com um link para gravar um vídeo curto. Abra-o, de preferência no celular.',
   'The link was opened. Finish the recording on the page that opened.': 'O link foi aberto. Termine a gravação na página que foi aberta.',
-  'The video takes about {seconds} seconds, with no sound. You will be asked to:':
-    'O vídeo leva cerca de {seconds} segundos, sem som. Você vai precisar:',
   'Your application is already in review, but our team can only approve it after the video is recorded.':
     'Seu cadastro já está em análise, mas nossa equipe só poderá aprová-lo depois que o vídeo for gravado.',
   'Could not send the e-mail. Please try again.': 'Não foi possível enviar o e-mail. Tente novamente.',
@@ -141,5 +132,48 @@ const catalogue: Catalogue = {
   'Open the link in it to continue.': 'Abra o link dele para continuar.',
   'Withdrawals are paused until you finish the face verification we e-mailed you.':
     'Os saques estão pausados até você concluir a verificação facial que enviamos por e-mail.',
+  'The movement check could not start': 'A verificação dos movimentos não pôde começar',
+  'This device or connection could not load the check that confirms your movements. Try again, or open the link in the current version of Chrome, Safari or Edge on a phone or computer.':
+    'Este aparelho ou esta conexão não conseguiu carregar a verificação que confirma seus movimentos. Tente de novo ou abra o link na versão atual do Chrome, Safari ou Edge, em um celular ou computador.',
+  'We need to see that you are the person who owns this account. It takes about a minute.':
+    'Precisamos ver que você é a pessoa dona desta conta. Leva cerca de um minuto.',
+  'You look to one side, then to the other side, then up, then down, and then you smile. Each movement is checked on your device while you make it.':
+    'Você olha para um lado, depois para o outro, depois para cima, depois para baixo e então sorri. Cada movimento é verificado no seu aparelho enquanto você o faz.',
+  'If a movement is missed, nothing is sent and you start again. The check is done by the page on your device: the picture is not sent anywhere to be analysed.':
+    'Se um movimento não for percebido, nada é enviado e você recomeça. A verificação é feita pela página, no seu aparelho: a imagem não é enviada a nenhum lugar para ser analisada.',
+  'Getting the check ready': 'Preparando a verificação',
+  'The camera is on. We are loading the check that confirms your movements. This can take a moment on a slow connection.':
+    'A câmera está ligada. Estamos carregando a verificação que confirma seus movimentos. Isso pode levar um instante em uma conexão lenta.',
+  'Looking for your face…': 'Procurando o seu rosto…',
+  'We can see you. Press the button when you are ready.': 'Estamos vendo você. Toque no botão quando estiver pronto.',
+  Movements: 'Movimentos',
+  '(done)': '(feito)',
+  'Look straight at the camera and hold still': 'Olhe direto para a câmera e fique parado',
+  'How far along this movement is': 'Quanto falta para concluir este movimento',
+  'We could not confirm your movements': 'Não conseguimos confirmar seus movimentos',
+  'We did not see you {movement}. Nothing was sent.': 'Não vimos você {movement}. Nada foi enviado.',
+  'We could not see your face clearly enough. Nothing was sent. Check the light and hold the device at eye level.':
+    'Não conseguimos ver seu rosto com clareza. Nada foi enviado. Confira a iluminação e segure o aparelho na altura dos olhos.',
+  'Make each movement slowly and clearly, and keep your whole face in the frame. Then try again.':
+    'Faça cada movimento devagar e com clareza, mantendo o rosto inteiro no quadro. Depois tente de novo.',
+  'Thank you. Your identity is confirmed and withdrawals work as usual again. You can close this page and go back to Cash.ew.':
+    'Obrigado. Sua identidade foi confirmada e os saques voltam a funcionar normalmente. Você pode fechar esta página e voltar à Cash.ew.',
+  'Turn your head slowly to one side': 'Vire a cabeça devagar para um lado',
+  'Now turn it to the other side': 'Agora vire para o outro lado',
+  'Look up': 'Olhe para cima',
+  'Now look down': 'Agora olhe para baixo',
+  'turn to one side': 'virar para um lado',
+  'turn to the other side': 'virar para o outro lado',
+  'look up': 'olhar para cima',
+  'look down': 'olhar para baixo',
+  smile: 'sorrir',
+  'We cannot see your face. Move into the frame and look at the camera.':
+    'Não conseguimos ver seu rosto. Entre no quadro e olhe para a câmera.',
+  'Move a little closer to the camera.': 'Aproxime-se um pouco da câmera.',
+  'Move a little farther from the camera.': 'Afaste-se um pouco da câmera.',
+  'Center your face in the frame.': 'Centralize o rosto no quadro.',
+  'Hold still and look straight at the camera.': 'Fique parado e olhe direto para a câmera.',
+  'The video takes about a minute, with no sound. You will be asked to:':
+    'O vídeo leva cerca de um minuto, sem som. Você será convidado a:',
 };
 export default catalogue;

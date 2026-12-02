@@ -30,6 +30,15 @@ export const checkoutDirectives = (isProd: boolean): Record<string, string[]> =>
   'connect-src': ["'self'", 'https://api.stripe.com', 'https://m.stripe.network'],
   'img-src': ["'self'", 'data:', 'https://*.stripe.com'],
 });
+/**
+ * The face-verification page (`/face`, ADR-0031, ADR-0037) runs a face-landmark model in the browser (WebAssembly, served from our own `/face-assets/`). Compiling
+ * WebAssembly needs `'wasm-unsafe-eval'` and NOTHING else is relaxed: scripts and the model still come from this origin only, `eval` stays forbidden, and no
+ * other page gets it. The video preview is a camera stream (no URL), so no `media-src` is needed.
+ */
+export const faceDirectives = (isProd: boolean): Record<string, string[]> => ({
+  ...strictDirectives(isProd),
+  'script-src': ["'self'", "'wasm-unsafe-eval'"],
+});
 export const serializeCsp = (d: Record<string, string[]>) =>
   Object.entries(d)
     .map(([k, v]) => (v.length ? `${k} ${v.join(' ')}` : k))
@@ -90,6 +99,9 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
       reply.header('cache-control', 'no-store');
       reply.header('pragma', 'no-cache');
     }
+    // The face-verification page (HTML only): the same policy plus WebAssembly, for the movement check's model. Its model files are plain static files.
+    if (FACE_PAGE.test(path) && String(reply.getHeader('content-type') ?? '').startsWith('text/html'))
+      reply.header('content-security-policy', serializeCsp(faceDirectives(env.isProd)));
     // Hosted checkout (HTML only): the only place that may load Stripe's scripts/frames. Every other response keeps the strict policy.
     if (/^\/pay(\/|$)/.test(path) && String(reply.getHeader('content-type') ?? '').startsWith('text/html'))
       reply.header('content-security-policy', serializeCsp(checkoutDirectives(env.isProd)));

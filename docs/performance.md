@@ -66,3 +66,8 @@ numbers that do not depend on load (bytes, requests, chunk sizes) are the reliab
 6. **Reserve space** for content that arrives later (skeleton heights equal to the final height) so nothing shifts.
 7. **Never trade security for speed:** no inline scripts, no third-party CDNs, no `unsafe-eval`, no sensitive data in long-lived caches. The CSP stays strict.
 8. Run `npm run build && npm run check:budget` before opening a pull request that adds a dependency or a page.
+
+## The face page's model
+
+The movement check ([ADR-0037](adr/0037-face-movement-check.md)) loads a face-landmark model (about 18 MB: the WebAssembly runtime and the model) on `/face` only. It is not part of any bundle: the loader is imported from `/face-assets/` at run time,
+and it starts while the person reads the notice, so it is usually ready by the time the camera is on. Nothing on the other pages is affected (entry chunk and initial JavaScript are unchanged; `npm run check:budget` stays green).

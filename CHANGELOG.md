@@ -4,6 +4,14 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Face recording: five movements, judged while it is made (ADR-0037)
+
+- The capture page now **checks the movements on the device**: one side, the **other** side, up, down, smile, after a neutral pose. A face-landmark model (MediaPipe, WebAssembly) reads the camera; the recording is sent **only when all five were seen**. A movement not seen in 10 s, or a face that cannot be read, discards the recording (nothing is sent) and the person tries again with the camera on. The page guides the framing ("move closer", "center your face"), ticks the movements off and names the one that was missed.
+- The server refuses a recording without the measured evidence (`FaceMeta` v2: five steps, each `gain` above its minimum, plausible timings); old recordings stay readable (`FaceMetaStoredSchema`) and staff still see their three buttons. `FaceSession` carries `purpose` and `stepTimeoutSeconds`; a completed re-verification says "withdrawals work as usual again" instead of "your application".
+- Model and runtime are served from our origin under `/face-assets/` (runtime copied from the pinned `@mediapipe/tasks-vision` at build; the 3.7 MB model committed with its SHA-256). The CSP of `/face` alone adds `'wasm-unsafe-eval'`. The model is fetched while the notice is read; the entry chunk is unchanged (41.6 KB).
+- Fixes found on the way: a second re-verification request after a completed one was refused with "already recorded" (ADR-0036).
+- Tests: movement check (44), metadata (4), pinned model (3), page with a scripted model (43 + Portuguese), evidence refused by the server, CSP of `/face` (3). **Thresholds were not tried on real faces: test on the phones your customers use** (`docs/face-verification.md`).
+
 ### Face verification of an approved account (ADR-0036)
 
 - Staff can ask an **approved** (Brazilian) merchant for a new face recording: **Face verification** card on the merchant page (`kyc:review` + authenticator code). From the request until the person records the video, **money cannot leave the account** (withdrawals, Pix withdrawals, PIX OUT, payout-account changes; the staff desk does not start or pay a withdrawal): `403 face_verification_pending`. Receiving payments and signing in are unaffected. Staff can send a new e-mail or cancel the request.

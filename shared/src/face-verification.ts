@@ -22,9 +22,10 @@ export const FACE_LIMITS = {
   linkMinutes: 5,
   /** The recording, as the browser makes it (WebM on most phones, MP4 on iPhones). */
   maxVideoBytes: 20 * 1024 * 1024,
-  maxDurationSeconds: 30,
-  /** Seconds the person is asked to hold each movement. */
-  stepSeconds: 4,
+  /** The whole recording: the neutral pose and the five movements, each with its own time limit. */
+  maxDurationSeconds: 60,
+  /** The longest the page waits for ONE movement to be seen before it gives up and asks the person to start again. */
+  stepTimeoutSeconds: 10,
   /** A new e-mail: not more often than this, and at most `maxSendsPerHour` per account. */
   resendCooldownSeconds: 60,
   maxSendsPerHour: 5,
@@ -33,10 +34,37 @@ export const FACE_LIMITS = {
 export const FACE_VIDEO_MIME = ['video/webm', 'video/mp4'] as const;
 export type FaceVideoMime = (typeof FACE_VIDEO_MIME)[number];
 
-/** The movements, in the order the person is asked to make them. */
-export const FACE_STEPS = ['left', 'right', 'smile'] as const;
-export const FaceStepSchema = z.enum(FACE_STEPS);
+/**
+ * The movements, in the order the person is asked to make them: look to one side, then to the OTHER side, up, down, then smile. The page checks that the two
+ * turns are to opposite sides (and that up and down are opposite), not which of them is the person's left: that depends on how the camera hands over the picture.
+ */
+export const FACE_STEPS = ['side_a', 'side_b', 'up', 'down', 'smile'] as const;
+export type FaceCheckStep = (typeof FACE_STEPS)[number];
+/** The three movements of the first version of the check (a timer, nothing measured): recordings made then are still on file and still play. */
+export const LEGACY_FACE_STEPS = ['left', 'right', 'smile'] as const;
+/** Any movement a stored recording can name: the current ones and the first version's. */
+export const FaceStepSchema = z.enum([...FACE_STEPS, 'left', 'right']);
 export type FaceStep = z.infer<typeof FaceStepSchema>;
+
+/**
+ * What the page must have SEEN, in the person's own camera, before the recording may be sent (ADR-0037). The page measures how far the head turned (to one
+ * side, to the other, up, down) from the person's neutral pose, and how much they smile, frame by frame, with a face-landmark model that runs in the
+ * browser; nothing but the final video and these few numbers leave the device. A movement counts when its measured `gain` reaches `minGain[step]` and holds
+ * for `holdMs`. The server refuses a recording whose evidence is missing or below these figures. `version` changes when a figure or the way a gain is measured does.
+ *
+ * Head turns are ratios of the face's own size (a turn of about 18 degrees is 0.08 to the sides; the up and down gains are a fraction of the face's height),
+ * so they do not depend on how far the person holds the phone. The smile is the model's 0-1 score of the corners of the mouth raised.
+ */
+export const FACE_CHECK = {
+  version: 1,
+  minGain: { side_a: 0.08, side_b: 0.08, up: 0.04, down: 0.04, smile: 0.4 } satisfies Record<FaceCheckStep, number>,
+  /** The most a gain can plausibly be: a figure above this was not measured on a face. */
+  maxGain: 1.5,
+  /** A movement is held at least this long (the page needs several frames in a row), so a flicker of one frame never counts. */
+  holdMs: 300,
+  /** The neutral pose (looking straight at the camera) is measured for this long before the first movement. */
+  neutralMs: 1_000,
+} as const;
 
 /**
  * Where the verification stands, as the merchant sees it:
@@ -86,7 +114,10 @@ export const FACE_META_HEADER = 'x-face-meta';
 export const FaceSessionSchema = z.object({
   expiresAt: IsoDate,
   steps: z.array(FaceStepSchema),
-  stepSeconds: z.number().int(),
+  /** The longest one movement may take (the check gives up after it). */
+  stepTimeoutSeconds: z.number().int(),
+  /** `kyc`: the application's own verification. `recheck`: staff asked for a new one on an approved account (ADR-0036): the page says so when it is done. */
+  purpose: z.enum(['kyc', 'recheck']),
   maxVideoBytes: z.number().int(),
   maxDurationSeconds: z.number().int(),
   mimeTypes: z.array(z.string()),
@@ -95,12 +126,20 @@ export const FaceSessionSchema = z.object({
 });
 export type FaceSessionDto = z.infer<typeof FaceSessionSchema>;
 
+const offsetMs = z
+  .number()
+  .int()
+  .min(0)
+  .max(FACE_LIMITS.maxDurationSeconds * 1000);
+
 /**
- * What the page says about the recording. Offsets are milliseconds from the start of the video. `consent` must be true: the person saw the notice
- * about the use of their face image before the camera started.
+ * What the page says about the recording (version 2, ADR-0037). Offsets are milliseconds from the start of the video. `consent` must be true: the person saw the
+ * notice about the use of their face image before the camera started. Every movement carries the `gain` the page MEASURED for it (see `FACE_CHECK`); a recording
+ * whose five movements are not all there, in order, each at or above its minimum, is refused. Kept compact: it travels in a header (`FACE_META_HEADER`).
  */
 export const FaceMetaSchema = z
   .object({
+    v: z.literal(2),
     consent: z.literal(true),
     durationMs: z
       .number()
@@ -111,17 +150,12 @@ export const FaceMetaSchema = z
       .array(
         z
           .object({
-            step: FaceStepSchema,
-            startMs: z
-              .number()
-              .int()
-              .min(0)
-              .max(FACE_LIMITS.maxDurationSeconds * 1000),
-            endMs: z
-              .number()
-              .int()
-              .min(0)
-              .max(FACE_LIMITS.maxDurationSeconds * 1000),
+            step: z.enum(FACE_STEPS),
+            /** When the instruction appeared on screen. */
+            startMs: offsetMs,
+            /** When the movement was seen (held for `FACE_CHECK.holdMs`). */
+            endMs: offsetMs,
+            gain: z.number().min(0).max(FACE_CHECK.maxGain),
           })
           .strict()
           .refine((s) => s.endMs > s.startMs, 'A step ends after it starts'),
@@ -129,8 +163,36 @@ export const FaceMetaSchema = z
       .length(FACE_STEPS.length),
   })
   .strict()
-  .refine((m) => m.steps.every((s, i) => s.step === FACE_STEPS[i]), { message: 'The steps are not in the expected order' });
+  .refine((m) => m.steps.every((s, i) => s.step === FACE_STEPS[i]), { message: 'The steps are not in the expected order' })
+  .refine((m) => m.steps.every((s) => s.gain >= FACE_CHECK.minGain[s.step]), { message: 'A movement was not completed' });
 export type FaceMeta = z.infer<typeof FaceMetaSchema>;
+
+/**
+ * Recordings made before the movements were measured (version 1: left, right, smile on a timer). They stay on file and staff can still play them, so reading
+ * accepts this shape too; nothing new is ever stored in it.
+ */
+export const FaceMetaLegacySchema = z
+  .object({
+    consent: z.literal(true),
+    durationMs: z.number().int().min(1_000).max(30_000),
+    steps: z
+      .array(
+        z
+          .object({
+            step: z.enum(LEGACY_FACE_STEPS),
+            startMs: z.number().int().min(0).max(30_000),
+            endMs: z.number().int().min(0).max(30_000),
+          })
+          .strict()
+          .refine((s) => s.endMs > s.startMs, 'A step ends after it starts'),
+      )
+      .length(LEGACY_FACE_STEPS.length),
+  })
+  .strict()
+  .refine((m) => m.steps.every((s, i) => s.step === LEGACY_FACE_STEPS[i]), { message: 'The steps are not in the expected order' });
+/** What staff read back from a stored recording: either version. */
+export const FaceMetaStoredSchema = z.union([FaceMetaSchema, FaceMetaLegacySchema]);
+export type FaceMetaStored = z.infer<typeof FaceMetaStoredSchema>;
 
 // ── staff ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export const AdminFaceSchema = z.object({

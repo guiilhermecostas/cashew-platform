@@ -83,7 +83,13 @@ describe('the e-mail pop-up after submitting a Brazilian application', () => {
     const steps = within(dialog)
       .getAllByRole('listitem')
       .map((li) => li.textContent);
-    expect(steps).toEqual(['Look to your left', 'Look to your right', 'Smile at the camera']);
+    expect(steps).toEqual([
+      'Turn your head slowly to one side',
+      'Now turn it to the other side',
+      'Look up',
+      'Now look down',
+      'Smile at the camera',
+    ]);
     expect(dialog).toHaveTextContent(/our team can only approve it after the video is recorded/);
     // the countdown is live
     await advance(65_000);
@@ -323,7 +329,13 @@ describe('the pop-up and the status card in Brazilian Portuguese', () => {
       within(dialog)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['Olhe para a sua esquerda', 'Olhe para a sua direita', 'Sorria para a câmera']);
+    ).toEqual([
+      'Vire a cabeça devagar para um lado',
+      'Agora vire para o outro lado',
+      'Olhe para cima',
+      'Agora olhe para baixo',
+      'Sorria para a câmera',
+    ]);
     expect(within(dialog).getByRole('button', { name: /Enviar novamente em \d+s/ })).toBeDisabled();
     expect(closeButton(dialog, 'Fechar')).toBeInTheDocument();
     await advance(31_000);

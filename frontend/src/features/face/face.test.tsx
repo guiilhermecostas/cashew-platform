@@ -1,21 +1,35 @@
 import { act, configure, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FACE_META_HEADER, FACE_TOKEN_HEADER, FaceMetaSchema } from '@cashew/shared';
+import { FACE_CHECK, FACE_LIMITS, FACE_META_HEADER, FACE_TOKEN_HEADER, FaceMetaSchema } from '@cashew/shared';
 import { mockApi, renderApp, unauthorized } from '../../test/helpers';
-import { FakeRecorder, FakeXhr, TOKEN, camera, faceSession, installFaceBrowser } from './faceHarness';
+import {
+  FakeRecorder,
+  FakeXhr,
+  POSES,
+  TOKEN,
+  camera,
+  faceSession,
+  installFaceBrowser,
+  installFaceDetector,
+  pose,
+  removeFaceDetector,
+} from './faceHarness';
 
 configure({ asyncUtilTimeout: 6000 });
 vi.setConfig({ testTimeout: 30000 });
 
+let model: ReturnType<typeof installFaceDetector>;
 beforeEach(() => {
-  // Real time keeps flowing (testing-library's waitFor needs it); `advance` jumps the clock for the 14-second recording and the 5-minute link.
+  // Real time keeps flowing (testing-library's waitFor needs it); `advance` jumps the clock for the recording and the 5-minute link.
   vi.useFakeTimers({ shouldAdvanceTime: true });
   installFaceBrowser();
+  model = installFaceDetector(); // the face-landmark model is played by the test: `model.detector.current` is what the camera "sees"
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  removeFaceDetector();
 });
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -42,10 +56,39 @@ async function toPreview() {
   return { u, ...view };
 }
 
-/** Starts the recording and lets it run through the lead-in and all three movements. */
+/** The face is in the frame: the readiness line says so and the button is live. */
+async function readyToStart() {
+  await advance(300);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start recording' })).toBeEnabled());
+}
+
+/** Starts the recording (the person is in the frame). */
 async function record(u: ReturnType<typeof user>) {
+  await readyToStart();
   await u.click(screen.getByRole('button', { name: 'Start recording' }));
   await screen.findByRole('heading', { name: 'Recording in progress' });
+}
+
+/** What the camera sees, for `ms`. */
+const see = async (p: typeof POSES.neutral | null, ms: number) => {
+  model.detector.current = p;
+  await advance(ms);
+};
+const SEQUENCE = [POSES.side(1), POSES.side(-1), POSES.tilt(-1), POSES.tilt(1), POSES.smile];
+/** A person who does everything asked: looks straight, then the five movements (each held half a second, with a pause between). */
+async function makeEveryMovement(upTo = SEQUENCE.length) {
+  await see(POSES.neutral, 1300);
+  for (const p of SEQUENCE.slice(0, upTo)) {
+    await see(p, 500);
+    await see(POSES.neutral, 160);
+  }
+}
+/** Records, makes every movement and waits for the page to start sending. */
+async function toUpload(u: ReturnType<typeof user>) {
+  await record(u);
+  await makeEveryMovement();
+  await advance(600);
+  await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
 }
 
 describe('the capture page: opening the link', () => {
@@ -203,8 +246,75 @@ describe('the capture page: consent and camera', () => {
   });
 });
 
+describe('the capture page: getting ready', () => {
+  it('waits for the check to load (it is large) and says so, then goes on by itself', async () => {
+    model = installFaceDetector({ manual: true });
+    serve();
+    const u = user();
+    renderApp(`/face#${TOKEN}`);
+    await screen.findByRole('heading', { name: 'Before you start' });
+    await u.click(screen.getByRole('checkbox', { name: /agree to be recorded/ }));
+    await u.click(screen.getByRole('button', { name: 'Turn on the camera' }));
+    expect(await screen.findByRole('heading', { name: 'Getting the check ready' })).toBeInTheDocument();
+    expect(screen.getByText(/loading the check that confirms your movements/)).toBeInTheDocument();
+    expect(model.loads).toHaveBeenCalledTimes(1); // started while the notice was being read, not again now
+    await act(async () => model.release());
+    expect(await screen.findByRole('heading', { name: 'Get ready' })).toBeInTheDocument();
+  });
+
+  it('a check that cannot load means nothing is recorded: it says so, switches the camera off and can try again', async () => {
+    model = installFaceDetector({ fail: true });
+    serve();
+    const u = user();
+    renderApp(`/face#${TOKEN}`);
+    await screen.findByRole('heading', { name: 'Before you start' });
+    await u.click(screen.getByRole('checkbox', { name: /agree to be recorded/ }));
+    await u.click(screen.getByRole('button', { name: 'Turn on the camera' }));
+    expect(await screen.findByRole('heading', { name: 'The movement check could not start' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not load the check/);
+    expect(camera.streams[0]!.tracks[0]!.stopped).toBe(true);
+    expect(FakeRecorder.instances).toHaveLength(0);
+    // the same page can try again (the failure is forgotten, the model is asked for once more)
+    model = installFaceDetector();
+    await u.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Get ready' })).toBeInTheDocument();
+    expect(model.loads).toHaveBeenCalled();
+  });
+
+  it('does not let the recording start until the face can be read, and says what to fix', async () => {
+    serve();
+    await toPreview();
+    const start = screen.getByRole('button', { name: 'Start recording' });
+    model.detector.current = null;
+    await advance(300);
+    expect(await screen.findByText('We cannot see your face. Move into the frame and look at the camera.')).toBeInTheDocument();
+    expect(start).toBeDisabled();
+    model.detector.current = pose({ size: 0.1 });
+    await advance(300);
+    expect(await screen.findByText('Move a little closer to the camera.')).toBeInTheDocument();
+    model.detector.current = pose({ size: 0.9 });
+    await advance(300);
+    expect(await screen.findByText('Move a little farther from the camera.')).toBeInTheDocument();
+    model.detector.current = pose({ cx: 0.9 });
+    await advance(300);
+    expect(await screen.findByText('Center your face in the frame.')).toBeInTheDocument();
+    expect(start).toBeDisabled();
+    model.detector.current = POSES.neutral;
+    await advance(300);
+    expect(await screen.findByText('We can see you. Press the button when you are ready.')).toBeInTheDocument();
+    expect(start).toBeEnabled();
+  });
+
+  it('the model is let go when the page is left', async () => {
+    serve();
+    const { unmount } = await toPreview();
+    unmount();
+    expect(model.detector.close).toHaveBeenCalled();
+  });
+});
+
 describe('the capture page: the guided recording and the upload', () => {
-  it('records left, right, smile with a countdown, then sends the video with the timings and the token in headers', async () => {
+  it('asks for each movement in turn, ticks them off as they are SEEN, then sends the video with what was measured', async () => {
     serve();
     const { u } = await toPreview();
     await record(u);
@@ -213,20 +323,32 @@ describe('the capture page: the guided recording and the upload', () => {
     expect(rec.options).toMatchObject({ mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 1_000_000 });
     // the recording is unmistakable
     expect(screen.getByText('Recording')).toBeInTheDocument();
-    const live = screen.getByRole('status', { name: '' });
-    expect(live).toHaveAttribute('aria-live', 'polite');
-    expect(live).toHaveTextContent('Look straight at the camera');
+    const instruction = () => document.querySelector('.face-instruction')!;
+    expect(instruction()).toHaveAttribute('aria-live', 'polite');
+    expect(instruction()).toHaveTextContent('Look straight at the camera and hold still');
 
-    await advance(2100);
-    expect(live).toHaveTextContent('Look to your left');
-    expect(screen.getByText('Movement 1 of 3')).toBeInTheDocument();
-    await advance(4000);
-    expect(live).toHaveTextContent('Look to your right');
-    await advance(4000);
-    expect(live).toHaveTextContent('Smile at the camera');
-    expect(rec.state).toBe('recording');
+    await see(POSES.neutral, 1300);
+    expect(instruction()).toHaveTextContent('Turn your head slowly to one side');
+    expect(screen.getByText('Movement 1 of 5')).toBeInTheDocument();
+    await see(POSES.side(1), 500);
+    expect(instruction()).toHaveTextContent('Now turn it to the other side');
+    expect(screen.getByText('Movement 2 of 5')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Movements' })).getAllByText('(done)')).toHaveLength(1);
+    await see(POSES.neutral, 160);
+    await see(POSES.side(-1), 500);
+    expect(instruction()).toHaveTextContent('Look up');
+    await see(POSES.neutral, 160);
+    await see(POSES.tilt(-1), 500);
+    expect(instruction()).toHaveTextContent('Now look down');
+    await see(POSES.neutral, 160);
+    await see(POSES.tilt(1), 500);
+    expect(instruction()).toHaveTextContent('Smile at the camera');
+    expect(rec.state).toBe('recording'); // nothing is sent before the last movement is seen
+    expect(FakeXhr.instances).toHaveLength(0);
+    await see(POSES.neutral, 160);
+    await see(POSES.smile, 500);
 
-    await advance(4100);
+    await advance(600);
     await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
     expect(rec.state).toBe('inactive');
     expect(camera.streams[0]!.tracks[0]!.stopped).toBe(true); // the camera goes off as soon as the recording ends
@@ -240,16 +362,15 @@ describe('the capture page: the guided recording and the upload', () => {
     expect((xhr.body as Blob).size).toBe(2048);
     const meta = JSON.parse(xhr.headers[FACE_META_HEADER]!);
     expect(FaceMetaSchema.safeParse(meta).success).toBe(true);
-    expect(meta.consent).toBe(true);
-    expect(meta.steps.map((s: { step: string }) => s.step)).toEqual(['left', 'right', 'smile']);
-    // each movement was asked for 4 s after the previous one, after a 2 s lead-in (a few ms of timer jitter allowed)
-    const [l, r, s] = meta.steps as Array<{ startMs: number; endMs: number }>;
-    expect(l!.startMs).toBeGreaterThanOrEqual(2000);
-    expect(l!.startMs).toBeLessThan(2400);
-    expect(r!.startMs).toBe(l!.endMs);
-    expect(s!.startMs).toBe(r!.endMs);
-    expect(r!.startMs - l!.startMs).toBeGreaterThanOrEqual(3900);
-    expect(meta.durationMs).toBeGreaterThanOrEqual(14000);
+    expect(meta).toMatchObject({ v: 2, consent: true });
+    expect(meta.steps.map((x: { step: string }) => x.step)).toEqual(['side_a', 'side_b', 'up', 'down', 'smile']);
+    for (const x of meta.steps as Array<{ step: keyof typeof FACE_CHECK.minGain; startMs: number; endMs: number; gain: number }>) {
+      expect(x.gain).toBeGreaterThanOrEqual(FACE_CHECK.minGain[x.step]); // the measured gain is above what the server asks
+      expect(x.endMs - x.startMs).toBeGreaterThanOrEqual(FACE_CHECK.holdMs);
+    }
+    expect(meta.steps[0].startMs).toBeGreaterThanOrEqual(FACE_CHECK.neutralMs); // the neutral pose came first
+    expect(meta.durationMs).toBeGreaterThan(meta.steps[4].endMs);
+    expect(xhr.headers[FACE_META_HEADER]!.length).toBeLessThanOrEqual(600);
 
     expect(await screen.findByText(/Sending your video/)).toBeInTheDocument();
     act(() => xhr.progress(512, 2048));
@@ -258,25 +379,34 @@ describe('the capture page: the guided recording and the upload', () => {
     act(() => xhr.respond(200, { recorded: true }));
     expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
     expect(screen.getByText(/You can close this page/)).toBeInTheDocument();
+    expect(model.detector.close).toHaveBeenCalled(); // the model is not kept once it is done
+  });
+
+  it('says so, in its own words, when the check was for an account that is already approved (ADR-0036)', async () => {
+    serve({ body: faceSession({ purpose: 'recheck' }) });
+    const { u } = await toPreview();
+    await record(u);
+    await makeEveryMovement();
+    await advance(600);
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    act(() => FakeXhr.instances[0]!.respond(200, { recorded: true }));
+    expect(await screen.findByText(/Your identity is confirmed and withdrawals work as usual again/)).toBeInTheDocument();
+    expect(screen.queryByText(/application has a decision/)).toBeNull();
   });
 
   it('uses MP4 on a browser that only records MP4 (iPhone) and says so in Content-Type', async () => {
     FakeRecorder.supported = ['video/mp4'];
     serve();
     const { u } = await toPreview();
-    await record(u);
+    await toUpload(u);
     expect(FakeRecorder.instances[0]!.options.mimeType).toBe('video/mp4');
-    await advance(14_200);
-    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
     expect(FakeXhr.instances[0]!.headers['content-type']).toBe('video/mp4');
   });
 
   it('a failed upload keeps the recording and can be sent again while the link works', async () => {
     serve();
     const { u } = await toPreview();
-    await record(u);
-    await advance(14_200);
-    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    await toUpload(u);
     act(() => FakeXhr.instances[0]!.fail());
     expect(await screen.findByRole('heading', { name: 'The video was not sent' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/Check your connection/);
@@ -296,9 +426,7 @@ describe('the capture page: the guided recording and the upload', () => {
   it('a recording the server will not take can only be recorded again (a new camera session, no consent asked twice)', async () => {
     serve();
     const { u } = await toPreview();
-    await record(u);
-    await advance(14_200);
-    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    await toUpload(u);
     act(() => FakeXhr.instances[0]!.respond(413, { error: { code: 'validation_error', message: 'Too large' } }));
     expect(await screen.findByText(/too large to send/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
@@ -310,9 +438,7 @@ describe('the capture page: the guided recording and the upload', () => {
   it('409 (the video is already there) is a success; 404 (the link ran out) is the uniform invalid answer', async () => {
     serve();
     const { u } = await toPreview();
-    await record(u);
-    await advance(14_200);
-    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    await toUpload(u);
     act(() => FakeXhr.instances[0]!.respond(409, {}));
     expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
   });
@@ -320,9 +446,7 @@ describe('the capture page: the guided recording and the upload', () => {
   it('404 on upload: the link is no longer valid', async () => {
     serve();
     const { u } = await toPreview();
-    await record(u);
-    await advance(14_200);
-    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1));
+    await toUpload(u);
     act(() => FakeXhr.instances[0]!.respond(404, invalid.body));
     expect(await screen.findByRole('heading', { name: 'This link is not valid or has expired.' })).toBeInTheDocument();
   });
@@ -364,9 +488,112 @@ describe('the capture page: the guided recording and the upload', () => {
       this.state = 'inactive';
       this.onstop?.(); // no data at all
     };
-    await advance(14_200);
+    await makeEveryMovement();
+    await advance(600);
     expect(await screen.findByRole('heading', { name: 'The recording failed' })).toBeInTheDocument();
     expect(FakeXhr.instances).toHaveLength(0);
+  });
+});
+
+describe('the capture page: a movement that is not made is not accepted (ADR-0037)', () => {
+  /** The check gave up on a movement: nothing was sent, the recording was thrown away and the camera is still on. */
+  const expectDiscarded = () => {
+    expect(FakeXhr.instances).toHaveLength(0);
+    const rec = FakeRecorder.instances.at(-1)!;
+    expect(rec.state).toBe('inactive');
+    expect(camera.streams[0]!.tracks[0]!.stopped).toBe(false);
+  };
+
+  it('a person who does not move is told which movement was not seen, and nothing is ever sent', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await see(POSES.neutral, 1300 + FACE_LIMITS.stepTimeoutSeconds * 1000 + 500);
+    expect(await screen.findByRole('heading', { name: 'We could not confirm your movements' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('We did not see you turn to one side. Nothing was sent.');
+    expectDiscarded();
+    await advance(30_000);
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('names the movement that was missed: here, the third one (looking up)', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await makeEveryMovement(2);
+    await see(POSES.neutral, FACE_LIMITS.stepTimeoutSeconds * 1000 + 200);
+    expect(await screen.findByText('We did not see you look up. Nothing was sent.')).toBeInTheDocument();
+    expectDiscarded();
+  });
+
+  it('turning to the same side twice is not turning to the other side', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await see(POSES.neutral, 1300);
+    await see(POSES.side(1), 500);
+    await see(POSES.side(1), FACE_LIMITS.stepTimeoutSeconds * 1000 + 200);
+    expect(await screen.findByText('We did not see you turn to the other side. Nothing was sent.')).toBeInTheDocument();
+  });
+
+  it('every movement but the smile is not enough', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await makeEveryMovement(4);
+    await see(POSES.neutral, FACE_LIMITS.stepTimeoutSeconds * 1000 + 200);
+    expect(await screen.findByText('We did not see you smile. Nothing was sent.')).toBeInTheDocument();
+    expect(FakeXhr.instances).toHaveLength(0);
+  });
+
+  it('a face that cannot be read at the start gets its own message', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await see(null, 7_000);
+    expect(await screen.findByRole('heading', { name: 'We could not confirm your movements' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not see your face clearly enough. Nothing was sent.');
+    expectDiscarded();
+  });
+
+  it('"Try again" goes back to getting ready with the camera still on (no new permission) and a fresh check', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await see(POSES.neutral, 1300 + FACE_LIMITS.stepTimeoutSeconds * 1000 + 500);
+    await screen.findByRole('heading', { name: 'We could not confirm your movements' });
+    await u.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByRole('heading', { name: 'Get ready' });
+    expect(camera.getUserMedia).toHaveBeenCalledTimes(1);
+    await record(u);
+    await makeEveryMovement();
+    await advance(600);
+    await waitFor(() => expect(FakeXhr.instances).toHaveLength(1)); // the second attempt, done properly, is sent
+    expect(FakeRecorder.instances).toHaveLength(2);
+  });
+
+  it('a model that fails while recording ends the recording: nothing is sent and the camera goes off', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    model.detector.measure.mockImplementation(() => {
+      throw new Error('graphics context lost');
+    });
+    await advance(500);
+    expect(await screen.findByRole('heading', { name: 'The movement check could not start' })).toBeInTheDocument();
+    expect(FakeXhr.instances).toHaveLength(0);
+    expect(camera.streams[0]!.tracks[0]!.stopped).toBe(true);
+  });
+
+  it('shows why while the check cannot read the face (and does not count a hidden face as a movement)', async () => {
+    serve();
+    const { u } = await toPreview();
+    await record(u);
+    await see(POSES.neutral, 1300);
+    await see(null, 600);
+    expect(screen.getByText('We cannot see your face. Move into the frame and look at the camera.')).toBeInTheDocument();
+    await see(pose({ size: 0.05 }), 300);
+    expect(screen.getByText('Move a little closer to the camera.')).toBeInTheDocument();
   });
 });
 

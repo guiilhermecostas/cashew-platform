@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type FaceMeta, type FaceSessionDto } from '@cashew/shared';
+import { type FaceCheckStep, type FaceMeta, type FaceSessionDto } from '@cashew/shared';
 import { FaceCallError, openFaceSession, uploadFaceVideo, type FaceFailure } from './api';
-import { RECORDING_MS, baseMime, buildMeta, momentAt, pickRecorderMime, stepStartMs, type Moment } from './timeline';
+import { framingOf } from './check/metrics';
+import { buildMeta } from './check/meta';
+import { faceDetectorLoader } from './check/loader';
+import { MovementCheck, NEUTRAL_TIMEOUT_MS, type CheckHint, type CheckState, type StepEvidence } from './check/movementCheck';
+import type { FaceDetector } from './check/detector';
+import { baseMime, pickRecorderMime } from './timeline';
 
 /**
- * The state machine of the capture page, kept out of the markup:
+ * The state machine of the capture page, kept out of the markup (ADR-0031, ADR-0037):
  *
- *   loading ─► intro ─(consent + camera)─► asking ─► preview ─► recording ─► uploading ─► done
- *      │         │                           │          │           │            │
- *      ▼         ▼                           ▼          ▼           ▼            ▼
- *   invalid   expired                  camera_error  expired    expired*    upload_error ─► (retry upload | record again)
+ *   loading ─► intro ─(consent + camera)─► asking ─► preparing ─► preview ─► recording ─► uploading ─► done
+ *      │         │                           │           │           │  ▲          │            │
+ *      ▼         ▼                           ▼           ▼           ▼  │          ▼            ▼
+ *   invalid   expired                  camera_error  camera_error  expired  check_failed*   upload_error ─► (retry upload | record again)
  *
- * (* the link ran out while recording: nothing is sent.) While uploading, the SERVER decides whether the link still works.
+ * The recording is judged while it is made: a face-landmark model runs on the device and a `MovementCheck` decides whether the person really looked to one
+ * side, to the other, up, down and smiled. Only a recording whose five movements were SEEN is sent; one where a movement was missed (`check_failed`) is thrown
+ * away and the person starts again. (* the link running out while recording sends nothing either.) While uploading, the SERVER decides whether the link still works.
  * Nothing is kept in the browser's storage: the token, the stream and the recording live in memory and are dropped when the page closes.
  */
 export type Phase =
@@ -21,18 +28,26 @@ export type Phase =
   | 'busy'
   | 'intro'
   | 'asking'
+  | 'preparing'
   | 'camera_error'
   | 'preview'
   | 'recording'
+  | 'check_failed'
   | 'uploading'
   | 'upload_error'
   | 'expired'
   | 'done';
 
-export type CameraProblem = 'denied' | 'none' | 'busy' | 'unsupported' | 'recorder' | 'interrupted';
+export type CameraProblem = 'denied' | 'none' | 'busy' | 'unsupported' | 'recorder' | 'interrupted' | 'check';
 
 /** In these phases the link's lifetime is watched and the page stops when it runs out. */
-const WATCHED: readonly Phase[] = ['intro', 'asking', 'camera_error', 'preview', 'recording'];
+const WATCHED: readonly Phase[] = ['intro', 'asking', 'preparing', 'camera_error', 'preview', 'recording', 'check_failed'];
+
+/** How often the picture is read: about 12 times a second while recording, about 4 while the person is only getting ready. */
+const CHECK_EVERY_MS = 80;
+const PREVIEW_EVERY_MS = 250;
+/** A little video after the last movement was seen, so the recording does not end on it. */
+const TAIL_MS = 400;
 
 const VIDEO_BITS_PER_SECOND = 1_000_000;
 
@@ -50,14 +65,20 @@ export interface FaceFlow {
   phase: Phase;
   session: FaceSessionDto | null;
   stream: MediaStream | null;
+  /** Hand this to the <video> that shows the camera: the check reads its frames. */
+  videoRef: (el: HTMLVideoElement | null) => void;
   consent: boolean;
   setConsent: (v: boolean) => void;
   cameraProblem: CameraProblem | null;
   uploadFailure: FaceFailure | null;
   /** 0..1 while uploading. */
   progress: number;
-  /** What is asked right now (recording only). */
-  moment: Moment;
+  /** What the movement check says right now (recording only). */
+  check: CheckState;
+  /** While getting ready: is the face where the check can read it? (`null` until the first look.) */
+  readiness: CheckHint | 'ready' | null;
+  /** The movement that was not seen, when the recording was thrown away (`null` = the neutral pose could not be read). */
+  missed: { step: FaceCheckStep | null } | null;
   /** Seconds until the link stops working (null until it is known). */
   linkSecondsLeft: number | null;
   startCamera: () => void;
@@ -67,6 +88,8 @@ export interface FaceFlow {
   recordAgain: () => void;
   retryOpen: () => void;
 }
+
+const FRESH_CHECK: CheckState = { phase: 'neutral', hint: null, secondsLeft: Math.ceil(NEUTRAL_TIMEOUT_MS / 1000) };
 
 export function useFaceFlow(token: string | null): FaceFlow {
   const [phase, setPhaseState] = useState<Phase>(token ? 'loading' : 'invalid');
@@ -87,14 +110,23 @@ export function useFaceFlow(token: string | null): FaceFlow {
   const [cameraProblem, setCameraProblem] = useState<CameraProblem | null>(null);
   const [uploadFailure, setUploadFailure] = useState<FaceFailure | null>(null);
   const [progress, setProgress] = useState(0);
-  const [moment, setMoment] = useState<Moment>({ kind: 'lead', secondsLeft: 1 });
+  const [check, setCheck] = useState<CheckState>(FRESH_CHECK);
+  const [readiness, setReadiness] = useState<CheckHint | 'ready' | null>(null);
+  const [missed, setMissed] = useState<{ step: FaceCheckStep | null } | null>(null);
   const [linkSecondsLeft, setLinkSecondsLeft] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const alive = useRef(true);
   const recorder = useRef<MediaRecorder | null>(null);
   const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tail = useRef<ReturnType<typeof setTimeout> | null>(null);
   const captured = useRef<{ blob: Blob; meta: FaceMeta } | null>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const videoRef = useCallback((el: HTMLVideoElement | null) => {
+    video.current = el;
+  }, []);
+  const detector = useRef<FaceDetector | null>(null);
+  const detectorLoad = useRef<Promise<FaceDetector> | null>(null);
 
   const stopTracks = useCallback(() => {
     streamRef.current?.getTracks().forEach((tr) => tr.stop());
@@ -106,6 +138,8 @@ export function useFaceFlow(token: string | null): FaceFlow {
   const abortRecorder = useCallback(() => {
     if (ticker.current) clearInterval(ticker.current);
     ticker.current = null;
+    if (tail.current) clearTimeout(tail.current);
+    tail.current = null;
     const rec = recorder.current;
     recorder.current = null;
     if (!rec) return;
@@ -125,8 +159,40 @@ export function useFaceFlow(token: string | null): FaceFlow {
       alive.current = false;
       abortRecorder();
       stopTracks();
+      detector.current?.close();
+      detector.current = null;
     };
   }, [abortRecorder, stopTracks]);
+
+  /**
+   * The model is fetched ONCE per page (about 18 MB: the runtime and the model), and as early as the link opens, while the person reads the notice. A failure is
+   * forgotten, so "Try again" fetches it again; a detector that arrives after the page was closed is let go at once.
+   */
+  const ensureDetector = useCallback((): Promise<FaceDetector> => {
+    if (detector.current) return Promise.resolve(detector.current);
+    detectorLoad.current ??= faceDetectorLoader()
+      .then((d) => {
+        if (!alive.current) {
+          d.close();
+          throw new Error('page closed');
+        }
+        detector.current = d;
+        return d;
+      })
+      .catch((e: unknown) => {
+        detectorLoad.current = null;
+        throw e;
+      });
+    return detectorLoad.current;
+  }, []);
+
+  /** One reading of the picture; `undefined` when the video is not producing frames yet. A model that throws is the same as one that cannot start. */
+  const read = useCallback((now: number) => {
+    const el = video.current;
+    const d = detector.current;
+    if (!d || !el || el.readyState < 2 || el.videoWidth === 0) return undefined;
+    return d.measure(el, now);
+  }, []);
 
   // ── opening the link ────────────────────────────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -143,7 +209,10 @@ export function useFaceFlow(token: string | null): FaceFlow {
         else if (!browserCanRecord()) {
           setCameraProblem('unsupported');
           setPhase('camera_error');
-        } else setPhase('intro');
+        } else {
+          setPhase('intro');
+          void ensureDetector().catch(() => undefined); // read the notice meanwhile; a failure is reported when the camera is started
+        }
       })
       .catch((e: unknown) => {
         if (ctrl.signal.aborted) return;
@@ -151,7 +220,7 @@ export function useFaceFlow(token: string | null): FaceFlow {
         setPhase(kind === 'invalid' || kind === 'rejected' ? 'invalid' : kind === 'busy' ? 'busy' : 'unavailable');
       });
     return () => ctrl.abort();
-  }, [token, attempt, setPhase]);
+  }, [token, attempt, setPhase, ensureDetector]);
 
   // ── the link's lifetime: counted down and enforced while the person has not finished ─────────────────────────
   const watching = WATCHED.includes(phase);
@@ -191,14 +260,31 @@ export function useFaceFlow(token: string | null): FaceFlow {
         }
         streamRef.current = s;
         setStream(s);
-        setPhase('preview');
+        setReadiness(null);
+        if (detector.current) {
+          setPhase('preview');
+          return;
+        }
+        // The model is still arriving (it is large): say so, and go on when it is here. If it cannot be had, the check cannot run, and nothing is recorded.
+        setPhase('preparing');
+        ensureDetector().then(
+          () => {
+            if (alive.current && phaseRef.current === 'preparing') setPhase('preview');
+          },
+          () => {
+            if (!alive.current || phaseRef.current !== 'preparing') return;
+            stopTracks();
+            setCameraProblem('check');
+            setPhase('camera_error');
+          },
+        );
       })
       .catch((e: unknown) => {
         if (!alive.current || phaseRef.current !== 'asking') return;
         setCameraProblem(problemFor(e));
         setPhase('camera_error');
       });
-  }, [setPhase]);
+  }, [setPhase, ensureDetector, stopTracks]);
 
   // ── upload ──────────────────────────────────────────────────────────────────────────────────────────────────
   const upload = useCallback(() => {
@@ -211,6 +297,9 @@ export function useFaceFlow(token: string | null): FaceFlow {
       .then(() => {
         if (!alive.current) return;
         captured.current = null; // the page keeps no copy of the video once the server has it
+        detector.current?.close();
+        detector.current = null;
+        detectorLoad.current = null;
         setPhase('done');
       })
       .catch((e: unknown) => {
@@ -229,7 +318,30 @@ export function useFaceFlow(token: string | null): FaceFlow {
       });
   }, [token, setPhase]);
 
-  // ── recording ───────────────────────────────────────────────────────────────────────────────────────────────
+  // ── getting ready: is the face where the check can read it? ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (phase !== 'preview') return;
+    const look = () => {
+      try {
+        const m = read(performance.now());
+        if (m === undefined) return;
+        if (m === null) setReadiness('no_face');
+        else {
+          const f = framingOf(m);
+          setReadiness(f === 'ok' ? 'ready' : f);
+        }
+      } catch {
+        stopTracks();
+        setCameraProblem('check');
+        setPhase('camera_error');
+      }
+    };
+    look();
+    const id = setInterval(look, PREVIEW_EVERY_MS);
+    return () => clearInterval(id);
+  }, [phase, read, stopTracks, setPhase]);
+
+  // ── recording ───────────────────────────────────────────────────────────�
   const startRecording = useCallback(() => {
     const s = streamRef.current;
     const sess = sessionRef.current;
@@ -254,7 +366,8 @@ export function useFaceFlow(token: string | null): FaceFlow {
     }
 
     const chunks: Blob[] = [];
-    const marks: number[] = [];
+    const movement = new MovementCheck();
+    let evidence: readonly StepEvidence[] | null = null;
     let t0 = performance.now();
     let stoppedAt = 0;
     recorder.current = rec;
@@ -285,30 +398,55 @@ export function useFaceFlow(token: string | null): FaceFlow {
         setPhase('upload_error');
         return;
       }
-      captured.current = { blob, meta: buildMeta(marks, stoppedAt) };
+      // Only a recording whose movements were all SEEN gets here, and its metadata must fit the contract: anything else is not sent.
+      const meta = evidence ? buildMeta(evidence, stoppedAt) : null;
+      if (!meta) {
+        setCameraProblem('recorder');
+        setPhase('camera_error');
+        return;
+      }
+      captured.current = { blob, meta };
       upload();
     };
 
-    setMoment(momentAt(0));
+    setCheck(FRESH_CHECK);
+    setMissed(null);
     setPhase('recording');
     rec.start();
     t0 = performance.now();
     ticker.current = setInterval(() => {
-      const elapsed = performance.now() - t0;
-      const m = momentAt(elapsed);
-      if (m.kind === 'step') {
-        // A step the timer skipped (a throttled background tab) is given its scheduled start so the list stays complete and in order.
-        while (marks.length <= m.index) marks.push(marks.length === m.index ? elapsed : stepStartMs(marks.length));
+      const now = performance.now();
+      const elapsed = now - t0;
+      let m;
+      try {
+        m = read(now);
+      } catch {
+        // The model failed while recording (a lost graphics context, a crash): the check cannot go on, so nothing is kept.
+        abortRecorder();
+        stopTracks();
+        setCameraProblem('check');
+        setPhase('camera_error');
+        return;
       }
-      setMoment((prev) => (sameMoment(prev, m) ? prev : m));
-      if (m.kind === 'done' || elapsed >= RECORDING_MS) {
+      const state = movement.feed(m ?? null, elapsed);
+      setCheck((prev) => (sameCheck(prev, state) ? prev : state));
+      if (state.phase === 'failed') {
+        // A movement was not seen: the recording is thrown away (its `onstop` is told to ignore it) and the person starts again with the camera still on.
+        abortRecorder();
+        setMissed({ step: state.step });
+        setPhase('check_failed');
+      } else if (state.phase === 'passed') {
         if (ticker.current) clearInterval(ticker.current);
         ticker.current = null;
-        stoppedAt = Math.min(elapsed, RECORDING_MS);
-        rec.stop();
+        evidence = movement.evidence();
+        stoppedAt = elapsed + TAIL_MS;
+        tail.current = setTimeout(() => {
+          tail.current = null;
+          if (rec.state !== 'inactive') rec.stop();
+        }, TAIL_MS);
       }
-    }, 100);
-  }, [abortRecorder, stopTracks, upload, setPhase]);
+    }, CHECK_EVERY_MS);
+  }, [abortRecorder, stopTracks, upload, setPhase, read]);
 
   /** The person stops, or the page was hidden (the phone's browser may cut the camera): nothing is kept, the preview comes back. */
   const cancelRecording = useCallback(() => {
@@ -338,6 +476,13 @@ export function useFaceFlow(token: string | null): FaceFlow {
   const recordAgain = useCallback(() => {
     captured.current = null;
     setUploadFailure(null);
+    setMissed(null);
+    // A movement was missed: the camera is still on, so go straight back to getting ready. Otherwise (the video was refused) start the camera again.
+    if (phaseRef.current === 'check_failed' && streamRef.current) {
+      setReadiness(null);
+      setPhase('preview');
+      return;
+    }
     setPhase('camera_error'); // a re-entry point that startCamera accepts
     startCamera();
   }, [startCamera, setPhase]);
@@ -346,12 +491,15 @@ export function useFaceFlow(token: string | null): FaceFlow {
     phase,
     session,
     stream,
+    videoRef,
     consent,
     setConsent,
     cameraProblem,
     uploadFailure,
     progress,
-    moment,
+    check,
+    readiness,
+    missed,
     linkSecondsLeft,
     startCamera,
     startRecording,
@@ -362,7 +510,16 @@ export function useFaceFlow(token: string | null): FaceFlow {
   };
 }
 
-const sameMoment = (a: Moment, b: Moment) =>
-  a.kind === b.kind &&
-  (a.kind === 'done' || ('secondsLeft' in a && 'secondsLeft' in b && a.secondsLeft === b.secondsLeft)) &&
-  (a.kind !== 'step' || (b.kind === 'step' && a.index === b.index));
+/** The same thing to show (the screen does not need to redraw 12 times a second for a state that did not change). */
+function sameCheck(a: CheckState, b: CheckState): boolean {
+  if (a.phase !== b.phase) return false;
+  if (a.phase === 'neutral' && b.phase === 'neutral') return a.hint === b.hint && a.secondsLeft === b.secondsLeft;
+  if (a.phase === 'step' && b.phase === 'step')
+    return (
+      a.index === b.index &&
+      a.hint === b.hint &&
+      a.secondsLeft === b.secondsLeft &&
+      Math.round(a.progress * 10) === Math.round(b.progress * 10)
+    );
+  return true;
+}

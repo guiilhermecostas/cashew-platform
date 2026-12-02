@@ -10,8 +10,29 @@ video — look to one side, to the other, then smile — which staff watch next 
 1. The person submits the application (`POST /api/kyc/submit`): status `pending_review`, and the verification starts: one e-mail to the address of the person who submitted. The answer carries `face` in the KYC state
    (`required`, `status`, `emailMasked`, `sentAt`, `expiresAt`, `resendAvailableAt`). The web app shows a pop-up and polls `GET /api/kyc`.
 2. The link `${APP_ORIGIN}/face#<token>` opens the capture page. It reads the token from the fragment, removes it from the address bar and calls `POST /api/face/open` (header `x-face-token`).
-3. The person agrees to the notice (consent), allows the camera (video only, never the microphone) and follows the three steps. The page sends the video to `POST /api/face/video` with the step timings in `x-face-meta`.
+3. The person agrees to the notice (consent) and allows the camera (video only, never the microphone). The page loads a face-landmark model (it started while the notice was read), shows whether the face is where it can be read,
+   and then records while it **judges the movements** (see below): one side, the other side, up, down, smile. Only when all five were seen does it send the video to `POST /api/face/video`, with what it measured in `x-face-meta`.
 4. Staff open the application in the console: the **Face verification** card shows the state and the video (with buttons that jump to each movement). **Approve** answers `409 face_required` until the recording exists.
+
+## The movement check ([ADR-0037](adr/0037-face-movement-check.md))
+
+The page decides, while the person is recorded, whether they really made every movement. A face-landmark model (MediaPipe Face Landmarker, WebAssembly, on the device) reads each frame; a pure state machine (`frontend/src/features/face/check/`)
+turns the numbers into progress:
+
+1. **Neutral**: looking straight, steady, for 1 s: the zero the movements are measured from. (Hints: "move closer", "center your face", "hold still"…)
+2. **Five movements**, each ticked off when seen: one side, the **other** side, up, down, smile. A movement counts when its gain reaches `FACE_CHECK.minGain` and holds for 300 ms; each has 10 s. The two sides (and up/down) are checked as
+   opposites, not as "left"/"right", because that depends on the camera.
+3. **A movement not seen in time, or a face that cannot be read: the recording is thrown away, nothing is sent**, and the person tries again with the camera still on.
+4. The page sends the video and `FaceMeta` v2: the five movements with the weakest gain of each hold and the times they were asked and seen. The server refuses (`400`) a recording without all five above their minimums, with timings that
+   cannot belong to the check, or from a page that does not measure.
+
+The figures are in `shared/src/face-verification.ts` (`FACE_CHECK`, `FACE_LIMITS`); change them in one place and bump `FACE_CHECK.version`. They were chosen from the geometry of the face and tested on scripted data, **not on real faces on
+many phones: try it on the devices your customers use**, and loosen or tighten from what you see (the progress bar on screen shows how close a movement was). The automatic check is a plausibility check on figures the page reports, not proof:
+a person still watches every video, and the link works only for the account's own e-mail.
+
+**Assets.** `/face-assets/` (served from our origin): `vision_bundle.mjs` and `wasm/vision_wasm_internal.{js,wasm}` are copied from the pinned `@mediapipe/tasks-vision` by `frontend/scripts/copy-face-assets.mjs` before `dev` and `build` (not in git);
+`face_landmarker.task` is committed with its checksum (`frontend/public/face-assets/README.md`, pinned by `check/assets.test.ts`). About 18 MB the first time (`no-cache` + ETag afterwards). The CSP of `/face` adds `'wasm-unsafe-eval'`; no other page does.
+If the model cannot load, the page says so and records nothing.
 
 ## States
 
@@ -26,7 +47,7 @@ In the database a row is `sent | opened | recorded | superseded`; `expired` is c
 | Page (token)                 | `POST /api/face/video`                                 | Raw body `video/webm` or `video/mp4` (≤ 20 MB), headers `x-face-token` and `x-face-meta` (JSON, `FaceMetaSchema`, `consent: true`). `200 { recorded: true }`; `409 face_already_recorded` the second time; `415 file_rejected` wrong magic bytes; `413`; `400` bad metadata. 20/min per network. |
 | Merchant                     | `GET /api/kyc`                                         | Includes `face`.                                                                                                                                                                                                                                                                                 |
 | Merchant                     | `POST /api/kyc/face/resend`                            | Permission `verification:manage`. New e-mail; the older link stops. `429` cooldown (60 s) or 5/hour; `409 face_already_recorded`; `502 face_mail_failed`. 20/hour.                                                                                                                               |
-| Staff `kyc:review`           | `GET /api/admin/verifications/:accountId`              | `face` (`AdminFaceDto`: state, masked address, times, `sends`, `video` with `steps[]`).                                                                                                                                                                                                          |
+| Staff `kyc:review`           | `GET /api/admin/verifications/:accountId`              | `face` (`AdminFaceDto`: state, masked address, times, `sends`, `video` with `steps[]`: five for a recording made with the movement check, three for one made before it).                                                                                                                         |
 | Staff `kyc:review`           | `GET /api/admin/verifications/:accountId/face/video`   | Decrypted video, inline, `Range` (206/416), `no-store`. Audited.                                                                                                                                                                                                                                 |
 | Staff `kyc:review`           | `POST /api/admin/verifications/:accountId/face/resend` | New e-mail, returns `AdminFaceDto`. No step-up; rate-limited; audited.                                                                                                                                                                                                                           |
 | Staff `kyc:review` + step-up | `POST /api/admin/verifications/:accountId/approve`     | `409 face_required` ("The face verification has not been recorded yet.") for a Brazilian application without a recording.                                                                                                                                                                        |

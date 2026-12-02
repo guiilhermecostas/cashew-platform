@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import {
   FACE_COUNTRY,
   FACE_LIMITS,
+  FACE_CHECK,
   FACE_STEPS,
   FACE_TOKEN_RE,
   FACE_VIDEO_MIME,
@@ -84,7 +85,8 @@ export async function sendFaceLink(ctx: Ctx, o: SendOptions): Promise<void> {
       throw new AppError('kyc_invalid_state', 'The verification is not waiting for review.', 409);
     }
     const current = (await rowsOfApplication(ctx, a))[0] ?? null;
-    if (o.via !== 'submit' && current?.status === 'recorded' && current.purpose === purpose)
+    // A staff request starts a NEW re-verification (the earlier recording is history), so only an e-mail ABOUT the current one can find it already recorded.
+    if (o.via !== 'submit' && o.via !== 'recheck' && current?.status === 'recorded' && current.purpose === purpose)
       throw new AppError('face_already_recorded', 'The face verification was already recorded.', 409);
 
     // The person: given, else the one who got the last e-mail, else the owner of the account.
@@ -208,7 +210,8 @@ export async function openLink(ctx: Ctx, token: unknown, actor: AuditActor, now 
   return {
     expiresAt: r.expires_at,
     steps: [...FACE_STEPS],
-    stepSeconds: FACE_LIMITS.stepSeconds,
+    stepTimeoutSeconds: FACE_LIMITS.stepTimeoutSeconds,
+    purpose: r.purpose,
     maxVideoBytes: FACE_LIMITS.maxVideoBytes,
     maxDurationSeconds: FACE_LIMITS.maxDurationSeconds,
     mimeTypes: [...FACE_VIDEO_MIME],
@@ -216,14 +219,21 @@ export async function openLink(ctx: Ctx, token: unknown, actor: AuditActor, now 
   };
 }
 
-/** The timings must fit the video: steps in the asked order, each after the previous one began, none ending long after the video did. */
+/**
+ * The timings must fit the video and the check that produced them: the neutral pose came first and lasted long enough, each movement was asked after the
+ * previous one was seen, was held long enough to be more than a flicker, did not take longer than the page waits, and nothing ends long after the video did.
+ * (The measured gains are checked by `FaceMetaSchema` itself.) These are plausibility checks on figures the page reports: the video is still watched by a person.
+ */
 function checkTimings(meta: FaceMeta): void {
   const slack = 2_000;
-  let previousStart = -1;
+  const limit = FACE_LIMITS.stepTimeoutSeconds * 1000 + slack;
+  const bad = () => new AppError('validation_error', 'The recording does not match the movements that were asked.', 400);
+  const tolerance = 250; // timer jitter between one instruction and the previous movement being seen
+  let previousEnd: number = FACE_CHECK.neutralMs;
   for (const s of meta.steps) {
-    if (s.endMs > meta.durationMs + slack || s.startMs < previousStart)
-      throw new AppError('validation_error', 'The recording does not match the steps that were asked.', 400);
-    previousStart = s.startMs;
+    const held = s.endMs - s.startMs;
+    if (s.endMs > meta.durationMs + slack || s.startMs < previousEnd - tolerance || held < FACE_CHECK.holdMs || held > limit) throw bad();
+    previousEnd = s.endMs;
   }
 }
 
@@ -244,12 +254,15 @@ export async function recordVideo(ctx: Ctx, i: UploadInput): Promise<void> {
   if (r.status === 'recorded')
     throw new AppError('face_already_recorded', 'This recording was already sent. You can close this page.', 409);
   const parsed = FaceMetaSchema.safeParse(i.meta);
-  if (!parsed.success)
+  if (!parsed.success) {
+    const consent = parsed.error.issues.some((x) => x.path[0] === 'consent');
+    // A recording of an older version of the page has no measured movements: it is refused like one whose movements were not completed.
     throw Errors.validation(
-      parsed.error.issues.some((x) => x.path[0] === 'consent')
+      consent
         ? 'Your consent is needed to send the recording.'
-        : 'The recording details are not valid.',
+        : 'The recording does not show all the movements. Record it again and follow each instruction.',
     );
+  }
   checkTimings(parsed.data);
   if (i.data.length < 1_024) throw new AppError('file_rejected', 'The recording is empty.', 400);
   if (i.data.length > FACE_LIMITS.maxVideoBytes) throw new AppError('file_rejected', 'The recording is too large.', 413);

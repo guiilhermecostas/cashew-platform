@@ -16,6 +16,7 @@ import {
   type TestCtx,
 } from './helpers.js';
 import { makeStaff, staffClient, staffLogin, stepUp } from './admin-helpers.js';
+import { FACE_META as META } from './support/face-meta.js';
 
 /**
  * The staff list of Brazilian accounts that still owe the face verification and/or the authenticator (ADR-0031, docs/admin.md): the `pending` filter and the
@@ -37,15 +38,6 @@ afterEach(() => vi.useRealTimers());
 
 const BR_DETAILS = { ...KYC_DETAILS, taxId: '529.982.247-25', city: 'São Paulo', postalCode: '01310-100' } as const;
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), randomBytes(2000)]);
-const META = {
-  consent: true,
-  durationMs: 12_000,
-  steps: [
-    { step: 'left', startMs: 0, endMs: 4000 },
-    { step: 'right', startMs: 4000, endMs: 8000 },
-    { step: 'smile', startMs: 8000, endMs: 12_000 },
-  ],
-};
 
 interface M {
   c: Client;

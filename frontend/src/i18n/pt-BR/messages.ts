@@ -603,5 +603,9 @@ const catalogue: Catalogue = {
   'A face verification was already requested for this account.': 'Já foi pedida uma verificação facial para esta conta.',
   'This merchant owes a face verification. Wait for it or cancel it first, or fail the withdrawal to return the amount to its balance.':
     'Este lojista deve uma verificação facial. Aguarde a conclusão ou cancele o pedido antes, ou marque o saque como falho para devolver o valor ao saldo.',
+  'The recording does not match the movements that were asked.': 'A gravação não corresponde aos movimentos pedidos.',
+  'The recording does not show all the movements. Record it again and follow each instruction.':
+    'A gravação não mostra todos os movimentos. Grave de novo e siga cada instrução.',
+  'A movement was not completed': 'Um movimento não foi concluído',
 };
 export default catalogue;

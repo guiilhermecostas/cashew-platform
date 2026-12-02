@@ -1,5 +1,9 @@
 import { vi } from 'vitest';
 import type { FaceSessionDto } from '@cashew/shared';
+import { measureFace, type Measurement } from './check/metrics';
+import { mesh } from './check/meshFixture';
+import type { FaceDetector } from './check/detector';
+import { overrideFaceDetector } from './check/loader';
 
 /**
  * Test doubles for the browser's camera, recorder and XMLHttpRequest, shared by the capture page's tests. jsdom has none of them.
@@ -9,10 +13,11 @@ export const TOKEN = 'k'.repeat(43);
 
 export const faceSession = (over: Partial<FaceSessionDto> = {}): FaceSessionDto => ({
   expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
-  steps: ['left', 'right', 'smile'],
-  stepSeconds: 4,
+  steps: ['side_a', 'side_b', 'up', 'down', 'smile'],
+  stepTimeoutSeconds: 10,
+  purpose: 'kyc',
   maxVideoBytes: 20 * 1024 * 1024,
-  maxDurationSeconds: 30,
+  maxDurationSeconds: 60,
   mimeTypes: ['video/webm', 'video/mp4'],
   recorded: false,
   ...over,
@@ -135,3 +140,45 @@ export function installFaceBrowser({ recorder = true, mediaDevices = true }: { r
     value: mediaDevices ? { getUserMedia: camera.getUserMedia } : undefined,
   });
 }
+
+// ── the movement check's detector ─────────────────────────────────────────────────────────────────────────────────
+/** A measurement of a face in the given pose (the numbers a real frame would give). */
+export const pose = (o: { yaw?: number; pitch?: number; smile?: number; size?: number; cx?: number } = {}): Measurement =>
+  measureFace(mesh({ yaw: o.yaw ?? 0, pitch: o.pitch ?? 0.55, size: o.size, cx: o.cx }), o.smile ?? 0)!;
+export const POSES = {
+  neutral: pose(),
+  side: (sign: number) => pose({ yaw: sign * 0.16 }),
+  tilt: (sign: number) => pose({ pitch: 0.55 + sign * 0.1 }),
+  smile: pose({ smile: 0.85 }),
+};
+
+/** The model, played by the test: whatever `current` holds is what "the camera sees" at the next frame (`null` = no face). */
+export class ScriptedDetector implements FaceDetector {
+  current: Measurement | null = POSES.neutral;
+  readonly measure = vi.fn(() => this.current);
+  readonly close = vi.fn();
+}
+
+/**
+ * Hands the page a scripted detector (call in `beforeEach`; the page gets the same one every time it asks). `delay` is how long the model "takes to load" and
+ * `fail` makes the loading fail. Also gives the fake <video> the size and state a real one has once it produces frames.
+ */
+export function installFaceDetector(opts: { fail?: boolean; manual?: boolean } = {}) {
+  const detector = new ScriptedDetector();
+  let release: () => void = () => {};
+  let rejectLoad: (e: Error) => void = () => {};
+  const loads = vi.fn(
+    () =>
+      new Promise<FaceDetector>((resolve, reject) => {
+        rejectLoad = reject;
+        if (opts.fail) reject(new Error('the model could not be loaded'));
+        else if (opts.manual) release = () => resolve(detector);
+        else resolve(detector);
+      }),
+  );
+  overrideFaceDetector(loads);
+  Object.defineProperty(HTMLVideoElement.prototype, 'readyState', { configurable: true, get: () => 4 });
+  Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
+  return { detector, loads, release: () => release(), rejectLoad: (e = new Error('failed')) => rejectLoad(e) };
+}
+export const removeFaceDetector = () => overrideFaceDetector(null);

@@ -23,6 +23,7 @@ import {
   type TestCtx,
 } from './helpers.js';
 import { makeStaff, staffLogin, stepUp } from './admin-helpers.js';
+import { FACE_META as META } from './support/face-meta.js';
 
 /**
  * Face verification (ADR-0031): the e-mailed link, the public capture endpoints, the staff view of the recording and the approval guard, end to end through
@@ -46,15 +47,6 @@ const BR_DETAILS = { ...KYC_DETAILS, taxId: '529.982.247-25', city: 'São Paulo'
 
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from('PLAIN-VIDEO-MARKER'), randomBytes(4000)]);
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), randomBytes(4000)]);
-const META = {
-  consent: true,
-  durationMs: 12_000,
-  steps: [
-    { step: 'left', startMs: 0, endMs: 4000 },
-    { step: 'right', startMs: 4000, endMs: 8000 },
-    { step: 'smile', startMs: 8000, endMs: 12_000 },
-  ],
-};
 
 interface Merchant {
   c: Client;
@@ -200,8 +192,9 @@ describe('the whole flow: submit, e-mail, open, record, staff watch, approve', (
     expect(o.statusCode).toBe(200);
     const session = FaceSessionSchema.parse(json(o));
     expect(session).toMatchObject({
-      steps: ['left', 'right', 'smile'],
-      stepSeconds: FACE_LIMITS.stepSeconds,
+      steps: ['side_a', 'side_b', 'up', 'down', 'smile'],
+      stepTimeoutSeconds: FACE_LIMITS.stepTimeoutSeconds,
+      purpose: 'kyc',
       maxVideoBytes: FACE_LIMITS.maxVideoBytes,
       maxDurationSeconds: FACE_LIMITS.maxDurationSeconds,
       mimeTypes: ['video/webm', 'video/mp4'],
@@ -242,7 +235,12 @@ describe('the whole flow: submit, e-mail, open, record, staff watch, approve', (
       status: 'recorded',
       emailMasked: state.emailMasked,
       sends: 1,
-      video: { mime: 'video/webm', sizeBytes: WEBM.length, durationMs: 12_000, steps: META.steps },
+      video: {
+        mime: 'video/webm',
+        sizeBytes: WEBM.length,
+        durationMs: 12_000,
+        steps: META.steps.map(({ step, startMs, endMs }) => ({ step, startMs, endMs })),
+      }, // the measured gains are not shown to staff
     });
     expect(face.openedAt).toBeTruthy();
     const v = await c.raw(`/api/admin/verifications/${m.accountId}/face/video`);
@@ -430,11 +428,74 @@ describe('the link: one answer for every invalid link, five minutes, one recordi
     expect((await upload(token, { headers: { 'x-face-meta': '' } })).statusCode).toBe(400);
     expect((await upload(token, { meta: { ...META, extra: 1 } })).statusCode).toBe(400);
     expect((await upload(token, { meta: { ...META, steps: [...META.steps].reverse() } })).statusCode).toBe(400); // not the asked order
-    expect((await upload(token, { meta: { ...META, steps: META.steps.slice(0, 2) } })).statusCode).toBe(400);
-    expect((await upload(token, { meta: { ...META, durationMs: 31_000 } })).statusCode).toBe(400);
+    expect((await upload(token, { meta: { ...META, steps: META.steps.slice(0, 4) } })).statusCode).toBe(400); // a movement is missing
+    expect((await upload(token, { meta: { ...META, durationMs: 61_000 } })).statusCode).toBe(400);
     expect((await upload(token, { meta: { ...META, durationMs: 5_000 } })).statusCode).toBe(400); // the steps run past the video
     expect((await rows(m.accountId))[0]!.status).toBe('sent');
     expect((await upload(token)).statusCode).toBe(200);
+  });
+
+  it('refuses a recording whose movements were not measured, were incomplete or are implausible (ADR-0037)', async () => {
+    const m = await brMerchant(t);
+    const token = await lastToken(m.email);
+    const refuse = async (meta: unknown) => {
+      const r = await upload(token, { meta });
+      expect(r.statusCode, JSON.stringify(meta).slice(0, 80)).toBe(400);
+      return json(r).error.message as string;
+    };
+    const withStep = (i: number, over: Record<string, unknown>) => ({
+      ...META,
+      steps: META.steps.map((s, k) => (k === i ? { ...s, ...over } : s)),
+    });
+    // an older page (three movements on a timer, no measurement)
+    expect(
+      await refuse({
+        consent: true,
+        durationMs: 12_000,
+        steps: [
+          { step: 'left', startMs: 0, endMs: 4000 },
+          { step: 'right', startMs: 4000, endMs: 8000 },
+          { step: 'smile', startMs: 8000, endMs: 12_000 },
+        ],
+      }),
+    ).toMatch(/all the movements/);
+    // every movement below its minimum, one at a time
+    for (const [i, below] of [
+      [0, 0.05],
+      [1, 0.05],
+      [2, 0.02],
+      [3, 0.02],
+      [4, 0.2],
+    ] as const)
+      await refuse(withStep(i, { gain: below }));
+    await refuse(withStep(0, { gain: undefined })); // no measurement at all
+    await refuse(withStep(0, { gain: 99 })); // not something a face produced
+    await refuse({ ...META, steps: META.steps.map((s) => ({ ...s, gain: 0 })) });
+    // timings that cannot belong to this check: a flicker, a movement that took far too long, one asked before the neutral pose, overlapping movements
+    await refuse(withStep(0, { startMs: 1500, endMs: 1600 }));
+    await refuse(withStep(0, { startMs: 1000, endMs: 1000 + 14_000 }));
+    await refuse(withStep(0, { startMs: 100, endMs: 900 }));
+    await refuse(withStep(1, { startMs: 2000 }));
+    expect((await rows(m.accountId))[0]!.status).toBe('sent'); // nothing was kept
+    expect((await upload(token)).statusCode).toBe(200); // the honest one still goes through
+  });
+
+  it('recordings made by the first version of the page (three movements on a timer) stay readable for staff', async () => {
+    const m = await brMerchant(t);
+    expect((await upload(await lastToken(m.email))).statusCode).toBe(200);
+    const legacy = {
+      consent: true,
+      durationMs: 12_000,
+      steps: [
+        { step: 'left', startMs: 0, endMs: 4000 },
+        { step: 'right', startMs: 4000, endMs: 8000 },
+        { step: 'smile', startMs: 8000, endMs: 12_000 },
+      ],
+    };
+    await t.admin.run('UPDATE face_verifications SET meta_json = ? WHERE account_id = ?', JSON.stringify(legacy), m.accountId);
+    const { c } = await staffLogin(t, await makeStaff(t, 'admin'));
+    const detail = await c.get(`/api/admin/verifications/${m.accountId}`);
+    expect(detail.body.face.video.steps.map((x: { step: string }) => x.step)).toEqual(['left', 'right', 'smile']);
   });
 
   it('a rejected application ends its link at once', async () => {

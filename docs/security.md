@@ -324,7 +324,8 @@ Open: four-eyes approval, WebAuthn instead of TOTP, automatic (rule-based) block
 - **The camera** is allowed only on `/face` (`Permissions-Policy: camera=(self)`; `camera=()` everywhere else), **the microphone never**; `/face` is `noindex`.
 - **The database enforces** the status machine, frozen columns, one live link and one recording per account, Brazilian accounts under review only, and has no DELETE for the application role.
 - **No secrets in the trail:** the audit entries, logs and error messages carry ids, sizes and categories only; a failed send logs the error class, never the address, the link or the transport's message.
-- **Not a biometric system:** no matching, no liveness claim anywhere in the product; people decide.
+- **The movements are judged on the device, and the server checks the evidence** ([ADR-0037](adr/0037-face-movement-check.md)): a face-landmark model (WebAssembly, served from our own origin; the page's CSP alone adds `'wasm-unsafe-eval'`, no `eval`, no other host) measures five movements; a recording is sent only when all five were seen, and the server refuses (`400`) one without the measured evidence, below the minimums or with timings that cannot belong to the check. The camera picture is never sent to be analysed. The model file is committed with its SHA-256 and pinned by a test; the runtime comes from an exact, pinned npm version.
+- **Not a biometric system:** no face matching and no certified liveness claim anywhere in the product; the movement check is a plausibility check on figures the page reports (a person who controls the browser can forge them), and **people still decide** by watching every video.
 
 ## 13. Acquirer keys (`/admin` › Acquirer)
 

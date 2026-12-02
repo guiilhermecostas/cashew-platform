@@ -1,7 +1,6 @@
 import type { FaceState } from '@cashew/shared';
 import { Button, Dialog } from '../../components/ui';
 import { rich, t } from '../../i18n';
-import { RECORDING_MS } from '../face/timeline';
 import { clock, faceView, secondsUntil, useNow } from './faceState';
 import { FaceSteps, ResendButton, ResendNote, useFaceResend } from './FaceParts';
 
@@ -71,9 +70,7 @@ export function FaceEmailDialog({ open, onClose, face }: { open: boolean; onClos
             <p>{t('The link in the e-mail expires in {time}.', { time: clock(left) })}</p>
             <p className="small muted">{t('Not there yet? Check your spam folder.')}</p>
             <div>
-              <p className="small muted">
-                {t('The video takes about {seconds} seconds, with no sound. You will be asked to:', { seconds: RECORDING_MS / 1000 })}
-              </p>
+              <p className="small muted">{t('The video takes about a minute, with no sound. You will be asked to:')}</p>
               <FaceSteps />
             </div>
             <p className="small muted">

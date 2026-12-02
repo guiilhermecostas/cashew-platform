@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FACE_LIMITS, FACE_STEPS, LEGAL_PATHS } from '@cashew/shared';
+import { FACE_STEPS, LEGAL_PATHS } from '@cashew/shared';
 import { Button, Checkbox, Spinner } from '../../components/ui';
 import { useDocumentTitle } from '../../lib/hooks';
 import { msg, rich, t } from '../../i18n';
 import './face.css';
-import { FACE_ARROW, FACE_INSTRUCTION } from './texts';
-import { LEAD_IN_SECONDS, formatClock, tokenFromHash } from './timeline';
+import { FACE_ARROW, FACE_HINT, FACE_INSTRUCTION, FACE_STEP_NAME } from './texts';
+import { formatClock, tokenFromHash } from './timeline';
 import { useFaceFlow, type CameraProblem, type FaceFlow } from './useFaceFlow';
 import type { FaceFailure } from './api';
-
-/** The whole recording, for the person to plan: the lead-in and the movements, rounded up to a figure they can trust. */
-const TOTAL_SECONDS = LEAD_IN_SECONDS + FACE_STEPS.length * FACE_LIMITS.stepSeconds;
 
 const CAMERA_PROBLEMS: Record<CameraProblem, [title: string, body: string]> = {
   denied: [
@@ -29,21 +26,45 @@ const CAMERA_PROBLEMS: Record<CameraProblem, [title: string, body: string]> = {
     msg('The recording was interrupted'),
     msg('The page was hidden while recording. Nothing was sent. Keep this page open and try again.'),
   ],
+  check: [
+    msg('The movement check could not start'),
+    msg(
+      'This device or connection could not load the check that confirms your movements. Try again, or open the link in the current version of Chrome, Safari or Edge on a phone or computer.',
+    ),
+  ],
 };
 const camMsg = (p: CameraProblem) => CAMERA_PROBLEMS[p];
 
 /** The screen's heading. Focusable so that, when the screen changes, a screen-reader user lands on it. */
 const Title = ({ children }: { children: ReactNode }) => <h1 tabIndex={-1}>{children}</h1>;
 
-/** Mirrored live preview. The same element serves the preview and the recording, so the picture never blinks. */
-function CameraView({ stream, recording }: { stream: MediaStream | null; recording: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
+/** Mirrored live preview. The same element serves the preview and the recording, so the picture never blinks; the movement check reads its frames. */
+function CameraView({
+  stream,
+  recording,
+  videoRef,
+}: {
+  stream: MediaStream | null;
+  recording: boolean;
+  videoRef: (el: HTMLVideoElement | null) => void;
+}) {
+  const ref = useRef<HTMLVideoElement | null>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
   }, [stream]);
   return (
     <div className="face-stage">
-      <video ref={ref} className="face-video" autoPlay muted playsInline aria-label={t('Camera preview')} />
+      <video
+        ref={(el) => {
+          ref.current = el;
+          videoRef(el);
+        }}
+        className="face-video"
+        autoPlay
+        muted
+        playsInline
+        aria-label={t('Camera preview')}
+      />
       <span className="face-pill" data-recording={recording}>
         {recording ? t('Recording') : t('Camera on, not recording')}
       </span>
@@ -58,19 +79,20 @@ function Intro({ f }: { f: FaceFlow }) {
   return (
     <>
       <Title>{t('Record a short video to confirm your identity')}</Title>
-      <p>
-        {t('We need to see that you are the person who sent the application. It takes about {seconds} seconds.', {
-          seconds: TOTAL_SECONDS,
-        })}
-      </p>
+      <p>{t('We need to see that you are the person who owns this account. It takes about a minute.')}</p>
       <section aria-labelledby="face-notice" className="stack-2">
         <h2 id="face-notice">{t('Before you start')}</h2>
         <ul>
           <li>{t('The camera turns on and records a video of your face. The microphone is not used: there is no sound.')}</li>
           <li>
-            {t('You look to your left, then to your right, then smile. Each movement lasts {seconds} seconds.', {
-              seconds: FACE_LIMITS.stepSeconds,
-            })}
+            {t(
+              'You look to one side, then to the other side, then up, then down, and then you smile. Each movement is checked on your device while you make it.',
+            )}
+          </li>
+          <li>
+            {t(
+              'If a movement is missed, nothing is sent and you start again. The check is done by the page on your device: the picture is not sent anywhere to be analysed.',
+            )}
           </li>
           <li>{t('A person on our team watches the video to compare your face with your documents. Nobody else sees it.')}</li>
           <li>
@@ -103,18 +125,43 @@ function Intro({ f }: { f: FaceFlow }) {
   );
 }
 
+function Preparing() {
+  return (
+    <div role="status" className="stack-2">
+      <div className="row" style={{ gap: 10 }}>
+        <Spinner />
+        <Title>{t('Getting the check ready')}</Title>
+      </div>
+      <p>{t('The camera is on. We are loading the check that confirms your movements. This can take a moment on a slow connection.')}</p>
+    </div>
+  );
+}
+
+/** What the person needs to know before pressing the button: is the face where the check can read it? Read out when it changes. */
+function Readiness({ f }: { f: FaceFlow }) {
+  const r = f.readiness;
+  const text =
+    r === null ? t('Looking for your face…') : r === 'ready' ? t('We can see you. Press the button when you are ready.') : t(FACE_HINT[r]);
+  return (
+    <p className="face-msg" data-ok={r === 'ready'} role="status">
+      {text}
+    </p>
+  );
+}
+
 function Preview({ f }: { f: FaceFlow }) {
   return (
     <>
       <Title>{t('Get ready')}</Title>
-      <CameraView stream={f.stream} recording={false} />
+      <CameraView stream={f.stream} recording={false} videoRef={f.videoRef} />
       <p>
         {t(
           'Hold the device at eye level, with your face inside the frame and good light on it. Then press the button: the recording starts.',
         )}
       </p>
+      <Readiness f={f} />
       <div className="face-actions">
-        <Button variant="primary" size="lg" block onClick={f.startRecording}>
+        <Button variant="primary" size="lg" block disabled={f.readiness !== 'ready'} onClick={f.startRecording}>
           {t('Start recording')}
         </Button>
         <LinkClock seconds={f.linkSecondsLeft} />
@@ -123,14 +170,33 @@ function Preview({ f }: { f: FaceFlow }) {
   );
 }
 
+/** The five movements, as the person ticks them off: done, the one being asked, still to come. */
+function Checklist({ done }: { done: number }) {
+  return (
+    <ol className="face-checklist" aria-label={t('Movements')}>
+      {FACE_STEPS.map((step, i) => (
+        <li key={step} data-state={i < done ? 'done' : i === done ? 'now' : 'next'}>
+          <span aria-hidden="true">{i < done ? '✓' : i + 1}</span>
+          <span>
+            {t(FACE_STEP_NAME[step])}
+            {i < done && <span className="face-sr"> {t('(done)')}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Recording({ f }: { f: FaceFlow }) {
-  const m = f.moment;
-  const step = m.kind === 'step' ? m.step : null;
-  const instruction = step ? t(FACE_INSTRUCTION[step]) : t('Look straight at the camera');
+  const c = f.check;
+  const step = c.phase === 'step' ? c.step : null;
+  const instruction = step ? t(FACE_INSTRUCTION[step]) : t('Look straight at the camera and hold still');
+  const hint = c.phase === 'neutral' || c.phase === 'step' ? c.hint : null;
+  const done = c.phase === 'step' ? c.index : c.phase === 'passed' ? FACE_STEPS.length : 0;
   return (
     <>
       <Title>{t('Recording in progress')}</Title>
-      <CameraView stream={f.stream} recording />
+      <CameraView stream={f.stream} recording videoRef={f.videoRef} />
       <div className="face-guide">
         {/* One instruction at a time; read out when it changes (the countdown beside it is not, so it does not chatter every second). */}
         <p className="face-instruction" role="status" aria-live="polite">
@@ -143,20 +209,51 @@ function Recording({ f }: { f: FaceFlow }) {
           )}
           {instruction}
         </p>
-        {m.kind !== 'done' && (
+        {(c.phase === 'neutral' || c.phase === 'step') && (
           <span className="face-count" aria-hidden="true">
-            {m.secondsLeft}
+            {c.secondsLeft}
           </span>
         )}
       </div>
+      {c.phase === 'step' && (
+        <progress className="face-progress" value={c.progress} max={1} aria-label={t('How far along this movement is')} />
+      )}
+      {hint && (
+        <p className="face-msg" role="status">
+          {t(FACE_HINT[hint])}
+        </p>
+      )}
       <p className="face-small">
-        {m.kind === 'step'
-          ? t('Movement {current} of {total}', { current: m.index + 1, total: FACE_STEPS.length })
+        {c.phase === 'step'
+          ? t('Movement {current} of {total}', { current: c.index + 1, total: FACE_STEPS.length })
           : t('The first movement is next.')}
       </p>
+      <Checklist done={done} />
       <Button size="lg" block onClick={f.cancelRecording}>
         {t('Stop and start over')}
       </Button>
+    </>
+  );
+}
+
+/** A movement was not seen: nothing was sent, the camera is still on, and the person is told which one and how to get it right. */
+function CheckFailed({ f }: { f: FaceFlow }) {
+  const step = f.missed?.step ?? null;
+  return (
+    <>
+      <Title>{t('We could not confirm your movements')}</Title>
+      <p className="face-msg face-msg-bad" role="alert">
+        {step
+          ? t('We did not see you {movement}. Nothing was sent.', { movement: t(FACE_STEP_NAME[step]) })
+          : t('We could not see your face clearly enough. Nothing was sent. Check the light and hold the device at eye level.')}
+      </p>
+      <p>{t('Make each movement slowly and clearly, and keep your whole face in the frame. Then try again.')}</p>
+      <div className="face-actions">
+        <Button variant="primary" size="lg" block onClick={f.recordAgain}>
+          {t('Try again')}
+        </Button>
+        <LinkClock seconds={f.linkSecondsLeft} />
+      </div>
     </>
   );
 }
@@ -272,10 +369,14 @@ function Body({ f }: { f: FaceFlow }): ReactNode {
         </>
       );
     }
+    case 'preparing':
+      return <Preparing />;
     case 'preview':
       return <Preview f={f} />;
     case 'recording':
       return <Recording f={f} />;
+    case 'check_failed':
+      return <CheckFailed f={f} />;
     case 'uploading':
       return <Uploading f={f} />;
     case 'upload_error':
@@ -285,7 +386,11 @@ function Body({ f }: { f: FaceFlow }): ReactNode {
         <>
           <Title>{t('Video received')}</Title>
           <p className="face-msg face-msg-good" role="status">
-            {t('Thank you. You can close this page and go back to Cash.ew. We will e-mail you when your application has a decision.')}
+            {f.session?.purpose === 'recheck'
+              ? t(
+                  'Thank you. Your identity is confirmed and withdrawals work as usual again. You can close this page and go back to Cash.ew.',
+                )
+              : t('Thank you. You can close this page and go back to Cash.ew. We will e-mail you when your application has a decision.')}
           </p>
         </>
       );

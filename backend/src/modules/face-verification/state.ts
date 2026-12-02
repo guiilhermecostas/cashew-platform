@@ -3,9 +3,9 @@ import {
   FACE_COUNTRY,
   FACE_LIMITS,
   FACE_NOT_REQUIRED,
-  FaceMetaSchema,
+  FaceMetaStoredSchema,
   type AdminFaceDto,
-  type FaceMeta,
+  type FaceMetaStored,
   type FaceState,
   type FaceStatus,
 } from '@cashew/shared';
@@ -89,10 +89,10 @@ export async function faceStateOf(ctx: Ctx, a: FaceAccount, now = Date.now()): P
 const NOT_REQUIRED_ADMIN: AdminFaceDto = ADMIN_FACE_NONE;
 
 /** The timings the page sent; null when the row has none or they are unreadable. */
-function metaOf(r: Pick<FaceRow, 'meta_json'>): FaceMeta | null {
+function metaOf(r: Pick<FaceRow, 'meta_json'>): FaceMetaStored | null {
   if (!r.meta_json) return null;
   try {
-    const m = FaceMetaSchema.safeParse(JSON.parse(r.meta_json));
+    const m = FaceMetaStoredSchema.safeParse(JSON.parse(r.meta_json));
     return m.success ? m.data : null;
   } catch {
     return null;
@@ -117,7 +117,12 @@ export async function adminFaceOf(ctx: Ctx, a: FaceAccount, now = Date.now()): P
     sends: rows.length,
     video:
       meta && r.video_mime && r.video_size !== null
-        ? { mime: r.video_mime, sizeBytes: Number(r.video_size), durationMs: meta.durationMs, steps: meta.steps }
+        ? {
+            mime: r.video_mime,
+            sizeBytes: Number(r.video_size),
+            durationMs: meta.durationMs,
+            steps: meta.steps.map(({ step, startMs, endMs }) => ({ step, startMs, endMs })),
+          }
         : null,
   };
 }
