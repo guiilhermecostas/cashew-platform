@@ -28,6 +28,7 @@ import { VerificationsPage } from './VerificationsPage';
 import { WithdrawalsPage } from './WithdrawalsPage';
 import { AdminIndexRedirect, ADMIN_HOME, RequirePermission, RequireStaff, StaffGuestOnly, StartPage } from './guards';
 import { AcceptInvitePage } from './AcceptInvitePage';
+import { ResetSignInPage } from './ResetSignInPage';
 
 import { useNoIndex } from './hooks';
 import { StaffSessionProvider } from './session';
@@ -65,6 +66,7 @@ export default function AdminApp() {
           <Route index element={<AdminIndexRedirect />} />
           <Route element={<AuthScreens />}>
             <Route path="invite" element={<AcceptInvitePage />} />
+            <Route path="reset" element={<ResetSignInPage />} />
             <Route element={<StaffGuestOnly />}>
               <Route path="login" element={<LoginPage />} />
             </Route>

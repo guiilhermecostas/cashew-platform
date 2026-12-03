@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FACE_STEPS, LEGAL_PATHS } from '@cashew/shared';
 import { Button, Checkbox, Spinner } from '../../components/ui';
@@ -7,6 +7,7 @@ import { msg, rich, t } from '../../i18n';
 import './face.css';
 import { FACE_HINT, FACE_INSTRUCTION, FACE_STEP_NAME } from './texts';
 import { FaceGuide, type GuideTone } from './FaceGuide';
+import { FaceSplash, splash } from './FaceSplash';
 import { formatClock, tokenFromHash } from './timeline';
 import { useFaceFlow, type CameraProblem, type FaceFlow } from './useFaceFlow';
 import type { FaceFailure } from './api';
@@ -380,6 +381,8 @@ export default function FacePage() {
   const [token] = useState(() => tokenFromHash(hash));
   const f = useFaceFlow(token);
   const card = useRef<HTMLDivElement>(null);
+  const [opening, setOpening] = useState(() => splash.ms > 0);
+  const endOpening = useCallback(() => setOpening(false), []);
 
   useEffect(() => {
     // Remove the token from the address bar, the history entry and any copied URL. (`replace` is history.replaceState.)
@@ -392,6 +395,7 @@ export default function FacePage() {
     card.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [f.phase]);
 
+  if (opening) return <FaceSplash onDone={endOpening} />;
   return (
     <div className="face-card" ref={card}>
       <Body f={f} />

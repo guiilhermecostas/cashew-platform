@@ -168,5 +168,6 @@ const catalogue: Catalogue = {
   'Hold still and look straight at the camera.': 'Fique parado e olhe direto para a câmera.',
   'The video takes about a minute, with no sound. You will be asked to:':
     'O vídeo leva cerca de um minuto, sem som. Você será convidado a:',
+  'Security and Ease': 'Segurança e Facilidade',
 };
 export default catalogue;

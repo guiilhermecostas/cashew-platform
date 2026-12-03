@@ -9,11 +9,12 @@ import { ADMIN_KEY, setStaffDisabled, useStaffList } from './api';
 import { StaffActionDialog } from './components';
 import { EditAccessDialog } from './EditAccessDialog';
 import { InviteDialog } from './InviteDialog';
+import { ResetSignInDialog } from './ResetSignInDialog';
 import { ROLE_LABEL } from './labels';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
 import { permissionLabel } from './staffSharedTexts';
-import { INVITES_KEY, resendInvite, revokeInvite, useInvites } from './teamApi';
+import { INVITES_KEY, cancelSignInReset, resendInvite, resendSignInReset, revokeInvite, useInvites } from './teamApi';
 import './team.css';
 
 const SHOWN_CHIPS = 3;
@@ -54,6 +55,9 @@ export function TeamPage() {
   const [inviting, setInviting] = useState(false);
   const [resend, setResend] = useState<StaffInviteDto | null>(null);
   const [revoke, setRevoke] = useState<StaffInviteDto | null>(null);
+  const [resetting, setResetting] = useState<AdminStaffMemberDto | null>(null);
+  const [resendLink, setResendLink] = useState<AdminStaffMemberDto | null>(null);
+  const [cancelling, setCancelling] = useState<AdminStaffMemberDto | null>(null);
   const disabling = !!toggle && !toggle.disabledAt;
   /** A member can only manage access that is within their own (the server enforces it as well). */
   const within = (perms: readonly AdminStaffMemberDto['permissions'][number][]) => isSubset(perms, mine);
@@ -76,7 +80,14 @@ export function TeamPage() {
     {
       key: 'status',
       header: t('Status'),
-      cell: (s) => (s.disabledAt ? <Badge tone="bad">{t('Disabled')}</Badge> : <Badge tone="good">{t('Active')}</Badge>),
+      cell: (s) =>
+        s.disabledAt ? (
+          <Badge tone="bad">{t('Disabled')}</Badge>
+        ) : s.signInReset ? (
+          <Badge tone="warn">{s.signInReset.status === 'expired' ? t('Reset link expired') : t('Sign-in reset pending')}</Badge>
+        ) : (
+          <Badge tone="good">{t('Active')}</Badge>
+        ),
     },
     {
       key: 'last',
@@ -96,6 +107,22 @@ export function TeamPage() {
             <Button size="sm" onClick={() => setEditing(s)} aria-label={t('Edit access of {name}', { name: s.name })}>
               {t('Edit access')}
             </Button>
+            {s.signInReset ? (
+              <>
+                <Button size="sm" onClick={() => setResendLink(s)} aria-label={t('Send the reset link again to {name}', { name: s.name })}>
+                  {t('Send link again')}
+                </Button>
+                <Button size="sm" onClick={() => setCancelling(s)} aria-label={t('Cancel the sign-in reset of {name}', { name: s.name })}>
+                  {t('Cancel reset')}
+                </Button>
+              </>
+            ) : (
+              !s.disabledAt && (
+                <Button size="sm" onClick={() => setResetting(s)} aria-label={t('Reset the sign-in of {name}', { name: s.name })}>
+                  {t('Reset sign-in')}
+                </Button>
+              )
+            )}
             <Button
               size="sm"
               variant={s.disabledAt ? 'secondary' : 'danger'}
@@ -230,6 +257,43 @@ export function TeamPage() {
         allowed={mine}
       />
       <EditAccessDialog member={editing} open={!!editing} onClose={() => setEditing(null)} allowed={mine} />
+      <ResetSignInDialog member={resetting} open={!!resetting} onClose={() => setResetting(null)} />
+      <StaffActionDialog
+        open={!!resendLink}
+        onClose={() => setResendLink(null)}
+        title={t('Send the reset link again?')}
+        description={
+          resendLink
+            ? t('{name} gets a new link and a fresh 24 hours. The earlier link stops working. They stay signed out until they use it.', {
+                name: resendLink.name,
+              })
+            : ''
+        }
+        confirmLabel={t('Send link again')}
+        successTitle={t('Reset link sent again')}
+        run={async () => {
+          const r = await resendSignInReset(resendLink!.id);
+          await qc.invalidateQueries({ queryKey: [ADMIN_KEY, 'staff'] });
+          if (!r.emailSent) throw new Error(t('The e-mail could not be sent. Try again in a moment.'));
+        }}
+      />
+      <StaffActionDialog
+        open={!!cancelling}
+        onClose={() => setCancelling(null)}
+        title={t('Cancel this reset?')}
+        description={
+          cancelling
+            ? t('The link sent to {name} stops working, and their old password and authenticator work again.', { name: cancelling.name })
+            : ''
+        }
+        confirmLabel={t('Cancel reset')}
+        danger
+        successTitle={t('Reset cancelled')}
+        run={async () => {
+          await cancelSignInReset(cancelling!.id);
+          await qc.invalidateQueries({ queryKey: [ADMIN_KEY, 'staff'] });
+        }}
+      />
 
       <StaffActionDialog
         open={!!toggle}

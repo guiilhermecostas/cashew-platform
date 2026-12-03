@@ -68,6 +68,19 @@ export function refusedFields(text: string): string[] {
   return names.filter((n): n is string => typeof n === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(n)).slice(0, 6);
 }
 
+/** The optional extras of the payer: refusing them alone never fails a charge. */
+const isOptionalCustomerField = (name: string): boolean => /^(customer\.)?(phone|mobile|ip)$/i.test(name);
+
+/**
+ * The payer's address as the partner can take it: a plain IPv4 (the `::ffff:` form some proxies hand over is unwrapped). An IPv6 address, or anything else,
+ * is left out: it is an optional extra, and a format the partner does not read must not cost the sale.
+ */
+export function ipForPartner(ip: string | null | undefined): string | null {
+  const v4 = (ip ?? '').trim().replace(/^::ffff:/i, '');
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v4);
+  return m && m.slice(1).every((o) => Number(o) <= 255) ? v4 : null;
+}
+
 // ── what the partner answers (only what we use; anything else is ignored) ─────────────────────────────────────────────
 const Token = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const CreateResponseSchema = z.object({
@@ -216,24 +229,33 @@ export class PixPartnerClient {
 
   async createCharge(input: PixChargeInput): Promise<PixChargeCreated> {
     const name = input.description?.trim().slice(0, 120) || 'Payment';
-    const { status, text } = await this.send('POST', '/api/v1/payment', {
-      external_code: input.sessionId,
-      payment_method: 'pix',
-      payment_format: 'regular',
-      installments: 1,
-      payment_amount: input.amount,
-      shipping_amount: 0,
-      postback_url: input.postbackUrl,
-      items: [{ code: input.sessionId, name, quantity: 1, price: input.amount, description: name, digital_flag: true }],
-      customer: {
-        email: input.customer.email,
-        name: input.customer.name,
-        document: input.customer.taxId,
-        ...(input.customer.phone ? { phone: input.customer.phone } : {}),
-        ...(input.ip ? { ip: input.ip } : {}),
-      },
-      pix: { expires_in_days: input.expiresInDays },
-    });
+    const ip = ipForPartner(input.ip);
+    const attempt = (withOptional: boolean) =>
+      this.send('POST', '/api/v1/payment', {
+        external_code: input.sessionId,
+        payment_method: 'pix',
+        payment_format: 'regular',
+        installments: 1,
+        payment_amount: input.amount,
+        shipping_amount: 0,
+        postback_url: input.postbackUrl,
+        items: [{ code: input.sessionId, name, quantity: 1, price: input.amount, description: name, digital_flag: true }],
+        customer: {
+          email: input.customer.email,
+          name: input.customer.name,
+          document: input.customer.taxId,
+          ...(withOptional && input.customer.phone ? { phone: input.customer.phone } : {}),
+          ...(withOptional && ip ? { ip } : {}),
+        },
+        pix: { expires_in_days: input.expiresInDays },
+      });
+    let { status, text } = await attempt(true);
+    // The phone and the address are extras: a charge needs neither. When the partner refuses ONLY them (a format it does not like), the charge goes again
+    // without them instead of failing a payment whose CPF, name and e-mail are right.
+    if (status !== 200 && status !== 202 && (input.customer.phone || ip) && byStatus(status).kind === 'rejected') {
+      const refused = refusedFields(text);
+      if (refused.length > 0 && refused.every(isOptionalCustomerField)) ({ status, text } = await attempt(false));
+    }
     if (status !== 200 && status !== 202) {
       const failure = byStatus(status);
       // A refusal says which fields it did not like (names only): the checkout marks those, and the log can tell what to fix.

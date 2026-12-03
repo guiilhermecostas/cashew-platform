@@ -25,9 +25,9 @@ export const holdsPermission = (member: { role: StaffRole; permissions: string }
  * request was in flight cannot finish it.
  */
 export async function liveStaffPermissions(db: Db, staffId: string): Promise<StaffPermission[]> {
-  const r = await db.one<{ role: StaffRole; permissions: string; disabled_at: string | null }>(
-    'SELECT role, permissions, disabled_at FROM staff_users WHERE id = ?',
+  const r = await db.one<{ role: StaffRole; permissions: string; disabled_at: string | null; reset_pending_at: string | null }>(
+    'SELECT role, permissions, disabled_at, reset_pending_at FROM staff_users WHERE id = ?',
     staffId,
   );
-  return r && !r.disabled_at ? staffPermissions(r) : [];
+  return r && !r.disabled_at && !r.reset_pending_at ? staffPermissions(r) : [];
 }

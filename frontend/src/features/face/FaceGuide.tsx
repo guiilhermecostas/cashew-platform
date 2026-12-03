@@ -1,10 +1,11 @@
 import type { FaceCheckStep } from '@cashew/shared';
 import { OVAL, VIEWBOX } from './check/geometry';
+import { tickRing } from './check/ticks';
 
 /**
  * The oval over the camera (ADR-0037): where to put the face, and how the movement is going. It replaces the written instructions under the picture:
- *  - the dimmed frame and the oval show where the face goes (white while looking, amber when it must move, green when it fits);
- *  - during the check, a ring fills around the oval as the movement is made, and five dots count the movements;
+ *  - the dimmed frame and the ring of sticks show where the face goes (white while looking, amber when it must move, green when it fits);
+ *  - the sticks light up round the face as the movements are done and stretch towards the one being made (`check/ticks.ts`), and five dots count the movements;
  *  - arrows pulse on the side the head is to go (both sides for "one side": the page does not know which way the camera mirrors), a curve for the smile.
  * Pure drawing: no state of its own, no text (the caption and the screen-reader line are the page's). Decorative, so hidden from assistive technology.
  */
@@ -28,8 +29,6 @@ const cx = OVAL.cx * W;
 const cy = OVAL.cy * H;
 const rx = OVAL.rx * W;
 const ry = OVAL.ry * H;
-/** The oval as a path that starts at the top and goes round once (an ellipse element cannot choose where it starts, and the ring has to fill from the top). */
-const OVAL_PATH = `M ${cx} ${cy - ry} A ${rx} ${ry} 0 1 1 ${cx} ${cy + ry} A ${rx} ${ry} 0 1 1 ${cx} ${cy - ry}`;
 const DOT_Y = H - 16;
 
 /** Chevrons pointing away from the oval, one group per side. */
@@ -43,7 +42,7 @@ const DOWN = `${cx - 14},${cy + ry - 30} ${cx},${cy + ry - 18} ${cx + 14},${cy +
 const SMILE = `M ${cx - 34} ${cy + 60} Q ${cx} ${cy + 94} ${cx + 34} ${cy + 60}`;
 
 export function FaceGuide({ tone, step, progress, done, total, showDots }: FaceGuideProps) {
-  const fill = Math.max(0, Math.min(1, progress));
+  const ticks = tickRing({ step, progress, done, total });
   return (
     <svg
       className="face-guide-svg"
@@ -60,8 +59,11 @@ export function FaceGuide({ tone, step, progress, done, total, showDots }: FaceG
         </mask>
       </defs>
       <rect className="face-dim" width={W} height={H} mask="url(#face-oval-cut)" />
-      <ellipse className="face-ring" cx={cx} cy={cy} rx={rx} ry={ry} />
-      {step && <path className="face-ring-fill" d={OVAL_PATH} pathLength={1} strokeDasharray={`${fill} 1`} />}
+      <g className="face-ring">
+        {ticks.map((k, i) => (
+          <line key={i} className="face-tick" data-lit={k.lit || undefined} x1={k.x1} y1={k.y1} x2={k.x2} y2={k.y2} />
+        ))}
+      </g>
       {(step === 'side_a' || step === 'side_b') && (
         <g className="face-cue face-cue-sides">
           <polyline points={SIDE.left} />

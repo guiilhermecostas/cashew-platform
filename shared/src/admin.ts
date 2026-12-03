@@ -482,6 +482,11 @@ export const AdminStaffMemberSchema = StaffSchema.extend({
   disabledAt: IsoDate.nullable(),
   lastLoginAt: IsoDate.nullable(),
   createdAt: IsoDate,
+  /**
+   * A reset of the member's sign-in that was started and not finished (ADR-0041): while it exists their password and authenticator do not sign them in.
+   * `expired` = the link they were sent ran out of time (send a new one, or cancel the reset). Null = nothing pending. Never carries the link.
+   */
+  signInReset: z.object({ status: z.enum(['pending', 'expired']), expiresAt: IsoDate, lastSentAt: IsoDate }).nullable(),
 });
 export type AdminStaffMemberDto = z.infer<typeof AdminStaffMemberSchema>;
 export const AdminStaffListSchema = z.object({ data: z.array(AdminStaffMemberSchema) });

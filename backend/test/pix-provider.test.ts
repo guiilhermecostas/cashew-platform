@@ -5,6 +5,7 @@ import {
   PixPartnerGateway,
   checkPixCredentials,
   lookupOf,
+  ipForPartner,
   partnerTime,
   refusedFields,
 } from '../src/modules/gateway/pix/partner.js';
@@ -103,6 +104,34 @@ describe('the payment partner client: creating a charge', () => {
     const r = await client().createCharge(CHARGE);
     expect(r.qrImage).toBeNull();
     expect(r.copyPaste).toMatch(/^000201/);
+  });
+
+  it('a refusal that names ONLY the optional phone and address is retried without them: the sale is not lost, and nothing else is dropped', async () => {
+    fake.mode.create = '422-optional';
+    const r = await client().createCharge({ ...CHARGE, customer: { ...CHARGE.customer, phone: '5511912345678' }, ip: '203.0.113.7' });
+    expect(r.providerRef).toMatch(/^pay[0-9a-f]{12}$/);
+    const posts = fake.calls.filter((c) => c.method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(JSON.stringify(posts[0]!.body)).toContain('5511912345678');
+    const second = posts[1]!.body as { customer: Record<string, unknown> };
+    expect(second.customer).toEqual({ email: 'maria@example.com', name: 'Maria Cliente', document: '52998224725' });
+  });
+
+  it('is NOT retried when the refusal names something else too, or when there was no phone or address to drop', async () => {
+    fake.mode.create = '422-fields';
+    await failure(client().createCharge({ ...CHARGE, customer: { ...CHARGE.customer, phone: '5511912345678' }, ip: '203.0.113.7' }));
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    fake.calls.length = 0;
+    fake.mode.create = '422-optional';
+    const r = await client().createCharge(CHARGE); // nothing optional was sent: it simply works
+    expect(r.providerRef).toBeTruthy();
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('only a plain IPv4 address goes to the partner (the ::ffff: form is unwrapped; IPv6 and nonsense are left out)', () => {
+    expect(ipForPartner('203.0.113.7')).toBe('203.0.113.7');
+    expect(ipForPartner('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    for (const bad of ['2804:14d:1234::1', '999.1.1.1', 'localhost', '', null, undefined, '1.2.3']) expect(ipForPartner(bad)).toBeNull();
   });
 
   it('a refusal tells which fields it did not like (names only, never the partner’s words), and nothing else', async () => {

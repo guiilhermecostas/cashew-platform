@@ -258,6 +258,15 @@ const catalogue: Catalogue = {
   'This Idempotency-Key was already used with a different request.': 'Este Idempotency-Key já foi usado em uma requisição diferente.',
   'This invitation link is not valid': 'Este link de convite não é válido',
   'This invitation link is not valid or has expired.': 'Este link de convite não é válido ou expirou.',
+  'This reset link is not valid or has expired.': 'Este link de redefinição não é válido ou expirou.',
+  'You cannot reset your own sign-in. Ask another administrator, or change your password from your account.':
+    'Você não pode redefinir o seu próprio acesso. Peça a outro administrador ou troque a senha na sua conta.',
+  'This member is disabled. Enable them first.': 'Este membro está desativado. Ative-o primeiro.',
+  'There is no reset in progress for this member.': 'Não há redefinição em andamento para este membro.',
+  'This link was sent a moment ago. Wait a minute before sending it again.':
+    'Este link foi enviado há instantes. Aguarde um minuto antes de enviá-lo de novo.',
+  'This reset was already sent several times. Cancel it and start a new one.':
+    'Esta redefinição já foi enviada várias vezes. Cancele-a e inicie uma nova.',
   'This invitation was already accepted.': 'Este convite já foi aceito.',
   'This invitation was already accepted. Remove the member instead.': 'Este convite já foi aceito. Remova o membro.',
   'This invitation was already sent several times. Revoke it and create a new one.':

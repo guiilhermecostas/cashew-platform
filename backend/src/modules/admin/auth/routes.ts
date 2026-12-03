@@ -14,7 +14,7 @@ import { LoginGuard } from '../../auth/service.js';
 import { SHARED_CEILING, isKnownNetwork, staffBucketKey, staffChangeKey, staffPasswordSubject, staffSharedKey } from './lockout.js';
 import { requireStaff, staffActor, staffId } from '../guards.js';
 import { staffKey, verifyStaffCode } from '../second-factor.js';
-import { clearStaffCookie, setStaffCookie, toStaffSessionDto, type StaffRow, type StaffSessionService } from '../session.js';
+import { canSignIn, clearStaffCookie, setStaffCookie, toStaffSessionDto, type StaffRow, type StaffSessionService } from '../session.js';
 
 const ORIGIN_ONLY = { csrf: 'origin-only' as const };
 const CHALLENGE_MS = 5 * 60_000;
@@ -49,7 +49,7 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
     await guard.assertNotLocked(key); // the authenticator-code lock of this address (only someone who knew the password can have caused it)
 
     const staff = await db.one<StaffRow>('SELECT * FROM staff_users WHERE lower(email) = lower(?)', email);
-    const usable = staff && !staff.disabled_at ? staff : null;
+    const usable = staff && canSignIn(staff) ? staff : null;
     // Password guesses are reserved BEFORE the comparison, per client network, with a shared ceiling that never locks out the member's known
     // networks (see ./lockout.ts). A stranger can lock his own network, not the member.
     const subject = staffPasswordSubject(email);
@@ -68,7 +68,7 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
     let ok = false;
     try {
       if (usable) ok = await verifyPassword(env.peppers, usable.password_hash, password);
-      else await dummyVerify(env.peppers, password); // same work for an unknown address and for a disabled member
+      else await dummyVerify(env.peppers, password); // same work for an unknown address, a disabled member and one whose sign-in is being reset
     } catch (e) {
       await guard.release(bucket); // "service busy": never evaluated, so it does not count
       await guard.release(shared);
@@ -107,7 +107,7 @@ export async function staffAuthRoutes(app: FastifyInstance, opts: { sessions: St
     const expired = () => new AppError('token_invalid', 'This sign-in attempt expired. Please start again.', 401);
     if (!ch || Date.parse(ch.expires_at) <= Date.now()) throw expired();
     const staff = await db.one<StaffRow>('SELECT * FROM staff_users WHERE id = ?', ch.staff_id);
-    if (!staff || staff.disabled_at) throw expired();
+    if (!staff || !canSignIn(staff)) throw expired();
     const key = staffKey(staff.email);
     await guard.assertNotLocked(key);
 

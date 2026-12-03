@@ -206,6 +206,7 @@ export function LoginPage() {
           {t('Continue')}
         </Button>
       </form>
+      <p className="muted small">{t('Lost your password or your authenticator? Ask an administrator to reset your sign-in.')}</p>
     </StaffCard>
   );
 }

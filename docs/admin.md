@@ -21,7 +21,7 @@ What a person can do in the console is a **list of permissions** chosen when the
 | Acquirer                    | `acquirer:read` · `acquirer:manage`                           | See which provider keys exist (masked) · change them                                                              |
 | Notifications and marketing | `notifications:manage` · `marketing:manage`                   | Send in-app notifications · run e-mail campaigns and their limits                                                 |
 | Audit log                   | `audit:read`                                                  | Read the audit trail                                                                                              |
-| Team                        | `staff:manage`                                                | Invite people, change access, disable and enable accounts                                                         |
+| Team                        | `staff:manage`                                                | Invite people, change access, reset a sign-in, disable and enable accounts                                        |
 
 **Presets** (shortcuts in the invitation window; you can still tick or untick anything): **Support** (look things up, change nothing), **Reviewer** (verifications, wallets, withdrawals, blocking),
 **Finance** (payments, withdrawals and their settings), **Marketing** (notifications and campaigns) and **Full access**.
@@ -75,7 +75,12 @@ If the e-mail could not be sent, the console says so (the invitation exists): fi
 authenticator app could join, so if it went to the wrong place, **Revoke** it and invite again.
 
 **Change someone's access:** Team › Members › **Edit access**, pick the new list, enter your authenticator code. It applies immediately, even to a session that is already open. **Disable** signs the person out at once.
-**A lost phone:** an administrator runs `npm run admin:reset` (see below); the person is signed out and receives new credentials over a private channel.
+**Someone lost their password or authenticator app:** Team › Members › **Reset sign-in** (needs your authenticator code; [ADR-0041](adr/0041-reset-staff-sign-in.md)).
+
+- Their current password and authenticator stop working **at once** and they are signed out everywhere, so a lost phone cannot be used while the reset is open. The row shows **Sign-in reset pending**.
+- They get an e-mail with a link (works once, **24 hours**), choose a **new password** and scan a **new QR code**. You never see either secret. When they finish, you and they get a notice; the audit trail records `admin.staff.reset_requested|reset_resent|reset_cancelled|reset_completed`.
+- **Send link again** gives a new link (the old one stops; at most 5 sends, 60 seconds apart). **Cancel reset** gives them their old password and authenticator back (use it when the reset was a mistake or the phone was found).
+- You can reset only people whose access is within yours, and not yourself. If the **last administrator** loses their sign-in, nobody can reset them from the console: the operator runs `npm run admin:reset` (see below), which also replaces an open reset.
 
 ## 3. Day to day
 

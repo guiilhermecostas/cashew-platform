@@ -26,7 +26,8 @@ interface Row {
   created_at: string;
 }
 const COLUMNS = 'id, email, name, role, permissions, disabled_at, last_login_at, created_at';
-const toDto = (r: Row): AdminStaffMemberDto => ({
+type SignInReset = AdminStaffMemberDto['signInReset'];
+const toDto = (r: Row, signInReset: SignInReset = null): AdminStaffMemberDto => ({
   id: r.id,
   email: r.email,
   name: r.name,
@@ -35,11 +36,36 @@ const toDto = (r: Row): AdminStaffMemberDto => ({
   disabledAt: r.disabled_at,
   lastLoginAt: r.last_login_at,
   createdAt: r.created_at,
+  signInReset,
 });
+
+interface OpenResetRow {
+  staff_id: string;
+  expires_at: string;
+  last_sent_at: string;
+}
+/** The reset of a member's sign-in that is still open (the link was not used and not cancelled): `expired` once its link ran out of time. */
+const toReset = (r: OpenResetRow | null | undefined, now = Date.now()): SignInReset =>
+  r ? { status: Date.parse(r.expires_at) > now ? 'pending' : 'expired', expiresAt: r.expires_at, lastSentAt: r.last_sent_at } : null;
+const OPEN_RESET = 'SELECT staff_id, expires_at, last_sent_at FROM staff_resets WHERE completed_at IS NULL AND revoked_at IS NULL';
+export const signInResetOf = async (ctx: Ctx, staffId: string): Promise<SignInReset> =>
+  toReset(await ctx.db.one<OpenResetRow>(`${OPEN_RESET} AND staff_id = ?`, staffId));
+
+/** One member as the list shows them (with their open reset, if any). */
+export async function loadStaffMember(ctx: Ctx, staffId: string): Promise<AdminStaffMemberDto> {
+  const row = await ctx.db.one<Row>(`SELECT ${COLUMNS} FROM staff_users WHERE id = ?`, staffId);
+  if (!row) throw Errors.notFound('Staff member not found.');
+  return toDto(row, await signInResetOf(ctx, staffId));
+}
 
 /** Never selects the password hash, the authenticator secret or anything else secret. */
 export async function listStaff(ctx: Ctx): Promise<AdminStaffMemberDto[]> {
-  return (await ctx.db.all<Row>(`SELECT ${COLUMNS} FROM staff_users ORDER BY created_at, id`)).map(toDto);
+  const [rows, resets] = await Promise.all([
+    ctx.db.all<Row>(`SELECT ${COLUMNS} FROM staff_users ORDER BY created_at, id`),
+    ctx.db.all<OpenResetRow>(OPEN_RESET),
+  ]);
+  const byMember = new Map(resets.map((r) => [r.staff_id, r]));
+  return rows.map((r) => toDto(r, toReset(byMember.get(r.id))));
 }
 
 /** Two admins disabling each other (or one removing the other's access) at the same moment must not leave the console without an admin: the check runs under this lock. */
@@ -73,7 +99,7 @@ export async function setStaffDisabled(
         if (Number(others) === 0) throw new AppError('conflict', 'This is the last active admin: the console must always keep one.', 409);
       }
     }
-    if (disabled === !!target.disabled_at) return toDto(target); // already in that state: nothing to do, nothing to audit
+    if (disabled === !!target.disabled_at) return toDto(target, await signInResetOf(ctx, target.id)); // already in that state: nothing to do, nothing to audit
     const at = disabled ? new Date().toISOString() : null;
     await db.run('UPDATE staff_users SET disabled_at = ? WHERE id = ?', at, target.id);
     if (disabled) await sessions.revokeAllForStaff(target.id);
@@ -82,7 +108,7 @@ export async function setStaffDisabled(
       { ip: actor.ip, userAgent: actor.userAgent },
       { staffId: actor.id, targetStaffId: target.id },
     );
-    return toDto({ ...target, disabled_at: at });
+    return toDto({ ...target, disabled_at: at }, await signInResetOf(ctx, target.id));
   });
 }
 
@@ -158,7 +184,7 @@ export async function setStaffPermissions(
       after: next,
       role,
     });
-    return toDto({ ...row, permissions: JSON.stringify(next), role });
+    return toDto({ ...row, permissions: JSON.stringify(next), role }, await signInResetOf(ctx, row.id));
   });
   await clearStaffCodeFailures(ctx, a.staff);
   return result;

@@ -334,7 +334,7 @@ describe('the capture page: getting ready', () => {
     await advance(300);
     expect(tone()).toBe('ready');
     expect(document.querySelector('.face-dot')).not.toBeInTheDocument(); // the five dots belong to the check
-    expect(document.querySelector('.face-ring-fill')).not.toBeInTheDocument();
+    expect(document.querySelector('.face-tick[data-lit]')).not.toBeInTheDocument(); // nothing is done yet: no stick is lit
   });
 
   it('the guidance is over the camera, not under it: the line sits inside the picture and nothing explains the oval below it', async () => {

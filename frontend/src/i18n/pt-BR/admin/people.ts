@@ -175,5 +175,60 @@ const catalogue: Catalogue = {
   Marketing: 'Marketing',
   'Notifications and e-mail campaigns.': 'Notificações e campanhas de e-mail.',
   'Everything an administrator can do.': 'Tudo o que um administrador pode fazer.',
+
+  // team: resetting a member's sign-in (ADR-0041)
+  'Lost your password or your authenticator? Ask an administrator to reset your sign-in.':
+    'Perdeu a senha ou o app autenticador? Peça a um administrador para redefinir o seu acesso.',
+  'Sign-in reset started': 'Redefinição de acesso iniciada',
+  '{name} was e-mailed a link to set up a new password and authenticator.':
+    '{name} recebeu por e-mail um link para criar uma nova senha e um novo autenticador.',
+  'Reset started, e-mail not sent': 'Redefinição iniciada, e-mail não enviado',
+  'The e-mail to {name} could not be sent. Use “Send link again” on their row.':
+    'Não foi possível enviar o e-mail para {name}. Use “Enviar link de novo” na linha da pessoa.',
+  'Reset sign-in for {name}?': 'Redefinir o acesso de {name}?',
+  'Reset sign-in': 'Redefinir acesso',
+  'Use this when someone lost their password or their authenticator app.': 'Use quando alguém perdeu a senha ou o app autenticador.',
+  'Resetting…': 'Redefinindo…',
+  'The sign-in was not reset': 'O acesso não foi redefinido',
+  '<b>{name}</b> is signed out everywhere, and their current password and authenticator stop working right away.':
+    '<b>{name}</b> é desconectado(a) de tudo, e a senha e o autenticador atuais deixam de funcionar na hora.',
+  'They get an e-mail at {email} with a link, valid for 24 hours, to choose a new password and set up the authenticator again.':
+    'A pessoa recebe um e-mail em {email} com um link, válido por 24 horas, para escolher uma nova senha e configurar o autenticador de novo.',
+  'You never see their password or authenticator key. You can cancel the reset until they finish it.':
+    'Você nunca vê a senha nem a chave do autenticador. Dá para cancelar a redefinição até a pessoa concluir.',
+  'This reset link cannot be used': 'Este link de redefinição não pode ser usado',
+  'Ask an administrator to send you a new link.': 'Peça a um administrador para enviar um novo link.',
+  'Set up your sign-in again': 'Configure o seu acesso de novo',
+  'Checking your link…': 'Verificando o seu link…',
+  'Your sign-in is ready': 'Seu acesso está pronto',
+  'Sign in with your e-mail, your new password and a code from your authenticator app.':
+    'Entre com o seu e-mail, a nova senha e um código do app autenticador.',
+  'Your password and authenticator were replaced': 'Sua senha e seu autenticador foram substituídos',
+  'The old ones no longer work. Remove the old entry from your authenticator app.':
+    'Os antigos não funcionam mais. Remova a entrada antiga do seu app autenticador.',
+  'Resetting the sign-in of <b>{email}</b>.': 'Redefinindo o acesso de <b>{email}</b>.',
+  'Scan the QR code with an authenticator app such as 1Password, Authy or Google Authenticator, then enter the 6-digit code it shows. This is a NEW entry: the old one will not work.':
+    'Leia o QR code com um app autenticador, como 1Password, Authy ou Google Authenticator, e digite o código de 6 dígitos que ele mostra. Esta é uma entrada NOVA: a antiga não vai funcionar.',
+  'Save my new sign-in': 'Salvar meu novo acesso',
+  'Reset link expired': 'Link de redefinição expirado',
+  'Sign-in reset pending': 'Redefinição de acesso pendente',
+  'Send the reset link again to {name}': 'Enviar o link de redefinição de novo para {name}',
+  'Send link again': 'Enviar link de novo',
+  'Cancel the sign-in reset of {name}': 'Cancelar a redefinição de acesso de {name}',
+  'Cancel reset': 'Cancelar redefinição',
+  'Reset the sign-in of {name}': 'Redefinir o acesso de {name}',
+  'Send the reset link again?': 'Enviar o link de redefinição de novo?',
+  '{name} gets a new link and a fresh 24 hours. The earlier link stops working. They stay signed out until they use it.':
+    '{name} recebe um novo link com mais 24 horas. O link anterior deixa de funcionar. A pessoa continua sem acesso até usá-lo.',
+  'Reset link sent again': 'Link de redefinição enviado de novo',
+  'The e-mail could not be sent. Try again in a moment.': 'Não foi possível enviar o e-mail. Tente de novo em instantes.',
+  'Cancel this reset?': 'Cancelar esta redefinição?',
+  'The link sent to {name} stops working, and their old password and authenticator work again.':
+    'O link enviado a {name} deixa de funcionar, e a senha e o autenticador antigos voltam a funcionar.',
+  'Reset cancelled': 'Redefinição cancelada',
+  'Staff sign-in reset started': 'Redefinição de acesso da equipe iniciada',
+  'Sign-in reset link sent again': 'Link de redefinição de acesso enviado de novo',
+  'Staff sign-in reset cancelled': 'Redefinição de acesso da equipe cancelada',
+  'Staff sign-in set up again': 'Acesso da equipe configurado de novo',
 };
 export default catalogue;

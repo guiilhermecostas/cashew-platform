@@ -2435,4 +2435,51 @@ CREATE OR REPLACE TRIGGER payouts_face_hold_guard BEFORE INSERT ON payouts FOR E
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0022_face_recheck', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0023_staff_reset ──────────────────────────────────────────────────────
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS reset_pending_at TEXT;
+ALTER TABLE staff_users DROP CONSTRAINT IF EXISTS staff_users_reset_pending_iso;
+ALTER TABLE staff_users ADD CONSTRAINT staff_users_reset_pending_iso CHECK (reset_pending_at IS NULL OR reset_pending_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$');
+
+-- token_hash            sha256 (hex) of the 256-bit token in the e-mailed link; the token itself is never stored.
+-- enrolment_secret_enc  the authenticator secret shown to the member at the link (AES-256-GCM, AAD "staff-reset:<id>:mfa");
+--                       NULL until the link is first opened and again once the reset is completed or cancelled.
+-- attempts              wrong authenticator codes at the last step: the reset link is cancelled after the limit (the member stays locked: ask for a new one).
+CREATE TABLE IF NOT EXISTS staff_resets (
+  id                   TEXT PRIMARY KEY,
+  staff_id             TEXT NOT NULL REFERENCES staff_users(id) ON DELETE RESTRICT,
+  token_hash           TEXT NOT NULL UNIQUE,
+  expires_at           TEXT NOT NULL CHECK (expires_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  created_by           TEXT NOT NULL REFERENCES staff_users(id) ON DELETE RESTRICT,
+  created_at           TEXT NOT NULL CHECK (created_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  last_sent_at         TEXT NOT NULL CHECK (last_sent_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  send_count           INTEGER NOT NULL DEFAULT 1 CHECK (send_count >= 1),
+  attempts             INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  enrolment_secret_enc TEXT,
+  completed_at         TEXT CHECK (completed_at IS NULL OR completed_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  revoked_at           TEXT CHECK (revoked_at IS NULL OR revoked_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  CHECK (completed_at IS NULL OR revoked_at IS NULL)
+);
+-- One OPEN reset per member.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_reset_open ON staff_resets (staff_id) WHERE completed_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_staff_resets_created ON staff_resets (created_at DESC, id);
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE staff_resets ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON staff_resets;
+CREATE POLICY cashew_app_access ON staff_resets FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON staff_resets FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON staff_resets FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON staff_resets TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0023_staff_reset', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

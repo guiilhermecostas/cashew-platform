@@ -81,10 +81,13 @@
 
 /* the call */
 .meet-call {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--gap);
-  grid-template-rows: auto auto 1fr auto auto;
   min-height: calc(100dvh - 56px - 2 * var(--page-pad));
+}
+.meet-call > .meet-stage {
+  flex: 1 1 auto; /* the pictures take everything the head and the bar leave */
 }
 .meet-call-head {
   display: flex;
@@ -332,6 +335,43 @@
   max-width: 1320px;
   margin: 0 auto;
   padding: var(--page-pad);
+}
+/*
+ * The call uses the whole window: on a big monitor the pictures grow with it instead of sitting in a 1320 px column. The menu pages (home, lobby) keep their
+ * reading width. On a phone or a small window nothing changes: the pictures keep their 16:9 shape and the page scrolls (see the max-width: 860px rules).
+ */
+.meet-app-main:has(.meet-call) {
+  max-width: min(100%, 2560px);
+  padding: clamp(var(--page-pad), 1.2vw + 6px, 32px);
+}
+@media (min-width: 861px) {
+  .meet-call {
+    height: calc(100dvh - 56px - 2 * clamp(var(--page-pad), 1.2vw + 6px, 32px));
+    min-height: 480px;
+  }
+  .meet-stage {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .meet-grid {
+    height: 100%;
+    grid-auto-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+  /* one person: as large as the height allows, never wider than 16:9 of that height */
+  .meet-grid[data-count='1'] {
+    grid-template-columns: minmax(0, min(100%, calc((100dvh - 230px) * 16 / 9)));
+  }
+  .meet-grid > [role='listitem'] {
+    min-height: 0;
+  }
+  .meet-tile {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 0;
+  }
+  .meet-panel {
+    max-height: none;
+  }
 }
 .meet-home-wrap {
   display: grid;

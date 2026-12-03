@@ -2,6 +2,9 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { activate } from '../i18n/runtime';
+import { splash } from '../features/face/FaceSplash';
+
+splash.ms = 0; // no opening screen in the tests (the one test of it sets its own time)
 
 afterEach(() => {
   cleanup();

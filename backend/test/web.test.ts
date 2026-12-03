@@ -11,6 +11,7 @@ import { registerSecurityHeaders } from '../src/plugins/security-headers.js';
 import { registerWeb, resolveWebRoot } from '../src/plugins/web.js';
 
 /** The real robots.txt of the web app (frontend/public): the tests below check the file people will actually get. */
+const PUBLIC_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'frontend', 'public');
 const ROBOTS_SOURCE = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'frontend', 'public', 'robots.txt');
 const SECRET = `outside-secret-${randomBytes(6).toString('hex')}`;
 const INDEX =
@@ -64,6 +65,7 @@ beforeAll(() => {
   writeFileSync(join(dist, 'theme-init.js'), 'document.documentElement.setAttribute("data-theme","light");');
   writeFileSync(join(dist, 'llms.txt'), '# docs\n');
   copyFileSync(ROBOTS_SOURCE, join(dist, 'robots.txt'));
+  copyFileSync(join(PUBLIC_DIR, 'manifest.webmanifest'), join(dist, 'manifest.webmanifest'));
   writeFileSync(join(dist, 'favicon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'email-logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'assets', 'app-abc123.js'), JS);
@@ -133,6 +135,15 @@ describe('static files and caching', () => {
       expect(head.headers['content-type']).toBe(get.headers['content-type']);
       expect(head.headers['cache-control']).toBe(get.headers['cache-control']);
     }
+  });
+
+  it('serves the app manifest (the app on a home screen) as a manifest that is revalidated, nosniff, never cached for a year, and under the page CSP', async () => {
+    const r = await app.inject({ url: '/manifest.webmanifest' });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/^application\/manifest\+json/);
+    expect(r.headers['cache-control']).toBe('no-cache');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(JSON.parse(r.body)).toMatchObject({ name: 'Cash.ew', display: 'standalone', scope: '/' });
   });
 
   it('serves robots.txt as plain text that crawlers revalidate: public pages allowed, the API, the checkout, the console and the signed-in app not', async () => {

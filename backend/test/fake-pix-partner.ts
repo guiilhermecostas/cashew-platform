@@ -27,6 +27,7 @@ export interface FakePixPartner {
       | '405'
       | '422'
       | '422-fields'
+      | '422-optional'
       | '429'
       | '500'
       | 'timeout'
@@ -98,6 +99,12 @@ export async function startFakePixPartner(
           message: 'The given data was invalid. LEAK maria@example.com',
           errors: { 'customer.document': ['The document 52998224725 is invalid LEAK'], 'items.0.name': ['LEAK'] },
         });
+      if (m === '422-optional') {
+        // refuses the optional extras (a format it does not read); accepts the charge without them
+        const customer = (body as { customer?: Record<string, unknown> } | null)?.customer ?? {};
+        if ('phone' in customer || 'ip' in customer)
+          return json(422, { message: 'invalid LEAK', errors: { 'customer.phone': ['LEAK'], 'customer.ip': ['LEAK'] } });
+      }
       if (m === '429') return json(429, { message: 'slow down' });
       if (m === '500') return json(500, { message: 'boom' });
       if (m === 'bad-json') {

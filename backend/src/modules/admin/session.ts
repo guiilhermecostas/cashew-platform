@@ -23,10 +23,15 @@ export interface StaffRow {
   mfa_secret_enc: string;
   mfa_last_step: number | null;
   disabled_at: string | null;
+  /** Set while a reset of the member's sign-in is open (ADR-0041): their password and authenticator sign nobody in until it ends. */
+  reset_pending_at: string | null;
   last_login_at: string | null;
   created_at: string;
   created_by: string | null;
 }
+
+/** Whether a member's own credentials may open a session: not disabled, and no reset of their sign-in in progress. */
+export const canSignIn = (s: Pick<StaffRow, 'disabled_at' | 'reset_pending_at'>): boolean => !s.disabled_at && !s.reset_pending_at;
 export interface StaffSessionRow {
   id: string;
   staff_id: string;
@@ -107,7 +112,7 @@ export class StaffSessionService {
       return null;
     }
     const staff = await this.db.one<StaffRow>('SELECT * FROM staff_users WHERE id = ?', s.staff_id);
-    if (!staff || staff.disabled_at) {
+    if (!staff || !canSignIn(staff)) {
       await this.revoke(s.id);
       return null;
     }
@@ -127,8 +132,11 @@ export class StaffSessionService {
     if (!s || s.revoked_at) return false;
     const now = Date.now();
     if (!(Date.parse(s.expires_at) > now) || !(now - Date.parse(s.last_seen_at) <= STAFF_IDLE_MS)) return false;
-    const staff = await this.db.one<{ disabled_at: string | null }>('SELECT disabled_at FROM staff_users WHERE id = ?', s.staff_id);
-    return !!staff && !staff.disabled_at;
+    const staff = await this.db.one<Pick<StaffRow, 'disabled_at' | 'reset_pending_at'>>(
+      'SELECT disabled_at, reset_pending_at FROM staff_users WHERE id = ?',
+      s.staff_id,
+    );
+    return !!staff && canSignIn(staff);
   }
 
   async revoke(id: string) {
@@ -151,8 +159,10 @@ export class StaffSessionService {
     const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
     await this.db.run('DELETE FROM staff_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)', cutoff, cutoff);
     await this.db.run('DELETE FROM staff_login_challenges WHERE expires_at < ?', new Date().toISOString());
-    // Invitations that ended (accepted, revoked or expired) more than 90 days ago.
+    // Invitations that ended (accepted, revoked or expired) more than 90 days ago; so do the resets that were completed or cancelled (one that is still open
+    // is never deleted: its member is locked until it ends).
     const old = new Date(Date.now() - 90 * 86_400_000).toISOString();
+    await this.db.run('DELETE FROM staff_resets WHERE COALESCE(completed_at, revoked_at) < ?', old);
     await this.db.run(
       'DELETE FROM staff_invites WHERE COALESCE(accepted_at, revoked_at, expires_at) < ? AND (accepted_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < ?)',
       old,

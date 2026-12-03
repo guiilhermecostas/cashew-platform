@@ -23,7 +23,7 @@ import { staffPasswordSubject } from './auth/lockout.js';
 import { staffKey } from './second-factor.js';
 
 /** Every sign-in lockout counter of an address: the password counters of each client network and the authenticator-code lock. */
-const clearLockouts = (ctx: Ctx, email: string) =>
+export const clearLockouts = (ctx: Ctx, email: string) =>
   ctx.db.run('DELETE FROM login_attempts WHERE subject = ? OR key = ?', staffPasswordSubject(email), staffKey(email));
 
 /**
@@ -128,10 +128,16 @@ export async function resetStaff(ctx: Ctx, rawEmail: string, resetBy = 'cli'): P
   const s = await secrets(ctx, staff.id, staff.email);
   await ctx.db.tx(async () => {
     await ctx.db.run(
-      'UPDATE staff_users SET password_hash = ?, password_changed_at = ?, must_change_password = 1, mfa_secret_enc = ?, mfa_last_step = NULL WHERE id = ?',
+      'UPDATE staff_users SET password_hash = ?, password_changed_at = ?, must_change_password = 1, mfa_secret_enc = ?, mfa_last_step = NULL, reset_pending_at = NULL WHERE id = ?',
       s.hash,
       new Date().toISOString(),
       s.enc,
+      staff.id,
+    );
+    // A reset started from the console is replaced by this one: its link must not work any more.
+    await ctx.db.run(
+      'UPDATE staff_resets SET revoked_at = ?, enrolment_secret_enc = NULL WHERE staff_id = ? AND completed_at IS NULL AND revoked_at IS NULL',
+      new Date().toISOString(),
       staff.id,
     );
     await ctx.db.run(

@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { IsoDate } from './common.js';
-import { ROLE_PERMISSIONS, STAFF_PERMISSIONS, StaffPermissionSchema, type StaffPermission, type StaffRole } from './admin.js';
+import {
+  AdminStaffMemberSchema,
+  ROLE_PERMISSIONS,
+  STAFF_PERMISSIONS,
+  StaffPermissionSchema,
+  type StaffPermission,
+  type StaffRole,
+} from './admin.js';
 import { emailSchema, nameSchema, passwordSchema, totpCodeSchema } from './validators.js';
 
 /**
@@ -282,6 +289,13 @@ export const INVITE_MAX_CODE_ATTEMPTS = 10;
 /** E-mails sent for one invitation (the first one and the re-sends). */
 export const INVITE_MAX_SENDS = 5;
 export const INVITE_RESEND_COOLDOWN_SECONDS = 60;
+/** Resetting a member's sign-in (ADR-0041). Shorter than an invitation: while it is open the member cannot sign in. */
+export const RESET_TTL_HOURS = 24;
+/** Wrong authenticator codes at the last step of a reset before its link is cancelled. */
+export const RESET_MAX_CODE_ATTEMPTS = 10;
+/** E-mails sent for one reset (the first one and the re-sends). */
+export const RESET_MAX_SENDS = 5;
+export const RESET_RESEND_COOLDOWN_SECONDS = 60;
 
 // ── schemas ─────────────────────────────────────────────────────────────────
 export const StaffPermissionsInputSchema = z
@@ -349,3 +363,24 @@ export const InviteAcceptRequestSchema = z
   .strict();
 export type InviteAcceptRequest = z.infer<typeof InviteAcceptRequestSchema>;
 export const InviteAcceptResponseSchema = z.object({ ok: z.literal(true), email: z.string() });
+
+// ── resetting a member's sign-in (ADR-0041) ─────────────────────────────────
+/** Starting a reset carries a fresh authenticator code of the person starting it: that code is the confirmation (as for an invitation). */
+export const StaffResetStartSchema = z.object({ totpCode: totpCodeSchema }).strict();
+export type StaffResetStart = z.infer<typeof StaffResetStartSchema>;
+/** The member as the list shows them now, and whether the mail could be sent (false: say so, then send it again). The link itself is never returned. */
+export const StaffResetSentSchema = z.object({ member: AdminStaffMemberSchema, emailSent: z.boolean() });
+export type StaffResetSentDto = z.infer<typeof StaffResetSentSchema>;
+
+export const ResetStartRequestSchema = z.object({ token: InviteTokenSchema }).strict();
+export const ResetStartResponseSchema = z.object({
+  email: z.string(),
+  name: z.string(),
+  expiresAt: IsoDate,
+  /** The NEW authenticator enrolment of this reset: shown to the member only, stable until the reset ends. */
+  enrolment: z.object({ secret: z.string(), otpauthUri: z.string(), qr: z.string() }),
+});
+export type ResetStartResponse = z.infer<typeof ResetStartResponseSchema>;
+export const ResetCompleteRequestSchema = z.object({ token: InviteTokenSchema, password: passwordSchema, code: totpCodeSchema }).strict();
+export type ResetCompleteRequest = z.infer<typeof ResetCompleteRequestSchema>;
+export const ResetCompleteResponseSchema = z.object({ ok: z.literal(true), email: z.string() });

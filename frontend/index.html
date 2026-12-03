@@ -13,6 +13,13 @@
     <script src="/theme-init.js"></script>
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- The app on a phone's home screen (ADR-0042): the manifest for Android and desktop browsers, the apple-* lines for Safari on iPhone and iPad. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/pwa-icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cash.ew" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script type="module" src="/src/main.tsx"></script>
   </head>
   <body>

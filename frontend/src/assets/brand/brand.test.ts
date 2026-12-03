@@ -37,6 +37,20 @@ describe('the logo files', () => {
     for (const f of publicFiles) expect(statSync(at(`../../../public/${f}`)).size, f).toBeLessThan(400_000); // nothing heavy is served by accident
   });
 
+  it('the app icons (home screen) are square, opaque-sized right, small, and the 1080 px master stays out of public/', () => {
+    for (const [file, size] of [
+      ['pwa-icon-180.png', 180],
+      ['pwa-icon-192.png', 192],
+      ['pwa-icon-512.png', 512],
+    ] as const) {
+      const f = png(`../../../public/${file}`);
+      expect([f.width, f.height], file).toEqual([size, size]);
+      expect(f.bytes, file).toBeLessThan(60_000);
+    }
+    expect(png('./pwalogoapp-master.png').width).toBeGreaterThanOrEqual(1024);
+    expect(readdirSync(at('../../../public/'))).not.toContain('pwalogoapp.png');
+  });
+
   it('every <img> of the logo uses LOGO_SRC: no component names the file by its address', () => {
     const files: string[] = [];
     const walk = (dir: URL) => {

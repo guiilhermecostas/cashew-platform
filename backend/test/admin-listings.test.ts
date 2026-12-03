@@ -377,7 +377,17 @@ describe('team', () => {
     const r = await admin.c.get('/api/admin/staff');
     expect(r.status).toBe(200);
     const me = r.body.data.find((x: { id: string }) => x.id === admin.staff.id);
-    expect(Object.keys(me).sort()).toEqual(['createdAt', 'disabledAt', 'email', 'id', 'lastLoginAt', 'name', 'permissions', 'role']);
+    expect(Object.keys(me).sort()).toEqual([
+      'createdAt',
+      'disabledAt',
+      'email',
+      'id',
+      'lastLoginAt',
+      'name',
+      'permissions',
+      'role',
+      'signInReset',
+    ]);
     expect((await (await staffClient(t, 'reviewer')).c.get('/api/admin/staff')).status).toBe(403);
   });
 

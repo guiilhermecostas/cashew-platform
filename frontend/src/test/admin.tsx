@@ -140,6 +140,7 @@ export const staffMember = (over: Record<string, unknown> = {}) => ({
   role: 'support',
   permissions: closePermissions(ROLE_PERMISSIONS.support),
   disabledAt: null,
+  signInReset: null,
   lastLoginAt: '2026-04-05T10:00:00.000Z',
   createdAt: '2026-01-01T10:00:00.000Z',
   ...over,

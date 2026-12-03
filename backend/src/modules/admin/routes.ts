@@ -26,6 +26,7 @@ import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID, USER_ID } from 
 import { type StaffSessionService } from './session.js';
 import { staffPermissions } from './access.js';
 import { inviteRoutes } from './invites/routes.js';
+import { resetRoutes } from './resets/routes.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
 import { faceVideoRoutes } from './face-routes.js';
@@ -242,4 +243,6 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
 
   // ── invitations and each member's access (ADR-0023) ─────────────────────
   await app.register(inviteRoutes);
+  // ── resetting a member's sign-in (ADR-0041) ─────────────────────────────
+  await app.register(resetRoutes, { sessions });
 }
