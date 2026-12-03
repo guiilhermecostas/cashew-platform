@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PixPartnerClient, PixPartnerGateway, checkPixCredentials, lookupOf, partnerTime } from '../src/modules/gateway/pix/partner.js';
+import { customerFieldsOf } from '../src/modules/checkout/pix.js';
+import {
+  PixPartnerClient,
+  PixPartnerGateway,
+  checkPixCredentials,
+  lookupOf,
+  partnerTime,
+  refusedFields,
+} from '../src/modules/gateway/pix/partner.js';
 import { GatewayError } from '../src/modules/gateway/types.js';
 import { startFakePixPartner, type FakePixPartner } from './fake-pix-partner.js';
 
@@ -97,9 +105,32 @@ describe('the payment partner client: creating a charge', () => {
     expect(r.copyPaste).toMatch(/^000201/);
   });
 
+  it('a refusal tells which fields it did not like (names only, never the partner’s words), and nothing else', async () => {
+    fake.mode.create = '422-fields';
+    const e = await failure(client().createCharge(CHARGE));
+    expect(e.detail).toBe('pix:http_422:customer.document,items.0.name');
+    fake.mode.create = '400';
+    expect((await failure(client().createCharge(CHARGE))).detail).toBe('pix:http_400');
+    expect(refusedFields('{"errors":[{"field":"customer.email"},{"field":"bad name <x>"},{"nope":1}]}')).toEqual(['customer.email']);
+    expect(refusedFields('not json')).toEqual([]);
+    expect(refusedFields('{"errors":"text"}')).toEqual([]);
+  });
+
+  it('only the payer’s details a refusal pointed at are marked: the CPF and the e-mail are never blamed by default', () => {
+    expect(customerFieldsOf('pix:http_400')).toEqual({});
+    expect(customerFieldsOf('pix:http_422:items.0.name,payment_amount')).toEqual({});
+    expect(customerFieldsOf('pix:http_422:customer.document')).toEqual({ 'customer.taxId': 'Check the CPF or CNPJ' });
+    expect(Object.keys(customerFieldsOf('pix:http_422:customer.email,customer.phone,customer.name'))).toEqual([
+      'customer.email',
+      'customer.phone',
+      'customer.name',
+    ]);
+  });
+
   it.each([
     ['400', 'rejected'],
     ['422', 'rejected'],
+    ['422-fields', 'rejected'],
     ['401', 'unavailable'],
     ['403', 'unavailable'],
     ['405', 'unavailable'],

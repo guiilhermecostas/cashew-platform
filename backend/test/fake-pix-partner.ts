@@ -26,6 +26,7 @@ export interface FakePixPartner {
       | '403'
       | '405'
       | '422'
+      | '422-fields'
       | '429'
       | '500'
       | 'timeout'
@@ -92,6 +93,11 @@ export async function startFakePixPartner(
       if (m === '403') return json(403, { message: 'forbidden' });
       if (m === '405') return json(405, { message: 'blocked' });
       if (m === '422') return json(422, { message: 'validation: customer.document invalid 52998224725' });
+      if (m === '422-fields')
+        return json(422, {
+          message: 'The given data was invalid. LEAK maria@example.com',
+          errors: { 'customer.document': ['The document 52998224725 is invalid LEAK'], 'items.0.name': ['LEAK'] },
+        });
       if (m === '429') return json(429, { message: 'slow down' });
       if (m === '500') return json(500, { message: 'boom' });
       if (m === 'bad-json') {

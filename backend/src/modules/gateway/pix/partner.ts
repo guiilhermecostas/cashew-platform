@@ -44,6 +44,30 @@ function byStatus(status: number): GatewayError {
   return rejected(`http_${status}`);
 }
 
+/**
+ * The NAMES of the fields a refused request complained about (`customer.document`, ...), nothing else: the partner's messages can echo what the payer typed,
+ * so they are never read out, but a field name is a fixed word of the partner's own form. Only plain names are kept (letters, digits, `_ . -`), at most 6.
+ * Understands the usual shapes: `{ errors: { field: [...] } }` and `{ errors: [{ field | path | param: 'name' }] }`.
+ */
+export function refusedFields(text: string): string[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const errors = (json as { errors?: unknown } | null)?.errors;
+  const names: unknown[] = Array.isArray(errors)
+    ? errors.map((e) => {
+        const o = (e ?? {}) as Record<string, unknown>;
+        return o.field ?? o.path ?? o.param;
+      })
+    : errors && typeof errors === 'object'
+      ? Object.keys(errors)
+      : [];
+  return names.filter((n): n is string => typeof n === 'string' && /^[A-Za-z0-9_.-]{1,60}$/.test(n)).slice(0, 6);
+}
+
 // ── what the partner answers (only what we use; anything else is ignored) ─────────────────────────────────────────────
 const Token = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 const CreateResponseSchema = z.object({
@@ -210,7 +234,12 @@ export class PixPartnerClient {
       },
       pix: { expires_in_days: input.expiresInDays },
     });
-    if (status !== 200 && status !== 202) throw byStatus(status);
+    if (status !== 200 && status !== 202) {
+      const failure = byStatus(status);
+      // A refusal says which fields it did not like (names only): the checkout marks those, and the log can tell what to fix.
+      const fields = failure.kind === 'rejected' ? refusedFields(text) : [];
+      throw fields.length > 0 ? rejected(`http_${status}:${fields.join(',')}`) : failure;
+    }
     const r = this.parse(text, CreateResponseSchema);
     // A charge the partner did not create as waiting for the payer is not one we can hand to a customer.
     if (lookupOf(r.payment_status ?? 'pending', null).state !== 'awaiting') throw rejected('unexpected_status');

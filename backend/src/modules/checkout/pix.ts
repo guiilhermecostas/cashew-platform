@@ -70,6 +70,23 @@ export const documentHash = (ctx: Ctx, taxId: string): string =>
   hmacSha256(ctx.env.PASSWORD_PEPPER, `pix-document:${taxId}`).toString('hex');
 
 /**
+ * The payer's details a refusal pointed at (`pix:http_422:customer.document,customer.email` → `customer.taxId`, `customer.email`). Anything else the partner
+ * named (the amount, the items) is not something the payer can fix and marks nothing.
+ */
+export function customerFieldsOf(detail: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of (detail?.split(':')[2] ?? '').split(',')) {
+    const parts = name.toLowerCase().split('.');
+    const last = parts[parts.length - 1] ?? '';
+    if (['document', 'cpf', 'cnpj', 'tax_id', 'taxid'].includes(last)) out['customer.taxId'] = 'Check the CPF or CNPJ';
+    else if (last === 'email' || last === 'e-mail') out['customer.email'] = 'Check the e-mail';
+    else if (['phone', 'mobile'].includes(last)) out['customer.phone'] = 'Check the mobile number';
+    else if (last === 'name' && parts.includes('customer')) out['customer.name'] = 'Check the name';
+  }
+  return out;
+}
+
+/**
  * Generates the Pix code of a session: the customer is given a QR code and a "copia e cola" code. Used by the API (`paymentMethod: 'pix'`) and by the hosted
  * page (`POST /api/checkout/:id/pix`). One code can wait at a time (a unique index also guarantees it); once it expired or was cancelled, a new one can
  * follow. Everything that can refuse does so BEFORE the partner is called; the charge row and the partner's call share one transaction, so an attempt the
@@ -124,10 +141,13 @@ export async function startPix(
       ctx.log.error({ gateway: gateway.name, mode: row.mode, detail: e.detail }, 'pix: could not start the charge');
       if (e.kind === 'unavailable')
         throw new AppError('processor_unavailable', 'Pix is temporarily unavailable. Please try again in a moment.', 503);
-      throw Errors.validation('Pix could not start this payment. Check the CPF or CNPJ and the e-mail and try again.', {
-        'customer.taxId': 'Check the CPF or CNPJ',
-        'customer.email': 'Check the e-mail',
-      });
+      const fields = customerFieldsOf(e.detail);
+      if (Object.keys(fields).length === 0)
+        // The partner refused without saying which detail: nothing is marked wrong (the CPF and the e-mail may well be right).
+        throw Errors.validation(
+          'Pix could not start this payment. Please try again in a moment. If it keeps happening, contact the store.',
+        );
+      throw Errors.validation('Pix could not start this payment. Check the details marked below and try again.', fields);
     }
     const nowIso = now.toISOString();
     await ctx.db.run(

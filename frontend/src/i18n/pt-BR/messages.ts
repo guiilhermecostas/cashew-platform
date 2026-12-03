@@ -28,6 +28,10 @@ const catalogue: Catalogue = {
   'Pix could not process this request': 'O Pix não conseguiu processar esta solicitação',
   'Pix could not start this payment. Check the CPF or CNPJ and the e-mail and try again.':
     'O Pix não conseguiu iniciar este pagamento. Confira o CPF ou CNPJ e o e-mail e tente novamente.',
+  'Pix could not start this payment. Check the details marked below and try again.':
+    'O Pix não conseguiu iniciar este pagamento. Confira os dados indicados abaixo e tente novamente.',
+  'Pix could not start this payment. Please try again in a moment. If it keeps happening, contact the store.':
+    'O Pix não conseguiu iniciar este pagamento. Tente novamente em instantes. Se continuar, entre em contato com a loja.',
   'Pix is only available in BRL': 'O Pix só está disponível em BRL',
   'Pix is only available in BRL.': 'O Pix só está disponível em BRL.',
   'Pix is temporarily unavailable': 'O Pix está temporariamente indisponível',
@@ -615,5 +619,19 @@ const catalogue: Catalogue = {
   'This meeting is full.': 'Esta reunião está lotada.',
   'Only the person who started this meeting can end it.': 'Só quem iniciou esta reunião pode encerrá-la.',
   'This is not a meeting code': 'Isto não é um código de reunião',
+  'Payout wallet not found.': 'Carteira de saque não encontrada.',
+  'Only the address of an approved wallet can be shown.': 'Só o endereço de uma carteira aprovada pode ser mostrado.',
+  'Only a member of the team can start a meeting.': 'Só um membro da equipe pode iniciar uma reunião.',
+  'Only the person who started this meeting, or an administrator, can end it.':
+    'Só quem iniciou esta reunião, ou um administrador, pode encerrá-la.',
+  'Only an administrator can lock or unlock the others.': 'Só um administrador pode bloquear ou desbloquear os outros.',
+  'That person is not in the meeting.': 'Essa pessoa não está na reunião.',
+  'An administrator cannot be locked.': 'Um administrador não pode ser bloqueado.',
+  'The chat is locked for you. An administrator can unlock it.': 'O chat está bloqueado para você. Um administrador pode desbloqueá-lo.',
+  'You are sending messages too fast. Wait a moment.': 'Você está enviando mensagens rápido demais. Espere um instante.',
+  'Only an administrator can invite people.': 'Só um administrador pode convidar pessoas.',
+  'This meeting has the most invitations it can have.': 'Esta reunião já tem o máximo de convites possível.',
+  'Only an administrator can do this.': 'Só um administrador pode fazer isto.',
+  'Write a message': 'Escreva uma mensagem',
 };
 export default catalogue;
