@@ -1,8 +1,9 @@
-import { Banner, Button, Card, CardBody } from '../../../components/ui';
-import { t } from '../../../i18n';
+import { Banner, Button, Card, CardBody } from '../../components/ui';
+import { t } from '../../i18n';
 import type { MeetingController, MeetingSnapshot } from './controller';
 import { ControlButton } from './MeetControls';
 import { CopyLink } from './CopyLink';
+import { DevicesPanel } from './DevicesPanel';
 import { camProblem, micProblem } from './texts';
 import { VideoTile } from './VideoTile';
 
@@ -62,6 +63,12 @@ export function MeetLobby({
                 {snap.problems.video && <li>{camProblem(snap.problems.video)}</li>}
               </ul>
             </Banner>
+          )}
+          {!snap.preparing && (
+            <details className="meet-devices-box" open={!!snap.problems.audio}>
+              <summary>{t('Sound and camera')}</summary>
+              <DevicesPanel snap={snap} meeting={meeting} />
+            </details>
           )}
           {snap.error && <Banner tone="bad">{snap.error}</Banner>}
           <div className="row wrap">

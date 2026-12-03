@@ -125,7 +125,8 @@ export function iceServersFor(cfg: MeetIceConfig, staffId: string, now = Date.no
   const out: MeetIceServerDto[] = [];
   if (cfg.stun.length) out.push({ urls: cfg.stun });
   if (cfg.turn) {
-    const username = `${Math.floor(now / 1000) + TURN_CREDENTIAL_SECONDS}:${staffId}`;
+    // The part after the first colon is only a label for the relay's logs: plain characters keep it unambiguous.
+    const username = `${Math.floor(now / 1000) + TURN_CREDENTIAL_SECONDS}:${staffId.replace(/[^A-Za-z0-9_-]/g, '_')}`;
     out.push({ urls: cfg.turn.urls, username, credential: createHmac('sha1', cfg.turn.secret).update(username).digest('base64') });
   }
   return out;

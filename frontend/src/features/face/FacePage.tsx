@@ -355,7 +355,7 @@ function Body({ f }: { f: FaceFlow }): ReactNode {
     case 'done':
       return (
         <>
-          <Title>{t('Video received')}</Title>
+          <Title>{t('Validation complete')}</Title>
           <p className="face-msg face-msg-good" role="status">
             {f.session?.purpose === 'recheck'
               ? t(

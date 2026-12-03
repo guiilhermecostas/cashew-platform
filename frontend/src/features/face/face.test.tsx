@@ -145,7 +145,7 @@ describe('the capture page: opening the link', () => {
   it('a link that already delivered its video just says it is done', async () => {
     serve({ body: faceSession({ recorded: true }) });
     renderApp(`/face#${TOKEN}`);
-    expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Validation complete' })).toBeInTheDocument();
     expect(camera.getUserMedia).not.toHaveBeenCalled();
   });
 
@@ -421,7 +421,7 @@ describe('the capture page: the guided recording and the upload', () => {
     expect(screen.getByText('25% sent. Keep this page open.')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Upload progress' })).toHaveAttribute('value', '0.25');
     act(() => xhr.respond(200, { recorded: true }));
-    expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Validation complete' })).toBeInTheDocument();
     expect(screen.getByText(/You can close this page/)).toBeInTheDocument();
     expect(model.detector.close).toHaveBeenCalled(); // the model is not kept once it is done
   });
@@ -464,7 +464,7 @@ describe('the capture page: the guided recording and the upload', () => {
     await u.click(screen.getByRole('button', { name: 'Send again' }));
     await waitFor(() => expect(FakeXhr.instances).toHaveLength(3));
     act(() => FakeXhr.instances[2]!.respond(200, { recorded: true }));
-    expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Validation complete' })).toBeInTheDocument();
   });
 
   it('a recording the server will not take can only be recorded again (a new camera session, no consent asked twice)', async () => {
@@ -484,7 +484,7 @@ describe('the capture page: the guided recording and the upload', () => {
     const { u } = await toPreview();
     await toUpload(u);
     act(() => FakeXhr.instances[0]!.respond(409, {}));
-    expect(await screen.findByRole('heading', { name: 'Video received' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Validation complete' })).toBeInTheDocument();
   });
 
   it('404 on upload: the link is no longer valid', async () => {

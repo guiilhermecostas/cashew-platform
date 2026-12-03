@@ -143,7 +143,7 @@ describe('the e-mail pop-up after submitting a Brazilian application', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Check your e-mail' });
     m.box.kyc = ready({ status: 'pending_review', face: face({ status: 'recorded', recordedAt: new Date().toISOString() }) });
     await advance(3500);
-    expect(await screen.findByRole('dialog', { name: 'Video received' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Validation complete' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/Our team will review the video together with your documents/);
     expect(within(dialog).queryByRole('button', { name: /Send/ })).toBeNull();
     await u.click(closeButton(dialog));
@@ -292,7 +292,7 @@ describe('the status page of an application in review', () => {
   it('recorded: says so with the date, no resend, and the "Nothing needs your attention" line is back', async () => {
     await page(face({ status: 'recorded', recordedAt: '2026-11-18T12:00:00.000Z' }));
     const card = await screen.findByRole('region', { name: 'Face verification' });
-    expect(card).toHaveTextContent(/Video received on .*2026.*Our team will review it together with your documents\./);
+    expect(card).toHaveTextContent(/Face validation completed on .*2026.*Our team will review it together with your documents\./);
     expect(within(card).queryByRole('button')).toBeNull();
     expect(screen.getByText(/Nothing needs your attention right now/)).toBeInTheDocument();
   });
@@ -353,7 +353,7 @@ describe('the pop-up and the status card in Brazilian Portuguese', () => {
     m.box.kyc = ready({ status: 'pending_review', face: face({ status: 'recorded', recordedAt: '2026-11-18T12:00:00.000Z' }) });
     await advance(3500);
     expect(
-      await within(card).findByText(/Vídeo recebido em .*2026.*Nossa equipe vai analisá-lo junto com os seus documentos\./),
+      await within(card).findByText(/Validação facial concluída em .*2026.*Nossa equipe vai analisá-la junto com os seus documentos\./),
     ).toBeInTheDocument();
   });
 });

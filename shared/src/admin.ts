@@ -632,6 +632,9 @@ export const AdminWithdrawalAddressSchema = z.object({
   pixKeyType: PixKeyTypeSchema.optional(),
 });
 export type AdminWithdrawalAddressDto = z.infer<typeof AdminWithdrawalAddressSchema>;
+/** `POST /payout-accounts/:id/address`: the same answer for an approved wallet (or Pix key), for sending by hand. Needs a fresh code, `payouts:process`, and is audited. */
+export const AdminPayoutAccountAddressSchema = AdminWithdrawalAddressSchema;
+export type AdminPayoutAccountAddressDto = AdminWithdrawalAddressDto;
 
 /** Completing a withdrawal needs the transaction hash; it is checked for the withdrawal's network (shape only, never against the chain). */
 export const AdminWithdrawalPaidSchema = z.object({ txHash: z.string().trim().min(1, 'Enter the transaction hash').max(120) }).strict();

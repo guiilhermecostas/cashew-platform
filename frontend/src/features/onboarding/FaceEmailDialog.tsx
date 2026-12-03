@@ -23,7 +23,7 @@ export function FaceEmailDialog({ open, onClose, face }: { open: boolean; onClos
     <Dialog
       open={open}
       onClose={onClose}
-      title={view === 'recorded' ? t('Video received') : t('Check your e-mail')}
+      title={view === 'recorded' ? t('Validation complete') : t('Check your e-mail')}
       footer={
         <>
           <Button onClick={onClose} data-autofocus="">

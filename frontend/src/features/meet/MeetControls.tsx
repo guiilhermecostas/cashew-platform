@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Icon, Tooltip, type IconName } from '../../../components/ui';
+import { Tooltip } from '../../components/ui';
+import { MeetIcon, type MeetIconName } from './MeetIcon';
 
 /** A round toggle of the call bar. `on` = the thing is working (microphone live, camera on, screen shared); the label says what a click does. */
 export function ControlButton({
@@ -13,7 +14,7 @@ export function ControlButton({
   onClick,
   children,
 }: {
-  icon: IconName;
+  icon: MeetIconName;
   label: string;
   /** Pressed state for toggles (announced as such). */
   on?: boolean;
@@ -39,7 +40,7 @@ export function ControlButton({
         disabled={disabled}
         onClick={onClick}
       >
-        <Icon name={icon} size={20} />
+        <MeetIcon name={icon} size={20} />
         {children}
       </button>
     </Tooltip>

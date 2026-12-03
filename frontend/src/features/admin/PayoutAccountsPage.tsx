@@ -17,6 +17,7 @@ import { KycBadge, NothingFound, PagedTable, PayoutBadge, Person, SearchField, S
 import { KYC_LABEL } from './labels';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
+import { WalletAddressAction } from './WalletAddressAction';
 
 const TABS: Array<{ id: PayoutAccountStatus; label: string }> = [
   { id: 'in_review', label: msg('In review') },
@@ -72,6 +73,16 @@ export function PayoutAccountsPage() {
     { key: 'kyc', header: t('Merchant verification'), cell: (a) => <KycBadge status={a.kycStatus} /> },
     { key: 'status', header: t('Status'), cell: (a) => <PayoutBadge status={a.status} /> },
     { key: 'added', header: t('Added'), cell: (a) => <span className="nowrap">{formatDate(a.createdAt)}</span> },
+    ...(status === 'approved'
+      ? [
+          {
+            key: 'reveal',
+            header: <span className="sr-only">{t('Actions')}</span>,
+            align: 'right',
+            cell: (a: AdminPayoutAccountDto) => <WalletAddressAction account={a} />,
+          } satisfies Column<AdminPayoutAccountDto>,
+        ]
+      : []),
     ...(status === 'in_review'
       ? []
       : [

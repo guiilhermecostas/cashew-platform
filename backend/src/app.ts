@@ -41,6 +41,7 @@ import { kycRoutes } from './modules/kyc/routes.js';
 import { faceRoutes } from './modules/face-verification/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { MeetHub } from './modules/meet/hub.js';
+import { meetGuestRoutes } from './modules/meet/routes.js';
 import { StaffSessionService } from './modules/admin/session.js';
 import { payoutAccountRoutes } from './modules/payout-accounts/routes.js';
 import { paymentRoutes } from './modules/payments/routes.js';
@@ -65,15 +66,16 @@ import { webhookRoutes as endpointWebhookRoutes } from './modules/webhooks/route
 
 /**
  * Socket and request deadlines (AUDIT-HTTP-17). Node's defaults let a client hold a connection while sending a body one byte at a time for five
- * minutes (slowloris). The request (headers + body) must arrive within 30 s, the headers within 15 s, an idle connection is dropped after 60 s without a
- * request. `keepAliveTimeout` stays ABOVE the 60 s idle timeout common to load balancers, so the proxy never reuses a connection this server has
- * just closed (the cause of sporadic 502s); a connection serves at most 1 000 requests before it is recycled.
+ * minutes (slowloris). The request (headers + body) must arrive within 30 s, the headers within 15 s, a connection that is sending or receiving nothing is dropped
+ * after 60 s. A connection that is IDLE between two requests (keep-alive) is kept 125 s: Render's edge proxy reuses idle connections to this server for up to
+ * 75 s (and recommends 120 s), so a shorter value made it reuse a connection this server had just closed, which users saw as a sporadic "502 Bad Gateway"
+ * (the old 65 s left a 10 s window). A connection serves at most 1 000 requests before it is recycled.
  */
 export const SERVER_TIMEOUTS = {
   requestTimeout: 30_000,
   headersTimeout: 15_000,
   connectionTimeout: 60_000,
-  keepAliveTimeout: 65_000,
+  keepAliveTimeout: 125_000,
   maxRequestsPerSocket: 1_000,
 } as const;
 
@@ -196,6 +198,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   });
   app.addHook('onRequest', async (req) => {
     if (!req.auth) return;
+    if (req.routeOptions.config.accountRate === 'own' && !SAFE_METHODS.has(req.method)) return; // a call counts its own requests (modules/meet)
     const r = await (SAFE_METHODS.has(req.method) ? accountReads : accountWrites)(req);
     if (!r.isAllowed && r.isExceeded)
       throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', 429, undefined, {
@@ -242,6 +245,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(chargebackRoutes);
   await app.register(reserveRoutes);
   await app.register(adminRoutes, { prefix: '/api/admin', sessions: staffSessions });
+  await app.register(meetGuestRoutes, { prefix: '/api/meet' }); // platform users invited to a meeting: nothing of the console (ADR-0039)
   await app.register(kycRoutes, { prefix: '/api/kyc' });
   await app.register(faceRoutes, { prefix: '/api/face' }); // public: the link in the e-mail (ADR-0031)
   await app.register(payoutAccountRoutes, { prefix: '/api/payout-accounts' });

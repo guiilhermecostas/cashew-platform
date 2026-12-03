@@ -26,10 +26,10 @@ export function FaceStatusCard({ face }: { face: FaceState }) {
         {view === 'recorded' && (
           <p role="status" style={{ margin: 0 }}>
             {face.recordedAt
-              ? t('Video received on {date}. Our team will review it together with your documents.', {
+              ? t('Face validation completed on {date}. Our team will review it together with your documents.', {
                   date: formatDateTime(face.recordedAt),
                 })
-              : t('Video received. Our team will review it together with your documents.')}
+              : t('Face validation completed. Our team will review it together with your documents.')}
           </p>
         )}
         {view === 'sent' && (

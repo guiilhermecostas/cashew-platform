@@ -1,25 +1,33 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import {
+  MEET_CAPS,
   MEET_CODE_ALPHABET,
   MEET_LIMITS,
+  type MeetCap,
+  type MeetChatMessage,
   type MeetCloseReason,
   type MeetCreateRequest,
   type MeetEvent,
+  type MeetInvitationDto,
+  type MeetKind,
+  type MeetLocks,
   type MeetPeerDto,
   type MeetRoomDto,
   type MeetSignal,
   type MeetState,
 } from '@cashew/shared';
-import { Errors } from '../../lib/errors.js';
+import { AppError, Errors } from '../../lib/errors.js';
 
 /**
- * The meetings that are open right now (ADR-0038). Pure logic: no HTTP, no timers, no clock of its own (every method takes `now`), so it is tested to the
- * second. The routes (./routes.ts) turn an event stream into a `Sink` and call `sweep` on a timer.
+ * The meetings that are open right now (ADR-0038, ADR-0039). Pure logic: no HTTP, no timers, no clock of its own (every method takes `now`), so it is tested to
+ * the second. The routes (./routes.ts) turn an event stream into a `Sink` and call `sweep` on a timer.
  *
  * What it keeps, and for how long:
- *  - a meeting lives in memory only: the server restarting ends every meeting (the page says so); nothing about a meeting is written to the database;
- *  - nothing of the call itself passes through here: only who is in a meeting and the small handshake messages between two people;
- *  - the server decides who somebody IS (their name comes from their staff record, their id is a random token), never the page.
+ *  - a meeting lives in memory only: the server restarting ends every meeting (the page says so); nothing about a meeting, its chat or its locks is written to
+ *    the database;
+ *  - nothing of the call itself passes through here: only who is in a meeting, the small handshake messages between two people, the chat and the locks;
+ *  - the server decides who somebody IS (their name comes from their record, their id is a random token, whether they may moderate is decided when they
+ *    join), never the page.
  */
 
 /** Where the events of one person go: the open event stream. `close` ends it. */
@@ -33,11 +41,29 @@ interface Stored {
   event: MeetEvent;
   bytes: number;
 }
+
+/** Who is joining. `identity` is stable across tabs and reloads (`s:<staff id>` / `u:<user id>`): the locks and the "one place per person" rule hang from it. */
+export interface Member {
+  identity: string;
+  name: string;
+  /** The session the person joined with, and which table it lives in: when it ends, so does their place in the call. */
+  sessionId: string;
+  realm: 'staff' | 'merchant';
+  kind: MeetKind;
+  /** Holds full access to the console. Only a staff member can be one. */
+  moderator: boolean;
+  /** A platform user's id (guests): what invitations name. */
+  userId?: string;
+}
+
 export interface Peer {
   readonly id: string;
-  readonly staffId: string;
-  /** The staff session the person joined with: when it ends, so does their place in the call. */
+  readonly identity: string;
   readonly sessionId: string;
+  readonly realm: Member['realm'];
+  readonly kind: MeetKind;
+  readonly moderator: boolean;
+  readonly userId: string | null;
   readonly name: string;
   state: MeetState;
   readonly joinedAt: number;
@@ -49,6 +75,8 @@ export interface Peer {
   seq: number;
   outbox: Stored[];
   outboxBytes: number;
+  /** When this person wrote their latest messages (for the burst limit). */
+  chatTimes: number[];
 }
 export interface Room {
   /** Internal and never shown to members: what the audit trail refers to. The code is the key to the door and stays out of logs. */
@@ -57,18 +85,22 @@ export interface Room {
   readonly title: string;
   readonly listed: boolean;
   readonly createdAt: number;
-  readonly hostStaffId: string;
+  readonly hostIdentity: string;
   readonly hostName: string;
   readonly peers: Map<string, Peer>;
   emptySince: number | null;
-}
-export interface Member {
-  id: string;
-  name: string;
-  sessionId: string;
+  /** Platform users let in: named ones, or everybody who is signed in. */
+  readonly invitedUsers: Set<string>;
+  inviteAll: boolean;
+  /** What is locked for everybody, and for single people (by identity: leaving and coming back does not lift it). */
+  readonly locksAll: Set<MeetCap>;
+  readonly locksBy: Map<string, Set<MeetCap>>;
+  readonly chat: MeetChatMessage[];
+  chatSeq: number;
 }
 
 const OUTBOX_BYTES_MAX = 512 * 1024;
+const MAX_INVITED_USERS = 500;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** 16 characters, a random choice from 31 for each (`crypto.randomInt` has no modulo bias), written in four groups. */
@@ -79,6 +111,7 @@ export function newMeetCode(): string {
 }
 
 const gone = () => Errors.notFound('This meeting does not exist or has ended.');
+const MEDIA_CAPS = ['audio', 'video', 'screen'] as const;
 
 export class MeetHub {
   private readonly rooms = new Map<string, Room>(); // by code
@@ -86,8 +119,9 @@ export class MeetHub {
 
   // ── meetings ──────────────────────────────────────────────────────────────
   create(host: Member, input: MeetCreateRequest, now: number): Room {
+    if (host.kind !== 'staff') throw Errors.forbidden('Only a member of the team can start a meeting.');
     if (this.rooms.size >= MEET_LIMITS.maxRooms) throw Errors.conflict('Too many meetings are open right now. Try again in a few minutes.');
-    const mine = [...this.rooms.values()].filter((r) => r.hostStaffId === host.id).length;
+    const mine = [...this.rooms.values()].filter((r) => r.hostIdentity === host.identity).length;
     if (mine >= MEET_LIMITS.maxRoomsPerMember) throw Errors.conflict('You already have the most meetings open at once. End one first.');
     let code = newMeetCode();
     while (this.rooms.has(code)) code = newMeetCode();
@@ -97,10 +131,16 @@ export class MeetHub {
       title: input.title,
       listed: input.listed,
       createdAt: now,
-      hostStaffId: host.id,
+      hostIdentity: host.identity,
       hostName: host.name,
       peers: new Map(),
       emptySince: now,
+      invitedUsers: new Set(),
+      inviteAll: false,
+      locksAll: new Set(),
+      locksBy: new Map(),
+      chat: [],
+      chatSeq: 0,
     };
     this.rooms.set(code, room);
     return room;
@@ -112,6 +152,14 @@ export class MeetHub {
       .filter((r) => r.listed)
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((r) => this.dto(r));
+  }
+
+  /** The meetings a platform user was invited to (by name, or because everybody was). */
+  invitationsFor(userId: string): MeetInvitationDto[] {
+    return [...this.rooms.values()]
+      .filter((r) => r.inviteAll || r.invitedUsers.has(userId))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((r) => ({ code: r.code, title: r.title, host: r.hostName, createdAt: iso(r.createdAt) }));
   }
 
   dto(r: Room): MeetRoomDto {
@@ -134,28 +182,37 @@ export class MeetHub {
   peer(id: string): Peer | null {
     return this.peers.get(id) ?? null;
   }
-  /** A peer that belongs to this member (anybody else's id is "not found", the same answer as for one that never existed). */
-  peerOf(id: string, staffId: string): Peer {
+  /** A peer that belongs to this person (anybody else's id is "not found", the same answer as for one that never existed). */
+  peerOf(id: string, identity: string): Peer {
     const p = this.peers.get(id);
-    if (!p || p.staffId !== staffId) throw gone();
+    if (!p || p.identity !== identity) throw gone();
     return p;
   }
   get size() {
     return { rooms: this.rooms.size, peers: this.peers.size };
   }
 
+  /** Staff may join any meeting they know; a guest only one they were invited to (named, or everybody). Anything else is the same "no such meeting". */
+  private mayJoin(room: Room, m: Member): boolean {
+    return m.kind === 'staff' || room.inviteAll || (!!m.userId && room.invitedUsers.has(m.userId));
+  }
+
   // ── people ────────────────────────────────────────────────────────────────
-  /** Takes a place in a meeting. A second tab of the same member takes over the first one's place (the first is told, and ends). */
+  /** Takes a place in a meeting. A second tab of the same person takes over the first one's place (the first is told, and ends). */
   join(member: Member, code: string, now: number): { peer: Peer; others: Peer[] } {
     const room = this.rooms.get(code);
-    if (!room) throw gone();
-    for (const p of [...room.peers.values()]) if (p.staffId === member.id) this.remove(p, 'replaced', now);
+    if (!room || !this.mayJoin(room, member)) throw gone();
+    for (const p of [...room.peers.values()]) if (p.identity === member.identity) this.remove(p, 'replaced', now);
     if (room.peers.size >= MEET_LIMITS.maxParticipants) throw Errors.conflict('This meeting is full.');
     const others = [...room.peers.values()];
     const peer: Peer = {
       id: randomBytes(16).toString('hex'),
-      staffId: member.id,
+      identity: member.identity,
       sessionId: member.sessionId,
+      realm: member.realm,
+      kind: member.kind,
+      moderator: member.moderator && member.kind === 'staff',
+      userId: member.userId ?? null,
       name: member.name,
       state: { audio: false, video: false, screen: false },
       joinedAt: now,
@@ -166,11 +223,14 @@ export class MeetHub {
       seq: 0,
       outbox: [],
       outboxBytes: 0,
+      chatTimes: [],
     };
     room.peers.set(peer.id, peer);
     room.emptySince = null;
     this.peers.set(peer.id, peer);
     for (const o of others) this.emit(o, { event: 'peer_joined', data: { peer: peerDto(peer) } });
+    // Somebody who was locked before and came back: the others learn which place is theirs now.
+    if (room.locksBy.has(peer.identity)) this.emitLocks(room);
     return { peer, others };
   }
 
@@ -203,37 +263,135 @@ export class MeetHub {
     return delivered;
   }
 
-  setState(peer: Peer, state: MeetState): void {
-    peer.state = state;
-    for (const o of peer.room.peers.values()) if (o !== peer) this.emit(o, { event: 'peer_state', data: { peerId: peer.id, state } });
+  /** What the others see of a person. A locked microphone, camera or screen is never shown as on, whatever the page says. Returns what was recorded. */
+  setState(peer: Peer, state: MeetState): MeetState {
+    const caps = this.capsOf(peer);
+    const clamped: MeetState = {
+      audio: state.audio && !caps.has('audio'),
+      video: state.video && !caps.has('video'),
+      screen: state.screen && !caps.has('screen'),
+    };
+    peer.state = clamped;
+    this.emitState(peer);
+    return clamped;
   }
 
   leave(peer: Peer, now: number): void {
     this.remove(peer, null, now);
   }
 
-  /** The person who started a meeting ends it for everybody. */
+  /** Whoever started a meeting, or anybody with full access, ends it for everybody. */
   end(peer: Peer): void {
-    if (peer.room.hostStaffId !== peer.staffId) throw Errors.forbidden('Only the person who started this meeting can end it.');
+    if (!peer.moderator && peer.room.hostIdentity !== peer.identity)
+      throw Errors.forbidden('Only the person who started this meeting, or an administrator, can end it.');
     this.closeRoom(peer.room, 'ended');
   }
 
+  // ── what a person may do (locks) ───────────────────────────────────────────
+  /** What is locked for this person right now: what is locked for all, plus what is locked for them. Moderators are never locked. */
+  capsOf(peer: Peer): ReadonlySet<MeetCap> {
+    if (peer.moderator) return new Set();
+    const caps = new Set(peer.room.locksAll);
+    for (const c of peer.room.locksBy.get(peer.identity) ?? []) caps.add(c);
+    return caps;
+  }
+
+  locksOf(room: Room): MeetLocks {
+    const peers: Record<string, MeetCap[]> = {};
+    for (const p of room.peers.values()) {
+      const own = room.locksBy.get(p.identity);
+      if (!p.moderator && own && own.size) peers[p.id] = MEET_CAPS.filter((c) => own.has(c));
+    }
+    return { all: MEET_CAPS.filter((c) => room.locksAll.has(c)), peers };
+  }
+
+  /** A moderator locks or unlocks `caps` for everybody or for one person. Takes effect at once: what a locked person had on is turned off for everybody to see. */
+  setLocks(actor: Peer, target: 'all' | string, caps: readonly MeetCap[], locked: boolean): void {
+    if (!actor.moderator) throw Errors.forbidden('Only an administrator can lock or unlock the others.');
+    const room = actor.room;
+    if (target === 'all') {
+      for (const c of caps) {
+        if (locked) room.locksAll.add(c);
+        else room.locksAll.delete(c);
+      }
+    } else {
+      const who = room.peers.get(target);
+      if (!who) throw Errors.notFound('That person is not in the meeting.');
+      if (who.moderator) throw Errors.validation('An administrator cannot be locked.');
+      const own = room.locksBy.get(who.identity) ?? new Set<MeetCap>();
+      for (const c of caps) {
+        if (locked) own.add(c);
+        else own.delete(c);
+      }
+      if (own.size) room.locksBy.set(who.identity, own);
+      else room.locksBy.delete(who.identity);
+    }
+    for (const p of room.peers.values()) {
+      const held = this.capsOf(p);
+      const next: MeetState = {
+        audio: p.state.audio && !held.has('audio'),
+        video: p.state.video && !held.has('video'),
+        screen: p.state.screen && !held.has('screen'),
+      };
+      if (MEDIA_CAPS.some((c) => p.state[c] !== next[c])) {
+        p.state = next;
+        this.emitState(p);
+      }
+    }
+    this.emitLocks(room);
+  }
+
+  // ── chat ──────────────────────────────────────────────────────────────────
+  /** One line from one person, to everybody in the meeting (the sender included: everybody sees the same order). Kept in memory, the latest 100. */
+  say(peer: Peer, text: string, now: number): MeetChatMessage {
+    if (this.capsOf(peer).has('chat')) throw Errors.forbidden('The chat is locked for you. An administrator can unlock it.');
+    peer.chatTimes = peer.chatTimes.filter((t) => now - t < MEET_LIMITS.chatBurstSeconds * 1000);
+    if (peer.chatTimes.length >= MEET_LIMITS.chatBurst)
+      throw new AppError('rate_limited', 'You are sending messages too fast. Wait a moment.', 429, undefined, {
+        'retry-after': String(MEET_LIMITS.chatBurstSeconds),
+      });
+    peer.chatTimes.push(now);
+    const room = peer.room;
+    const message: MeetChatMessage = { id: ++room.chatSeq, from: peer.id, name: peer.name, text, at: iso(now) };
+    room.chat.push(message);
+    if (room.chat.length > MEET_LIMITS.chatHistory) room.chat.shift();
+    for (const p of room.peers.values()) this.emit(p, { event: 'chat', data: { message } });
+    return message;
+  }
+
+  // ── invitations ───────────────────────────────────────────────────────────
+  /** A moderator lets platform users in: named ones, or everybody who is signed in. Returns the people newly named (the ones to tell). */
+  invite(actor: Peer, spec: { all: true } | { userIds: string[] }): { all: boolean; added: string[] } {
+    if (!actor.moderator || actor.kind !== 'staff') throw Errors.forbidden('Only an administrator can invite people.');
+    const room = actor.room;
+    if ('all' in spec) {
+      room.inviteAll = true;
+      return { all: true, added: [] };
+    }
+    const added = spec.userIds.filter((u) => !room.invitedUsers.has(u));
+    if (room.invitedUsers.size + added.length > MAX_INVITED_USERS)
+      throw Errors.conflict('This meeting has the most invitations it can have.');
+    for (const u of added) room.invitedUsers.add(u);
+    return { all: false, added };
+  }
+
   /** Takes everybody who joined with this session out of their meetings (the session ended, was revoked or went idle). */
-  removeBySession(sessionId: string, reason: MeetCloseReason, now: number): number {
+  removeBySession(realm: Member['realm'], sessionId: string, reason: MeetCloseReason, now: number): number {
     let n = 0;
     for (const p of [...this.peers.values()])
-      if (p.sessionId === sessionId) {
+      if (p.realm === realm && p.sessionId === sessionId) {
         this.remove(p, reason, now);
         n++;
       }
     return n;
   }
 
-  /** Takes out of their meetings everybody whose staff session is no longer valid (`isLive` answers per session id). Returns how many people were removed. */
-  async enforceSessions(isLive: (sessionId: string) => Promise<boolean>, now: number): Promise<number> {
+  /** Takes out of their meetings everybody whose session is no longer valid (`isLive` answers per realm and session id). Returns how many people were removed. */
+  async enforceSessions(isLive: (realm: Member['realm'], sessionId: string) => Promise<boolean>, now: number): Promise<number> {
     let n = 0;
-    for (const id of new Set([...this.peers.values()].map((p) => p.sessionId)))
-      if (!(await isLive(id))) n += this.removeBySession(id, 'session_ended', now);
+    const seen = new Map<string, [Member['realm'], string]>();
+    for (const p of this.peers.values()) seen.set(`${p.realm}:${p.sessionId}`, [p.realm, p.sessionId]);
+    for (const [realm, id] of seen.values()) if (!(await isLive(realm, id))) n += this.removeBySession(realm, id, 'session_ended', now);
     return n;
   }
 
@@ -270,6 +428,15 @@ export class MeetHub {
     peer.sink?.send(seq, event);
   }
 
+  private emitState(peer: Peer): void {
+    for (const o of peer.room.peers.values()) this.emit(o, { event: 'peer_state', data: { peerId: peer.id, state: peer.state } });
+  }
+
+  private emitLocks(room: Room): void {
+    const locks = this.locksOf(room);
+    for (const p of room.peers.values()) this.emit(p, { event: 'locks', data: { locks } });
+  }
+
   /** `reason` null = a person who left or whose stream never came back: nobody needs to be told why. */
   private remove(peer: Peer, reason: MeetCloseReason | null, now: number): void {
     if (!this.peers.delete(peer.id)) return;
@@ -294,4 +461,4 @@ export class MeetHub {
   }
 }
 
-export const peerDto = (p: Peer): MeetPeerDto => ({ peerId: p.id, name: p.name, state: p.state });
+export const peerDto = (p: Peer): MeetPeerDto => ({ peerId: p.id, name: p.name, kind: p.kind, moderator: p.moderator, state: p.state });

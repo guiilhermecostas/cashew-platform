@@ -115,15 +115,40 @@ describe('small pieces', () => {
 describe('Permissions-Policy: the camera only for the face page, never the microphone', () => {
   it('decides by path', () => {
     for (const p of ['/face', '/face/', '/face/anything']) expect(permissionsPolicy(p), p).toContain('camera=(self)');
-    for (const p of ['/', '/faces', '/facebook', '/face.html', '/api/face/open', '/dashboard/face', '/administrator', '/api/admin/meet'])
+    for (const p of [
+      '/',
+      '/faces',
+      '/facebook',
+      '/face.html',
+      '/api/face/open',
+      '/dashboard/face',
+      '/administrator',
+      '/admin',
+      '/admin/meet',
+      '/api/admin/meet',
+    ])
       expect(permissionsPolicy(p), p).toContain('camera=()');
     for (const p of ['/face', '/']) expect(permissionsPolicy(p)).toContain('microphone=()');
   });
-  it('lets the staff console (every /admin address, not only Meet) use the camera, the microphone and the screen, and nothing else', () => {
-    for (const p of ['/admin', '/admin/', '/admin/login', '/admin/meet', '/admin/overview'])
+  it('lets the meeting page (/meet) use the camera, the microphone and the screen, and nothing else, not even the console', () => {
+    for (const p of ['/meet', '/meet/', '/meet/anything'])
       expect(permissionsPolicy(p), p).toBe('camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
-    for (const p of ['/', '/welcome', '/login', '/administrator', '/admins', '/api/admin/meet/rooms', '/pay/cs_1', '/face'])
+    for (const p of [
+      '/',
+      '/welcome',
+      '/login',
+      '/admin',
+      '/admin/meet',
+      '/admin/login',
+      '/meetings',
+      '/meet.html',
+      '/api/meet/invitations',
+      '/api/admin/meet/rooms',
+      '/pay/cs_1',
+      '/face',
+    ])
       expect(permissionsPolicy(p), p).toContain('display-capture=()');
+    for (const p of ['/admin', '/admin/overview', '/meetings']) expect(permissionsPolicy(p), p).toContain('microphone=()');
   });
   it('is sent on the page and the app serves the SPA at /face (noindex), while the API keeps camera=()', async () => {
     const dist = mkdtempSync(join(tmpdir(), 'cashew-face-web-'));

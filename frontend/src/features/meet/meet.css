@@ -84,7 +84,7 @@
   display: grid;
   gap: var(--gap);
   grid-template-rows: auto auto 1fr auto auto;
-  min-height: calc(100dvh - var(--head-h) - 2 * var(--page-pad) - var(--shell-gap) * 2);
+  min-height: calc(100dvh - 56px - 2 * var(--page-pad));
 }
 .meet-call-head {
   display: flex;
@@ -283,4 +283,328 @@
   .meet-ctl {
     transition: none;
   }
+}
+
+/* ── the meeting page (/meet): its own page, no menu (ADR-0039) ─────────────────────────────────────────────── */
+.meet-app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--text);
+}
+.meet-app-head {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 0 var(--page-pad);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.meet-app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.meet-app-brand i {
+  color: var(--brand);
+  font-style: normal;
+}
+.meet-app-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.meet-app-who > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40vw;
+}
+.meet-app-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--page-pad);
+}
+.meet-home-wrap {
+  display: grid;
+  gap: var(--gap);
+}
+.meet-intro h1 {
+  margin: 0;
+  font-size: 1.4em;
+}
+.meet-intro p {
+  margin: var(--sp-2) 0 0;
+}
+.meet-signin {
+  display: grid;
+  gap: var(--sp-5);
+  max-width: 460px;
+  margin: 10vh auto 0;
+}
+.meet-signin h1 {
+  margin: 0;
+}
+
+/* the call with its side panel */
+.meet-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-height: 0;
+}
+.meet-call[data-panel] .meet-stage {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+@media (max-width: 860px) {
+  .meet-call[data-panel] .meet-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.meet-side {
+  min-height: 0;
+}
+.meet-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 320px;
+  max-height: calc(100dvh - 56px - 220px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.meet-chat-log {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-4);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--sp-4);
+}
+.meet-chat-empty {
+  text-align: center;
+}
+.meet-chat-line p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.meet-chat-line[data-mine] .meet-chat-meta b {
+  color: var(--accent-text);
+}
+.meet-chat-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  font-size: var(--font-sm);
+}
+.meet-chat-meta time {
+  color: var(--muted);
+}
+.meet-chat-form {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+.meet-chat-row {
+  display: flex;
+  gap: var(--sp-3);
+}
+.meet-chat-row .control {
+  flex: 1;
+  min-width: 0;
+}
+.meet-chat-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--font-sm);
+}
+.meet-lock-note {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
+/* people and locks */
+.meet-locks {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.meet-locks p {
+  margin: 0;
+}
+.meet-lock-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.meet-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+.meet-lock-btn:hover {
+  background: var(--surface-2);
+}
+.meet-lock-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.meet-lock-btn[aria-pressed='true'] {
+  background: var(--bad-bg);
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.meet-lock-btn--icon {
+  padding: 4px;
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+}
+.meet-people {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--sp-4);
+}
+.meet-people li {
+  display: grid;
+  gap: var(--sp-2);
+}
+.meet-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.meet-who-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meet-role {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 22%);
+  font-size: 11px;
+}
+.meet-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* the invitation */
+.meet-rule {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+.meet-invitees {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+}
+.meet-invitees li + li {
+  border-top: 1px solid var(--border);
+}
+.meet-invitees label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+}
+.meet-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.meet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 2px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+.meet-ctl[data-calm] {
+  /* a switch that is "off" is not a problem (the chat panel, the people panel, the invitation) */
+}
+
+/* sound and camera: the pick of devices and the level of the microphone */
+.meet-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.meet-meter-bar {
+  height: 100%;
+  width: 100%;
+  background: var(--brand);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.meet-meter[data-live] .meet-meter-bar {
+  transition: transform 80ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .meet-meter[data-live] .meet-meter-bar {
+    transition: none;
+  }
+}
+.meet-meter-hint {
+  margin: 0;
+}
+.meet-devices-box > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: var(--sp-2) 0;
 }

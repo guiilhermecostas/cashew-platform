@@ -81,7 +81,7 @@ describe('navigation per role', () => {
   it('support sees read-only sections only', async () => {
     expect(await links('support')).toEqual([
       'Overview',
-      'Meet',
+      'Meet (opens in a new tab)',
       'Merchants',
       'Payments',
       'Withdrawals',
@@ -93,7 +93,7 @@ describe('navigation per role', () => {
   it('a reviewer also sees verifications', async () => {
     expect(await links('reviewer')).toEqual([
       'Overview',
-      'Meet',
+      'Meet (opens in a new tab)',
       'Merchants',
       'Payments',
       'Verifications',
@@ -106,7 +106,7 @@ describe('navigation per role', () => {
   it('an administrator sees everything', async () => {
     expect(await links('admin')).toEqual([
       'Overview',
-      'Meet',
+      'Meet (opens in a new tab)',
       'Merchants',
       'Payments',
       'Chargebacks',
@@ -135,7 +135,7 @@ describe('navigation per role', () => {
         within(nav)
           .getAllByRole('link')
           .map((a) => a.textContent),
-      ).toEqual(['Meet', 'Payments']);
+      ).toEqual(['Meet (opens in a new tab)', 'Payments']);
     });
 
     it('lands on the first section they can use instead of an Overview they cannot read', async () => {

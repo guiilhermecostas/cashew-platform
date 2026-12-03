@@ -7,11 +7,26 @@ import { MeetHub, newMeetCode, type Member, type Sink } from '../src/modules/mee
 const T0 = 1_700_000_000_000;
 const SEC = 1000;
 let n = 0;
-const member = (name = `Member ${++n}`): Member => ({
-  id: `stf_${name.replace(/\s/g, '')}`,
+const slug = (name: string) => name.replace(/\s/g, '');
+/** A member of the console (never a moderator unless asked), or - with `kind: 'guest'` - a platform user. */
+const member = (name = `Member ${++n}`, over: Partial<Member> = {}): Member => ({
+  identity: `s:stf_${slug(name)}`,
   name,
-  sessionId: `ses_${name.replace(/\s/g, '')}`,
+  sessionId: `ses_${slug(name)}`,
+  realm: 'staff',
+  kind: 'staff',
+  moderator: false,
+  ...over,
 });
+const admin = (name: string) => member(name, { moderator: true });
+const guest = (name: string) =>
+  member(name, {
+    identity: `u:usr_${slug(name)}`,
+    realm: 'merchant',
+    kind: 'guest',
+    userId: `usr_${slug(name)}`,
+    sessionId: `gses_${slug(name)}`,
+  });
 const open = (hub: MeetHub, host: Member, over: { title?: string; listed?: boolean } = {}) =>
   hub.create(host, { title: over.title ?? '', listed: over.listed ?? false }, T0);
 
@@ -121,9 +136,9 @@ describe('taking a place', () => {
     const ana = member('Ana');
     const room = open(hub, ana);
     const p = hub.join(ana, room.code, T0).peer;
-    expect(hub.peerOf(p.id, ana.id)).toBe(p);
-    failsWith(() => hub.peerOf(p.id, member('Eve').id), 404);
-    failsWith(() => hub.peerOf('f'.repeat(32), ana.id), 404);
+    expect(hub.peerOf(p.id, ana.identity)).toBe(p);
+    failsWith(() => hub.peerOf(p.id, member('Eve').identity), 404);
+    failsWith(() => hub.peerOf('f'.repeat(32), ana.identity), 404);
   });
 });
 
@@ -328,7 +343,7 @@ describe('leaving, ending and housekeeping', () => {
     const b = hub.join(bia, room.code, T0).peer;
     const sa = sink();
     hub.attach(a, sa.s, 0);
-    const removed = await hub.enforceSessions(async (id) => id !== ana.sessionId, T0 + SEC);
+    const removed = await hub.enforceSessions(async (realm, id) => !(realm === 'staff' && id === ana.sessionId), T0 + SEC);
     expect(removed).toBe(1);
     expect(hub.peer(a.id)).toBeNull();
     expect(hub.peer(b.id)).not.toBeNull();
@@ -344,5 +359,258 @@ describe('leaving, ending and housekeeping', () => {
     expect(s.got.at(-1)?.event).toEqual({ event: 'closed', data: { reason: 'server_stopping' } });
     expect(s.closes()).toBe(1);
     expect(hub.size).toEqual({ rooms: 0, peers: 0 });
+  });
+});
+
+/** ADR-0039: platform users invited to a meeting, what a moderator can lock, the chat, and who may end it. */
+const allEvents = (s: ReturnType<typeof sink>, name: MeetEvent['event']) => s.got.filter((g) => g.event.event === name).map((g) => g.event);
+const withStream = (hub: MeetHub, m: Member, room: { code: string }, at = T0) => {
+  const { peer } = hub.join(m, room.code, at);
+  const s = sink();
+  hub.attach(peer, s.s, 0);
+  return { peer, s };
+};
+
+describe('guests (platform users invited to a meeting)', () => {
+  it('only a member of the team can start a meeting', () => {
+    failsWith(() => open(new MeetHub(), guest('Gui')), 403);
+  });
+
+  it('a guest cannot join a meeting they were not invited to: the same "no such meeting" as for a wrong code', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    failsWith(() => hub.join(guest('Gui'), room.code, T0), 404);
+    expect(hub.size.peers).toBe(0);
+  });
+
+  it('a named guest can join; another guest still cannot; staff need no invitation', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    hub.invite(host, { userIds: ['usr_Gui'] });
+    const g = hub.join(guest('Gui'), room.code, T0).peer;
+    expect(g).toMatchObject({ kind: 'guest', moderator: false });
+    failsWith(() => hub.join(guest('Eve'), room.code, T0), 404);
+    expect(() => hub.join(member('Bia'), room.code, T0)).not.toThrow();
+  });
+
+  it('"everybody" lets any signed-in platform user in, from then on', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    failsWith(() => hub.join(guest('Eve'), room.code, T0), 404);
+    expect(hub.invite(host, { all: true })).toEqual({ all: true, added: [] });
+    expect(() => hub.join(guest('Eve'), room.code, T0)).not.toThrow();
+  });
+
+  it('only an administrator can invite, and only newly named people are reported (to be told once)', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    const plain = hub.join(member('Bia'), room.code, T0).peer;
+    failsWith(() => hub.invite(plain, { userIds: ['usr_x'] }), 403);
+    expect(hub.invite(host, { userIds: ['usr_a', 'usr_b'] }).added).toEqual(['usr_a', 'usr_b']);
+    expect(hub.invite(host, { userIds: ['usr_b', 'usr_c'] }).added).toEqual(['usr_c']);
+  });
+
+  it('a guest is never a moderator, even if the page claims it, and cannot invite', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    hub.invite(host, { all: true });
+    const g = hub.join({ ...guest('Gui'), moderator: true }, room.code, T0).peer;
+    expect(g.moderator).toBe(false);
+    failsWith(() => hub.invite(g, { all: true }), 403);
+    failsWith(() => hub.setLocks(g, 'all', ['audio'], true), 403);
+  });
+
+  it('lists to a user the meetings they were invited to, and nothing else', () => {
+    const hub = new MeetHub();
+    const a = open(hub, admin('Ana'), { title: 'Named' });
+    const b = open(hub, admin('Bia'), { title: 'Everybody' });
+    open(hub, admin('Caio'), { title: 'Private' });
+    hub.invite(hub.join(admin('Ana'), a.code, T0).peer, { userIds: ['usr_Gui'] });
+    hub.invite(hub.join(admin('Bia'), b.code, T0).peer, { all: true });
+    expect(
+      hub
+        .invitationsFor('usr_Gui')
+        .map((r) => r.title)
+        .sort(),
+    ).toEqual(['Everybody', 'Named']);
+    expect(hub.invitationsFor('usr_Other').map((r) => r.title)).toEqual(['Everybody']);
+  });
+
+  it('a session of the platform and one of the console are not mixed up when they share an id', async () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    hub.invite(host, { all: true });
+    const g = hub.join({ ...guest('Gui'), sessionId: host.sessionId }, room.code, T0).peer;
+    const removed = hub.removeBySession('merchant', host.sessionId, 'session_ended', T0);
+    expect(removed).toBe(1);
+    expect(hub.peer(g.id)).toBeNull();
+    expect(hub.peer(host.id)).not.toBeNull();
+  });
+});
+
+describe('locks (a moderator takes away the microphone, the camera, the screen or the chat)', () => {
+  const setup = () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const mod = withStream(hub, admin('Ana'), room);
+    hub.invite(mod.peer, { all: true });
+    const bia = withStream(hub, member('Bia'), room);
+    const gui = withStream(hub, guest('Gui'), room);
+    return { hub, room, mod, bia, gui };
+  };
+
+  it('only a moderator can lock, and a locked person cannot lift it', () => {
+    const { hub, bia, gui } = setup();
+    failsWith(() => hub.setLocks(bia.peer, 'all', ['audio'], true), 403);
+    failsWith(() => hub.setLocks(gui.peer, gui.peer.id, ['audio'], false), 403);
+  });
+
+  it('locking everybody turns off what was on, tells all, and a moderator is never locked', () => {
+    const { hub, mod, bia, gui } = setup();
+    hub.setState(bia.peer, { audio: true, video: true, screen: false });
+    hub.setState(mod.peer, { audio: true, video: true, screen: false });
+    hub.setLocks(mod.peer, 'all', ['audio', 'video'], true);
+    expect(bia.peer.state).toEqual({ audio: false, video: false, screen: false });
+    expect(mod.peer.state).toEqual({ audio: true, video: true, screen: false });
+    expect(hub.capsOf(gui.peer)).toEqual(new Set(['audio', 'video']));
+    expect(hub.capsOf(mod.peer).size).toBe(0);
+    const last = allEvents(gui.s, 'locks').at(-1) as Extract<MeetEvent, { event: 'locks' }>;
+    expect(last.data.locks).toEqual({ all: ['audio', 'video'], peers: {} });
+    expect(allEvents(gui.s, 'peer_state').some((e) => (e as { data: { peerId: string } }).data.peerId === bia.peer.id)).toBe(true);
+  });
+
+  it('a locked microphone, camera or screen is never shown as on, whatever the page asks', () => {
+    const { hub, mod, bia } = setup();
+    hub.setLocks(mod.peer, 'all', ['audio', 'screen'], true);
+    expect(hub.setState(bia.peer, { audio: true, video: true, screen: true })).toEqual({ audio: false, video: true, screen: false });
+    expect(bia.peer.state.audio).toBe(false);
+  });
+
+  it("locks one person only, and unlocking is the moderator's alone", () => {
+    const { hub, mod, bia, gui } = setup();
+    hub.setLocks(mod.peer, bia.peer.id, ['audio', 'chat'], true);
+    expect(hub.capsOf(bia.peer)).toEqual(new Set(['audio', 'chat']));
+    expect(hub.capsOf(gui.peer).size).toBe(0);
+    const msg = allEvents(bia.s, 'locks').at(-1) as Extract<MeetEvent, { event: 'locks' }>;
+    expect(msg.data.locks.peers[bia.peer.id]).toEqual(['audio', 'chat']);
+    hub.setLocks(mod.peer, bia.peer.id, ['audio', 'chat'], false);
+    expect(hub.capsOf(bia.peer).size).toBe(0);
+    expect((allEvents(bia.s, 'locks').at(-1) as Extract<MeetEvent, { event: 'locks' }>).data.locks.peers).toEqual({});
+  });
+
+  it('a lock on a person survives leaving and coming back (it hangs on who they are, not on the tab)', () => {
+    const { hub, room, mod, bia } = setup();
+    hub.setLocks(mod.peer, bia.peer.id, ['video'], true);
+    hub.leave(bia.peer, T0 + SEC);
+    const again = hub.join(member('Bia'), room.code, T0 + 2 * SEC).peer;
+    expect(hub.capsOf(again)).toEqual(new Set(['video']));
+    expect(hub.locksOf(room).peers[again.id]).toEqual(['video']);
+    expect(hub.setState(again, { audio: true, video: true, screen: false })).toEqual({ audio: true, video: false, screen: false });
+  });
+
+  it('a lock for everybody also holds for people who arrive later, until a moderator lifts it', () => {
+    const { hub, room, mod } = setup();
+    hub.setLocks(mod.peer, 'all', ['audio'], true);
+    const late = hub.join(guest('Late'), room.code, T0 + SEC).peer;
+    expect(hub.capsOf(late)).toEqual(new Set(['audio']));
+    hub.setLocks(mod.peer, 'all', ['audio'], false);
+    expect(hub.capsOf(late).size).toBe(0);
+  });
+
+  it('refuses to lock a moderator or somebody who is not in the meeting', () => {
+    const { hub, mod, room } = setup();
+    const other = withStream(hub, admin('Other'), room);
+    failsWith(() => hub.setLocks(mod.peer, other.peer.id, ['audio'], true), 400);
+    failsWith(() => hub.setLocks(mod.peer, 'f'.repeat(32), ['audio'], true), 404);
+  });
+});
+
+describe('chat', () => {
+  const setup = () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const mod = withStream(hub, admin('Ana'), room);
+    hub.invite(mod.peer, { all: true });
+    const gui = withStream(hub, guest('Gui'), room);
+    return { hub, room, mod, gui };
+  };
+
+  it('goes to everybody in the meeting, the sender included, in one order, stamped by the server', () => {
+    const { hub, mod, gui } = setup();
+    hub.say(gui.peer, 'hello', T0);
+    hub.say(mod.peer, 'hi Gui', T0 + SEC);
+    for (const s of [mod.s, gui.s]) {
+      const msgs = allEvents(s, 'chat').map((e) => (e as Extract<MeetEvent, { event: 'chat' }>).data.message);
+      expect(msgs.map((m) => [m.id, m.name, m.text])).toEqual([
+        [1, 'Gui', 'hello'],
+        [2, 'Ana', 'hi Gui'],
+      ]);
+      expect(msgs[0]!.from).toBe(gui.peer.id);
+    }
+  });
+
+  it('never reaches another meeting, and a newcomer reads the latest messages only', () => {
+    const { hub, room, mod } = setup();
+    const other = open(hub, admin('Bia'));
+    const o = withStream(hub, admin('Bia'), other);
+    for (let i = 0; i < MEET_LIMITS.chatHistory + 20; i++) hub.say(mod.peer, `m${i}`, T0 + i * 10 * SEC);
+    expect(allEvents(o.s, 'chat')).toHaveLength(0);
+    expect(room.chat).toHaveLength(MEET_LIMITS.chatHistory);
+    expect(room.chat[0]!.text).toBe('m20');
+    expect(room.chat.at(-1)!.text).toBe(`m${MEET_LIMITS.chatHistory + 19}`);
+  });
+
+  it('a locked person cannot write, and can again when a moderator unlocks', () => {
+    const { hub, mod, gui } = setup();
+    hub.setLocks(mod.peer, gui.peer.id, ['chat'], true);
+    failsWith(() => hub.say(gui.peer, 'hi', T0), 403);
+    hub.setLocks(mod.peer, 'all', ['chat'], true);
+    failsWith(() => hub.say(gui.peer, 'hi', T0), 403);
+    expect(() => hub.say(mod.peer, 'moderators are never locked', T0)).not.toThrow();
+    hub.setLocks(mod.peer, 'all', ['chat'], false);
+    failsWith(() => hub.say(gui.peer, 'hi', T0), 403); // still locked as a person
+    hub.setLocks(mod.peer, gui.peer.id, ['chat'], false);
+    expect(() => hub.say(gui.peer, 'hi', T0)).not.toThrow();
+  });
+
+  it('limits a burst, and lets the person write again a few seconds later', () => {
+    const { hub, gui } = setup();
+    for (let i = 0; i < MEET_LIMITS.chatBurst; i++) hub.say(gui.peer, `x${i}`, T0 + i);
+    failsWith(() => hub.say(gui.peer, 'too many', T0 + 100), 429);
+    expect(() => hub.say(gui.peer, 'later', T0 + (MEET_LIMITS.chatBurstSeconds + 1) * SEC)).not.toThrow();
+  });
+});
+
+describe('who can end a meeting', () => {
+  it('the person who started it, or any administrator; nobody else', () => {
+    const hub = new MeetHub();
+    const room = open(hub, member('Starter'));
+    const starter = withStream(hub, member('Starter'), room);
+    const plain = withStream(hub, member('Bia'), room);
+    const adm = withStream(hub, admin('Adm'), room);
+    failsWith(() => hub.end(plain.peer), 403);
+    hub.end(adm.peer); // an administrator who did not start it
+    expect(hub.find(room.code)).toBeNull();
+    expect(allEvents(starter.s, 'closed').at(-1)).toEqual({ event: 'closed', data: { reason: 'ended' } });
+    const again = open(hub, member('Starter'));
+    hub.end(hub.join(member('Starter'), again.code, T0).peer);
+    expect(hub.find(again.code)).toBeNull();
+  });
+});
+
+describe('the size of a meeting', () => {
+  it('holds as many people as the limit says, guests included', () => {
+    const hub = new MeetHub();
+    const room = open(hub, admin('Ana'));
+    const host = hub.join(admin('Ana'), room.code, T0).peer;
+    hub.invite(host, { all: true });
+    for (let i = 1; i < MEET_LIMITS.maxParticipants; i++) hub.join(guest(`G${i}`), room.code, T0);
+    expect(hub.dto(room).participants).toBe(MEET_LIMITS.maxParticipants);
+    failsWith(() => hub.join(guest('One more'), room.code, T0), 409);
   });
 });

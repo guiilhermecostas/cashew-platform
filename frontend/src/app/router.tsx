@@ -50,6 +50,8 @@ const PrivacyPage = lazy(() => import('../features/legal/PrivacyPage'));
 // Staff console (/admin/*): its own chunk, its own session; merchants never download it (ADR-0014).
 const TeamInvitePage = lazy(() => import('../features/team/AcceptInvitePage'));
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
+// Meet (/meet, ADR-0038, ADR-0039): video meetings for members of the console and for invited platform users. Its own page, opened in its own tab; its own chunk.
+const MeetApp = lazy(() => import('../features/meet/MeetApp'));
 
 /**
  * Route table. Feature owners: replace the page component for your path (keep the path), or add nested children
@@ -105,6 +107,7 @@ export const routes: RouteObject[] = [
   },
   { path: '/welcome', element: lazyPage(<WelcomePage />), errorElement: <RouteError /> },
   { path: '/admin/*', element: lazyPage(<AdminApp />), errorElement: <RouteError /> },
+  { path: '/meet', element: lazyPage(<MeetApp />), errorElement: <RouteError /> },
   ...(import.meta.env.DEV ? [{ path: '/dev/mailbox', element: <DevMailboxPage /> } satisfies RouteObject] : []),
   {
     element: <RequireAuth />,

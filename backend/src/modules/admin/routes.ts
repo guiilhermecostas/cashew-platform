@@ -21,7 +21,7 @@ import { guard, registerStaffRealm, staffActor, staffId } from './guards.js';
 import { listMerchants, merchantDetail } from './merchants.js';
 import { overview } from './overview.js';
 import { listAdminPayments } from './payments.js';
-import { approveAccount, listPayoutAccounts, rejectAccount } from './payout-accounts.js';
+import { approveAccount, listPayoutAccounts, rejectAccount, revealPayoutAccountAddress } from './payout-accounts.js';
 import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID, USER_ID } from './query.js';
 import { type StaffSessionService } from './session.js';
 import { staffPermissions } from './access.js';
@@ -188,6 +188,16 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
     '/payout-accounts/:id/approve',
     { preHandler: guard('payout_accounts:review', { stepUp: true }), config: lim(30, '1 minute') },
     async (req) => approveAccount(ctx, idParam((req.params as { id?: string }).id, BANK_ID, 'Payout account not found.'), staffId(req)),
+  );
+  // The full address of an approved wallet, for sending by hand. POST (an action with a record, never a link a prefetch can trigger): `payouts:process` + a fresh code.
+  app.post(
+    '/payout-accounts/:id/address',
+    { preHandler: guard('payouts:process', { stepUp: true }), config: lim(30, '1 minute') },
+    async (req) =>
+      revealPayoutAccountAddress(ctx, idParam((req.params as { id?: string }).id, BANK_ID, 'Payout wallet not found.'), {
+        staffId: staffId(req),
+        actor: staffActor(req),
+      }),
   );
   app.post(
     '/payout-accounts/:id/reject',

@@ -87,7 +87,7 @@ describe('the capture page in Brazilian Portuguese', () => {
     expect(screen.getByRole('button', { name: 'Gravar novamente' })).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Enviar novamente' }));
     act(() => FakeXhr.instances[1]!.respond(200, { recorded: true }));
-    expect(await screen.findByRole('heading', { name: 'Vídeo recebido' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Validação concluída' })).toBeInTheDocument();
     expect(screen.getByText(/Você pode fechar esta página e voltar para a Cash\.ew/)).toBeInTheDocument();
   });
 

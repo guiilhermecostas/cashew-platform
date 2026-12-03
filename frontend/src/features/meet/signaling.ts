@@ -1,6 +1,6 @@
 import { MEET_EVENTS, MEET_LIMITS, MeetEventSchemas, type MeetEvent, type MeetSignal } from '@cashew/shared';
-import { isApiError } from '../../../lib/api';
-import { eventsUrl, type MeetApi } from './api';
+import { isApiError } from '../../lib/api';
+import type { MeetCalls } from './api';
 
 /**
  * The line to the server (ADR-0038): one event stream in (Server-Sent Events: the browser reconnects by itself and the server replays what was missed) and small
@@ -21,7 +21,7 @@ const CLOSED = 2;
 
 export interface SignalingOptions {
   peerId: string;
-  api: Pick<MeetApi, 'signals' | 'heartbeat'>;
+  api: Pick<MeetCalls, 'signals' | 'heartbeat' | 'eventsUrl'>;
   onEvent: (e: MeetEvent) => void;
   onState: (s: SignalingState) => void;
   open?: (url: string) => EventSourceLike;
@@ -43,7 +43,7 @@ export class MeetSignaling {
 
   start(): void {
     this.o.onState('connecting');
-    const es = (this.o.open ?? ((u) => new EventSource(u) as unknown as EventSourceLike))(eventsUrl(this.o.peerId));
+    const es = (this.o.open ?? ((u) => new EventSource(u) as unknown as EventSourceLike))(this.o.api.eventsUrl(this.o.peerId));
     this.es = es;
     es.onopen = () => {
       this.failures = 0;

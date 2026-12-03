@@ -1,7 +1,17 @@
 import { vi } from 'vitest';
-import type { MeetEvent, MeetJoinedDto, MeetSignal, MeetState } from '@cashew/shared';
-import type { MeetApi } from './api';
+import {
+  NO_LOCKS,
+  type MeetChatMessage,
+  type MeetEvent,
+  type MeetJoinedDto,
+  type MeetKind,
+  type MeetLocks,
+  type MeetSignal,
+  type MeetState,
+} from '@cashew/shared';
+import type { MeetCalls } from './api';
 import type { LinkLike, MeetingDeps, SignalingLike } from './controller';
+import { NO_CHOICE, NO_DEVICES, type DeviceChoice, type DeviceList } from './devices';
 import type { LocalMedia } from './media';
 import type { PeerLinkOptions } from './peerLink';
 import type { SignalingOptions } from './signaling';
@@ -44,15 +54,39 @@ export const room = (over = {}) => ({
   full: false,
   ...over,
 });
-export const joined = (
-  peers: Array<{ peerId: string; name: string; state?: MeetState }> = [],
-  over: Partial<MeetJoinedDto> = {},
-): MeetJoinedDto => ({
+export interface PeerSpec {
+  peerId: string;
+  name: string;
+  state?: MeetState;
+  kind?: MeetKind;
+  moderator?: boolean;
+}
+/** A peer as the server describes it (a member of the team who is not an administrator, unless said otherwise). */
+export const peerDto = (p: PeerSpec) => ({
+  peerId: p.peerId,
+  name: p.name,
+  kind: p.kind ?? ('staff' as MeetKind),
+  moderator: p.moderator ?? false,
+  state: p.state ?? OFF,
+});
+export const joined = (peers: PeerSpec[] = [], over: Partial<MeetJoinedDto> = {}): MeetJoinedDto => ({
   peerId: ME,
   room: room() as MeetJoinedDto['room'],
-  peers: peers.map((p) => ({ peerId: p.peerId, name: p.name, state: p.state ?? OFF })),
+  peers: peers.map(peerDto),
   host: false,
+  self: { kind: 'staff', moderator: false },
+  locks: NO_LOCKS,
+  chat: [],
   iceServers: [{ urls: ['stun:stun.example.test:3478'] }],
+  ...over,
+});
+export const locks = (over: Partial<MeetLocks> = {}): MeetLocks => ({ all: [], peers: {}, ...over });
+export const chatMessage = (over: Partial<MeetChatMessage> = {}): MeetChatMessage => ({
+  id: 1,
+  from: ID_A,
+  name: 'Ana',
+  text: 'hello',
+  at: '2026-12-02T10:00:00.000Z',
   ...over,
 });
 
@@ -103,13 +137,15 @@ export class FakeSignaling implements SignalingLike {
 
 export interface Rig {
   deps: MeetingDeps;
-  api: { [K in keyof MeetApi]: ReturnType<typeof vi.fn> };
+  api: { [K in keyof MeetCalls]: ReturnType<typeof vi.fn> };
   media: { audio: ReturnType<typeof track>; video: ReturnType<typeof track>; screen: ReturnType<typeof track> };
   openMedia: ReturnType<typeof vi.fn>;
+  /** What the browser remembers of the pick, and the list of devices it shows (change `list.current` to plug something in or out). */
+  store: { saved: DeviceChoice | null; save: ReturnType<typeof vi.fn> };
+  list: { current: DeviceList };
   openScreen: ReturnType<typeof vi.fn>;
   links: Map<string, FakeLink>;
   signaling: () => FakeSignaling;
-  unload: ReturnType<typeof vi.fn>;
 }
 
 /** A controller's dependencies, all fake. `join` answers with `answer` (a different answer per test). */
@@ -127,18 +163,26 @@ export function rig(answer: MeetJoinedDto | Error = joined()): Rig {
     heartbeat: vi.fn(async () => ({ ok: true as const })),
     leave: vi.fn(async () => ({ ok: true as const })),
     end: vi.fn(async () => ({ ok: true as const })),
+    chat: vi.fn(async () => ({ ok: true as const })),
+    lock: vi.fn(async () => ({ ok: true as const })),
+    invite: vi.fn(async () => ({ all: false, invited: 1, emailed: 1 })),
+    eventsUrl: vi.fn((id: string) => `/events/${id}`),
+    leaveOnUnload: vi.fn(),
   };
-  const openMedia = vi.fn(async (want: { audio: boolean; video: boolean }): Promise<LocalMedia> => ({
-    audio: want.audio ? audio : null,
-    video: want.video ? video : null,
-    problems: {},
-  }));
+  const openMedia = vi.fn(
+    async (want: { audio: boolean; video: boolean; audioInput?: string | null; videoInput?: string | null }): Promise<LocalMedia> => ({
+      audio: want.audio ? audio : null,
+      video: want.video ? video : null,
+      problems: {},
+    }),
+  );
   const openScreen = vi.fn(async () => screen as MediaStreamTrack | null);
   const links = new Map<string, FakeLink>();
+  const list = { current: NO_DEVICES };
+  const store: Rig['store'] = { saved: null, save: vi.fn() };
   let signaling: FakeSignaling | null = null;
-  const unload = vi.fn();
   const deps: MeetingDeps = {
-    api: api as unknown as MeetApi,
+    api: api as unknown as MeetCalls,
     openMedia: openMedia as unknown as MeetingDeps['openMedia'],
     openScreen: openScreen as unknown as MeetingDeps['openScreen'],
     canShareScreen: () => true,
@@ -149,7 +193,16 @@ export function rig(answer: MeetJoinedDto | Error = joined()): Rig {
       return l;
     },
     stream: (tracks) => fakeStream(tracks),
-    unload,
+    devices: {
+      list: async () => list.current,
+      store: {
+        load: () => store.saved ?? NO_CHOICE,
+        save: (c) => {
+          store.saved = c;
+          store.save(c);
+        },
+      },
+    },
   };
-  return { deps, api, media: { audio, video, screen }, openMedia, openScreen, links, signaling: () => signaling!, unload };
+  return { deps, api, media: { audio, video, screen }, openMedia, store, list, openScreen, links, signaling: () => signaling! };
 }

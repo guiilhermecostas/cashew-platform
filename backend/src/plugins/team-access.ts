@@ -46,6 +46,16 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'POST /api/notifications/read-all': 'self',
   'POST /api/notifications/:id/read': 'self',
 
+  // ── meetings a user was invited to (ADR-0039): joining is every member's own business; what they can do there is decided by the meeting
+  'GET /api/meet/invitations': 'self',
+  'POST /api/meet/join': 'self',
+  'GET /api/meet/peers/:peerId/events': 'self',
+  'POST /api/meet/peers/:peerId/signal': 'self',
+  'POST /api/meet/peers/:peerId/state': 'self',
+  'POST /api/meet/peers/:peerId/chat': 'self',
+  'POST /api/meet/peers/:peerId/heartbeat': 'self',
+  'POST /api/meet/peers/:peerId/leave': 'self',
+
   // ── the team
   'GET /api/team': all('team:manage'),
   'POST /api/team/invites': all('team:manage'),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MEET_LIMITS, type MeetEvent } from '@cashew/shared';
-import { ApiError } from '../../../lib/api';
+import { ApiError } from '../../lib/api';
 import { MeetSignaling, type EventSourceLike, type SignalingState } from './signaling';
 import { ID_A, ID_B, ME } from './meetHarness';
 
@@ -35,7 +35,7 @@ const setup = (over: { signals?: ReturnType<typeof vi.fn>; heartbeat?: ReturnTyp
   const heartbeat = over.heartbeat ?? vi.fn(async () => ({ ok: true as const }));
   const s = new MeetSignaling({
     peerId: ME,
-    api: { signals, heartbeat } as never,
+    api: { signals, heartbeat, eventsUrl: (id: string) => `/api/admin/meet/peers/${id}/events` } as never,
     onEvent: (e) => events.push(e),
     onState: (st) => states.push(st),
     open: (url) => (source = new FakeSource(url)),
@@ -64,16 +64,26 @@ describe('the stream', () => {
 
   it('hands over each event once it matches the shared schema, and drops what does not', () => {
     const { events } = setup();
-    source.emit('peer_joined', { peer: { peerId: ID_A, name: 'Ana', state: { audio: true, video: false, screen: false } } });
+    source.emit('peer_joined', {
+      peer: { peerId: ID_A, name: 'Ana', kind: 'guest', moderator: false, state: { audio: true, video: false, screen: false } },
+    });
+    source.emit('locks', { locks: { all: ['audio'], peers: { [ID_A]: ['chat'] } } });
+    source.emit('chat', { message: { id: 1, from: ID_A, name: 'Ana', text: 'hello', at: '2026-12-02T10:00:00.000Z' } });
     source.emit('peer_left', { peerId: ID_A });
     source.emit('peer_state', { peerId: ID_A, state: { audio: false, video: false, screen: false } });
     source.emit('signal', { from: ID_A, signal: offer });
-    expect(events.map((e) => e.event)).toEqual(['peer_joined', 'peer_left', 'peer_state', 'signal']);
+    expect(events.map((e) => e.event)).toEqual(['peer_joined', 'locks', 'chat', 'peer_left', 'peer_state', 'signal']);
     source.emit('signal', { from: 'not-an-id', signal: offer });
     source.emit('signal', { from: ID_A, signal: { kind: 'script', src: 'x' } });
     source.emit('peer_left', 'not json');
     source.emit('peer_joined', { peer: { peerId: ID_A } });
-    expect(events).toHaveLength(4);
+    source.emit('peer_joined', {
+      peer: { peerId: ID_A, name: 'Ana', kind: 'robot', moderator: false, state: { audio: true, video: false, screen: false } },
+    });
+    source.emit('locks', { locks: { all: ['nuke'], peers: {} } });
+    source.emit('locks', { locks: { all: [], peers: { 'not-an-id': ['audio'] } } });
+    source.emit('chat', { message: { id: 0, from: ID_A, name: 'Ana', text: 'x', at: 'nope' } });
+    expect(events).toHaveLength(6);
   });
 
   it('the server closing the call is final: the stream is closed so the browser does not reconnect', () => {

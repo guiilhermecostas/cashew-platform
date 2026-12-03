@@ -164,6 +164,19 @@ export class SessionService {
     return { user, account, session: s, permissions: permissionsOfUser(user) };
   }
 
+  /**
+   * Whether a session is still valid, WITHOUT counting as activity (`resolve` does): a call (Meet) uses it to take somebody out of a meeting whose session
+   * ended, was revoked, went idle, or whose user was removed, while an open stream alone never keeps a session alive.
+   */
+  async isLive(id: string): Promise<boolean> {
+    const s = await this.db.one<SessionRow>('SELECT * FROM sessions WHERE id = ?', id);
+    if (!s || s.revoked_at) return false;
+    const now = Date.now();
+    if (!(Date.parse(s.expires_at) > now) || !(now - Date.parse(s.last_seen_at) <= IDLE_MS)) return false;
+    const user = await this.db.one<{ disabled_at: string | null }>('SELECT disabled_at FROM users WHERE id = ?', s.user_id);
+    return !!user && !user.disabled_at;
+  }
+
   async revoke(id: string) {
     await this.db.run('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', new Date().toISOString(), id);
   }

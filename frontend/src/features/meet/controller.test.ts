@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MeetState } from '@cashew/shared';
-import { ApiError } from '../../../lib/api';
+import type { MeetJoinedDto } from '@cashew/shared';
+import { ApiError } from '../../lib/api';
 import { MeetingController, videoBitrateFor } from './controller';
-import { CODE, ID_A, ID_B, ID_C, ME, joined, rig, track, type Rig } from './meetHarness';
+import { CODE, ID_A, ID_B, ID_C, ME, chatMessage, joined, locks, peerDto, rig, track, type PeerSpec, type Rig } from './meetHarness';
 
 const offer = { kind: 'description', type: 'offer', sdp: 'v=0' } as const;
 const candidate = { kind: 'candidate', candidate: 'candidate:1 1 udp 1 10.0.0.1 1 typ host', sdpMid: '0', sdpMLineIndex: 0 } as const;
@@ -16,7 +16,7 @@ async function inLobby(r: Rig = rig()) {
   return { c, r };
 }
 /** ...and joined, with `peers` already in the call. */
-async function inCall(peers: Array<{ peerId: string; name: string; state?: MeetState }> = [{ peerId: ID_A, name: 'Ana' }], over = {}) {
+async function inCall(peers: PeerSpec[] = [{ peerId: ID_A, name: 'Ana' }], over: Partial<MeetJoinedDto> = {}) {
   const r = rig(joined(peers, over));
   const { c } = await inLobby(r);
   await c.join();
@@ -29,7 +29,7 @@ describe('the lobby', () => {
     const s = c.getSnapshot();
     expect(s).toMatchObject({ phase: 'lobby', code: CODE, mic: true, cam: true, preparing: false, problems: {} });
     expect(s.localStream).not.toBeNull();
-    expect(r.openMedia).toHaveBeenCalledWith({ audio: true, video: true });
+    expect(r.openMedia).toHaveBeenCalledWith({ audio: true, video: true, audioInput: null, videoInput: null });
     expect(r.api.join).not.toHaveBeenCalled();
   });
 
@@ -146,7 +146,7 @@ describe('what the others do', () => {
     const { c, r } = await inCall([]);
     r.signaling().emit({
       event: 'peer_joined',
-      data: { peer: { peerId: ID_C, name: 'Caio', state: { audio: false, video: false, screen: false } } },
+      data: { peer: peerDto({ peerId: ID_C, name: 'Caio' }) },
     });
     expect(c.getSnapshot().participants.map((p) => p.name)).toEqual(['Caio']);
     expect(r.links.size).toBe(0);
@@ -161,7 +161,7 @@ describe('what the others do', () => {
     const { r } = await inCall([]);
     r.signaling().emit({
       event: 'peer_joined',
-      data: { peer: { peerId: ID_C, name: 'Caio', state: { audio: false, video: false, screen: false } } },
+      data: { peer: peerDto({ peerId: ID_C, name: 'Caio' }) },
     });
     r.signaling().emit({ event: 'signal', data: { from: ID_C, signal: candidate } });
     r.signaling().emit({ event: 'signal', data: { from: ID_B, signal: offer } });
@@ -170,7 +170,7 @@ describe('what the others do', () => {
 
   it('a person who arrives twice is listed once', async () => {
     const { c, r } = await inCall([]);
-    const peer = { peerId: ID_C, name: 'Caio', state: { audio: false, video: false, screen: false } };
+    const peer = peerDto({ peerId: ID_C, name: 'Caio' });
     r.signaling().emit({ event: 'peer_joined', data: { peer } });
     r.signaling().emit({ event: 'peer_joined', data: { peer } });
     expect(c.getSnapshot().participants).toHaveLength(1);
@@ -350,9 +350,9 @@ describe('the end of a call', () => {
     const { c, r } = await inCall();
     r.signaling().emit({ event: 'closed', data: { reason: 'ended' } });
     expectClean(c, r);
-    expect(c.getSnapshot().endedBy).toBe('ended');
+    expect(c.getSnapshot()).toMatchObject({ endedBy: 'ended', endedCode: CODE });
     c.dismissEnded();
-    expect(c.getSnapshot().endedBy).toBeNull();
+    expect(c.getSnapshot()).toMatchObject({ endedBy: null, endedCode: null });
   });
 
   it('a line that cannot be kept is "lost"; one that is coming back is only "reconnecting"', async () => {
@@ -368,7 +368,7 @@ describe('the end of a call', () => {
   it('closing the page tells the server at once, and closing the console ends everything', async () => {
     const { c, r } = await inCall();
     c.pageHidden();
-    expect(r.unload).toHaveBeenCalledWith(ME);
+    expect(r.api.leaveOnUnload).toHaveBeenCalledWith(ME);
     c.dispose();
     expect(r.api.leave).toHaveBeenCalledWith(ME);
     expect(r.media.video.stopped).toBe(true);
@@ -382,5 +382,314 @@ describe('the end of a call', () => {
     await flush();
     expect(r.openMedia).toHaveBeenCalledTimes(1);
     expect(c.getSnapshot().phase).toBe('lobby');
+  });
+});
+
+/** ADR-0039: what an administrator locks, the chat, the invitations. */
+const asModerator = { self: { kind: 'staff' as const, moderator: true }, host: true };
+const LOCKED_ALL = (...all: Array<'audio' | 'video' | 'screen' | 'chat'>) => locks({ all });
+const emitLocks = (r: Rig, l: ReturnType<typeof locks>) => r.signaling().emit({ event: 'locks', data: { locks: l } });
+const fakeRemote = () => {
+  const a = track('audio');
+  const v = track('video');
+  return { a, v, stream: { getAudioTracks: () => [a], getVideoTracks: () => [v] } as unknown as MediaStream };
+};
+
+describe('what an administrator locks (for you)', () => {
+  it('a meeting that is already locked turns off what you had on in the lobby, at once, and the others see it off', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana', moderator: true }], { locks: LOCKED_ALL('audio', 'video') });
+    expect(c.getSnapshot()).toMatchObject({ mic: false, cam: false, myLocks: ['audio', 'video'] });
+    expect(r.media.audio.enabled).toBe(false);
+    expect(r.media.video.stopped).toBe(true);
+    expect(r.api.state).toHaveBeenLastCalledWith(ME, { audio: false, video: false, screen: false });
+  });
+
+  it('a lock that arrives mid-call mutes the microphone, lets the camera go, stops the screen, and says so', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    await c.toggleScreen();
+    emitLocks(r, locks({ peers: { [ME]: ['audio', 'video', 'screen'] } }));
+    await flush();
+    expect(c.getSnapshot()).toMatchObject({ mic: false, cam: false, screen: false, myLocks: ['audio', 'video', 'screen'] });
+    expect(r.media.audio.enabled).toBe(false);
+    expect(r.media.video.stopped).toBe(true);
+    expect(r.media.screen.stopped).toBe(true);
+    expect(r.api.state).toHaveBeenLastCalledWith(ME, { audio: false, video: false, screen: false });
+  });
+
+  it('while locked, nothing turns it back on: the microphone, the camera and the screen buttons do nothing', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { locks: LOCKED_ALL('audio', 'video', 'screen') });
+    r.openMedia.mockClear();
+    await c.toggleMic();
+    await c.toggleCam();
+    await c.toggleScreen();
+    expect(c.getSnapshot()).toMatchObject({ mic: false, cam: false, screen: false });
+    expect(r.openMedia).not.toHaveBeenCalled();
+    expect(r.openScreen).not.toHaveBeenCalled();
+  });
+
+  it('once an administrator unlocks, the person can use them again', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { locks: LOCKED_ALL('audio') });
+    emitLocks(r, locks());
+    await flush();
+    expect(c.getSnapshot().myLocks).toEqual([]);
+    await c.toggleMic(); // the track was only disabled: this switches it on
+    expect(c.getSnapshot().mic).toBe(true);
+  });
+
+  it('a lock for one person holds for that person only; an administrator is never locked', async () => {
+    const guest = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    emitLocks(guest.r, locks({ peers: { [ID_B]: ['audio'] }, all: [] }));
+    expect(guest.c.getSnapshot().myLocks).toEqual([]);
+    const admin = await inCall([{ peerId: ID_A, name: 'Ana' }], asModerator);
+    emitLocks(admin.r, LOCKED_ALL('audio', 'chat'));
+    await flush();
+    expect(admin.c.getSnapshot().myLocks).toEqual([]);
+    expect(admin.c.getSnapshot().mic).toBe(true);
+  });
+
+  it("shows what is locked for each of the others (everybody's locks included), except administrators", async () => {
+    const { c, r } = await inCall([
+      { peerId: ID_A, name: 'Ana', moderator: true },
+      { peerId: ID_B, name: 'Bia', kind: 'guest' },
+    ]);
+    emitLocks(r, locks({ all: ['chat'], peers: { [ID_B]: ['audio'] } }));
+    const [ana, bia] = c.getSnapshot().participants;
+    expect(ana!.locked).toEqual([]);
+    expect(bia!.locked).toEqual(['chat', 'audio']);
+  });
+
+  it('what comes in from somebody locked is switched off on this side too, even if their page kept sending', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    const remote = fakeRemote();
+    r.links.get(ID_A)!.opts.onStream(remote.stream);
+    expect([remote.a.enabled, remote.v.enabled]).toEqual([true, true]);
+    emitLocks(r, locks({ peers: { [ID_A]: ['audio'] } }));
+    expect([remote.a.enabled, remote.v.enabled]).toEqual([false, true]);
+    emitLocks(r, locks({ peers: { [ID_A]: ['video'] } }));
+    expect([remote.a.enabled, remote.v.enabled]).toEqual([true, false]);
+    // while they share the screen, the video line is the screen: that is the lock that counts
+    r.signaling().emit({ event: 'peer_state', data: { peerId: ID_A, state: { audio: true, video: false, screen: true } } });
+    expect(remote.v.enabled).toBe(true);
+    emitLocks(r, locks({ peers: { [ID_A]: ['screen'] } }));
+    expect(remote.v.enabled).toBe(false);
+    emitLocks(r, locks());
+    expect([remote.a.enabled, remote.v.enabled]).toEqual([true, true]);
+    void c;
+  });
+
+  it('an administrator locks and unlocks through the server and learns why it did not work', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], asModerator);
+    expect(await c.lock('all', ['audio', 'video'], true)).toBeNull();
+    expect(r.api.lock).toHaveBeenCalledWith(ME, { target: 'all', caps: ['audio', 'video'], locked: true });
+    r.api.lock.mockRejectedValueOnce(new ApiError(403, 'forbidden', 'Only an administrator can lock or unlock the others.'));
+    expect(await c.lock(ID_A, ['chat'], false)).toBe('Only an administrator can lock or unlock the others.');
+  });
+});
+
+describe('chat', () => {
+  it('a newcomer starts with the latest messages, and a message that arrives is added once', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { chat: [chatMessage({ id: 1, text: 'before' })] });
+    expect(c.getSnapshot().chat.map((m) => m.text)).toEqual(['before']);
+    const msg = chatMessage({ id: 2, text: 'now' });
+    r.signaling().emit({ event: 'chat', data: { message: msg } });
+    r.signaling().emit({ event: 'chat', data: { message: msg } }); // a replay after a reconnect
+    expect(c.getSnapshot().chat.map((m) => m.text)).toEqual(['before', 'now']);
+  });
+
+  it('keeps only the latest 100 in memory', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    for (let i = 1; i <= 130; i++) r.signaling().emit({ event: 'chat', data: { message: chatMessage({ id: i, text: `m${i}` }) } });
+    const chat = c.getSnapshot().chat;
+    expect(chat).toHaveLength(100);
+    expect(chat[0]!.text).toBe('m31');
+    expect(chat.at(-1)!.text).toBe('m130');
+  });
+
+  it('counts what arrives while the chat is closed, never your own, and reading it clears the count', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    r.signaling().emit({ event: 'chat', data: { message: chatMessage({ id: 1 }) } });
+    r.signaling().emit({ event: 'chat', data: { message: chatMessage({ id: 2, from: ME, name: 'Me' }) } });
+    expect(c.getSnapshot().unread).toBe(1);
+    c.setChatOpen(true);
+    expect(c.getSnapshot().unread).toBe(0);
+    r.signaling().emit({ event: 'chat', data: { message: chatMessage({ id: 3 }) } });
+    expect(c.getSnapshot().unread).toBe(0); // it is open: you are reading it
+    c.setChatOpen(false);
+    r.signaling().emit({ event: 'chat', data: { message: chatMessage({ id: 4 }) } });
+    expect(c.getSnapshot().unread).toBe(1);
+  });
+
+  it('sends a line through the server, and says why when it was refused', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    expect(await c.sendChat('hi')).toBeNull();
+    expect(r.api.chat).toHaveBeenCalledWith(ME, 'hi');
+    r.api.chat.mockRejectedValueOnce(new ApiError(429, 'rate_limited', 'You are sending messages too fast. Wait a moment.'));
+    expect(await c.sendChat('again')).toBe('You are sending messages too fast. Wait a moment.');
+  });
+
+  it('a locked chat is refused here without a request (the server would refuse it as well)', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { locks: LOCKED_ALL('chat') });
+    expect(await c.sendChat('hi')).toMatch(/locked/);
+    expect(r.api.chat).not.toHaveBeenCalled();
+  });
+
+  it('the chat goes with the call: leaving clears it', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    r.signaling().emit({ event: 'chat', data: { message: chatMessage() } });
+    c.leave();
+    expect(c.getSnapshot()).toMatchObject({ chat: [], unread: 0, selfId: null, self: null, myLocks: [] });
+  });
+});
+
+describe('invitations and ending', () => {
+  it('an administrator invites named people or everybody, and is told what happened', async () => {
+    const { c, r } = await inCall([], asModerator);
+    expect(await c.invite({ userIds: ['usr_aaaaaaaaaaaa'] })).toEqual({ done: { all: false, invited: 1, emailed: 1 } });
+    expect(r.api.invite).toHaveBeenCalledWith(ME, { userIds: ['usr_aaaaaaaaaaaa'] });
+    r.api.invite.mockRejectedValueOnce(new ApiError(403, 'forbidden', 'Only an administrator can invite people.'));
+    expect(await c.invite({ all: true })).toEqual({ error: 'Only an administrator can invite people.' });
+  });
+
+  it('knows who you are in the call (a guest sees no moderator tools)', async () => {
+    const guest = await inCall([{ peerId: ID_A, name: 'Ana', moderator: true }], { self: { kind: 'guest', moderator: false } });
+    expect(guest.c.getSnapshot().self).toEqual({ kind: 'guest', moderator: false });
+    const admin = await inCall([], asModerator);
+    expect(admin.c.getSnapshot()).toMatchObject({ self: { kind: 'staff', moderator: true }, host: true, selfId: ME });
+  });
+
+  it('an administrator ends the meeting for everybody, and everything is let go', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], asModerator);
+    c.endForEveryone();
+    expect(r.api.end).toHaveBeenCalledWith(ME);
+    expect(c.getSnapshot().phase).toBe('home');
+    expect(r.media.video.stopped).toBe(true);
+  });
+
+  it('the bit rate falls as the call grows, down to a light one for a big meeting', async () => {
+    expect(videoBitrateFor(1)).toBeGreaterThan(videoBitrateFor(3));
+    expect(videoBitrateFor(3)).toBeGreaterThan(videoBitrateFor(5));
+    expect(videoBitrateFor(5)).toBeGreaterThan(videoBitrateFor(9));
+  });
+});
+
+/** Which microphone, speaker and camera: switched during the call, remembered in this browser, and never at the cost of the call. */
+describe('choosing the devices', () => {
+  const PC_MIC = 'pc-mic';
+  const HEADSET = 'headset-out';
+  const swap = (r: Rig) => {
+    const next = track('audio');
+    r.openMedia.mockResolvedValueOnce({ audio: next, video: null, problems: {} });
+    return next;
+  };
+
+  it('opens what this browser remembers: the lobby asks for those devices', async () => {
+    const r = rig();
+    r.store.saved = { audioInput: PC_MIC, audioOutput: HEADSET, videoInput: 'cam-2' };
+    const { c } = await inLobby(r);
+    expect(r.openMedia).toHaveBeenCalledWith({ audio: true, video: true, audioInput: PC_MIC, videoInput: 'cam-2' });
+    expect(c.getSnapshot().choice).toMatchObject({ audioInput: PC_MIC, audioOutput: HEADSET, videoInput: 'cam-2' });
+  });
+
+  it('another microphone during the call replaces the old one on every line, lets the old one go and is remembered', async () => {
+    const { c, r } = await inCall([
+      { peerId: ID_A, name: 'Ana' },
+      { peerId: ID_B, name: 'Bia' },
+    ]);
+    const next = swap(r);
+    await c.chooseMicrophone(PC_MIC);
+    expect(r.openMedia).toHaveBeenLastCalledWith({ audio: true, video: false, audioInput: PC_MIC });
+    for (const id of [ID_A, ID_B]) expect(r.links.get(id)!.replaced.at(-1)).toEqual(['audio', next]);
+    expect(r.media.audio.stopped).toBe(true);
+    expect(next.stopped).toBe(false);
+    expect(c.getSnapshot().choice.audioInput).toBe(PC_MIC);
+    expect(r.store.saved).toMatchObject({ audioInput: PC_MIC });
+    expect(c.getSnapshot().micStream).not.toBeNull();
+  });
+
+  it('a muted person stays muted after switching to another microphone', async () => {
+    const { c, r } = await inCall();
+    await c.toggleMic(); // off
+    r.api.state.mockClear();
+    const next = swap(r);
+    await c.chooseMicrophone(PC_MIC);
+    expect(next.enabled).toBe(false);
+    expect(c.getSnapshot().mic).toBe(false);
+  });
+
+  it('a microphone that cannot be opened changes nothing: the one in use keeps working', async () => {
+    const { c, r } = await inCall();
+    r.openMedia.mockResolvedValueOnce({ audio: null, video: null, problems: { audio: 'busy' } });
+    await c.chooseMicrophone(PC_MIC);
+    expect(r.media.audio.stopped).toBe(false);
+    expect(c.getSnapshot()).toMatchObject({ mic: true, problems: { audio: 'busy' } });
+    expect(r.store.saved).toBeNull();
+  });
+
+  it('a microphone locked by an administrator cannot be switched', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { locks: locks({ all: ['audio'] }) });
+    r.openMedia.mockClear();
+    await c.chooseMicrophone(PC_MIC);
+    expect(r.openMedia).not.toHaveBeenCalled();
+  });
+
+  it('leaving while the new microphone is still being opened lets it go at once', async () => {
+    const { c, r } = await inCall();
+    const next = track('audio');
+    let release!: (m: Awaited<ReturnType<Rig['openMedia']>>) => void;
+    r.openMedia.mockReturnValueOnce(new Promise((res) => (release = res)));
+    const pending = c.chooseMicrophone(PC_MIC);
+    c.leave();
+    release({ audio: next, video: null, problems: {} });
+    await pending;
+    expect(next.stopped).toBe(true);
+  });
+
+  it('another camera: with the camera off it is only remembered; with it on the picture is swapped, and not while the screen is shared', async () => {
+    const { c, r } = await inCall();
+    await c.toggleCam(); // off
+    r.openMedia.mockClear();
+    await c.chooseCamera('cam-2');
+    expect(r.openMedia).not.toHaveBeenCalled();
+    expect(r.store.saved).toMatchObject({ videoInput: 'cam-2' });
+
+    await c.toggleCam(); // on again, on the camera picked
+    expect(r.openMedia).toHaveBeenLastCalledWith({ audio: false, video: true, videoInput: 'cam-2' });
+
+    const next = track('video');
+    r.openMedia.mockResolvedValueOnce({ audio: null, video: next, problems: {} });
+    await c.chooseCamera('cam-3');
+    expect(r.links.get(ID_A)!.replaced.at(-1)).toEqual(['video', next]);
+
+    await c.toggleScreen();
+    const other = track('video');
+    r.openMedia.mockResolvedValueOnce({ audio: null, video: other, problems: {} });
+    const before = r.links.get(ID_A)!.replaced.length;
+    await c.chooseCamera('cam-4');
+    expect(r.links.get(ID_A)!.replaced.length).toBe(before); // the screen is what is being sent
+  });
+
+  it('the speaker is remembered and shown; a speaker that disappears is let go of without forgetting it, and used again when it is back', async () => {
+    const { c, r } = await inCall();
+    r.list.current = { audioInputs: [], audioOutputs: [{ id: HEADSET, label: 'Headset' }], videoInputs: [] };
+    await c.refreshDevices();
+    c.chooseSpeaker(HEADSET);
+    expect(c.getSnapshot().choice.audioOutput).toBe(HEADSET);
+    expect(r.store.saved).toMatchObject({ audioOutput: HEADSET });
+
+    r.list.current = { audioInputs: [], audioOutputs: [{ id: 'built-in', label: 'Speakers' }], videoInputs: [] };
+    await c.refreshDevices(); // the headset was switched off
+    expect(c.getSnapshot().choice.audioOutput).toBeNull();
+    expect(r.store.saved).toMatchObject({ audioOutput: HEADSET }); // still remembered
+  });
+
+  it('what was picked and the list of devices survive leaving a meeting', async () => {
+    const { c, r } = await inCall();
+    r.list.current = { audioInputs: [{ id: PC_MIC, label: 'Computer' }], audioOutputs: [], videoInputs: [] };
+    await c.refreshDevices();
+    c.chooseSpeaker(HEADSET);
+    c.leave();
+    expect(c.getSnapshot()).toMatchObject({ phase: 'home', micStream: null });
+    expect(c.getSnapshot().choice.audioOutput).toBe(HEADSET);
+    expect(c.getSnapshot().devices.audioInputs).toHaveLength(1);
   });
 });

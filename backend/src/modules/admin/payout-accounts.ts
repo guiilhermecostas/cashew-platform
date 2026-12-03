@@ -8,6 +8,7 @@ import type {
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import { AppError, Errors } from '../../lib/errors.js';
+import { decryptAddress } from '../payout-accounts/accounts.js';
 import { approvePayoutAccount, rejectPayoutAccount } from '../payout-accounts/review.js';
 import { BANK_ID, fullName, keyset, likeContains, pageBy } from './query.js';
 
@@ -120,4 +121,35 @@ export async function rejectAccount(ctx: Ctx, id: string, reason: string, staffI
   if (!(await rejectPayoutAccount(ctx, id, reason, staffId, { staff: true })))
     throw new AppError('conflict', 'This payout account was already rejected.', 409);
   return getPayoutAccount(ctx, id);
+}
+
+/**
+ * The full address of an APPROVED wallet (or the key of a Pix account), for the person who sends the money by hand. The lists show only the masked label; this
+ * is an action with a record: a fresh authenticator code and `payouts:process` (checked by the route), one wallet at a time, audited with the staff member's id
+ * and the wallet's id (never the address), and never kept by the page. A wallet that is not approved has nothing to send to.
+ */
+export async function revealPayoutAccountAddress(
+  ctx: Ctx,
+  id: string,
+  by: { staffId: string; actor: { ip: string | null; userAgent: string | null } },
+): Promise<{ network: PayoutNetwork | null; address: string; pixKeyType?: PixKeyType }> {
+  const r = await ctx.db.one<{
+    id: string;
+    account_id: string;
+    kind: 'wallet' | 'pix';
+    network: PayoutNetwork | null;
+    pix_key_type: PixKeyType | null;
+    status: PayoutAccountStatus;
+    details_enc: string | null;
+    deleted_at: string | null;
+  }>('SELECT id, account_id, kind, network, pix_key_type, status, details_enc, deleted_at FROM bank_accounts WHERE id = ?', id);
+  if (!r || r.deleted_at || !r.details_enc) throw Errors.notFound('Payout wallet not found.');
+  if (r.status !== 'approved') throw Errors.conflict('Only the address of an approved wallet can be shown.');
+  const address = decryptAddress(ctx.env, r.id, r.details_enc);
+  await ctx.audit.record(
+    'admin.payout_account.address_revealed',
+    { ...by.actor, accountId: r.account_id },
+    { staffId: by.staffId, bankAccountId: r.id, kind: r.kind, network: r.network },
+  );
+  return { network: r.network, address, ...(r.kind === 'pix' && r.pix_key_type ? { pixKeyType: r.pix_key_type } : {}) };
 }

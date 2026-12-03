@@ -11,8 +11,6 @@ import { useTheme } from '../../lib/theme';
 import { ROLE_LABEL } from './labels';
 import { useAuthedStaff } from './session';
 import { LOGO_SRC } from '../../assets/brand';
-import { MeetDock } from './meet/MeetDock';
-import { MeetingProvider } from './meet/MeetingProvider';
 
 interface NavItem {
   to: string;
@@ -20,14 +18,16 @@ interface NavItem {
   icon: IconName;
   /** Shown only to roles that hold it (the server enforces the same rule). */
   permission?: StaffPermission;
+  /** Opens in a new tab (Meet: a call must not depend on this console's tab, ADR-0039). */
+  newTab?: boolean;
 }
 const NAV: Array<{ label: string; items: NavItem[] }> = [
   {
     label: msg('Main menu'),
     items: [
       { to: '/admin/overview', label: msg('Overview'), icon: 'home', permission: 'merchants:read' },
-      // Open to every member (no permission of its own): video meetings between the people of the console (ADR-0038).
-      { to: '/admin/meet', label: msg('Meet'), icon: 'video' },
+      // Open to every member (no permission of its own): video meetings (ADR-0038). Its own page, in its own tab: the call goes on whatever this tab does.
+      { to: '/meet', label: msg('Meet'), icon: 'video', newTab: true },
     ],
   },
   {
@@ -81,7 +81,6 @@ const TITLES: Array<[string, string]> = [
   ['/admin/marketing', msg('Marketing')],
   ['/admin/audit', msg('Audit log')],
   ['/admin/team', msg('Team')],
-  ['/admin/meet', msg('Meet')],
 ];
 const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? msg('Staff console');
 
@@ -97,12 +96,20 @@ function SideNav({ onNavigate }: { onNavigate: () => void }) {
             <div className="nav-sec" aria-hidden="true">
               {t(g.label)}
             </div>
-            {items.map((n) => (
-              <NavLink key={n.to} to={n.to} onClick={onNavigate} className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}>
-                <Icon name={n.icon} size={18} />
-                <span>{t(n.label)}</span>
-              </NavLink>
-            ))}
+            {items.map((n) =>
+              n.newTab ? (
+                <a key={n.to} href={n.to} target="_blank" rel="noopener noreferrer" onClick={onNavigate} className="nav-link">
+                  <Icon name={n.icon} size={18} />
+                  <span>{t(n.label)}</span>
+                  <span className="sr-only"> {t('(opens in a new tab)')}</span>
+                </a>
+              ) : (
+                <NavLink key={n.to} to={n.to} onClick={onNavigate} className={({ isActive }) => (isActive ? 'nav-link on' : 'nav-link')}>
+                  <Icon name={n.icon} size={18} />
+                  <span>{t(n.label)}</span>
+                </NavLink>
+              ),
+            )}
           </div>
         );
       })}
@@ -217,55 +224,52 @@ export function AdminLayout() {
   }, [location.pathname]);
 
   return (
-    <MeetingProvider>
-      <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
-        <SkipLink />
-        <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
-          <div className="side-top">
-            <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
-              <img src={LOGO_SRC} width={32} height={32} alt="" />
-              <span className="side-brand-text">
-                <span className="side-brand-name">
-                  Cash<i>.</i>ew
-                </span>
-                <span className="side-brand-sub">{t('Staff console')}</span>
+    <div className="shell adm-shell" data-collapsed={collapsed || undefined}>
+      <SkipLink />
+      <aside ref={sidebar} className={`side${open ? ' open' : ''}`} id="sidebar" aria-label={t('Sidebar')}>
+        <div className="side-top">
+          <Link to="/admin/overview" className="side-brand" aria-label={t('Staff console home')}>
+            <img src={LOGO_SRC} width={32} height={32} alt="" />
+            <span className="side-brand-text">
+              <span className="side-brand-name">
+                Cash<i>.</i>ew
               </span>
-            </Link>
-          </div>
-          <SideNav onNavigate={() => setOpen(false)} />
-          <div className="side-foot">
-            <StaffMenu variant="card" />
-          </div>
-        </aside>
-        {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
-        <div className="panel">
-          <header className="panel-head">
-            <button
-              type="button"
-              className="icon-btn ghost"
-              aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
-              aria-expanded={expanded}
-              aria-controls="sidebar"
-              onClick={toggle}
-            >
-              <Icon name="sidebar" />
-            </button>
-            <span className="vr" aria-hidden="true" />
-            <span className="panel-title">{t(pageTitle(location.pathname))}</span>
-            <div className="head-actions">
-              <Badge tone="brand">{t('Staff console')}</Badge>
-              <Badge>{t(ROLE_LABEL[staff.role])}</Badge>
-              <StaffMenu variant="avatar" />
-            </div>
-          </header>
-          <main id="main" className="content" tabIndex={-1}>
-            <div className="content-inner">
-              <Outlet />
-            </div>
-          </main>
-          <MeetDock />
+              <span className="side-brand-sub">{t('Staff console')}</span>
+            </span>
+          </Link>
         </div>
+        <SideNav onNavigate={() => setOpen(false)} />
+        <div className="side-foot">
+          <StaffMenu variant="card" />
+        </div>
+      </aside>
+      {mobile && open && <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
+      <div className="panel">
+        <header className="panel-head">
+          <button
+            type="button"
+            className="icon-btn ghost"
+            aria-label={mobile ? t('Open navigation') : collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+            aria-expanded={expanded}
+            aria-controls="sidebar"
+            onClick={toggle}
+          >
+            <Icon name="sidebar" />
+          </button>
+          <span className="vr" aria-hidden="true" />
+          <span className="panel-title">{t(pageTitle(location.pathname))}</span>
+          <div className="head-actions">
+            <Badge tone="brand">{t('Staff console')}</Badge>
+            <Badge>{t(ROLE_LABEL[staff.role])}</Badge>
+            <StaffMenu variant="avatar" />
+          </div>
+        </header>
+        <main id="main" className="content" tabIndex={-1}>
+          <div className="content-inner">
+            <Outlet />
+          </div>
+        </main>
       </div>
-    </MeetingProvider>
+    </div>
   );
 }

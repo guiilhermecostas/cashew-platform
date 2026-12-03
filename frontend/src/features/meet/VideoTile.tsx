@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { Avatar, Icon } from '../../../components/ui';
-import { t } from '../../../i18n';
+import { Avatar } from '../../components/ui';
+import { t } from '../../i18n';
 import type { MeetState } from '@cashew/shared';
+import { MeetIcon } from './MeetIcon';
 
 /**
  * One person's picture. The element is always silent: voices are played by the provider (so they continue when this page is not on screen), and the
@@ -14,9 +15,13 @@ export interface TileProps {
   self?: boolean;
   /** Only for the others: how the connection to them is. */
   connection?: 'connecting' | 'connected' | 'failed';
+  /** Something of theirs is locked by an administrator. */
+  locked?: boolean;
+  /** A platform user invited to the meeting, or somebody with full access: a small label next to the name. */
+  role?: 'guest' | 'admin' | null;
 }
 
-export function VideoTile({ name, stream, state, self = false, connection = 'connected' }: TileProps) {
+export function VideoTile({ name, stream, state, self = false, connection = 'connected', locked = false, role = null }: TileProps) {
   const el = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = el.current;
@@ -46,9 +51,11 @@ export function VideoTile({ name, stream, state, self = false, connection = 'con
         </div>
       )}
       <div className="meet-name">
-        {!state.audio && <Icon name="mic-off" size={14} aria-label={t('Microphone off')} />}
+        {!state.audio && <MeetIcon name="mic-off" size={14} aria-label={t('Microphone off')} />}
         <span>{label}</span>
-        {state.screen && <Icon name="screen" size={14} aria-label={t('Sharing their screen')} />}
+        {role && <span className="meet-role">{role === 'guest' ? t('Guest') : t('Admin')}</span>}
+        {locked && <MeetIcon name="lock" size={14} aria-label={t('Locked by an administrator')} />}
+        {state.screen && <MeetIcon name="screen" size={14} aria-label={t('Sharing their screen')} />}
       </div>
     </div>
   );

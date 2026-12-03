@@ -30,6 +30,7 @@ import { MerchantReserveCard } from './MerchantReserveCard';
 import { PricingEditor } from './PricingEditor';
 import { useAdminTitle } from './hooks';
 import { useStaff } from './session';
+import { WalletAddressAction } from './WalletAddressAction';
 
 export function payoutColumns(): Array<Column<AdminPayoutAccountDto>> {
   return [
@@ -37,6 +38,12 @@ export function payoutColumns(): Array<Column<AdminPayoutAccountDto>> {
     { key: 'label', header: t('Address'), cell: (a) => <span className="mono">{a.label}</span> },
     { key: 'status', header: t('Status'), cell: (a) => <PayoutBadge status={a.status} /> },
     { key: 'added', header: t('Added'), cell: (a) => <span className="nowrap">{formatDate(a.createdAt)}</span> },
+    {
+      key: 'reveal',
+      header: <span className="sr-only">{t('Actions')}</span>,
+      align: 'right',
+      cell: (a) => <WalletAddressAction account={a} />,
+    },
   ];
 }
 

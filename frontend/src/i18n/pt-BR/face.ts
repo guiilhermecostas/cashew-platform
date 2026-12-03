@@ -77,7 +77,7 @@ const catalogue: Catalogue = {
   'Send again': 'Enviar novamente',
   'Send the e-mail again': 'Enviar o e-mail novamente',
   'Record again': 'Gravar novamente',
-  'Video received': 'Vídeo recebido',
+  'Validation complete': 'Validação concluída',
   'Thank you. You can close this page and go back to Cash.ew. We will e-mail you when your application has a decision.':
     'Obrigado. Você pode fechar esta página e voltar para a Cash.ew. Enviaremos um e-mail quando o seu cadastro tiver uma decisão.',
 
@@ -102,10 +102,10 @@ const catalogue: Catalogue = {
   'Send again in {seconds}s': 'Enviar novamente em {seconds}s',
   'A new e-mail is on its way. The previous link no longer works.': 'Um novo e-mail está a caminho. O link anterior deixou de funcionar.',
   'Face verification': 'Verificação facial',
-  'Video received on {date}. Our team will review it together with your documents.':
-    'Vídeo recebido em {date}. Nossa equipe vai analisá-lo junto com os seus documentos.',
-  'Video received. Our team will review it together with your documents.':
-    'Vídeo recebido. Nossa equipe vai analisá-lo junto com os seus documentos.',
+  'Face validation completed on {date}. Our team will review it together with your documents.':
+    'Validação facial concluída em {date}. Nossa equipe vai analisá-la junto com os seus documentos.',
+  'Face validation completed. Our team will review it together with your documents.':
+    'Validação facial concluída. Nossa equipe vai analisá-la junto com os seus documentos.',
   'An e-mail with a link was sent to <b>{email}</b>. Open it, on your phone for the best result, to record a short video.':
     'Um e-mail com um link foi enviado para <b>{email}</b>. Abra-o, de preferência no celular, para gravar um vídeo curto.',
   'The link sent to <b>{email}</b> expired before the video was recorded. Send a new e-mail to continue.':

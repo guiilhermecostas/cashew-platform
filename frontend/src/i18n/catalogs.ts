@@ -5,7 +5,7 @@ import { activate, extend, setLayer, type Catalogue } from './runtime';
  * Where the catalogues of each language are loaded from. They are separate chunks, fetched only for the people who chose that language; English has none.
  *  - `app`  everything on the screens of the dashboard, sign-in, checkout (one chunk per language);
  *  - `docs` the documentation prose (a second chunk, fetched when the documentation is opened);
- *  - `admin` the staff console's texts (a third chunk, fetched only on /admin: merchants never download it).
+ *  - `admin` the staff console's texts and Meet's (a third chunk, fetched only on /admin and /meet: merchants who are not in a meeting never download it).
  */
 type Loader = () => Promise<{ default: Catalogue; serverKeys?: readonly string[] }>;
 type Translated = Exclude<LocaleCode, 'en'>;
@@ -38,8 +38,8 @@ function applyDocs(c: Catalogue): void {
   extend(c);
 }
 
-/** True on the staff console's addresses (/admin/...). */
-const onStaffConsole = (): boolean => typeof window !== 'undefined' && /^\/admin(\/|$)/.test(window.location.pathname);
+/** True on the staff console's addresses (/admin/...) and on the meeting page (/meet), whose texts live in the same lazy catalogue. */
+const onStaffConsole = (): boolean => typeof window !== 'undefined' && /^\/(admin|meet)(\/|$)/.test(window.location.pathname);
 
 /** The staff console's texts: added to the language (what the app already says wins), fetched only for people who open the console. */
 export async function loadAdmin(locale: LocaleCode): Promise<void> {

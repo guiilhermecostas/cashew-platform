@@ -108,3 +108,48 @@ describe('the screen', () => {
     await expect(openScreen(api(async () => streamOf()))).rejects.toThrow('unsupported');
   });
 });
+
+describe('the devices that were picked', () => {
+  const asked = (m: MediaApi, n = 0) => (m.getUserMedia as ReturnType<typeof vi.fn>).mock.calls[n]![0] as MediaStreamConstraints;
+
+  it("asks for exactly the picked microphone and camera, and for the system's when nothing was picked", async () => {
+    const media = api(async () => streamOf(track('audio'), track('video')));
+    await openLocalMedia({ audio: true, video: true, audioInput: 'pc-mic', videoInput: 'cam-2' }, media);
+    expect(asked(media).audio).toMatchObject({ deviceId: { exact: 'pc-mic' }, echoCancellation: true });
+    expect(asked(media).video).toMatchObject({ deviceId: { exact: 'cam-2' } });
+    const plain = api(async () => streamOf(track('audio')));
+    await openLocalMedia({ audio: true, video: false, audioInput: null }, plain);
+    expect(asked(plain).audio).not.toHaveProperty('deviceId');
+  });
+
+  it("a picked microphone that is gone (a headset switched off) falls back to the system's, so there is still a microphone", async () => {
+    const a = track('audio');
+    const media = api(async (c) => {
+      if ((c.audio as MediaTrackConstraints).deviceId) throw err('OverconstrainedError');
+      return streamOf(a);
+    });
+    const r = await openLocalMedia({ audio: true, video: false, audioInput: 'gone' }, media);
+    expect(r).toEqual({ audio: a, video: null, problems: {} });
+    expect(media.getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it('only the device that is gone falls back: the other one, and its problem, are as they were', async () => {
+    const a = track('audio');
+    const media = api(async (c) => {
+      if (c.video) throw err('NotAllowedError');
+      return streamOf(a);
+    });
+    const r = await openLocalMedia({ audio: true, video: true, audioInput: 'mic', videoInput: 'cam' }, media);
+    expect(r.audio).toBe(a);
+    expect(r.problems).toEqual({ video: 'denied' });
+  });
+
+  it('a refusal by the person is never asked again (it would only show the prompt twice)', async () => {
+    const media = api(async () => {
+      throw err('NotAllowedError');
+    });
+    const r = await openLocalMedia({ audio: true, video: false, audioInput: 'pc-mic' }, media);
+    expect(r.problems).toEqual({ audio: 'denied' });
+    expect(media.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});

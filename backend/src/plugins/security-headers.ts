@@ -47,21 +47,21 @@ export const serializeCsp = (d: Record<string, string[]>) =>
 /**
  * Everything is denied, except:
  *  - the face-verification page (`/face`, ADR-0031) may use the camera of its own origin (never the microphone);
- *  - the staff console (`/admin`, ADR-0038) may use the camera, the microphone and the screen of its own origin, for Meet. The policy belongs to the DOCUMENT:
- *    the console is one page that changes its address without reloading, so it has to be allowed on every `/admin/…` address, not only on `/admin/meet`.
+ *  - the meeting page (`/meet`, ADR-0038, ADR-0039) may use the camera, the microphone and the screen of its own origin. It is its own page, opened in its own tab,
+ *    for members of the console and for invited platform users alike; the console itself (`/admin`) gets none of them.
  *    A page still has to ask the person (the browser's own prompt) every time, and nothing is allowed for an embedded frame.
  * Each match is exact on the path (or `/x/…`), never a prefix of another word.
  */
 const FACE_PAGE = /^\/face(\/|$)/;
-const ADMIN_PAGE = /^\/admin(\/|$)/;
+const MEET_PAGE = /^\/meet(\/|$)/;
 /**
  * The hosted checkout (`/pay/…`) may use the Payment Request API (Apple Pay, Google Pay): the card form is Stripe's iframe, which needs `payment` for its own
  * origin as well as ours. Nothing else on the site may.
  */
 const CHECKOUT_PAGE = /^\/pay(\/|$)/;
 export const permissionsPolicy = (path: string): string => {
-  const admin = ADMIN_PAGE.test(path) ? '(self)' : '()';
-  return `camera=${FACE_PAGE.test(path) || ADMIN_PAGE.test(path) ? '(self)' : '()'}, microphone=${admin}, display-capture=${admin}, geolocation=(), payment=${CHECKOUT_PAGE.test(path) ? '(self "https://js.stripe.com")' : '()'}, usb=()`;
+  const meet = MEET_PAGE.test(path) ? '(self)' : '()';
+  return `camera=${FACE_PAGE.test(path) || MEET_PAGE.test(path) ? '(self)' : '()'}, microphone=${meet}, display-capture=${meet}, geolocation=(), payment=${CHECKOUT_PAGE.test(path) ? '(self "https://js.stripe.com")' : '()'}, usb=()`;
 };
 
 const NO_STORE_PATHS = new Set(['/healthz', '/readyz']);
@@ -100,7 +100,7 @@ export async function registerSecurityHeaders(app: FastifyInstance, env: Env): P
     // Judged by the matched route as well as by the request line: a percent-escaped spelling (`/%61pi/…`) reaches the same handlers.
     const routeUrl = req.routeOptions?.url ?? '';
     // The face-verification page is reached from a private e-mail link only: never indexed.
-    if (FACE_PAGE.test(path) || /^\/(api\/)?admin(\/|$)/.test(path) || /^\/api\/admin(\/|$)/.test(routeUrl))
+    if (FACE_PAGE.test(path) || MEET_PAGE.test(path) || /^\/(api\/)?admin(\/|$)/.test(path) || /^\/api\/admin(\/|$)/.test(routeUrl))
       reply.header('x-robots-tag', 'noindex, nofollow');
     if (isMachinePath(req.url) || isMachinePath(routeUrl) || NO_STORE_PATHS.has(path)) {
       reply.header('cache-control', 'no-store');

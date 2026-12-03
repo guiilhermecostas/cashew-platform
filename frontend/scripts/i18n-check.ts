@@ -82,7 +82,7 @@ for (const file of walk(src)) {
             at,
             kind,
             docs: rel.startsWith('features/developers/docs/'),
-            staff: rel.startsWith('features/admin/'),
+            staff: rel.startsWith('features/admin/') || rel.startsWith('features/meet/'),
           });
         ts.forEachChild(n, visit);
         return;
@@ -103,7 +103,14 @@ for (const file of walk(src)) {
           problems.push(
             `${at}  ${kind}(…) is built at run time and cannot be extracted: use a literal text, {placeholders}, or msg('…') for a table of labels (or // i18n-ignore)`,
           );
-      } else found.push({ key, at, kind, docs: rel.startsWith('features/developers/docs/'), staff: rel.startsWith('features/admin/') });
+      } else
+        found.push({
+          key,
+          at,
+          kind,
+          docs: rel.startsWith('features/developers/docs/'),
+          staff: rel.startsWith('features/admin/') || rel.startsWith('features/meet/'),
+        });
     }
     ts.forEachChild(n, visit);
   };

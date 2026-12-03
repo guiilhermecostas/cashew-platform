@@ -26,6 +26,7 @@ import {
   AdminMerchantPayoutTermsSchema,
   AdminOverviewSchema,
   AdminPayoutSettingsSchema,
+  AdminPayoutAccountAddressSchema,
   AdminWithdrawalAddressSchema,
   AdminWithdrawalPageSchema,
   AdminWithdrawalSchema,
@@ -236,6 +237,10 @@ export const failWithdrawal = (id: string, reason: string) =>
 /** The address to send the USDT to: audited on the server, one withdrawal at a time, and never kept in the query cache. */
 export const revealWithdrawalAddress = (id: string) =>
   adminPost(`/withdrawals/${enc(id)}/address`, {}, { schema: AdminWithdrawalAddressSchema });
+
+/** The full address of an approved wallet, for sending by hand: audited on the server, one wallet at a time, and never kept in the query cache. */
+export const revealPayoutAccountAddress = (id: string) =>
+  adminPost(`/payout-accounts/${enc(id)}/address`, {}, { schema: AdminPayoutAccountAddressSchema });
 
 export const PAYOUT_SETTINGS_KEY = [ADMIN_KEY, 'payout-settings'] as const;
 export const usePayoutSettings = () =>

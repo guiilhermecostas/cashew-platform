@@ -117,7 +117,7 @@ describe('over HTTP', () => {
       const r = await c.post('/api/admin/meet/join', { code: room.code });
       const joined = MeetJoinedSchema.parse(r.body);
       expect(joined.iceServers[0]).toEqual({ urls: ['stun:s.example.com:3478'] });
-      expect(joined.iceServers[1]!.username).toMatch(new RegExp(`^\\d+:${staff.id}$`));
+      expect(joined.iceServers[1]!.username).toMatch(new RegExp(`^\\d+:s_${staff.id}$`));
       expect(joined.iceServers[1]!.credential).toBeTruthy();
       expect(JSON.stringify(r.body)).not.toContain(SECRET);
     } finally {

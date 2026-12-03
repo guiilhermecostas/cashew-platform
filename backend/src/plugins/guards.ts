@@ -26,6 +26,8 @@ declare module 'fastify' {
     mustChangeOk?: boolean;
     /** Staff routes that count their own calls (a call's signalling is many small requests): the general per-member write ceiling leaves them alone. */
     staffRate?: 'own';
+    /** The same for a signed-in platform user's routes (a guest's call): the general per-account write ceiling leaves them alone. */
+    accountRate?: 'own';
   }
 }
 

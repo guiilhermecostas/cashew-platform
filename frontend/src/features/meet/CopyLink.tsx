@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Button, Icon, useToast } from '../../../components/ui';
-import { t } from '../../../i18n';
+import { Button, useToast } from '../../components/ui';
+import { t } from '../../i18n';
+import { MeetIcon } from './MeetIcon';
 
 /** The link of a meeting keeps its code after a `#`: the browser never sends that part to any server, so it stays out of every log. */
 export const meetingLink = (code: string) => `${window.location.origin}/admin/meet#${code}`;
@@ -23,7 +24,7 @@ export function CopyLink({ code }: { code: string }) {
     <div className="meet-code">
       <span className="muted small">{t('Meeting code')}</span>
       <code aria-label={t('Meeting code')}>{code}</code>
-      <Button size="sm" leftIcon={<Icon name="link" size={14} />} onClick={() => void copy()} disabled={busy}>
+      <Button size="sm" leftIcon={<MeetIcon name="link" size={14} />} onClick={() => void copy()} disabled={busy}>
         {t('Copy link')}
       </Button>
     </div>

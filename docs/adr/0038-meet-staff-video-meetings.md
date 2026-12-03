@@ -1,6 +1,6 @@
 # ADR-0038 — Meet: video meetings between the people of the staff console
 
-**Status:** Accepted
+**Status:** Accepted. **Updated by [ADR-0039](0039-meet-guests-locks-chat.md):** Meet is now its own page (`/meet`) opened in a new tab (no `/admin/meet`, no call bar inside the console, the camera/microphone/screen permission is for `/meet` only), the limit is 10 people, platform users can be invited, and there are locks, a chat and administrator moderation.
 
 **Context.** The team that runs the console wants a place inside it to meet, like Google Meet or a Discord voice room: start a meeting, share a link, talk, show the screen. The console has no live channel of any kind today (no WebSocket, no server-sent events), runs as ONE instance (it owns a disk), and every protection around it (the staff session, the network allow-list, CSRF, rate limits, the audit trail) is built for plain requests.
 

@@ -23,6 +23,7 @@ export const ADMIN_ROUTES: [string, string, (typeof STAFF_PERMISSIONS)[number]][
   ['GET', '/api/admin/payout-accounts', 'payout_accounts:read'],
   ['POST', '/api/admin/payout-accounts/:bank/approve', 'payout_accounts:review'],
   ['POST', '/api/admin/payout-accounts/:bank/reject', 'payout_accounts:review'],
+  ['POST', '/api/admin/payout-accounts/:bank/address', 'payouts:process'],
   ['GET', '/api/admin/audit', 'audit:read'],
   ['GET', '/api/admin/staff', 'staff:manage'],
   ['POST', '/api/admin/staff/:stf/disable', 'staff:manage'],

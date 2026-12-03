@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MEET_LIMITS, MeetJoinedSchema, MeetRoomSchema, type MeetEvent } from '@cashew/shared';
+import { MEET_LIMITS, MeetJoinedSchema, MeetRoomSchema } from '@cashew/shared';
 import { StaffSessionService } from '../src/modules/admin/session.js';
 import { Client, makeApp, ORIGIN, signedUp, type TestCtx } from './helpers.js';
 import { makeStaff, staffClient, staffLogin, type TestStaff } from './admin-helpers.js';
+import { openEvents } from './support/meet-stream.js';
 
 /** Meet in the staff console (ADR-0038), over HTTP: who may use it, what the stream carries, what is passed on and what is NOT. */
 let t: TestCtx;
@@ -28,48 +29,7 @@ const join = async (c: Client, code: string) => {
   return MeetJoinedSchema.parse(r.body);
 };
 
-/** An open event stream, read the way a browser does. `frames` fills as events arrive. */
-async function listen(c: Client, peerId: string, lastEventId?: number) {
-  const res = await t.app.inject({
-    method: 'GET',
-    url: `${BASE}/peers/${peerId}/events`,
-    headers: { cookie: c.cookie!, ...(lastEventId ? { 'last-event-id': String(lastEventId) } : {}) },
-    payloadAsStream: true,
-  });
-  // The JSON of a frame is read freely by the tests below (each asserts the exact shape it expects).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const frames: Array<{ id: number; event: MeetEvent['event']; data: any }> = [];
-  let raw = '';
-  let ended = false;
-  const stream = res.stream();
-  stream.on('data', (chunk: Buffer) => {
-    raw += chunk.toString('utf8');
-    for (let i = raw.indexOf('\n\n'); i >= 0; i = raw.indexOf('\n\n')) {
-      const block = raw.slice(0, i);
-      raw = raw.slice(i + 2);
-      const id = /^id: (\d+)$/m.exec(block);
-      const ev = /^event: (\w+)$/m.exec(block);
-      const data = /^data: (.*)$/m.exec(block);
-      if (id && ev && data) frames.push({ id: Number(id[1]), event: ev[1] as MeetEvent['event'], data: JSON.parse(data[1]!) });
-    }
-  });
-  stream.on('end', () => (ended = true));
-  const waitFor = async (pred: () => boolean, ms = 3000) => {
-    const until = Date.now() + ms;
-    while (!pred()) {
-      if (Date.now() > until) throw new Error(`timed out; got ${JSON.stringify(frames)}`);
-      await new Promise((r) => setTimeout(r, 10));
-    }
-  };
-  return {
-    res,
-    frames,
-    waitFor,
-    ended: () => ended,
-    closeFrom: (name: string) => frames.filter((f) => f.event === name),
-    stop: () => stream.destroy(),
-  };
-}
+const listen = (c: Client, peerId: string, lastEventId?: number) => openEvents(t.app, BASE, c, peerId, lastEventId);
 const post = (c: Client, peerId: string, what: string, body: object = {}) => c.post(`${BASE}/peers/${peerId}/${what}`, body);
 
 describe('who may use it', () => {
@@ -345,7 +305,9 @@ describe('leaving and ending', () => {
     const sb = await listen(b.c, jb.peerId);
     await t.db.run('UPDATE staff_sessions SET revoked_at = ? WHERE staff_id = ?', new Date().toISOString(), b.staff.id);
     const sessions = new StaffSessionService(t.db);
-    expect(await t.app.meet.enforceSessions((id) => sessions.isLive(id), Date.now())).toBe(1);
+    expect(
+      await t.app.meet.enforceSessions((realm, id) => (realm === 'staff' ? sessions.isLive(id) : Promise.resolve(false)), Date.now()),
+    ).toBe(1);
     await sb.waitFor(() => sb.closeFrom('closed').length === 1);
     expect(sb.closeFrom('closed')[0]!.data).toEqual({ reason: 'session_ended' });
     await sa.waitFor(() => sa.closeFrom('peer_left').length === 1);
@@ -360,7 +322,7 @@ describe('leaving and ending', () => {
     const sa = await listen(a.c, ja.peerId);
     await t.db.run('UPDATE staff_users SET disabled_at = ? WHERE id = ?', new Date().toISOString(), a.staff.id);
     const sessions = new StaffSessionService(t.db);
-    await t.app.meet.enforceSessions((id) => sessions.isLive(id), Date.now());
+    await t.app.meet.enforceSessions((realm, id) => (realm === 'staff' ? sessions.isLive(id) : Promise.resolve(false)), Date.now());
     await sa.waitFor(() => sa.closeFrom('closed').length === 1);
     expect(t.app.meet.peer(ja.peerId)).toBeNull();
   });
