@@ -22,6 +22,7 @@
   --brand-soft: #ffede3;
   --brand-ink: #a8330a;
   --on-brand: #1a1205; /* dark text on the fill: white on this orange is below AA */
+  --brand-deep-h: #bf3a0d; /* its hover: white on it is AA as well */
   --brand-deep: #d6420f; /* the deeper orange for surfaces with WHITE text (active sidebar item, badges): white on it is AA */
   --accent: #f25a1d;
   --accent-text: #b5360b; /* the orange used as TEXT / links on light surfaces (AA) */

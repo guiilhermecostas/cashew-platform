@@ -35,10 +35,19 @@ describe('the Test / Live switch stylesheet', () => {
     expect(rule('.mode-switch .seg-btn')).toMatch(/transition:\s*color/);
   });
 
-  it('the checked label has no background of its own (the thumb is it), and keeps its dark ink', () => {
+  it('the checked label has no background of its own (the thumb is it), and is WHITE on the deeper orange (the only orange white text is readable on)', () => {
     const checked = rule(".mode-switch .seg-btn[aria-checked='true']");
     expect(checked).toMatch(/background:\s*transparent/);
-    expect(checked).toMatch(/color:\s*var\(--on-brand\)/);
+    expect(checked).toMatch(/color:\s*#fff/);
+    expect(rule('.mode-switch::before')).toMatch(/background:\s*var\(--brand-deep\)/);
+  });
+
+  it('every button of the brand tone has white text on the deeper orange, at rest and hovered', () => {
+    expect(rule('.btn-primary')).toMatch(/--btn-fg:\s*#fff/);
+    expect(rule('.btn-primary')).toMatch(/--btn-bg:\s*var\(--brand-deep\)/);
+    expect(rule(".btn-primary:hover:not(:disabled):not([aria-disabled='true'])")).toMatch(/--btn-bg:\s*var\(--brand-deep-h\)/);
+    expect(rule(".seg-btn[aria-checked='true']")).toMatch(/color:\s*#fff/);
+    expect(rule(".seg-btn[aria-checked='true']")).toMatch(/background:\s*var\(--brand-deep\)/);
   });
 
   it('motion is switched off when the person asks for less of it (the global rule covers every transition, pseudo-elements included)', () => {

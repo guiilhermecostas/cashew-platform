@@ -47,13 +47,13 @@
   box-shadow: none;
 }
 .btn-primary {
-  --btn-bg: var(--brand);
-  --btn-fg: var(--on-brand);
-  --btn-bd: var(--brand);
+  --btn-bg: var(--brand-deep); /* the deeper orange: it is what keeps WHITE text readable (AA) */
+  --btn-fg: #fff;
+  --btn-bd: var(--brand-deep);
 }
 .btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
-  --btn-bg: var(--brand-h);
-  --btn-bd: var(--brand-h);
+  --btn-bg: var(--brand-deep-h);
+  --btn-bd: var(--brand-deep-h);
 }
 .btn-danger {
   --btn-bg: var(--bad);
@@ -656,8 +656,8 @@ select.control {
   outline-offset: 0;
 }
 .seg-btn[aria-checked='true'] {
-  background: var(--brand);
-  color: var(--on-brand);
+  background: var(--brand-deep);
+  color: #fff;
   font-weight: 600;
 }
 .seg-btn[aria-disabled='true'] {
@@ -686,7 +686,7 @@ select.control {
   left: var(--thumb-gap);
   width: calc((100% - 2 * var(--thumb-gap)) / 2);
   border-radius: 999px;
-  background: var(--brand);
+  background: var(--brand-deep);
   box-shadow:
     0 1px 2px rgb(0 0 0 / 18%),
     inset 0 1px 0 rgb(255 255 255 / 22%);
@@ -716,7 +716,7 @@ select.control {
 }
 .mode-switch .seg-btn[aria-checked='true'] {
   background: transparent; /* the thumb is the background */
-  color: var(--on-brand);
+  color: #fff;
 }
 .mode-switch .seg-btn:focus-visible {
   outline-offset: 1px;

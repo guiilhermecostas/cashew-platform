@@ -241,7 +241,7 @@
 }
 .nav-group {
   display: grid;
-  gap: 1px;
+  gap: 3px;
 }
 .nav-sec {
   margin: 12px 12px 4px;
@@ -256,10 +256,10 @@
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  height: 32px;
-  border-radius: var(--radius-ctl);
+  gap: 10px;
+  padding: 0 14px;
+  height: 36px;
+  border-radius: 999px; /* a pill: the whole menu is rounded, and so is the item that is selected */
   color: var(--text-2);
   font-weight: 500;
   font-size: 14px;
@@ -290,6 +290,7 @@
   background: var(--brand-deep); /* white text: the deeper orange keeps it AA */
   color: #fff;
   font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
 }
 .nav-link.on svg {
   color: #fff;

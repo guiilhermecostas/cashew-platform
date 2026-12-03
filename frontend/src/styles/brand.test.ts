@@ -67,6 +67,8 @@ describe('light theme (WCAG AA, 4.5 : 1)', () => {
   });
   it('WHITE text on the deeper orange: the active sidebar item and the badges (the product owner likes white on that pill)', () =>
     expect(ratio('#ffffff', token(LIGHT, 'brand-deep'))).toBeGreaterThanOrEqual(AA));
+  it('WHITE text on the hover of the deeper orange: the primary buttons and the selected Test / Live option', () =>
+    expect(ratio('#ffffff', token(LIGHT, 'brand-deep-h'))).toBeGreaterThanOrEqual(AA));
   it.each(surfaces)('the orange as text (links, accent words) on %s', (_n, bg) =>
     expect(ratio(token(LIGHT, 'accent-text'), bg)).toBeGreaterThanOrEqual(AA),
   );
