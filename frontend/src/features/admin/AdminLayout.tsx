@@ -62,6 +62,7 @@ const NAV: Array<{ label: string; items: NavItem[] }> = [
       { to: '/admin/acquirer', label: msg('Acquirer'), icon: 'key', permission: 'acquirer:read' },
       { to: '/admin/audit', label: msg('Audit log'), icon: 'inbox', permission: 'audit:read' },
       { to: '/admin/team', label: msg('Team'), icon: 'user', permission: 'staff:manage' },
+      { to: '/admin/preferences', label: msg('Preferences'), icon: 'bell', permission: 'payments:read' },
     ],
   },
 ];
@@ -81,6 +82,7 @@ const TITLES: Array<[string, string]> = [
   ['/admin/marketing', msg('Marketing')],
   ['/admin/audit', msg('Audit log')],
   ['/admin/team', msg('Team')],
+  ['/admin/preferences', msg('Preferences')],
 ];
 const pageTitle = (path: string) => TITLES.find(([p]) => path === p || path.startsWith(`${p}/`))?.[1] ?? msg('Staff console');
 

@@ -237,10 +237,10 @@ describe('the payment partner client: looking a charge up', () => {
     ['canceled', { state: 'expired', reason: 'pix_canceled' }],
     ['canceled_antifraud', { state: 'expired', reason: 'pix_canceled' }],
     ['expired', { state: 'expired', reason: 'pix_expired' }],
-    ['gateway_error', { state: 'unknown' }],
-    ['system_error', { state: 'unknown' }],
-    ['', { state: 'unknown' }],
-    ['a-word-we-have-never-seen', { state: 'unknown' }],
+    ['gateway_error', { state: 'unknown', why: expect.stringContaining('status=gateway_error amount=int') }],
+    ['system_error', { state: 'unknown', why: expect.stringContaining('status=system_error') }],
+    ['', { state: 'unknown', why: expect.stringContaining('status=') }],
+    ['a-word-we-have-never-seen', { state: 'unknown', why: expect.stringContaining('status=other') }],
     ['APPROVED', { state: 'paid', paidAmount: 10_000 }],
   ] as const)('reads the status "%s"', async (status, expected) => {
     const code = await created();
@@ -249,11 +249,14 @@ describe('the payment partner client: looking a charge up', () => {
   });
 
   it('a charge the partner does not know, an amount that is not whole centavos, and an answer about another payment never book anything', async () => {
-    expect(await client().lookup('pay-does-not-exist')).toEqual({ state: 'unknown' });
+    expect(await client().lookup('pay-does-not-exist')).toEqual({ state: 'unknown', why: 'http_404' });
     const code = await created();
     fake.payments.get(code)!.status = 'approved';
     fake.mode.lookup = 'float-amount';
-    expect(await client().lookup(code)).toEqual({ state: 'unknown' });
+    expect(await client().lookup(code)).toEqual({
+      state: 'unknown',
+      why: expect.stringMatching(/^status=approved amount=fraction keys=.*payment_code/),
+    });
     fake.mode.lookup = 'wrong-id';
     expect(await failure(client().lookup(code))).toMatchObject({ kind: 'rejected', detail: 'pix:id_mismatch' });
   });

@@ -247,5 +247,27 @@ const catalogue: Catalogue = {
   'Withdrawal paid': 'Saque pago',
   'Withdrawal failed, amount returned': 'Saque falhou, valor devolvido',
   'A withdrawal request was refused': 'Uma solicitação de saque foi recusada',
+  'Sale notifications are on': 'Notificações de vendas ativadas',
+  'Sale notifications are off': 'Notificações de vendas desativadas',
+  'Test notification sent': 'Notificação de teste enviada',
+  'No device answered. Turn the option off and on again.': 'Nenhum aparelho respondeu. Desative e ative a opção novamente.',
+  'We could not send the test. Try again.': 'Não foi possível enviar o teste. Tente novamente.',
+  'We could not load this option. Reload the page to try again.':
+    'Não foi possível carregar esta opção. Recarregue a página para tentar de novo.',
+  'Sale notifications are not set up on the server yet.': 'As notificações de vendas ainda não foram configuradas no servidor.',
+  'On iPhone, notifications work in the installed app: tap Share, then “Add to Home Screen”, and open the app from there.':
+    'No iPhone, as notificações funcionam no app instalado: toque em Compartilhar, depois em “Adicionar à Tela de Início” e abra o app por lá.',
+  'This browser cannot show notifications.': 'Este navegador não consegue mostrar notificações.',
+  'Notifications are blocked for this site. Allow them in your phone’s settings and try again.':
+    'As notificações estão bloqueadas para este site. Permita-as nos ajustes do seu celular e tente novamente.',
+  'We could not turn notifications on. Try again.': 'Não foi possível ativar as notificações. Tente novamente.',
+  'Notify sales': 'Notificar vendas',
+  'Only paid sales, in every payment method. It works on this device only.':
+    'Somente vendas pagas, em todas as formas de pagamento. Vale apenas para este aparelho.',
+  'Send a test notification': 'Enviar notificação de teste',
+  'Sale notifications': 'Notificações de vendas',
+  'Get a notification on this phone for every paid sale of every seller.':
+    'Receba uma notificação neste celular a cada venda paga de todos os vendedores.',
+  'Get a notification on this phone for every paid sale.': 'Receba uma notificação neste celular a cada venda paga.',
 };
 export default catalogue;

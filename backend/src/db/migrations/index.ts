@@ -20,6 +20,7 @@ import { m0020 } from './0020_pix_brl.js';
 import { m0021 } from './0021_pix_payouts.js';
 import { m0022 } from './0022_face_recheck.js';
 import { m0023 } from './0023_staff_reset.js';
+import { m0024 } from './0024_push.js';
 
 /** Append-only. Never edit a migration that has shipped — add a new one. */
 export const migrations: { id: string; sql: string }[] = [
@@ -45,4 +46,5 @@ export const migrations: { id: string; sql: string }[] = [
   { id: '0021_pix_payouts', sql: m0021 },
   { id: '0022_face_recheck', sql: m0022 },
   { id: '0023_staff_reset', sql: m0023 },
+  { id: '0024_push', sql: m0024 },
 ];

@@ -10,6 +10,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { forgetPushOnSignOut } from '../push/forget';
 import {
   StaffLoginResponseSchema,
   StaffSessionSchema,
@@ -143,6 +144,7 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
         await refresh();
       },
       logout: async () => {
+        await forgetPushOnSignOut('admin');
         try {
           await adminPost('/auth/logout', {}, { expect401: true });
         } catch {

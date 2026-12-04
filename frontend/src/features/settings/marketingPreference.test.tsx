@@ -59,10 +59,11 @@ describe('Settings > Profile layout', () => {
     setup(false);
     renderApp('/settings');
     await screen.findByRole('checkbox', { name: 'Send me product updates and offers' });
+    await screen.findByRole('heading', { name: 'Sale notifications' });
     const grid = document.querySelector('.settings')!;
     const titles = [...grid.querySelectorAll(':scope > .card .card-head h2, :scope > .card .card-head h3')].map((h) => h.textContent);
-    // Profile, Email, E-mail preferences, Legal: all direct children of ONE `.settings` grid
-    expect(titles).toEqual(['Profile', 'Email', 'E-mail preferences', 'Legal']);
+    // Profile, Email, E-mail preferences, Sale notifications, Legal: all direct children of ONE `.settings` grid
+    expect(titles).toEqual(['Profile', 'Email', 'E-mail preferences', 'Sale notifications', 'Legal']);
     expect(document.querySelectorAll('.settings')).toHaveLength(1);
   });
 

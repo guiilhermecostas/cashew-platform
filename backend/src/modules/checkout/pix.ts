@@ -349,6 +349,8 @@ async function finish(ctx: Ctx, charge: ChargeRow, look: PixLookup, now: Date): 
   return result;
 }
 
+const UNKNOWN_SEEN = new Set<string>();
+
 /**
  * Asks the payment partner about one charge and books what it says. The partner is called OUTSIDE any database transaction. A partner that cannot answer
  * (network, 5xx, 429) changes nothing: the charge is checked again later. Safe to call any number of times and from any number of processes.
@@ -376,6 +378,16 @@ export async function reconcileCharge(ctx: Ctx, chargeId: string, now: Date = ne
     );
     await schedule(ctx, c, now);
     return 'retry';
+  }
+  // An answer that was not understood changes nothing, but it must not be silent: a partner that words things differently than documented would otherwise
+  // leave paid charges "waiting" with nothing in the log. Once per charge and kind of answer per process, and only fixed words (see `whyUnknown`).
+  if (look.state === 'unknown' && look.why && !UNKNOWN_SEEN.has(`${c.id}:${look.why}`)) {
+    if (UNKNOWN_SEEN.size > 500) UNKNOWN_SEEN.clear();
+    UNKNOWN_SEEN.add(`${c.id}:${look.why}`);
+    ctx.log.warn(
+      { mode: c.mode, gateway: c.provider, chargeId: c.id, why: look.why },
+      'pix: the partner answer was not understood, the charge keeps waiting',
+    );
   }
   const result = await finish(ctx, c, look, now);
   // Keep asking while something is still expected: a waiting code, a refund that is not confirmed yet.

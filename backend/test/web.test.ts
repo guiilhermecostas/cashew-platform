@@ -66,6 +66,7 @@ beforeAll(() => {
   writeFileSync(join(dist, 'llms.txt'), '# docs\n');
   copyFileSync(ROBOTS_SOURCE, join(dist, 'robots.txt'));
   copyFileSync(join(PUBLIC_DIR, 'manifest.webmanifest'), join(dist, 'manifest.webmanifest'));
+  copyFileSync(join(PUBLIC_DIR, 'sw.js'), join(dist, 'sw.js'));
   writeFileSync(join(dist, 'favicon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'email-logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(join(dist, 'assets', 'app-abc123.js'), JS);
@@ -144,6 +145,16 @@ describe('static files and caching', () => {
     expect(r.headers['cache-control']).toBe('no-cache');
     expect(r.headers['x-content-type-options']).toBe('nosniff');
     expect(JSON.parse(r.body)).toMatchObject({ name: 'Cash.ew', display: 'standalone', scope: '/' });
+  });
+
+  it('serves the notification worker from the root as JavaScript that is always revalidated (a stale worker must never outlive a fix), nosniff, under the page CSP', async () => {
+    const r = await app.inject({ url: '/sw.js' });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/^(?:text|application)\/javascript/);
+    expect(r.headers['cache-control']).toBe('no-cache');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.body).toContain("addEventListener('push'");
+    expect(r.body).not.toContain("addEventListener('fetch'"); // no fetch handler: it never touches the network or a cache
   });
 
   it('serves robots.txt as plain text that crawlers revalidate: public pages allowed, the API, the checkout, the console and the signed-in app not', async () => {

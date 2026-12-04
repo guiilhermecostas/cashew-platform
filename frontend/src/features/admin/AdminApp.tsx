@@ -20,6 +20,7 @@ import { PasswordPage } from './PasswordPage';
 import { PaymentsPage } from './PaymentsPage';
 import { PayoutAccountsPage } from './PayoutAccountsPage';
 import { PayoutSettingsPage } from './PayoutSettingsPage';
+import { PreferencesPage } from './PreferencesPage';
 import { ReserveDetailPage } from './ReserveDetailPage';
 import { ReservesPage } from './ReservesPage';
 import { TeamPage } from './TeamPage';
@@ -102,6 +103,7 @@ export default function AdminApp() {
               <Route element={<RequirePermission permission="payouts:read" />}>
                 <Route path="withdrawals" element={<WithdrawalsPage />} />
                 <Route path="payout-settings" element={<PayoutSettingsPage />} />
+                <Route path="preferences" element={<PreferencesPage />} />
               </Route>
               <Route element={<RequirePermission permission="fees:read" />}>
                 <Route path="fees" element={<FeesPage />} />

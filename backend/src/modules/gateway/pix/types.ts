@@ -57,7 +57,8 @@ export type PixLookup =
   | { state: 'med' }
   | { state: 'partial_refund' }
   | { state: 'expired'; reason: PixFailureCode }
-  | { state: 'unknown' };
+  /** `why` is a short, safe summary of what was not understood (fixed words only, never anything about the payer): it goes to the log. */
+  | { state: 'unknown'; why?: string };
 
 export interface PixLookupContext {
   createdAt: string;

@@ -160,6 +160,30 @@ export function lookupOf(status: string | null | undefined, amount: number | nul
   }
 }
 
+/**
+ * Why an answer was "not understood", in words that carry nothing about the payer: the status word (letters and `_` only), whether the amount is a whole
+ * number, and the NAMES of the answer's top-level fields. It goes to the log so a partner that speaks differently than its documentation can be seen.
+ */
+export function whyUnknown(text: string): string {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return 'not_json';
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return 'not_an_object';
+  const o = json as Record<string, unknown>;
+  const word = typeof o.payment_status === 'string' ? o.payment_status.trim().toLowerCase() : null;
+  const status = word === null ? 'none' : /^[a-z_]{1,40}$/.test(word) ? word : 'other';
+  const a = o.payment_amount;
+  const amount = a === undefined || a === null ? 'none' : typeof a !== 'number' ? typeof a : Number.isInteger(a) ? 'int' : 'fraction';
+  const keys = Object.keys(o)
+    .filter((k) => /^[a-z_]{1,30}$/.test(k))
+    .slice(0, 14)
+    .join(',');
+  return `status=${status} amount=${amount} keys=${keys}`;
+}
+
 async function readCapped(res: Response): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return '';
@@ -283,11 +307,12 @@ export class PixPartnerClient {
     // `providerRef` came from the partner (or from our own row) and goes into a path: it must be a plain token.
     if (!/^[A-Za-z0-9_-]{1,100}$/.test(providerRef)) throw rejected('bad_ref');
     const { status, text } = await this.send('GET', `/api/v1/payment/${providerRef}`);
-    if (status === 404) return { state: 'unknown' };
+    if (status === 404) return { state: 'unknown', why: 'http_404' };
     if (status !== 200) throw byStatus(status);
     const r = this.parse(text, LookupResponseSchema);
     if (r.payment_code !== undefined && r.payment_code !== providerRef) throw rejected('id_mismatch'); // an answer about another payment is never used
-    return lookupOf(r.payment_status, r.payment_amount);
+    const look = lookupOf(r.payment_status, r.payment_amount);
+    return look.state === 'unknown' ? { state: 'unknown', why: whyUnknown(text) } : look;
   }
 
   async refund(providerRef: string): Promise<'requested' | 'not_allowed'> {

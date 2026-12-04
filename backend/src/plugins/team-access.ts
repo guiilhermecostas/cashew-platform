@@ -45,6 +45,11 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'GET /api/notifications': 'self',
   'POST /api/notifications/read-all': 'self',
   'POST /api/notifications/:id/read': 'self',
+  // sale notifications on the phone (ADR-0045): the message carries the amount of a sale, so only people who may read payments can turn it on
+  'GET /api/push/config': all('payments:read'),
+  'PUT /api/push/subscription': all('payments:read'),
+  'POST /api/push/unsubscribe': 'self', // anyone can always turn it OFF (also after losing the access)
+  'POST /api/push/test': all('payments:read'),
 
   // ── meetings a user was invited to (ADR-0039): joining is every member's own business; what they can do there is decided by the meeting
   'GET /api/meet/invitations': 'self',

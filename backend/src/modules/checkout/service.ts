@@ -1,3 +1,4 @@
+import { queueSalePush } from '../push/service.js';
 import {
   CURRENCIES,
   MBWAY_TEST_NUMBERS,
@@ -470,6 +471,7 @@ export async function bookSucceeded(ctx: Ctx, row: SessionRow, o: BookOptions): 
     gateway: row.provider,
   });
   await emitPaymentEvent(ctx, 'payment.succeeded', row.account_id, row.id); // same transaction: announced if and only if booked
+  await queueSalePush(ctx, { id: row.id, accountId: row.account_id, mode: row.mode, currency: row.currency, amount: Number(row.amount) }); // the phone alert (ADR-0045)
   return 'applied';
 }
 

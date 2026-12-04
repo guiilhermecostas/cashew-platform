@@ -157,6 +157,14 @@ const EnvSchema = z.object({
   /** Or Cloudflare's TURN service instead of your own relay: the id of the TURN key and its API token (the server asks Cloudflare for credentials at every join). */
   MEET_CLOUDFLARE_TURN_KEY_ID: emptyToUndefined(z.string().trim().max(64).optional()),
   MEET_CLOUDFLARE_TURN_API_TOKEN: emptyToUndefined(z.string().trim().max(512).optional()),
+  /**
+   * Sale notifications on the phone (ADR-0045): the VAPID key pair identifies this server to the browsers' push services, and `VAPID_SUBJECT` is a contact
+   * (`mailto:` or an https URL) they may use. Set all three or none: with none the notifications are simply off (the toggle is not offered).
+   * Generate once with `npm run push:keys -w @cashew/backend`; the public key is public, the private one is a secret.
+   */
+  VAPID_PUBLIC_KEY: emptyToUndefined(z.string().trim().max(200).optional()),
+  VAPID_PRIVATE_KEY: emptyToUndefined(z.string().trim().max(200).optional()),
+  VAPID_SUBJECT: emptyToUndefined(z.string().trim().max(320).optional()),
   /** Adds `preload` (and a 2-year max-age) to Strict-Transport-Security. Only for a domain that is ready for the browsers' HSTS preload list. */
   HSTS_PRELOAD: bool.default('false'),
   /** Contact published in /.well-known/security.txt (RFC 9116): an e-mail address or an https URL. Defaults to the support address. */
@@ -292,6 +300,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const from = e.MAIL_FROM ? parseMailbox(e.MAIL_FROM) : null;
   if (e.MAIL_FROM && !from) problems.push('MAIL_FROM: must be a valid mailbox, e.g. Cash.ew <no-reply@your-domain.com>');
   if (e.MAIL_REPLY_TO && !parseMailbox(e.MAIL_REPLY_TO)) problems.push('MAIL_REPLY_TO: must be a valid mailbox');
+  const vapid = [e.VAPID_PUBLIC_KEY, e.VAPID_PRIVATE_KEY, e.VAPID_SUBJECT];
+  if (vapid.some(Boolean) && !vapid.every(Boolean))
+    problems.push('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT: set all three or none');
+  if (e.VAPID_PUBLIC_KEY && !/^[A-Za-z0-9_-]{87}$/.test(e.VAPID_PUBLIC_KEY))
+    problems.push('VAPID_PUBLIC_KEY: must be the 87-character base64url key (npm run push:keys)');
+  if (e.VAPID_PRIVATE_KEY && !/^[A-Za-z0-9_-]{43}$/.test(e.VAPID_PRIVATE_KEY))
+    problems.push('VAPID_PRIVATE_KEY: must be the 43-character base64url key (npm run push:keys)');
+  if (e.VAPID_SUBJECT && !/^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s]+)$/.test(e.VAPID_SUBJECT))
+    problems.push('VAPID_SUBJECT: must be mailto:you@example.com or an https URL');
   if (!!e.SMTP_USER !== !!e.SMTP_PASS) problems.push('SMTP_USER and SMTP_PASS: set both or neither');
   if (e.MAIL_DRIVER === 'smtp') for (const k of smtpMissing) problems.push(`${k}: required when MAIL_DRIVER=smtp`);
 

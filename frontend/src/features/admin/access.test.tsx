@@ -88,6 +88,7 @@ describe('navigation per role', () => {
       'Payout wallets',
       'Fees',
       'Payout settings',
+      'Preferences',
     ]);
   });
   it('a reviewer also sees verifications', async () => {
@@ -101,6 +102,7 @@ describe('navigation per role', () => {
       'Payout wallets',
       'Fees',
       'Payout settings',
+      'Preferences',
     ]);
   });
   it('an administrator sees everything', async () => {
@@ -121,6 +123,7 @@ describe('navigation per role', () => {
       'Acquirer',
       'Audit log',
       'Team',
+      'Preferences',
     ]);
   });
 
@@ -135,7 +138,7 @@ describe('navigation per role', () => {
         within(nav)
           .getAllByRole('link')
           .map((a) => a.textContent),
-      ).toEqual(['Meet (opens in a new tab)', 'Payments']);
+      ).toEqual(['Meet (opens in a new tab)', 'Payments', 'Preferences']);
     });
 
     it('lands on the first section they can use instead of an Overview they cannot read', async () => {

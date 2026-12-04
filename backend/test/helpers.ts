@@ -111,6 +111,8 @@ export async function makeApp(
     webhooks?: BuildOptions['webhooks'];
     mailer?: Mailer;
     database?: TestDatabase;
+    /** A fake for the call to the browsers' push services (no test touches the network). */
+    pushFetch?: typeof fetch;
   } = {},
 ): Promise<TestCtx> {
   const database = opts.database ?? (await createTestDatabase());
@@ -137,6 +139,7 @@ export async function makeApp(
     ...(gateways ? { gateways } : {}),
     ...(opts.webhooks ? { webhooks: opts.webhooks } : {}),
     ...(opts.acquirer ? { acquirer: opts.acquirer } : {}),
+    ...(opts.pushFetch ? { pushFetch: opts.pushFetch } : {}),
     ...((opts.mailer ?? tracked) ? { mailer: (opts.mailer ?? tracked)! } : {}),
   });
   if (tracked) trackers.set(app, tracked);

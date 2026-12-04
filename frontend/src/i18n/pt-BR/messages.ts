@@ -661,5 +661,8 @@ const catalogue: Catalogue = {
   'The minimum Pix payment is R$5.00.': 'O pagamento mínimo por Pix é R$ 5,00.',
   'The minimum Pix payment is R$5.00': 'O pagamento mínimo por Pix é R$ 5,00',
   'Write why the face verification is not needed': 'Escreva por que a verificação facial não é necessária',
+  'Notifications are not available right now.': 'As notificações não estão disponíveis no momento.',
+  'This browser’s notification service is not supported.': 'O serviço de notificações deste navegador não é compatível.',
+  'Not supported': 'Não compatível',
 };
 export default catalogue;

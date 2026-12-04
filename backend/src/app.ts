@@ -33,6 +33,8 @@ import { securityTxtRoutes } from './plugins/security-txt.js';
 import { CampaignWorker } from './modules/campaigns/worker.js';
 import { consentRoutes } from './modules/campaigns/consent-routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
+import { PushService } from './modules/push/service.js';
+import { pushRoutes } from './modules/push/routes.js';
 import { registerSecurityHeaders } from './plugins/security-headers.js';
 import { isMachinePath, registerWeb } from './plugins/web.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -89,6 +91,8 @@ export interface BuildOptions {
   acquirer?: { intervalMs?: number };
   /** E-mail campaign queue. `intervalMs` 0 = no background timer (tests drive `app.campaigns.tick(now)`); default 1 s. */
   campaigns?: { intervalMs?: number };
+  /** Tests inject a fake for the call to the browsers' push services: no test ever touches the network. */
+  pushFetch?: typeof fetch;
   webhooks?: {
     /** Tests inject a fake: no test ever touches the network. */
     sender?: WebhookSender;
@@ -155,6 +159,8 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   // one instance owns it; in development and tests several apps may share the folder, so none of them empties it).
   const meetFiles = new MeetFiles(env.UPLOAD_DIR);
   app.decorate('meetFiles', meetFiles);
+  const push = new PushService(ctx, opts.pushFetch);
+  app.decorate('push', push);
   meet.onRoomGone = (room) => void meetFiles.removeRoom(room);
   if (env.isProd) app.addHook('onReady', async () => meetFiles.purgeAll());
   app.addHook('preClose', async () => meet.closeAll());
@@ -246,6 +252,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   await app.register(geoRoutes, { prefix: '/api/geo' }); // public: the language a first-time visitor starts in (ADR-0033)
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(notificationRoutes, { prefix: '/api/notifications' });
+  await app.register(pushRoutes, { prefix: '/api/push' });
   await app.register(consentRoutes);
   await app.register(accountRoutes, { prefix: '/api/account' });
   await app.register(teamRoutes);
@@ -312,6 +319,9 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   // Same for Pix: a lost postback never leaves a payment unbooked, and a requested refund is followed until the bank confirms it; tests drive `sweepPix(ctx, now)`.
   const pixSweep = env.isTest ? null : setInterval(() => sweepPix(ctx).catch((e) => app.log.warn({ e }, 'pix sweep failed')), 15_000);
   pixSweep?.unref();
+  // The phone alert of every paid sale (ADR-0045): due sales are sent every few seconds; tests drive `app.push.sweep(now)` themselves.
+  const pushSweep = env.isTest ? null : setInterval(() => push.sweep().catch((e) => app.log.warn({ e }, 'push sweep failed')), 5_000);
+  pushSweep?.unref();
   // Rolling reserves (ADR-0030): what has been held long enough is given back, every few minutes; tests drive `releaseDueReserves(ctx, now)` themselves.
   const reserveSweep = env.isTest
     ? null
@@ -348,6 +358,7 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
     clearInterval(sweep);
     if (mbwaySweep) clearInterval(mbwaySweep);
     if (pixSweep) clearInterval(pixSweep);
+    if (pushSweep) clearInterval(pushSweep);
     if (reserveSweep) clearInterval(reserveSweep);
     if (dispatch) clearInterval(dispatch);
     stopMaintenance?.();

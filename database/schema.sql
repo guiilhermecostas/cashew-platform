@@ -2482,4 +2482,69 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON staff_resets TO cashew_app;
 
 INSERT INTO schema_migrations (id, applied_at) VALUES ('0023_staff_reset', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
 
+-- ── 0024_push ─────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id            TEXT PRIMARY KEY,
+  realm         TEXT NOT NULL CHECK (realm IN ('merchant', 'staff')),
+  user_id       TEXT REFERENCES users(id) ON DELETE CASCADE,
+  account_id    TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+  staff_id      TEXT REFERENCES staff_users(id) ON DELETE CASCADE,
+  endpoint_hash TEXT NOT NULL UNIQUE,
+  endpoint_enc  TEXT NOT NULL,
+  keys_enc      TEXT NOT NULL,
+  lang          TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'pt-BR')),
+  failures      INTEGER NOT NULL DEFAULT 0 CHECK (failures >= 0),
+  created_at    TEXT NOT NULL CHECK (created_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  last_ok_at    TEXT CHECK (last_ok_at IS NULL OR last_ok_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  CHECK (
+    (realm = 'merchant' AND user_id IS NOT NULL AND account_id IS NOT NULL AND staff_id IS NULL)
+    OR (realm = 'staff' AND staff_id IS NOT NULL AND user_id IS NULL AND account_id IS NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_account ON push_subscriptions (account_id) WHERE realm = 'merchant';
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions (user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_staff ON push_subscriptions (staff_id, created_at);
+
+-- payment_id  the sale (a session id): one announcement per sale, whatever happens twice.
+-- delivered   JSON array of the subscription ids that already accepted it: a retry never tells the same phone twice.
+-- next_at     when it is due (a failed attempt is tried again a little later); sent_at is set when it is done or given up.
+CREATE TABLE IF NOT EXISTS push_outbox (
+  payment_id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  currency   TEXT NOT NULL CHECK (currency IN ('USD', 'EUR', 'BRL')),
+  amount     BIGINT NOT NULL CHECK (amount > 0),
+  attempts   INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  delivered  TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL CHECK (created_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  next_at    TEXT NOT NULL CHECK (next_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'),
+  sent_at    TEXT CHECK (sent_at IS NULL OR sent_at ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$')
+);
+CREATE INDEX IF NOT EXISTS idx_push_outbox_due ON push_outbox (next_at) WHERE sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_push_outbox_sent ON push_outbox (sent_at) WHERE sent_at IS NOT NULL;
+
+-- ── Row Level Security + privileges (same model as every other table) ─────
+ALTER TABLE push_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE push_outbox ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cashew_app_access ON push_subscriptions;
+CREATE POLICY cashew_app_access ON push_subscriptions FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS cashew_app_access ON push_outbox;
+CREATE POLICY cashew_app_access ON push_outbox FOR ALL TO cashew_app USING (true) WITH CHECK (true);
+DO $do$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('REVOKE ALL ON push_subscriptions FROM %I', r);
+      EXECUTE format('REVOKE ALL ON push_outbox FROM %I', r);
+    END IF;
+  END LOOP;
+END
+$do$;
+REVOKE ALL ON push_subscriptions FROM PUBLIC;
+REVOKE ALL ON push_outbox FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON push_subscriptions TO cashew_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON push_outbox TO cashew_app;
+
+INSERT INTO schema_migrations (id, applied_at) VALUES ('0024_push', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ON CONFLICT (id) DO NOTHING;
+
 COMMIT;

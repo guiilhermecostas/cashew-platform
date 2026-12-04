@@ -454,6 +454,13 @@ both the API and the web app, so what the user sees validated in the form is exa
 `200 { ok: true }` otherwise, whether or not the user exists). `POST /unsubscribe/one-click?token=…` (RFC 8058; outside `/api`, no cookie or Origin needed; only POST). Sign-up accepts the optional
 `marketingOptIn` boolean (never pre-ticked).
 
+### Sale notifications on the phone (`/api/push`, `/api/admin/push`, [ADR-0045](adr/0045-sale-notifications.md))
+
+For the dashboard (session + CSRF, `payments:read`) and the staff console (staff session, `payments:read`); not part of the public API-key API. `GET /config` → `{ enabled, publicKey }` (the public key the browser
+needs; `enabled: false` without VAPID keys); `PUT /subscription` `{ endpoint, keys: { p256dh, auth }, lang }` registers the device (`400` for an address that is not a browser's push service, `503` when not enabled; at most 10 devices per
+person); `POST /unsubscribe` `{ endpoint }` (always allowed); `POST /test` → `{ sent }` (the caller's own devices, 6/min). A paid LIVE sale of any payment method then sends `New transaction!` / `You received $10.00!` to the devices of
+the account's people with `payments:read`, and (staff) to every staff device with `payments:read`.
+
 ### Staff: notifications and campaigns (`/api/admin/notifications`, `/api/admin/marketing`)
 
 Permissions `notifications:manage` and `marketing:manage` (admin only). Notifications: `GET /`, `POST /`, `PUT /:id`, `DELETE /:id` (step-up), `POST /audience-count`, `POST /:id/send` `{ confirmCount }` (step-up).

@@ -31,6 +31,7 @@ import { resetRoutes } from './resets/routes.js';
 import { listStaff, setStaffDisabled } from './staff.js';
 import { approveVerification, listVerifications, rejectVerification, verificationDetail } from './verifications.js';
 import { faceVideoRoutes } from './face-routes.js';
+import { pushAdminRoutes } from './push-routes.js';
 import { pixOutAdminRoutes } from './pix-out-routes.js';
 import { withdrawalRoutes } from './withdrawals-routes.js';
 import { chargebackAdminRoutes } from './chargebacks-routes.js';
@@ -224,6 +225,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
 
   // ── in-app notifications and e-mail campaigns: ADR-0020 / ADR-0021 ─────────
   await app.register(notificationAdminRoutes, { prefix: '/notifications' });
+  await app.register(pushAdminRoutes); // sale notifications on the phone: ADR-0045
   await app.register(campaignAdminRoutes, { prefix: '/marketing' });
 
   // ── audit trail & team (admins) ─────────────────────────────────────────

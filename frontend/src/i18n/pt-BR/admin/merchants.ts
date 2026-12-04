@@ -374,5 +374,7 @@ const catalogue: Catalogue = {
     '{name} · {label}. Saques em produção poderão ir para esta carteira (após o período de espera das carteiras novas).',
   '{name} · {label}. The merchant can add another wallet.': '{name} · {label}. O lojista pode adicionar outra carteira.',
   '{n} payment|{n} payments': '{n} pagamento|{n} pagamentos',
+  Preferences: 'Preferências',
+  'How the console reaches you on this device.': 'Como o console avisa você neste aparelho.',
 };
 export default catalogue;

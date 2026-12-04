@@ -2,10 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { LEGAL_PATHS, UpdateProfileRequestSchema } from '@cashew/shared';
 import { Link } from 'react-router-dom';
 import { MarketingPreferenceCard } from './MarketingPreferenceCard';
+import { SalesNotificationCard } from '../push/SalesNotificationCard';
+import { merchantPushApi } from '../push/pushClient';
 import { Badge, Banner, Button, Card, CardBody, CardHeader, Input, useToast } from '../../components/ui';
 import { PhoneInput } from '../../components/ui/PhoneInput';
 import { isApiError } from '../../lib/api';
 import { useCountdown, useSubmit } from '../../lib/hooks';
+import { useAccess } from '../../lib/access';
 import { useAuthedSession } from '../../lib/session';
 import { validate } from '../auth/useZodForm';
 import { resendVerificationEmail, updateProfile } from './api';
@@ -14,6 +17,7 @@ import { t } from '../../i18n';
 
 export function ProfilePanel() {
   const { user, refresh } = useAuthedSession();
+  const { can } = useAccess();
   const { toast } = useToast();
   const [v, setV] = useState({ firstName: user.firstName, lastName: user.lastName, phone: user.phone });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -156,6 +160,8 @@ export function ProfilePanel() {
       </Card>
 
       <MarketingPreferenceCard />
+
+      {can('payments:read') && <SalesNotificationCard api={merchantPushApi} scope="own" />}
 
       <Card>
         <CardHeader title={t('Legal')} subtitle={t('The agreements that apply to your account.')} />

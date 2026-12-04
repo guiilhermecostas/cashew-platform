@@ -13,6 +13,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { forgetPushOnSignOut } from '../features/push/forget';
 import {
   LoginResponseSchema,
   SessionSchema,
@@ -161,6 +162,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       resendSignup: (registrationId) =>
         post('/api/auth/signup/resend', { registrationId }, { schema: SignupStartResponseSchema, expect401: true }),
       logout: async () => {
+        await forgetPushOnSignOut('merchant'); // a phone that signs out stops getting this account's sale alerts
         try {
           await post('/api/auth/logout', {}, { expect401: true });
         } catch {

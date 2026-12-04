@@ -179,6 +179,10 @@ describe('the webhook is only a trigger', () => {
     expect(await ledger(session.id, 'payment')).toBe(1);
     expect(await ledger(session.id, 'fee')).toBe(1);
     expect(await count('SELECT COUNT(*) AS n FROM webhook_events WHERE account_id = ?', m.accountId)).toBe(1);
+    // the phone alert (ADR-0045): ONE announcement for this paid live sale, with its amount and currency, queued with the booking
+    expect(
+      await count('SELECT COUNT(*) AS n FROM push_outbox WHERE payment_id = ? AND amount = 10000 AND currency = ?', session.id, 'BRL'),
+    ).toBe(1);
   });
 
   it('a call with a wrong, foreign or malformed token is "Invalid webhook request." and changes nothing, even when the partner says approved', async () => {

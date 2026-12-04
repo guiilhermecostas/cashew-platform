@@ -11,6 +11,7 @@ import { RESERVE_GRANTS } from './0018_reserves.js';
 import { FACE_GRANTS } from './0019_face_verification.js';
 import { PIX_GRANTS } from './0020_pix_brl.js';
 import { STAFF_RESET_GRANTS } from './0023_staff_reset.js';
+import { PUSH_GRANTS } from './0024_push.js';
 import { WEBHOOK_LOG_GRANTS } from './0016_webhook_logs.js';
 import { USDT_GRANTS } from './0005_usdt_payouts.js';
 import { APP_GRANTS as BASELINE_GRANTS } from './0001_init.js';
@@ -33,4 +34,5 @@ export const ALL_APP_GRANTS: Record<string, string> = {
   ...FACE_GRANTS,
   ...PIX_GRANTS,
   ...STAFF_RESET_GRANTS,
+  ...PUSH_GRANTS,
 };
