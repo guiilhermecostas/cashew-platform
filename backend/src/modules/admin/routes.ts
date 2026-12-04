@@ -8,6 +8,7 @@ import {
   AdminListPayoutAccountsQuerySchema,
   AdminListPaymentsQuerySchema,
   AdminListVerificationsQuerySchema,
+  AdminApproveSchema,
   AdminRejectSchema,
 } from '@cashew/shared';
 import { parse } from '../../lib/errors.js';
@@ -160,12 +161,15 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
   app.post(
     '/verifications/:accountId/approve',
     { preHandler: guard('kyc:review', { stepUp: true }), config: lim(30, '1 minute') },
-    async (req) =>
-      approveVerification(
+    async (req) => {
+      const body = parse(AdminApproveSchema, req.body ?? {});
+      return approveVerification(
         ctx,
         idParam((req.params as { accountId?: string }).accountId, ACCOUNT_ID, 'Application not found.'),
         staffId(req),
-      ),
+        body.withoutFace && body.reason ? { reason: body.reason } : undefined,
+      );
+    },
   );
   app.post(
     '/verifications/:accountId/reject',

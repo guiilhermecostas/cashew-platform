@@ -1,9 +1,11 @@
 import { PassThrough } from 'node:stream';
+import multipart, { type FastifyMultipartOptions } from '@fastify/multipart';
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import {
   MEET_LIMITS,
   MeetChatSendSchema,
   MeetCreateSchema,
+  MeetFileId,
   MeetInviteSchema,
   MeetInviteeQuerySchema,
   MeetJoinSchema,
@@ -11,6 +13,7 @@ import {
   MeetPeerId,
   MeetSignalBatchSchema,
   MeetStateSchema,
+  MeetUploaderSchema,
   isFullAccess,
   type MeetEvent,
   type MeetInvitedDto,
@@ -19,10 +22,13 @@ import {
 import type { AuditActor } from '../../lib/audit.js';
 import { AppError, Errors, parse } from '../../lib/errors.js';
 import { buildIceServers } from '../../lib/ice-servers.js';
+import { UploadGuard } from '../../lib/upload-guard.js';
 import { requireAuth, requireVerifiedEmail } from '../../plugins/guards.js';
 import { staffPermissions } from '../admin/access.js';
 import { requireStaff, staffActor, staffId } from '../admin/guards.js';
 import type { StaffSessionService } from '../admin/session.js';
+import { checkMeetFile } from './file-check.js';
+import type { MeetFiles } from './files.js';
 import { mailInvites, noticeEveryone, searchInvitees } from './invites.js';
 import { peerDto, type MeetHub, type Member, type Peer, type Sink } from './hub.js';
 
@@ -30,6 +36,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     /** The open meetings (modules/meet). Created in `buildApp`; tests drive its clock with `app.meet.sweep(now)`. */
     meet: MeetHub;
+    /** The files shared in the chats of those meetings (modules/meet/files.ts). */
+    meetFiles: MeetFiles;
   }
 }
 
@@ -48,7 +56,7 @@ interface Door {
   /** The key of this person's own request ceiling. */
   limitKey(req: FastifyRequest): string;
   ownRate: { staffRate: 'own' } | { accountRate: 'own' };
-  audit(req: FastifyRequest, type: 'joined', roomId: string): Promise<void>;
+  audit(req: FastifyRequest, type: 'joined' | 'file_shared', roomId: string, extra?: Record<string, unknown>): Promise<void>;
 }
 
 /**
@@ -60,10 +68,12 @@ interface Door {
  *   POST /peers/:id/signal            handshake messages for other people in the meeting
  *   POST /peers/:id/state             microphone / camera / screen on or off (what is locked stays off)
  *   POST /peers/:id/chat              one line to everybody
+ *   POST /peers/:id/files             share a file in the chat (an administrator, or somebody an administrator allowed)
+ *   GET  /peers/:id/files/:fileId     download a file of this meeting (as an attachment, never shown in the page)
  *   POST /peers/:id/heartbeat         "I am still here" (also counts as activity for the session)
  *   POST /peers/:id/leave             leave
  */
-function registerCalls(app: FastifyInstance, door: Door) {
+async function registerCalls(app: FastifyInstance, door: Door) {
   const { ctx } = app;
   const { env } = ctx;
   const hub: MeetHub = app.meet;
@@ -94,7 +104,7 @@ function registerCalls(app: FastifyInstance, door: Door) {
       room: hub.dto(peer.room),
       peers: others.map(peerDto),
       host: peer.room.hostIdentity === peer.identity,
-      self: { kind: peer.kind, moderator: peer.moderator },
+      self: { kind: peer.kind, moderator: peer.moderator, canUpload: peerDto(peer).canUpload },
       locks: hub.locksOf(peer.room),
       chat: [...peer.room.chat],
       iceServers: await buildIceServers(env.meet, peer.identity, {
@@ -151,6 +161,96 @@ function registerCalls(app: FastifyInstance, door: Door) {
     hub.say(peerOf(req), text, Date.now());
     return { ok: true };
   });
+  // ── files in the chat (ADR-0043) ──────────────────────────────────────────
+  // Meetings have their own byte budgets (a meeting is a few people who are signed in, not the public): the free-space floor of the disk is the same one.
+  const MB = 1024 * 1024;
+  const limitMb = MEET_LIMITS.fileMaxBytes / MB;
+  const uploads = new UploadGuard({
+    dir: env.UPLOAD_DIR,
+    minFreeBytes: env.UPLOAD_MIN_FREE_MB * MB,
+    perClientBytesPerHour: 400 * MB,
+    globalBytesPerHour: 2000 * MB,
+  });
+  // Registered in a child scope so that no other route of the realm accepts a multipart body.
+  await app.register(async (child) => {
+    // `defParamCharset` goes to busboy as it is (the plugin's own typings do not list it): browsers send the file name as UTF-8, and read as latin1 (busboy's
+    // default) "relatório" would arrive as "relatÃ³rio".
+    const options = {
+      limits: { fileSize: MEET_LIMITS.fileMaxBytes, files: 1, fields: 0, parts: 1, fieldNameSize: 32, headerPairs: 40 },
+      defParamCharset: 'utf8',
+    } as FastifyMultipartOptions;
+    await child.register(multipart, options);
+    child.post(
+      '/peers/:peerId/files',
+      { ...call, config: { ...call.config, ...lim(30, '1 minute') }, bodyLimit: MEET_LIMITS.fileMaxBytes + 64 * 1024 },
+      async (req, reply) => {
+        const peer = peerOf(req);
+        if (!req.isMultipart()) throw new AppError('file_rejected', 'Send the file as multipart/form-data.', 415);
+        // Before the body is read: may this person share right now, and is there room (their burst, the meeting's room, the byte budgets, the disk)?
+        const declared = Number(req.headers['content-length']);
+        const size =
+          Number.isFinite(declared) && declared > 0 ? Math.min(declared, MEET_LIMITS.fileMaxBytes + 64 * 1024) : MEET_LIMITS.fileMaxBytes;
+        const claim = hub.assertMayShare(peer, size, Date.now());
+        let file: { data: Buffer; name: string | undefined } | undefined;
+        let stored: { id: string; key: Buffer } | undefined;
+        let type: string;
+        let name: string;
+        try {
+          await uploads.check(req.ip, size);
+          try {
+            for await (const part of req.parts()) {
+              if (part.type !== 'file' || part.fieldname !== 'file' || file)
+                throw new AppError('file_rejected', 'Upload exactly one file in the "file" field.', 400);
+              file = { data: await part.toBuffer(), name: part.filename };
+            }
+          } catch (e) {
+            if (e instanceof AppError) throw e;
+            const code = (e as { code?: string }).code ?? '';
+            if (code === 'FST_REQ_FILE_TOO_LARGE') throw new AppError('file_rejected', `The file is larger than ${limitMb} MB.`, 413);
+            if (code.startsWith('FST_')) throw new AppError('file_rejected', 'The upload was rejected.', 400);
+            throw e;
+          }
+          if (!file) throw new AppError('file_rejected', 'Attach a file in the "file" field.', 400);
+          ({ type, name } = checkMeetFile(file.name, file.data));
+          stored = await app.meetFiles.store(peer.room, file.data);
+          hub.addFile(peer, { id: stored.id, key: stored.key, name, size: file.data.length }, Date.now());
+        } catch (e) {
+          hub.refundShare(peer, claim); // a refused or failed file does not use up the person's burst
+          if (stored) await app.meetFiles.remove(peer.room, stored.id); // refused after the upload (the permission changed, the meeting filled up): nothing is kept
+          throw e;
+        }
+        uploads.record(req.ip, file.data.length);
+        // The kind and the size only: never the name (it is the person's own text) and never the content.
+        await door.audit(req, 'file_shared', peer.room.id, { fileId: stored.id, type, size: file.data.length });
+        return reply.status(201).send({ ok: true });
+      },
+    );
+  });
+
+  // A file of THIS meeting, for somebody who is in it. Always a download: never shown by the browser, never sniffed, sandboxed even if it were opened.
+  app.get(
+    '/peers/:peerId/files/:fileId',
+    { preHandler: [...door.authenticate, ownLimit], config: lim(120, '1 minute') },
+    async (req, reply) => {
+      const peer = peerOf(req);
+      const id = (req.params as { fileId?: string }).fileId ?? '';
+      if (!MeetFileId.safeParse(id).success) throw Errors.notFound('This file does not exist or the meeting has ended.');
+      const f = hub.fileOf(peer.room, id);
+      const data = await app.meetFiles.read(peer.room, id, f.key);
+      const ascii = f.name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+      const star = encodeURIComponent(f.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+      return reply
+        .header('content-type', 'application/octet-stream')
+        .header('content-disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${star}`)
+        .header('content-length', data.length)
+        .header('cache-control', 'no-store')
+        .header('x-content-type-options', 'nosniff')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .header('cross-origin-resource-policy', 'same-origin')
+        .send(data);
+    },
+  );
+
   // Arriving here already counted as activity (the session was refreshed by the realm's hook): there is nothing else to do.
   app.post('/peers/:peerId/heartbeat', call, async (req) => {
     peerOf(req);
@@ -196,12 +296,13 @@ export async function meetRoutes(app: FastifyInstance, opts: { sessions: StaffSe
       moderator: isFullAccess(staffPermissions(s.staff)),
     };
   };
-  const { call, lim, peerOf } = registerCalls(app, {
+  const { call, lim, peerOf } = await registerCalls(app, {
     authenticate: [requireStaff],
     member,
     limitKey: (req) => `staff:${req.staff?.staff.id}:meet`,
     ownRate: { staffRate: 'own' },
-    audit: async (req, type, roomId) => void (await audit.record(`admin.meet.${type}`, staffActor(req), { staffId: staffId(req), roomId })),
+    audit: async (req, type, roomId, extra) =>
+      void (await audit.record(`admin.meet.${type}`, staffActor(req), { staffId: staffId(req), roomId, ...extra })),
   });
 
   app.get('/rooms', { preHandler: requireStaff, config: lim(120, '1 minute') }, async () => ({ data: hub.listed() }));
@@ -241,6 +342,20 @@ export async function meetRoutes(app: FastifyInstance, opts: { sessions: StaffSe
       target: target === 'all' ? 'all' : 'person',
       caps,
       locked,
+    });
+    return { ok: true };
+  });
+
+  // An administrator allows one person to share files (or stops them). Administrators always can.
+  app.post('/peers/:peerId/uploader', { ...call, preHandler: [...call.preHandler, requireFullAccess] }, async (req) => {
+    const peer = peerOf(req);
+    const { target, allowed } = parse(MeetUploaderSchema, req.body);
+    hub.setUploader(peer, target, allowed);
+    await audit.record('admin.meet.uploader_set', staffActor(req), {
+      staffId: staffId(req),
+      roomId: peer.room.id,
+      target: 'person',
+      allowed,
     });
     return { ok: true };
   });
@@ -302,12 +417,12 @@ export async function meetGuestRoutes(app: FastifyInstance) {
     ip: req.ip,
     userAgent: (req.headers['user-agent'] as string | undefined) ?? null,
   });
-  const { lim } = registerCalls(app, {
+  const { lim } = await registerCalls(app, {
     authenticate: [requireAuth, requireVerifiedEmail],
     member,
     limitKey: (req) => `account:${req.auth?.user.id}:meet`,
     ownRate: { accountRate: 'own' },
-    audit: async (req, _type, roomId) => void (await audit.record('meet.guest_joined', actor(req), { roomId })),
+    audit: async (req, type, roomId, extra) => void (await audit.record(`meet.guest_${type}`, actor(req), { roomId, ...extra })),
   });
   app.get('/invitations', { preHandler: [requireAuth, requireVerifiedEmail], config: lim(60, '1 minute') }, async (req) => ({
     data: hub.invitationsFor(req.auth!.user.id),

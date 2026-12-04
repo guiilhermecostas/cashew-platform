@@ -177,6 +177,9 @@ export const resendFaceEmail = (accountId: string) => adminPost(`/verifications/
 
 // ── decisions (each one needs a fresh authenticator code, see StaffActionDialog) ──
 export const approveVerification = (accountId: string) => adminPost(`/verifications/${enc(accountId)}/approve`, {});
+/** Approves WITHOUT the face recording: the reason is an internal note kept in the audit log (never shown to the merchant). */
+export const approveVerificationWithoutFace = (accountId: string, reason: string) =>
+  adminPost(`/verifications/${enc(accountId)}/approve`, { withoutFace: true, reason });
 export const rejectVerification = (accountId: string, reason: string) => adminPost(`/verifications/${enc(accountId)}/reject`, { reason });
 export const approvePayoutAccount = (id: string) => adminPost(`/payout-accounts/${enc(id)}/approve`, {});
 export const rejectPayoutAccount = (id: string, reason: string) => adminPost(`/payout-accounts/${enc(id)}/reject`, { reason });

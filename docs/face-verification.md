@@ -13,6 +13,8 @@ video — look to one side, to the other, then smile — which staff watch next 
 3. The person agrees to the notice (consent) and allows the camera (video only, never the microphone). The page loads a face-landmark model (it started while the notice was read), shows whether the face is where it can be read,
    and then records while it **judges the movements** (see below): one side, the other side, up, down, smile. Only when all five were seen does it send the video to `POST /api/face/video`, with what it measured in `x-face-meta`.
 4. Staff open the application in the console: the **Face verification** card shows the state and the video (with buttons that jump to each movement). **Approve** answers `409 face_required` until the recording exists.
+   Staff can also **Approve without face verification** (same `kyc:review` + fresh authenticator code): the request is `{ withoutFace: true, reason }` (the reason, 3-300 characters, is required). The approval is audited
+   (`admin.kyc.approved` with `faceSkipped: true` and `faceSkipReason`, an internal note never shown to the merchant) and the e-mailed link ends. Without that flag the rule above is unchanged.
 
 ## The movement check ([ADR-0037](adr/0037-face-movement-check.md))
 

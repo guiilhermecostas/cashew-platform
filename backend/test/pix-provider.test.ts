@@ -128,6 +128,15 @@ describe('the payment partner client: creating a charge', () => {
     expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
+  it('when the refusal names the extras AND something else, the charge goes once more without the extras and the answer names what is left', async () => {
+    fake.mode.create = '422-mixed';
+    const e = await failure(
+      client().createCharge({ ...CHARGE, customer: { ...CHARGE.customer, phone: '5511912345678' }, ip: '203.0.113.7' }),
+    );
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+    expect(e.detail).toBe('pix:http_422:payment_amount');
+  });
+
   it('only a plain IPv4 address goes to the partner (the ::ffff: form is unwrapped; IPv6 and nonsense are left out)', () => {
     expect(ipForPartner('203.0.113.7')).toBe('203.0.113.7');
     expect(ipForPartner('::ffff:203.0.113.7')).toBe('203.0.113.7');

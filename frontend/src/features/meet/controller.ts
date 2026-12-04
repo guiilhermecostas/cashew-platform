@@ -39,6 +39,8 @@ export interface Participant {
   kind: MeetKind;
   /** Full access: never locked, may lock others. */
   moderator: boolean;
+  /** May share files in the chat (an administrator always; anybody else while an administrator allows it). */
+  canUpload: boolean;
   /** What a moderator locked for this person (what is locked for everybody included). */
   locked: MeetCap[];
   state: MeetState;
@@ -76,7 +78,7 @@ export interface MeetingSnapshot {
   /** Your own place in the call (null before joining): what the chat marks as yours. */
   selfId: string | null;
   /** Who you are in the call (null before joining). */
-  self: { kind: MeetKind; moderator: boolean } | null;
+  self: { kind: MeetKind; moderator: boolean; canUpload: boolean } | null;
   locks: MeetLocks;
   /** What is locked for YOU: the microphone, camera, screen or chat you cannot use until a moderator unlocks it. */
   myLocks: MeetCap[];
@@ -450,6 +452,9 @@ export class MeetingController {
       case 'peer_state':
         this.update(e.data.peerId, { state: e.data.state });
         return;
+      case 'peer_files':
+        this.onFilesAllowed(e.data.peerId, e.data.canUpload);
+        return;
       case 'locks':
         void this.onLocks(e.data.locks);
         return;
@@ -530,6 +535,7 @@ export class MeetingController {
       name: p.name,
       kind: p.kind,
       moderator: p.moderator,
+      canUpload: p.canUpload,
       locked: capsFor(locks, p.peerId, p.moderator),
       state: p.state,
       stream: null,
@@ -613,6 +619,33 @@ export class MeetingController {
     const chat = [...this.snap.chat, message].slice(-MEET_LIMITS.chatHistory);
     const mine = message.from === this.peerId;
     this.set({ chat, unread: this.chatOpen || mine ? this.snap.unread : this.snap.unread + 1 });
+  }
+
+  // ── files in the chat (ADR-0043) ──────────────────────────────────────────
+  /** Somebody was allowed to share files, or stopped: for somebody else it is shown in the list of people, for the person themselves it is their own button. */
+  private onFilesAllowed(peerId: string, canUpload: boolean): void {
+    if (peerId === this.peerId) {
+      if (this.snap.self) this.set({ self: { ...this.snap.self, canUpload } });
+      return;
+    }
+    this.update(peerId, { canUpload });
+  }
+
+  /** An administrator allows (or stops) one person sharing files. Returns the reason it did not work, or null. */
+  async allowFiles(target: string, allowed: boolean): Promise<string | null> {
+    return this.ask(() => this.deps.api.allowFiles(this.peerId!, { target, allowed }));
+  }
+
+  /** Shares a file in the chat. Returns the reason it did not go (not allowed, refused, too big…), or null. `onProgress` gets 0 to 1 while it is sent. */
+  async shareFile(file: File, onProgress?: (fraction: number) => void): Promise<string | null> {
+    if (!this.snap.self?.canUpload) return 'You cannot share files in this meeting. An administrator can allow it.';
+    if (this.isLocked('chat')) return 'The chat is locked for you. An administrator can unlock it.';
+    return this.ask(() => this.deps.api.shareFile(this.peerId!, file, onProgress));
+  }
+
+  /** Saves a file of the meeting to the person's device. Returns the reason it did not work, or null. */
+  async downloadFile(file: { id: string; name: string }): Promise<string | null> {
+    return this.ask(() => this.deps.api.downloadFile(this.peerId!, file));
   }
 
   /** The chat panel was opened or closed: opening it reads everything. */

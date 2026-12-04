@@ -19,6 +19,8 @@ export const PIX_CURRENCY = 'BRL' as const;
 export const PIX_COUNTRY = 'BR';
 
 export const PIX_LIMITS = {
+  /** The smallest charge the partner takes, in centavos (R$ 5,00): below it the partner refuses `payment_amount`, so the customer is told before. */
+  minAmount: 500,
   /** How long a charge can be paid, in days (the partner counts in whole days). The session's own 24 h lifetime is the same. */
   expiresInDays: 1,
   /** A new attempt on one link: at most this many per hour per link, and per payer document. */

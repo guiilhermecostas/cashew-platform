@@ -386,7 +386,7 @@ describe('the end of a call', () => {
 });
 
 /** ADR-0039: what an administrator locks, the chat, the invitations. */
-const asModerator = { self: { kind: 'staff' as const, moderator: true }, host: true };
+const asModerator = { self: { kind: 'staff' as const, moderator: true, canUpload: true }, host: true };
 const LOCKED_ALL = (...all: Array<'audio' | 'video' | 'screen' | 'chat'>) => locks({ all });
 const emitLocks = (r: Rig, l: ReturnType<typeof locks>) => r.signaling().emit({ event: 'locks', data: { locks: l } });
 const fakeRemote = () => {
@@ -541,6 +541,92 @@ describe('chat', () => {
   });
 });
 
+describe('files in the chat (ADR-0043)', () => {
+  const pdf = () => new File([new Uint8Array([37, 80, 68, 70])], 'plan.pdf', { type: 'application/pdf' });
+
+  it('who may share is what the server said: an administrator, or somebody allowed; the others are refused here without a request', async () => {
+    const admin = await inCall([{ peerId: ID_A, name: 'Ana' }], { self: { kind: 'staff', moderator: true, canUpload: true }, host: true });
+    expect(await admin.c.shareFile(pdf())).toBeNull();
+    expect(admin.r.api.shareFile).toHaveBeenCalledWith(ME, expect.any(File), undefined);
+
+    const plain = await inCall([{ peerId: ID_A, name: 'Ana', moderator: true }]);
+    expect(await plain.c.shareFile(pdf())).toMatch(/cannot share files/);
+    expect(plain.r.api.shareFile).not.toHaveBeenCalled();
+  });
+
+  it('a locked chat shares nothing, and the progress goes to whoever asked for it', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], {
+      self: { kind: 'staff', moderator: false, canUpload: true },
+      locks: locks({ peers: { [ME]: ['chat'] } }),
+    });
+    expect(await c.shareFile(pdf())).toMatch(/locked/);
+    expect(r.api.shareFile).not.toHaveBeenCalled();
+    const unlocked = await inCall([{ peerId: ID_A, name: 'Ana' }], { self: { kind: 'staff', moderator: false, canUpload: true } });
+    const seen: number[] = [];
+    unlocked.r.api.shareFile.mockImplementationOnce(async (_id: string, _f: File, on?: (n: number) => void) => void (on?.(0.5), on?.(1)));
+    expect(await unlocked.c.shareFile(pdf(), (n) => seen.push(n))).toBeNull();
+    expect(seen).toEqual([0.5, 1]);
+  });
+
+  it('says why the server refused (the kind, the size, the content, too fast) and keeps the call as it was', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], { self: { kind: 'staff', moderator: true, canUpload: true } });
+    r.api.shareFile.mockRejectedValueOnce(new ApiError(415, 'file_rejected', 'The content of this file is not what its name says.'));
+    expect(await c.shareFile(pdf())).toBe('The content of this file is not what its name says.');
+    r.api.shareFile.mockRejectedValueOnce(new ApiError(429, 'rate_limited', 'You are sharing files too fast. Wait a moment.'));
+    expect(await c.shareFile(pdf())).toBe('You are sharing files too fast. Wait a moment.');
+    expect(c.getSnapshot().phase).toBe('live');
+  });
+
+  it('a file arrives as a chat message with its name and size, once, and counts as unread like any message', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }]);
+    const m = chatMessage({ id: 7, text: '', file: { id: 'f'.repeat(32), name: 'plan.pdf', size: 2048 } });
+    r.signaling().emit({ event: 'chat', data: { message: m } });
+    r.signaling().emit({ event: 'chat', data: { message: m } });
+    expect(c.getSnapshot().chat).toEqual([m]);
+    expect(c.getSnapshot().unread).toBe(1);
+  });
+
+  it('downloads a file through the server and passes on a refusal', async () => {
+    const { c, r } = await inCall();
+    const file = { id: 'f'.repeat(32), name: 'plan.pdf' };
+    expect(await c.downloadFile(file)).toBeNull();
+    expect(r.api.downloadFile).toHaveBeenCalledWith(ME, file);
+    r.api.downloadFile.mockRejectedValueOnce(new ApiError(404, 'not_found', 'This file does not exist or the meeting has ended.'));
+    expect(await c.downloadFile(file)).toBe('This file does not exist or the meeting has ended.');
+  });
+
+  it('an administrator allows and stops one person, and says why it did not work', async () => {
+    const { c, r } = await inCall([{ peerId: ID_A, name: 'Ana' }], {
+      self: { kind: 'staff', moderator: true, canUpload: true },
+      host: true,
+    });
+    expect(await c.allowFiles(ID_A, true)).toBeNull();
+    expect(r.api.allowFiles).toHaveBeenCalledWith(ME, { target: ID_A, allowed: true });
+    r.api.allowFiles.mockRejectedValueOnce(new ApiError(403, 'forbidden', 'Only an administrator can allow others to share files.'));
+    expect(await c.allowFiles(ID_A, false)).toBe('Only an administrator can allow others to share files.');
+  });
+
+  it('what the server says about who may share is shown: for another person in the list, for yourself on your own button, and newcomers arrive with it', async () => {
+    const { c, r } = await inCall([
+      { peerId: ID_A, name: 'Ana' },
+      { peerId: ID_B, name: 'Bia', canUpload: true },
+    ]);
+    expect(c.getSnapshot().participants.map((p) => [p.name, p.canUpload])).toEqual([
+      ['Ana', false],
+      ['Bia', true],
+    ]);
+    r.signaling().emit({ event: 'peer_files', data: { peerId: ID_A, canUpload: true } });
+    expect(c.getSnapshot().participants.find((p) => p.peerId === ID_A)!.canUpload).toBe(true);
+    expect(c.getSnapshot().self!.canUpload).toBe(false);
+    r.signaling().emit({ event: 'peer_files', data: { peerId: ME, canUpload: true } });
+    expect(c.getSnapshot().self!.canUpload).toBe(true);
+    r.signaling().emit({ event: 'peer_files', data: { peerId: ME, canUpload: false } });
+    expect(c.getSnapshot().self!.canUpload).toBe(false);
+    r.signaling().emit({ event: 'peer_joined', data: { peer: peerDto({ peerId: ID_C, name: 'Cris', canUpload: true }) } });
+    expect(c.getSnapshot().participants.find((p) => p.peerId === ID_C)!.canUpload).toBe(true);
+  });
+});
+
 describe('invitations and ending', () => {
   it('an administrator invites named people or everybody, and is told what happened', async () => {
     const { c, r } = await inCall([], asModerator);
@@ -551,10 +637,12 @@ describe('invitations and ending', () => {
   });
 
   it('knows who you are in the call (a guest sees no moderator tools)', async () => {
-    const guest = await inCall([{ peerId: ID_A, name: 'Ana', moderator: true }], { self: { kind: 'guest', moderator: false } });
-    expect(guest.c.getSnapshot().self).toEqual({ kind: 'guest', moderator: false });
+    const guest = await inCall([{ peerId: ID_A, name: 'Ana', moderator: true }], {
+      self: { kind: 'guest', moderator: false, canUpload: false },
+    });
+    expect(guest.c.getSnapshot().self).toEqual({ kind: 'guest', moderator: false, canUpload: false });
     const admin = await inCall([], asModerator);
-    expect(admin.c.getSnapshot()).toMatchObject({ self: { kind: 'staff', moderator: true }, host: true, selfId: ME });
+    expect(admin.c.getSnapshot()).toMatchObject({ self: { kind: 'staff', moderator: true, canUpload: true }, host: true, selfId: ME });
   });
 
   it('an administrator ends the meeting for everybody, and everything is let go', async () => {

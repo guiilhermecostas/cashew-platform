@@ -675,6 +675,49 @@ describe('staff: the recording, the approval guard, permissions', () => {
     expect((await c.post(`/api/admin/verifications/${m.accountId}/reject`, { reason: 'No recording.' })).status).toBe(200);
   });
 
+  it('staff can approve WITHOUT the recording: a reason is required, it is audited, the open link ends, and a bad body changes nothing', async () => {
+    const m = await brMerchant(t);
+    const token = await lastToken(m.email);
+    const { staff, c } = await reviewer();
+    await stepUp(t, c, staff);
+    const url = `/api/admin/verifications/${m.accountId}/approve`;
+    // no reason, a too short one, a flag that is not `true` and unknown fields are refused: still waiting, still needs the recording
+    for (const body of [
+      { withoutFace: true },
+      { withoutFace: true, reason: 'no' },
+      { withoutFace: false, reason: 'fine reason' },
+      { reason: 'x'.repeat(301), withoutFace: true },
+      { other: 1 },
+    ]) {
+      expect((await c.post(url, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await m.c.get('/api/kyc')).body.status).toBe('pending_review');
+    // a reason without the flag does not skip anything
+    expect((await c.post(url, { reason: 'just a note' })).body.error.code).toBe('face_required');
+
+    const ok = await c.post(url, { withoutFace: true, reason: 'Identity confirmed on a video call' });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await m.c.get('/api/kyc')).body.status).toBe('approved');
+    const [event] = await audit('admin.kyc.approved', m.accountId);
+    expect(JSON.parse(event!.meta)).toMatchObject({
+      via: 'review',
+      staffId: staff.id,
+      faceSkipped: true,
+      faceSkipReason: 'Identity confirmed on a video call',
+    });
+    // the e-mailed link no longer opens, and approving again changes nothing
+    expect((await upload(token)).statusCode).toBe(404);
+    expect((await c.post(url, { withoutFace: true, reason: 'Identity confirmed on a video call' })).status).toBe(200);
+    expect((await audit('admin.kyc.approved', m.accountId)).length).toBe(1);
+  });
+
+  it('the plain approval is unchanged: an empty body still needs the recording', async () => {
+    const m = await brMerchant(t);
+    const { staff, c } = await reviewer();
+    await stepUp(t, c, staff);
+    expect((await c.post(`/api/admin/verifications/${m.accountId}/approve`, {})).body.error.code).toBe('face_required');
+  });
+
   it('serves the recording inline with byte ranges (Safari needs them), locked down and never cached', async () => {
     const m = await brMerchant(t);
     expect((await upload(await lastToken(m.email))).statusCode).toBe(200);

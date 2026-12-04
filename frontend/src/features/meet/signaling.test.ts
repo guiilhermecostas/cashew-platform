@@ -65,25 +65,63 @@ describe('the stream', () => {
   it('hands over each event once it matches the shared schema, and drops what does not', () => {
     const { events } = setup();
     source.emit('peer_joined', {
-      peer: { peerId: ID_A, name: 'Ana', kind: 'guest', moderator: false, state: { audio: true, video: false, screen: false } },
+      peer: {
+        peerId: ID_A,
+        name: 'Ana',
+        kind: 'guest',
+        moderator: false,
+        canUpload: false,
+        state: { audio: true, video: false, screen: false },
+      },
     });
     source.emit('locks', { locks: { all: ['audio'], peers: { [ID_A]: ['chat'] } } });
-    source.emit('chat', { message: { id: 1, from: ID_A, name: 'Ana', text: 'hello', at: '2026-12-02T10:00:00.000Z' } });
+    source.emit('chat', { message: { id: 1, from: ID_A, name: 'Ana', text: 'hello', at: '2026-12-02T10:00:00.000Z', file: null } });
+    source.emit('chat', {
+      message: {
+        id: 2,
+        from: ID_A,
+        name: 'Ana',
+        text: '',
+        at: '2026-12-02T10:00:00.000Z',
+        file: { id: 'f'.repeat(32), name: 'plan.pdf', size: 10 },
+      },
+    });
+    source.emit('peer_files', { peerId: ID_A, canUpload: true });
     source.emit('peer_left', { peerId: ID_A });
     source.emit('peer_state', { peerId: ID_A, state: { audio: false, video: false, screen: false } });
     source.emit('signal', { from: ID_A, signal: offer });
-    expect(events.map((e) => e.event)).toEqual(['peer_joined', 'locks', 'chat', 'peer_left', 'peer_state', 'signal']);
+    expect(events.map((e) => e.event)).toEqual(['peer_joined', 'locks', 'chat', 'chat', 'peer_files', 'peer_left', 'peer_state', 'signal']);
     source.emit('signal', { from: 'not-an-id', signal: offer });
     source.emit('signal', { from: ID_A, signal: { kind: 'script', src: 'x' } });
     source.emit('peer_left', 'not json');
     source.emit('peer_joined', { peer: { peerId: ID_A } });
     source.emit('peer_joined', {
-      peer: { peerId: ID_A, name: 'Ana', kind: 'robot', moderator: false, state: { audio: true, video: false, screen: false } },
+      peer: {
+        peerId: ID_A,
+        name: 'Ana',
+        kind: 'robot',
+        moderator: false,
+        canUpload: false,
+        state: { audio: true, video: false, screen: false },
+      },
     });
     source.emit('locks', { locks: { all: ['nuke'], peers: {} } });
     source.emit('locks', { locks: { all: [], peers: { 'not-an-id': ['audio'] } } });
-    source.emit('chat', { message: { id: 0, from: ID_A, name: 'Ana', text: 'x', at: 'nope' } });
-    expect(events).toHaveLength(6);
+    source.emit('chat', { message: { id: 0, from: ID_A, name: 'Ana', text: 'x', at: 'nope', file: null } });
+    source.emit('chat', { message: { id: 3, from: ID_A, name: 'Ana', text: '', at: '2026-12-02T10:00:00.000Z' } }); // no `file` at all
+    source.emit('chat', {
+      message: {
+        id: 4,
+        from: ID_A,
+        name: 'Ana',
+        text: '',
+        at: '2026-12-02T10:00:00.000Z',
+        file: { id: '../../etc/passwd', name: 'x.pdf', size: 1 },
+      },
+    }); // an id that is not one
+    source.emit('peer_files', { peerId: 'not-an-id', canUpload: true });
+    source.emit('peer_files', { peerId: ID_A, canUpload: 'yes' });
+    expect(events).toHaveLength(8);
   });
 
   it('the server closing the call is final: the stream is closed so the browser does not reconnect', () => {

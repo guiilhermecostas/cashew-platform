@@ -103,6 +103,32 @@ describe('Staff console › face verification card', () => {
     expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled(); // rejecting is always possible
   });
 
+  it('waiting for the link: staff can approve WITHOUT the face verification, with a reason that is sent as an internal note', async () => {
+    const m = mockStaffApi(detail(WAITING, {}, { [`POST /api/admin/verifications/${ACCOUNT}/approve`]: ok }));
+    renderApp(`/admin/verifications/${ACCOUNT}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve without face verification' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Approve without the face verification?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve without face verification' }));
+    expect(await within(dialog).findByText('Give the merchant a reason')).toBeInTheDocument(); // no reason, nothing sent
+    expect(m.calls.some((c) => c.url.endsWith('/approve'))).toBe(false);
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'Identity confirmed on a video call');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve without face verification' }));
+    await waitFor(() =>
+      expect(m.calls.find((c) => c.url.endsWith('/approve'))?.body).toEqual({
+        withoutFace: true,
+        reason: 'Identity confirmed on a video call',
+      }),
+    );
+    expect(await screen.findByText('Verification approved')).toBeInTheDocument();
+  });
+
+  it('the option appears only while the recording is missing', async () => {
+    mockStaffApi(detail(RECORDING));
+    renderApp(`/admin/verifications/${ACCOUNT}`);
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Approve without face verification' })).not.toBeInTheDocument();
+  });
+
   it('link opened: the badge follows the server', async () => {
     mockStaffApi(detail({ ...WAITING, status: 'opened', openedAt: '2026-04-01T09:01:00.000Z' }));
     renderApp(`/admin/verifications/${ACCOUNT}`);

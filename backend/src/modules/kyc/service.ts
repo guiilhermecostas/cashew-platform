@@ -224,6 +224,8 @@ export async function approveKyc(
   accountId: string,
   via: 'auto' | 'dev' | 'script' | 'review' = 'dev',
   reviewerId: string | null = null,
+  /** Extra audit facts of a review decision (e.g. approved without the face recording and why). */
+  auditExtra: Record<string, string | boolean> = {},
 ): Promise<boolean> {
   const review = via === 'review' && reviewerId !== null;
   const changed = await ctx.db.tx(async () => {
@@ -239,7 +241,7 @@ export async function approveKyc(
     await ctx.audit.record(
       review ? 'admin.kyc.approved' : 'kyc.approved',
       { accountId },
-      { via, ...(reviewerId ? { staffId: reviewerId } : {}) },
+      { via, ...(reviewerId ? { staffId: reviewerId } : {}), ...auditExtra },
     );
     await systemNotify(ctx, accountId, 'kyc.approved');
     return true;

@@ -209,5 +209,17 @@ const catalogue: Catalogue = {
   'Sound is blocked': 'O som está bloqueado',
   'Your browser is not playing the others’ voices yet.': 'Seu navegador ainda não está tocando a voz dos outros.',
   'Turn on sound': 'Ativar o som',
+  // files in the chat (ADR-0043)
+  'Sending the file… {percent}%': 'Enviando o arquivo… {percent}%',
+  'Sending the file': 'Enviando o arquivo',
+  'Share a file': 'Compartilhar um arquivo',
+  'Stop {name} from sharing files': 'Impedir {name} de compartilhar arquivos',
+  'Allow {name} to share files': 'Permitir que {name} compartilhe arquivos',
+  'The file is larger than {size} MB.': 'O arquivo é maior que {size} MB.',
+  'The file is empty.': 'O arquivo está vazio.',
+  'Download {name}': 'Baixar {name}',
+  Download: 'Baixar',
+  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures and text files can.':
+    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens e arquivos de texto podem.',
 };
 export default catalogue;

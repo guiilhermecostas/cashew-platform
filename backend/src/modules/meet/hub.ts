@@ -26,6 +26,8 @@ import { AppError, Errors } from '../../lib/errors.js';
  *  - a meeting lives in memory only: the server restarting ends every meeting (the page says so); nothing about a meeting, its chat or its locks is written to
  *    the database;
  *  - nothing of the call itself passes through here: only who is in a meeting, the small handshake messages between two people, the chat and the locks;
+ *  - files shared in the chat (ADR-0043) are kept by `./files.ts` on the disk, encrypted with a key that exists only here, in the room; the room forgets them
+ *    (and `onRoomGone` deletes the bytes) the moment it ends, for whatever reason;
  *  - the server decides who somebody IS (their name comes from their record, their id is a random token, whether they may moderate is decided when they
  *    join), never the page.
  */
@@ -77,6 +79,17 @@ export interface Peer {
   outboxBytes: number;
   /** When this person wrote their latest messages (for the burst limit). */
   chatTimes: number[];
+  /** When this person shared their latest files (for the burst limit). */
+  fileTimes: number[];
+}
+/** A file shared in a meeting. The key is random, per file, and never leaves the process: after a restart the bytes on the disk cannot be read by anybody. */
+export interface RoomFile {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+  readonly key: Buffer;
+  readonly by: string;
+  readonly at: number;
 }
 export interface Room {
   /** Internal and never shown to members: what the audit trail refers to. The code is the key to the door and stays out of logs. */
@@ -97,6 +110,11 @@ export interface Room {
   readonly locksBy: Map<string, Set<MeetCap>>;
   readonly chat: MeetChatMessage[];
   chatSeq: number;
+  /** Who besides the administrators may share files (by identity, like the locks: leaving and coming back keeps it). */
+  readonly uploaders: Set<string>;
+  /** Every file shared in this meeting, by id (also the ones that scrolled out of the latest 100 chat messages), and the bytes they hold. */
+  readonly files: Map<string, RoomFile>;
+  fileBytes: number;
 }
 
 const OUTBOX_BYTES_MAX = 512 * 1024;
@@ -116,6 +134,8 @@ const MEDIA_CAPS = ['audio', 'video', 'screen'] as const;
 export class MeetHub {
   private readonly rooms = new Map<string, Room>(); // by code
   private readonly peers = new Map<string, Peer>(); // by peer id
+  /** Called once for every meeting that stops existing (ended, expired, empty for too long, server stopping): the place to delete what it kept elsewhere. */
+  onRoomGone: ((room: Room) => void) | null = null;
 
   // ── meetings ──────────────────────────────────────────────────────────────
   create(host: Member, input: MeetCreateRequest, now: number): Room {
@@ -141,6 +161,9 @@ export class MeetHub {
       locksBy: new Map(),
       chat: [],
       chatSeq: 0,
+      uploaders: new Set(),
+      files: new Map(),
+      fileBytes: 0,
     };
     this.rooms.set(code, room);
     return room;
@@ -224,6 +247,7 @@ export class MeetHub {
       outbox: [],
       outboxBytes: 0,
       chatTimes: [],
+      fileTimes: [],
     };
     room.peers.set(peer.id, peer);
     room.emptySince = null;
@@ -352,11 +376,89 @@ export class MeetHub {
       });
     peer.chatTimes.push(now);
     const room = peer.room;
-    const message: MeetChatMessage = { id: ++room.chatSeq, from: peer.id, name: peer.name, text, at: iso(now) };
+    const message: MeetChatMessage = { id: ++room.chatSeq, from: peer.id, name: peer.name, text, at: iso(now), file: null };
+    this.publish(room, message);
+    return message;
+  }
+
+  private publish(room: Room, message: MeetChatMessage): void {
     room.chat.push(message);
     if (room.chat.length > MEET_LIMITS.chatHistory) room.chat.shift();
     for (const p of room.peers.values()) this.emit(p, { event: 'chat', data: { message } });
+  }
+
+  // ── files in the chat (ADR-0043) ──────────────────────────────────────────
+  /** An administrator always may; anybody else only while an administrator allows them. A locked chat shares nothing (a file is a chat message). */
+  mayShare(peer: Peer): boolean {
+    return (peer.moderator || peer.room.uploaders.has(peer.identity)) && !this.capsOf(peer).has('chat');
+  }
+
+  /** An administrator lets one person share files, or stops them. Takes effect at once, and is shown to everybody. */
+  setUploader(actor: Peer, targetId: string, allowed: boolean): void {
+    if (!actor.moderator) throw Errors.forbidden('Only an administrator can allow others to share files.');
+    const who = actor.room.peers.get(targetId);
+    if (!who) throw Errors.notFound('That person is not in the meeting.');
+    if (who.moderator) throw Errors.validation('An administrator can always share files.');
+    const had = actor.room.uploaders.has(who.identity);
+    if (allowed) actor.room.uploaders.add(who.identity);
+    else actor.room.uploaders.delete(who.identity);
+    if (had !== allowed)
+      for (const p of actor.room.peers.values())
+        this.emit(p, { event: 'peer_files', data: { peerId: who.id, canUpload: peerDto(who).canUpload } });
+  }
+
+  private checkRoomSpace(room: Room, size: number): void {
+    if (room.files.size >= MEET_LIMITS.filesPerRoom) throw Errors.conflict('This meeting already has the most files it can hold.');
+    if (room.fileBytes + size > MEET_LIMITS.fileBytesPerRoom) throw Errors.conflict('This meeting has no room left for more files.');
+  }
+
+  /**
+   * Before the body of an upload is read: may this person share a file of about `size` bytes right now? Counts the attempt against their burst (so many
+   * uploads started at once together never exceed it) and returns the claim, which `refundShare` gives back when the upload comes to nothing.
+   */
+  assertMayShare(peer: Peer, size: number, now: number): number {
+    if (!this.mayShare(peer)) throw Errors.forbidden('You cannot share files in this meeting. An administrator can allow it.');
+    this.checkRoomSpace(peer.room, size);
+    peer.fileTimes = peer.fileTimes.filter((t) => now - t < MEET_LIMITS.fileBurstSeconds * 1000);
+    if (peer.fileTimes.length >= MEET_LIMITS.fileBurst)
+      throw new AppError('rate_limited', 'You are sharing files too fast. Wait a moment.', 429, undefined, {
+        'retry-after': String(MEET_LIMITS.fileBurstSeconds),
+      });
+    peer.fileTimes.push(now);
+    return now;
+  }
+
+  /** A file that was refused or failed does not count against the person's burst: choosing the wrong file three times must not lock them out for a minute. */
+  refundShare(peer: Peer, claim: number): void {
+    const i = peer.fileTimes.indexOf(claim);
+    if (i >= 0) peer.fileTimes.splice(i, 1);
+  }
+
+  /** After the file was stored: the permission and the room's room are checked again (they may have changed during the upload), then it goes to the chat. */
+  addFile(peer: Peer, file: { id: string; name: string; size: number; key: Buffer }, now: number): MeetChatMessage {
+    if (!this.peers.has(peer.id)) throw gone();
+    if (!this.mayShare(peer)) throw Errors.forbidden('You cannot share files in this meeting. An administrator can allow it.');
+    const room = peer.room;
+    this.checkRoomSpace(room, file.size);
+    room.files.set(file.id, { id: file.id, name: file.name, size: file.size, key: file.key, by: peer.identity, at: now });
+    room.fileBytes += file.size;
+    const message: MeetChatMessage = {
+      id: ++room.chatSeq,
+      from: peer.id,
+      name: peer.name,
+      text: '',
+      at: iso(now),
+      file: { id: file.id, name: file.name, size: file.size },
+    };
+    this.publish(room, message);
     return message;
+  }
+
+  /** A file of THIS meeting. Any other id (another meeting's, a made-up one) is the same "not found". */
+  fileOf(room: Room, id: string): RoomFile {
+    const f = room.files.get(id);
+    if (!f) throw Errors.notFound('This file does not exist or the meeting has ended.');
+    return f;
   }
 
   // ── invitations ───────────────────────────────────────────────────────────
@@ -407,7 +509,7 @@ export class MeetHub {
       if (now - r.createdAt > MEET_LIMITS.roomMaxHours * 3_600_000) this.closeRoom(r, 'expired');
       else if (r.peers.size === 0) {
         r.emptySince ??= now;
-        if (now - r.emptySince > MEET_LIMITS.emptyGraceSeconds * 1000) this.rooms.delete(r.code);
+        if (now - r.emptySince > MEET_LIMITS.emptyGraceSeconds * 1000) this.forget(r);
       }
     }
   }
@@ -449,8 +551,18 @@ export class MeetHub {
     if (room.peers.size === 0) room.emptySince = now;
   }
 
+  /** The meeting stops existing: what it kept elsewhere (its files) is deleted by whoever asked to know. */
+  private forget(room: Room): void {
+    if (!this.rooms.delete(room.code)) return;
+    try {
+      this.onRoomGone?.(room);
+    } catch {
+      /* a failure to clean up never stops the meeting from ending */
+    }
+  }
+
   private closeRoom(room: Room, reason: MeetCloseReason): void {
-    this.rooms.delete(room.code);
+    this.forget(room);
     for (const p of [...room.peers.values()]) {
       this.peers.delete(p.id);
       room.peers.delete(p.id);
@@ -461,4 +573,11 @@ export class MeetHub {
   }
 }
 
-export const peerDto = (p: Peer): MeetPeerDto => ({ peerId: p.id, name: p.name, kind: p.kind, moderator: p.moderator, state: p.state });
+export const peerDto = (p: Peer): MeetPeerDto => ({
+  peerId: p.id,
+  name: p.name,
+  kind: p.kind,
+  moderator: p.moderator,
+  canUpload: p.moderator || p.room.uploaders.has(p.identity),
+  state: p.state,
+});

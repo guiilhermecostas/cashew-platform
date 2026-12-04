@@ -648,3 +648,36 @@
   font-weight: 600;
   padding: var(--sp-2) 0;
 }
+
+/* files in the chat (ADR-0043) */
+.meet-file {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.meet-file-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.meet-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.meet-upload {
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--font-sm);
+}
+.meet-upload progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--brand);
+}

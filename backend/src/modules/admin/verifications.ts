@@ -9,7 +9,7 @@ import type { Ctx } from '../../lib/context.js';
 import { decryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
 import { checklistOf, DOC_COLUMNS, documentName, kindLabelOf, rulesOf, toDocumentDto, type DocRow } from '../kyc/requirements.js';
-import { adminFaceOf, assertFaceRecorded } from '../face-verification/state.js';
+import { adminFaceOf, assertFaceRecorded, supersedeLiveLinks } from '../face-verification/state.js';
 import { approveKyc, rejectKyc } from '../kyc/service.js';
 import { listPayoutAccountsOf } from './payout-accounts.js';
 import { ACCOUNT_ID, fullName, keyset, likeContains, OWNER_COLUMNS, OWNER_JOIN, pageBy, toOwnerDto, type OwnerRow } from './query.js';
@@ -110,13 +110,26 @@ export async function verificationDetail(ctx: Ctx, accountId: string): Promise<A
 }
 
 /** Approve. Already approved: nothing changes (no second e-mail). Anything that is not waiting for review: 409. */
-export async function approveVerification(ctx: Ctx, accountId: string, staffId: string): Promise<AdminVerificationItemDto> {
+export async function approveVerification(
+  ctx: Ctx,
+  accountId: string,
+  staffId: string,
+  /** Set when staff approve WITHOUT the face recording: the reason goes to the audit log (internal), and the open face link is ended. */
+  withoutFace?: { reason: string },
+): Promise<AdminVerificationItemDto> {
   const before = await loadRow(ctx, accountId);
   if (before.kyc_status !== 'approved' && before.kyc_status !== 'pending_review')
     throw new AppError('kyc_invalid_state', 'Only an application that is under review can be approved.', 409);
   // A Brazilian application also needs its face recording (ADR-0031). An approved one stays as it is (idempotent); rejecting never needs the recording.
-  if (before.kyc_status === 'pending_review') await assertFaceRecorded(ctx, before);
-  const changed = await approveKyc(ctx, accountId, 'review', staffId);
+  if (before.kyc_status === 'pending_review' && !withoutFace) await assertFaceRecorded(ctx, before);
+  const changed = await approveKyc(
+    ctx,
+    accountId,
+    'review',
+    staffId,
+    withoutFace ? { faceSkipped: true, faceSkipReason: withoutFace.reason } : {},
+  );
+  if (changed && withoutFace) await supersedeLiveLinks(ctx, accountId); // the e-mailed link must not outlive the decision
   const now = await loadRow(ctx, accountId);
   // Not changed AND not approved: a rejection was decided between the check and the update. Report it, never override it.
   if (!changed && now.kyc_status !== 'approved')

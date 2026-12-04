@@ -250,11 +250,11 @@ export class PixPartnerClient {
         pix: { expires_in_days: input.expiresInDays },
       });
     let { status, text } = await attempt(true);
-    // The phone and the address are extras: a charge needs neither. When the partner refuses ONLY them (a format it does not like), the charge goes again
-    // without them instead of failing a payment whose CPF, name and e-mail are right.
+    // The phone and the address are extras: a charge needs neither. When the partner refuses either of them (a format it does not like), the charge goes
+    // again without them instead of failing a payment whose CPF, name and e-mail are right. A refusal is never a charge, so asking again cannot double it.
     if (status !== 200 && status !== 202 && (input.customer.phone || ip) && byStatus(status).kind === 'rejected') {
       const refused = refusedFields(text);
-      if (refused.length > 0 && refused.every(isOptionalCustomerField)) ({ status, text } = await attempt(false));
+      if (refused.some(isOptionalCustomerField)) ({ status, text } = await attempt(false));
     }
     if (status !== 200 && status !== 202) {
       const failure = byStatus(status);

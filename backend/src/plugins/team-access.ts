@@ -53,6 +53,9 @@ export const ROUTE_POLICY: Readonly<Record<string, RoutePolicy>> = {
   'POST /api/meet/peers/:peerId/signal': 'self',
   'POST /api/meet/peers/:peerId/state': 'self',
   'POST /api/meet/peers/:peerId/chat': 'self',
+  // files in the chat (ADR-0043): the meeting decides who may upload; any participant may download what was shared
+  'POST /api/meet/peers/:peerId/files': 'self',
+  'GET /api/meet/peers/:peerId/files/:fileId': 'self',
   'POST /api/meet/peers/:peerId/heartbeat': 'self',
   'POST /api/meet/peers/:peerId/leave': 'self',
 

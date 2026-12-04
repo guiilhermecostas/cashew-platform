@@ -60,6 +60,7 @@ export interface PeerSpec {
   state?: MeetState;
   kind?: MeetKind;
   moderator?: boolean;
+  canUpload?: boolean;
 }
 /** A peer as the server describes it (a member of the team who is not an administrator, unless said otherwise). */
 export const peerDto = (p: PeerSpec) => ({
@@ -67,6 +68,7 @@ export const peerDto = (p: PeerSpec) => ({
   name: p.name,
   kind: p.kind ?? ('staff' as MeetKind),
   moderator: p.moderator ?? false,
+  canUpload: p.canUpload ?? p.moderator ?? false,
   state: p.state ?? OFF,
 });
 export const joined = (peers: PeerSpec[] = [], over: Partial<MeetJoinedDto> = {}): MeetJoinedDto => ({
@@ -74,7 +76,7 @@ export const joined = (peers: PeerSpec[] = [], over: Partial<MeetJoinedDto> = {}
   room: room() as MeetJoinedDto['room'],
   peers: peers.map(peerDto),
   host: false,
-  self: { kind: 'staff', moderator: false },
+  self: { kind: 'staff', moderator: false, canUpload: false },
   locks: NO_LOCKS,
   chat: [],
   iceServers: [{ urls: ['stun:stun.example.test:3478'] }],
@@ -87,6 +89,7 @@ export const chatMessage = (over: Partial<MeetChatMessage> = {}): MeetChatMessag
   name: 'Ana',
   text: 'hello',
   at: '2026-12-02T10:00:00.000Z',
+  file: null,
   ...over,
 });
 
@@ -165,6 +168,9 @@ export function rig(answer: MeetJoinedDto | Error = joined()): Rig {
     end: vi.fn(async () => ({ ok: true as const })),
     chat: vi.fn(async () => ({ ok: true as const })),
     lock: vi.fn(async () => ({ ok: true as const })),
+    allowFiles: vi.fn(async () => ({ ok: true as const })),
+    shareFile: vi.fn(async () => undefined),
+    downloadFile: vi.fn(async () => undefined),
     invite: vi.fn(async () => ({ all: false, invited: 1, emailed: 1 })),
     eventsUrl: vi.fn((id: string) => `/events/${id}`),
     leaveOnUnload: vi.fn(),

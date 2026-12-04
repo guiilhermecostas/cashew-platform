@@ -57,3 +57,10 @@ export const CAP_LABEL: Record<MeetCap, string> = {
   screen: msg('Screen sharing'),
   chat: msg('Chat'),
 };
+
+/** Why a file was not sent, checked on the page before anything is uploaded (the server says the same when it is asked). */
+export const FILE_REFUSED = {
+  empty: msg('The file is empty.'),
+  big: msg('The file is larger than {size} MB.'),
+  kind: msg('This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures and text files can.'),
+} as const;

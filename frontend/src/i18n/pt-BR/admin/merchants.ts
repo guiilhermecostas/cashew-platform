@@ -25,6 +25,12 @@ const catalogue: Catalogue = {
   'Approve this payout wallet?': 'Aprovar esta carteira de saque?',
   'Approve this verification?': 'Aprovar esta verificação?',
   'Approve verification': 'Aprovar verificação',
+  'Approve without face verification': 'Aprovar sem a verificação facial',
+  'Approve without the face verification?': 'Aprovar sem a verificação facial?',
+  '{name} will be able to accept live payments without the face recording, and the payout wallets added during verification are approved with it. Your reason is kept in the audit log.':
+    '{name} poderá receber pagamentos em produção sem a gravação facial, e as carteiras de saque adicionadas durante a verificação serão aprovadas junto. O seu motivo fica no registro de auditoria.',
+  'Why the face verification is not needed. It stays in the audit log and is never shown to the merchant (300 characters at most).':
+    'Por que a verificação facial não é necessária. Fica no registro de auditoria e nunca é mostrado ao lojista (no máximo 300 caracteres).',
   'Approve wallet': 'Aprovar carteira',
   'Approving unlocks live payments and approves the payout wallets added during verification. Each decision asks for a fresh authenticator code.':
     'Aprovar libera pagamentos em produção e aprova as carteiras de saque adicionadas durante a verificação. Cada decisão pede um código novo do app autenticador.',

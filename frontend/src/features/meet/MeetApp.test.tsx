@@ -63,7 +63,7 @@ function serve(who: 'staff' | 'guest' | 'none', routes: Routes = {}, staffOver: 
 }
 const PEERS = (...p: PeerSpec[]) => p;
 const staffCall = (over = {}, peers: PeerSpec[] = [{ peerId: ID_A, name: 'Ana' }]) => ({
-  'POST /api/admin/meet/join': { body: joined(peers, { self: { kind: 'staff', moderator: true }, host: false, ...over }) },
+  'POST /api/admin/meet/join': { body: joined(peers, { self: { kind: 'staff', moderator: true, canUpload: true }, host: false, ...over }) },
   [`POST /api/admin/meet/peers/${ME}/state`]: OK,
   [`POST /api/admin/meet/peers/${ME}/leave`]: OK,
   [`POST /api/admin/meet/peers/${ME}/end`]: OK,
@@ -72,7 +72,7 @@ const staffCall = (over = {}, peers: PeerSpec[] = [{ peerId: ID_A, name: 'Ana' }
   [`POST /api/admin/meet/peers/${ME}/lock`]: OK,
 });
 const guestCall = (over = {}, peers: PeerSpec[] = [{ peerId: ID_A, name: 'Ana', moderator: true }]) => ({
-  'POST /api/meet/join': { body: joined(peers, { self: { kind: 'guest', moderator: false }, host: false, ...over }) },
+  'POST /api/meet/join': { body: joined(peers, { self: { kind: 'guest', moderator: false, canUpload: false }, host: false, ...over }) },
   [`POST /api/meet/peers/${ME}/state`]: OK,
   [`POST /api/meet/peers/${ME}/leave`]: OK,
   [`POST /api/meet/peers/${ME}/heartbeat`]: OK,

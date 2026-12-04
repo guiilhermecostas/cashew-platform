@@ -169,3 +169,36 @@ button {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Touch screens (ADR-0044). Safari on the iPhone zooms the page in when a field whose text is smaller than 16px gets focus, and leaves it zoomed: filling a
+ * form turns into pushing the page around. The app's text is 13px, so on a touch screen every field is at least 16px (larger ones stay as they are). The page
+ * itself is NOT locked to one zoom (`maximum-scale` would take pinch-zoom from people who need it); `touch-action: manipulation` only removes the
+ * double-tap zoom on controls. `!important` because the controls size themselves in many places (inputs of the phone field, the code fields, the chat line…)
+ * and this rule must win over every one of them.
+ */
+@media (pointer: coarse) {
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='button'],
+    [type='submit'],
+    [type='reset'],
+    [type='color'],
+    [type='hidden'],
+    [type='image']
+  ),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+  input,
+  select,
+  textarea,
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+}

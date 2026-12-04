@@ -91,3 +91,6 @@ the request builder `create-pix` in `builders.ts`. Public copy at `/docs`. Tests
 ## Tests
 
 Backend and frontend suites for Pix are listed in [ADR-0032](adr/0032-pix-brl.md#consequences) and next to the code (`backend/test/pix*.test.ts`, `features/checkout/pix*.test.tsx`, `features/admin/pix*.test.tsx`).
+
+**Minimum and optional fields (live).** The partner takes charges from R$ 5,00 (`PIX_LIMITS.minAmount`, 500 centavos): a smaller one is refused with `400` ("The minimum Pix payment is R$5.00.") before the partner is called. The payer's phone and
+IPv4 address are optional extras: when the partner refuses either of them, the charge is sent once more without them. The partner's field names (never its words) are written to the log as `pix:http_422:<fields>`.

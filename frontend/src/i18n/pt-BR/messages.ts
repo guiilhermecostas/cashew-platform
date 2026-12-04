@@ -258,6 +258,22 @@ const catalogue: Catalogue = {
   'This Idempotency-Key was already used with a different request.': 'Este Idempotency-Key já foi usado em uma requisição diferente.',
   'This invitation link is not valid': 'Este link de convite não é válido',
   'This invitation link is not valid or has expired.': 'Este link de convite não é válido ou expirou.',
+  'The file could not be downloaded.': 'Não foi possível baixar o arquivo.',
+  'The file is larger than {limitMb} MB.': 'O arquivo é maior que {limitMb} MB.',
+  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures and text files can.':
+    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens e arquivos de texto podem.',
+  'This file is a program or a script and cannot be shared.': 'Este arquivo é um programa ou um script e não pode ser compartilhado.',
+  'The content of this file is not what its name says.': 'O conteúdo deste arquivo não é o que o nome diz.',
+  'This file does not exist or the meeting has ended.': 'Este arquivo não existe ou a reunião já terminou.',
+  'Only an administrator can allow others to share files.':
+    'Somente um administrador pode permitir que outras pessoas compartilhem arquivos.',
+  'An administrator can always share files.': 'Um administrador sempre pode compartilhar arquivos.',
+  'This meeting already has the most files it can hold.': 'Esta reunião já tem o máximo de arquivos que pode guardar.',
+  'This meeting has no room left for more files.': 'Esta reunião não tem mais espaço para arquivos.',
+  'You cannot share files in this meeting. An administrator can allow it.':
+    'Você não pode compartilhar arquivos nesta reunião. Um administrador pode permitir.',
+  'You are sharing files too fast. Wait a moment.': 'Você está compartilhando arquivos rápido demais. Aguarde um instante.',
+  'Send the file as multipart/form-data.': 'Envie o arquivo como multipart/form-data.',
   'This reset link is not valid or has expired.': 'Este link de redefinição não é válido ou expirou.',
   'You cannot reset your own sign-in. Ask another administrator, or change your password from your account.':
     'Você não pode redefinir o seu próprio acesso. Peça a outro administrador ou troque a senha na sua conta.',
@@ -642,5 +658,8 @@ const catalogue: Catalogue = {
   'This meeting has the most invitations it can have.': 'Esta reunião já tem o máximo de convites possível.',
   'Only an administrator can do this.': 'Só um administrador pode fazer isto.',
   'Write a message': 'Escreva uma mensagem',
+  'The minimum Pix payment is R$5.00.': 'O pagamento mínimo por Pix é R$ 5,00.',
+  'The minimum Pix payment is R$5.00': 'O pagamento mínimo por Pix é R$ 5,00',
+  'Write why the face verification is not needed': 'Escreva por que a verificação facial não é necessária',
 };
 export default catalogue;

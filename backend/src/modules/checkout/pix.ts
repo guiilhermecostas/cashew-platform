@@ -101,6 +101,8 @@ export async function startPix(
   if (row.currency !== 'BRL')
     throw new AppError('pix_currency_must_be_brl', 'Pix is only available in BRL.', 400, { currency: 'Pix is only available in BRL' });
   if (await isAccountBlocked(ctx.db, row.account_id)) throw Errors.notFound('Payment not found.'); // withdrawn like a card link (ADR-0016)
+  if (row.mode === 'live' && Number(row.amount) < PIX_LIMITS.minAmount)
+    throw Errors.validation('The minimum Pix payment is R$5.00.', { amount: 'The minimum Pix payment is R$5.00' }); // the partner would refuse it
   if (row.px_status === 'pending') throw new AppError('conflict', 'A Pix code is already waiting to be paid on this link.', 409);
   if (!canStartPix(row)) throw new AppError('conflict', 'This payment link can no longer be paid with Pix.', 409);
   const email = customer.email ?? row.customer_email;

@@ -40,6 +40,7 @@ import { accountRoutes } from './modules/account/routes.js';
 import { kycRoutes } from './modules/kyc/routes.js';
 import { faceRoutes } from './modules/face-verification/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
+import { MeetFiles } from './modules/meet/files.js';
 import { MeetHub } from './modules/meet/hub.js';
 import { meetGuestRoutes } from './modules/meet/routes.js';
 import { StaffSessionService } from './modules/admin/session.js';
@@ -150,6 +151,12 @@ export async function buildApp(env: Env, opts: BuildOptions = {}): Promise<Fasti
   // The open meetings of the staff console (ADR-0038). In memory by design; every stream is ended first when the server stops, or closing would wait for them.
   const meet = new MeetHub();
   app.decorate('meet', meet);
+  // The files shared in a meeting's chat (ADR-0043): encrypted on the disk, deleted with the meeting, and the directory emptied when the server starts (production:
+  // one instance owns it; in development and tests several apps may share the folder, so none of them empties it).
+  const meetFiles = new MeetFiles(env.UPLOAD_DIR);
+  app.decorate('meetFiles', meetFiles);
+  meet.onRoomGone = (room) => void meetFiles.removeRoom(room);
+  if (env.isProd) app.addHook('onReady', async () => meetFiles.purgeAll());
   app.addHook('preClose', async () => meet.closeAll());
   app.decorateRequest('auth', null);
   app.decorateRequest('staff', null);

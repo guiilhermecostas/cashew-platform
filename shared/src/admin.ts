@@ -429,6 +429,19 @@ export const AdminVerificationDetailSchema = AdminVerificationItemSchema.extend(
 });
 export type AdminVerificationDetailDto = z.infer<typeof AdminVerificationDetailSchema>;
 
+/**
+ * `POST /verifications/:id/approve`. An empty body approves as before (a Brazilian application needs its face recording). `withoutFace: true` approves WITHOUT
+ * the recording and needs the staff member's reason: it is an internal note kept in the audit log, never shown to the merchant.
+ */
+export const AdminApproveSchema = z
+  .object({
+    withoutFace: z.literal(true).optional(),
+    reason: z.string().trim().min(3, 'Write why the face verification is not needed').max(300).optional(),
+  })
+  .strict()
+  .refine((v) => !v.withoutFace || !!v.reason, { message: 'Write why the face verification is not needed', path: ['reason'] });
+export type AdminApproveRequest = z.infer<typeof AdminApproveSchema>;
+
 /** The reason is shown to the merchant: no internal notes. */
 export const AdminRejectSchema = z.object({ reason: z.string().trim().min(1, 'Give the merchant a reason').max(300) }).strict();
 export type AdminRejectRequest = z.infer<typeof AdminRejectSchema>;

@@ -88,7 +88,7 @@ describe('inviting', () => {
     expect(inv.status, JSON.stringify(inv.body)).toBe(200);
     expect(inv.body).toEqual({ all: false, invited: 1, emailed: 1 });
     const joined = await joinAs(GUEST, g.c, code);
-    expect(joined.self).toEqual({ kind: 'guest', moderator: false });
+    expect(joined.self).toEqual({ kind: 'guest', moderator: false, canUpload: false });
     expect(joined.host).toBe(false);
     expect(joined.peers.map((p) => [p.kind, p.moderator])).toEqual([['staff', true]]);
   });

@@ -23,6 +23,9 @@ export function PeoplePanel({ snap, meeting, name }: { snap: MeetingSnapshot; me
   const lock = async (target: 'all' | string, cap: MeetCap, locked: boolean) => {
     setError(await meeting.lock(target, [cap], locked));
   };
+  const allowFiles = async (target: string, allowed: boolean) => {
+    setError(await meeting.allowFiles(target, allowed));
+  };
   return (
     <section className="meet-panel" aria-label={t('People')}>
       {moderator && (
@@ -62,7 +65,7 @@ export function PeoplePanel({ snap, meeting, name }: { snap: MeetingSnapshot; me
         {snap.participants.map((p) => (
           <li key={p.peerId}>
             <Who name={p.name} kind={p.kind} moderator={p.moderator} state={p} />
-            {moderator && !p.moderator && <PersonLocks p={p} lock={lock} />}
+            {moderator && !p.moderator && <PersonLocks p={p} lock={lock} allowFiles={allowFiles} />}
           </li>
         ))}
       </ul>
@@ -80,7 +83,18 @@ function Who({ name, kind, moderator, state }: { name: string; kind: 'staff' | '
   );
 }
 
-function PersonLocks({ p, lock }: { p: Participant; lock: (target: string, cap: MeetCap, locked: boolean) => Promise<void> }) {
+function PersonLocks({
+  p,
+  lock,
+  allowFiles,
+}: {
+  p: Participant;
+  lock: (target: string, cap: MeetCap, locked: boolean) => Promise<void>;
+  allowFiles: (target: string, allowed: boolean) => Promise<void>;
+}) {
+  const filesLabel = p.canUpload
+    ? t('Stop {name} from sharing files', { name: p.name })
+    : t('Allow {name} to share files', { name: p.name });
   return (
     <div className="meet-lock-row meet-lock-row--person" role="group" aria-label={t('Locks for {name}', { name: p.name })}>
       {MEET_CAPS.map((cap) => {
@@ -100,6 +114,16 @@ function PersonLocks({ p, lock }: { p: Participant; lock: (target: string, cap: 
           </button>
         );
       })}
+      <button
+        type="button"
+        className="meet-lock-btn meet-lock-btn--icon"
+        aria-pressed={p.canUpload}
+        aria-label={filesLabel}
+        title={filesLabel}
+        onClick={() => void allowFiles(p.peerId, !p.canUpload)}
+      >
+        <MeetIcon name="paperclip" size={15} />
+      </button>
     </div>
   );
 }

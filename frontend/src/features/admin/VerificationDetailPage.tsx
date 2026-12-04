@@ -20,7 +20,7 @@ import { formatDate, formatDateTime, humanize } from '../../lib/format';
 import { countryName } from '../../lib/countries';
 import { msg, rich, t } from '../../i18n';
 import { sharedText, sideLabel } from '../onboarding/sharedTexts';
-import { ADMIN_KEY, approveVerification, documentUrl, rejectVerification, useVerification } from './api';
+import { ADMIN_KEY, approveVerification, approveVerificationWithoutFace, documentUrl, rejectVerification, useVerification } from './api';
 import { FaceVerificationCard } from './FaceVerificationCard';
 import { KeyValues, KycBadge, PayoutBadge, StaffActionDialog } from './components';
 import { DOCUMENT_LABEL, MASKED_FIELDS, fieldLabel, formatBytes } from './labels';
@@ -80,7 +80,7 @@ export function VerificationDetailPage() {
   const { can } = useStaff();
   const qc = useQueryClient();
   const q = useVerification(accountId);
-  const [dialog, setDialog] = useState<'approve' | 'reject' | null>(null);
+  const [dialog, setDialog] = useState<'approve' | 'approve-no-face' | 'reject' | null>(null);
   const mayDecide = can('kyc:review');
 
   if (q.isPending) return <PageSpinner label={t('Loading the application…')} />;
@@ -142,6 +142,7 @@ export function VerificationDetailPage() {
                 <Button variant="danger" onClick={() => setDialog('reject')}>
                   {t('Reject')}
                 </Button>
+                {faceMissing && <Button onClick={() => setDialog('approve-no-face')}>{t('Approve without face verification')}</Button>}
                 <Button
                   variant="primary"
                   disabled={faceMissing}
@@ -333,6 +334,27 @@ export function VerificationDetailPage() {
         successTitle={t('Verification approved')}
         run={async () => {
           await approveVerification(v.accountId);
+          await done();
+        }}
+      />
+      <StaffActionDialog
+        open={dialog === 'approve-no-face'}
+        onClose={() => setDialog(null)}
+        title={t('Approve without the face verification?')}
+        description={t(
+          '{name} will be able to accept live payments without the face recording, and the payout wallets added during verification are approved with it. Your reason is kept in the audit log.',
+          { name: v.owner.name },
+        )}
+        confirmLabel={t('Approve without face verification')}
+        reason={{
+          label: t('Reason'),
+          hint: t(
+            'Why the face verification is not needed. It stays in the audit log and is never shown to the merchant (300 characters at most).',
+          ),
+        }}
+        successTitle={t('Verification approved')}
+        run={async (reason) => {
+          await approveVerificationWithoutFace(v.accountId, reason);
           await done();
         }}
       />

@@ -89,6 +89,22 @@ const count = async (sql: string, ...p: (string | number)[]) => Number((await t.
 const ledger = (id: string, type: string) => count('SELECT COUNT(*) AS n FROM ledger_entries WHERE ref_id = ? AND type = ?', id, type);
 
 describe('the postback address and the request to the partner', () => {
+  it('a live charge below the partner’s minimum (R$5,00) is refused with a clear message BEFORE the partner is called; the minimum itself goes through', async () => {
+    const m = await liveMerchant();
+    const low = await m.api.post('/v1/payment-sessions', {
+      amount: 499,
+      currency: 'brl',
+      paymentMethod: 'pix',
+      customerEmail: 'rita@example.com.br',
+      customer: { name: 'Rita Almeida', taxId: nextCpf() },
+    });
+    expect(low.status).toBe(400);
+    expect(low.body.error.message).toContain('minimum');
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+    const { session } = await start(m, { amount: 500 });
+    expect(session.amount).toBe(500);
+  });
+
   it('sends the amount in centavos, our session id as the reference, no payer data we do not have, and an address with a token only we can make', async () => {
     const m = await liveMerchant();
     const { session, postback, call } = await start(m, {

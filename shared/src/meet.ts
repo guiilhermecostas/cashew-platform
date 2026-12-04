@@ -45,7 +45,47 @@ export const MEET_LIMITS = {
   chatBurstSeconds: 8,
   /** People named in one invitation. */
   maxInvitesPerRequest: 50,
+  /**
+   * Files shared in the chat (ADR-0043): the biggest one, how many and how many bytes one meeting may hold (they are deleted when the meeting ends), and the
+   * burst one person may send. The name is shortened to `fileNameMax` characters.
+   */
+  fileMaxBytes: 25 * 1024 * 1024,
+  filesPerRoom: 30,
+  fileBytesPerRoom: 200 * 1024 * 1024,
+  fileBurst: 3,
+  fileBurstSeconds: 60,
+  fileNameMax: 100,
 } as const;
+
+/**
+ * What may be shared in a meeting: documents, spreadsheets, presentations, pictures and plain text, by the extension of the name. The server also checks that
+ * the content IS that kind of file (the first bytes), whatever the browser says it is. Nothing that runs (programs, scripts, pages) and no archive (a zip
+ * cannot be looked into): a person who needs to send one asks an administrator to send it by other means.
+ */
+export const MEET_FILE_TYPES = [
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'txt',
+  'csv',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+] as const;
+export type MeetFileType = (typeof MEET_FILE_TYPES)[number];
+export const meetFileType = (name: string): MeetFileType | null => {
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  return name.includes('.') && (MEET_FILE_TYPES as readonly string[]).includes(ext) ? (ext as MeetFileType) : null;
+};
 
 /** What a person can be stopped from doing in a meeting: speaking, showing the camera, sharing the screen, writing in the chat. */
 export const MEET_CAPS = ['audio', 'video', 'screen', 'chat'] as const;
@@ -152,6 +192,8 @@ export const MeetPeerSchema = z.object({
   kind: MeetKindSchema,
   /** Holds full access to the console: may lock others, invite and end the meeting. Never locked itself. */
   moderator: z.boolean(),
+  /** May share files in the chat: an administrator always, anybody else only while an administrator allows it. */
+  canUpload: z.boolean(),
   state: MeetStateSchema,
 });
 export type MeetPeerDto = z.infer<typeof MeetPeerSchema>;
@@ -177,17 +219,33 @@ export const MeetLockSchema = z
   .strict();
 export type MeetLockRequest = z.infer<typeof MeetLockSchema>;
 
+/** An administrator allows (or stops) one person sharing files. Administrators always can. */
+export const MeetUploaderSchema = z.object({ target: MeetPeerId, allowed: z.boolean() }).strict();
+export type MeetUploaderRequest = z.infer<typeof MeetUploaderSchema>;
+
 // A message is one line of plain text: no control characters (a new line included), whatever else a person pastes.
 export const MeetChatSendSchema = z
   .object({ text: z.string().trim().min(1, 'Write a message').max(MEET_LIMITS.chatMax).refine(noControl, 'Invalid characters') })
   .strict();
 export type MeetChatSend = z.infer<typeof MeetChatSendSchema>;
+/** A file shared in the chat: only what is needed to show and fetch it (the content is fetched from `GET …/files/:id`). */
+export const MeetFileId = z.string().regex(/^[a-f0-9]{32}$/);
+export const MeetFileSchema = z.object({
+  id: MeetFileId,
+  /** The name as it is offered for saving: no path, no control characters, at most `fileNameMax` characters. */
+  name: z.string().min(1).max(MEET_LIMITS.fileNameMax),
+  size: z.number().int().min(1).max(MEET_LIMITS.fileMaxBytes),
+});
+export type MeetFileDto = z.infer<typeof MeetFileSchema>;
 export const MeetChatMessageSchema = z.object({
   id: z.number().int().min(1),
   from: MeetPeerId,
   name: z.string(),
+  /** Empty for a message that only carries a file. */
   text: z.string().max(MEET_LIMITS.chatMax),
   at: IsoDate,
+  /** Set when the message is a shared file. */
+  file: MeetFileSchema.nullable(),
 });
 export type MeetChatMessage = z.infer<typeof MeetChatMessageSchema>;
 
@@ -227,7 +285,7 @@ export const MeetJoinedSchema = z.object({
   /** `true` for whoever started the meeting (and may end it for everybody). */
   host: z.boolean(),
   /** Who you are in the call. */
-  self: z.object({ kind: MeetKindSchema, moderator: z.boolean() }),
+  self: z.object({ kind: MeetKindSchema, moderator: z.boolean(), canUpload: z.boolean() }),
   locks: MeetLocksSchema,
   /** The latest chat messages, oldest first. */
   chat: z.array(MeetChatMessageSchema).max(MEET_LIMITS.chatHistory),
@@ -238,7 +296,7 @@ export type MeetJoinedDto = z.infer<typeof MeetJoinedSchema>;
 export const MeetOkSchema = z.object({ ok: z.literal(true) });
 
 // ── what the event stream carries (the `event:` name and the JSON of `data:`) ─
-export const MEET_EVENTS = ['peer_joined', 'peer_left', 'peer_state', 'signal', 'locks', 'chat', 'closed'] as const;
+export const MEET_EVENTS = ['peer_joined', 'peer_left', 'peer_state', 'peer_files', 'signal', 'locks', 'chat', 'closed'] as const;
 export type MeetEventName = (typeof MEET_EVENTS)[number];
 
 /** Why the stream was closed by the server. */
@@ -249,6 +307,7 @@ export type MeetEvent =
   | { event: 'peer_joined'; data: { peer: MeetPeerDto } }
   | { event: 'peer_left'; data: { peerId: string } }
   | { event: 'peer_state'; data: { peerId: string; state: MeetState } }
+  | { event: 'peer_files'; data: { peerId: string; canUpload: boolean } }
   | { event: 'signal'; data: { from: string; signal: MeetSignal } }
   | { event: 'locks'; data: { locks: MeetLocks } }
   | { event: 'chat'; data: { message: MeetChatMessage } }
@@ -259,6 +318,7 @@ export const MeetEventSchemas = {
   peer_joined: z.object({ peer: MeetPeerSchema }),
   peer_left: z.object({ peerId: MeetPeerId }),
   peer_state: z.object({ peerId: MeetPeerId, state: MeetStateSchema }),
+  peer_files: z.object({ peerId: MeetPeerId, canUpload: z.boolean() }),
   signal: z.object({ from: MeetPeerId, signal: MeetSignalSchema }),
   locks: z.object({ locks: MeetLocksSchema }),
   chat: z.object({ message: MeetChatMessageSchema }),
