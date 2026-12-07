@@ -137,7 +137,7 @@ describe('the payment partner client: creating a charge', () => {
     expect(e.detail).toBe('pix:http_422:payment_amount');
   });
 
-  it('a partner that insists on a phone the payer never gave gets the store’s number, only then, and never the payer’s address', async () => {
+  it('a partner that insists on a phone the payer never gave gets the store’s number, only then, and keeps the address it was given', async () => {
     fake.mode.create = '422-needs-phone';
     const created = await client().createCharge({ ...CHARGE, ip: '203.0.113.7', fallbackPhone: '5511987654321' });
     expect(created.providerRef).toBeTruthy();
@@ -146,7 +146,25 @@ describe('the payment partner client: creating a charge', () => {
     expect(JSON.stringify(posts[0]!.body)).not.toContain('phone');
     const second = (posts[1]!.body as { customer: Record<string, unknown> }).customer;
     expect(second.phone).toBe('5511987654321');
-    expect('ip' in second).toBe(false);
+    expect(second.ip).toBe('203.0.113.7');
+  });
+
+  it('a partner that insists on a phone AND an address, with neither known, gets the store’s number and the address the request came from', async () => {
+    fake.mode.create = '422-needs-both';
+    const created = await client().createCharge({ ...CHARGE, ip: null, fallbackPhone: '5511987654321', fallbackIp: '198.51.100.9' });
+    expect(created.providerRef).toBeTruthy();
+    const posts = fake.calls.filter((c) => c.method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect((posts[1]!.body as { customer: Record<string, unknown> }).customer).toMatchObject({
+      phone: '5511987654321',
+      ip: '198.51.100.9',
+    });
+    // a payer on IPv6 (not read as an extra): the address is still tried as given when the partner insists on one
+    fake.calls.length = 0;
+    await client().createCharge({ ...CHARGE, ip: '2804:14d::1', fallbackPhone: '5511987654321' });
+    expect((fake.calls.filter((c) => c.method === 'POST').at(-1)!.body as { customer: Record<string, unknown> }).customer.ip).toBe(
+      '2804:14d::1',
+    );
   });
 
   it('without a store number to stand in, a phone the partner insists on is still a refusal naming the phone', async () => {
@@ -165,7 +183,7 @@ describe('the payment partner client: creating a charge', () => {
       fallbackPhone: '5511987654321',
     });
     expect(created.providerRef).toBeTruthy();
-    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(2); // the refused one, then one without the extras that it accepts
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(3); // the payer's, the store's, then neither (a partner that reads neither)
   });
 
   it('only a plain IPv4 address goes to the partner (the ::ffff: form is unwrapped; IPv6 and nonsense are left out)', () => {

@@ -30,6 +30,7 @@ export interface FakePixPartner {
       | '422-optional'
       | '422-mixed'
       | '422-needs-phone'
+      | '422-needs-both'
       | '429'
       | '500'
       | 'timeout'
@@ -111,6 +112,13 @@ export async function startFakePixPartner(
         // a phone is required: without one it refuses (and names it), with any it accepts the charge
         const customer = (body as { customer?: Record<string, unknown> } | null)?.customer ?? {};
         if (!('phone' in customer)) return json(422, { message: 'invalid LEAK', errors: { 'customer.phone': ['LEAK'] } });
+      }
+      if (m === '422-needs-both') {
+        // a phone AND an address are required: it names whichever is missing
+        const customer = (body as { customer?: Record<string, unknown> } | null)?.customer ?? {};
+        const missing = ['phone', 'ip'].filter((k) => !(k in customer)).map((k) => `customer.${k}`);
+        if (missing.length > 0)
+          return json(422, { message: 'invalid LEAK', errors: Object.fromEntries(missing.map((k) => [k, ['LEAK']])) });
       }
       if (m === '422-mixed') {
         // refuses the amount AND the optional extras; without the extras it still refuses the amount

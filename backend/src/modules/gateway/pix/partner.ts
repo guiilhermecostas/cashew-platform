@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import type { PixFailureCode } from '@cashew/shared';
 import { GatewayError } from '../types.js';
@@ -273,20 +274,29 @@ export class PixPartnerClient {
         },
         pix: { expires_in_days: input.expiresInDays },
       });
-    let sent = { phone: input.customer.phone, ip };
-    let { status, text } = await attempt(sent);
-    // The phone and the address are extras: a charge needs neither. When the partner refuses either of them (a format it does not like, or a phone it wants
-    // and the payer never gave), the charge goes again instead of failing a payment whose CPF, name and e-mail are right. A refusal is never a charge, so asking
-    // again cannot double it. Order: without the extras; and, if a phone is still asked for, with the store's own number (at most three requests).
     const refusedExtras = () =>
       status !== 200 && status !== 202 && byStatus(status).kind === 'rejected' && refusedFields(text).some(isOptionalCustomerField);
-    if (refusedExtras() && (sent.phone || sent.ip)) {
-      sent = { phone: sent.phone ? null : (input.fallbackPhone ?? null), ip: null };
-      ({ status, text } = await attempt(sent));
-    }
-    if (refusedExtras() && !sent.phone && input.fallbackPhone) {
-      sent = { phone: input.fallbackPhone, ip: null };
-      ({ status, text } = await attempt(sent));
+    // The phone and the address are extras for us, but the partner may insist on them (a store that integrated without them must not start failing). When it
+    // refuses either, the charge goes again, each time with a different set (a refusal is never a charge, so asking again cannot double it, at most four requests):
+    // 2. the gaps filled with the store's own number and the request's own address, 3. those two instead of what the payer gave (a format it did not read),
+    // 4. neither (a partner that does not read them at all).
+    const payerPhone = input.customer.phone;
+    const phoneFallback = input.fallbackPhone ?? null;
+    const ipFallback = ipForPartner(input.fallbackIp) ?? (input.ip && isIP(input.ip) === 6 ? input.ip : null);
+    const plan = [
+      { phone: payerPhone, ip },
+      { phone: payerPhone ?? phoneFallback, ip: ip ?? ipFallback },
+      { phone: phoneFallback, ip: ipFallback },
+      { phone: null, ip: null },
+    ];
+    const tried: typeof plan = [];
+    let status = 0;
+    let text = '';
+    for (const next of plan) {
+      if (tried.length > 0 && !refusedExtras()) break;
+      if (tried.some((t) => t.phone === next.phone && t.ip === next.ip)) continue;
+      tried.push(next);
+      ({ status, text } = await attempt(next));
     }
     if (status !== 200 && status !== 202) {
       const failure = byStatus(status);

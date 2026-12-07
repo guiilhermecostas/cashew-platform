@@ -108,10 +108,12 @@ describe('the postback address and the request to the partner', () => {
   it('a partner that insists on a phone: an API call without one still works, with the store owner’s mobile number and nothing of the payer’s', async () => {
     const m = await liveMerchant();
     await ctx().db.run(`UPDATE users SET phone = ? WHERE account_id = ? AND team_role = 'owner'`, '+55 (11) 98765-4321', m.accountId);
-    fake.mode.create = '422-needs-phone';
+    fake.mode.create = '422-needs-both';
     const { session, call } = await start(m);
     expect(session.amount).toBe(10_000);
-    expect((call.body as { customer: Record<string, unknown> }).customer.phone).toBe('5511987654321');
+    const sent = (call.body as { customer: Record<string, unknown> }).customer;
+    expect(sent.phone).toBe('5511987654321');
+    expect(typeof sent.ip).toBe('string'); // the address the API call came from stands in
     expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
     // and a store whose number is not a Brazilian mobile is refused with the field named, as before
     await ctx().db.run(`UPDATE users SET phone = ? WHERE account_id = ? AND team_role = 'owner'`, '+351 912 345 678', m.accountId);

@@ -23,6 +23,8 @@ export interface PixChargeInput {
    * so a store that integrated without it must not start failing.
    */
   fallbackPhone?: string | null;
+  /** Likewise for the address: the address the request itself came from (an API call: the store's server), used ONLY when the partner insists on one. */
+  fallbackIp?: string | null;
   /** Where the partner reports changes of this charge (our webhook, with a token only we can make). */
   postbackUrl: string;
   /** How many days the code can be paid. */

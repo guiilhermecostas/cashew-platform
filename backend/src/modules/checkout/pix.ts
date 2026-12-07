@@ -145,6 +145,7 @@ export async function startPix(
         description: row.description,
         customer: { name: customer.name, email, taxId: customer.taxId, phone: customer.phone ?? null },
         fallbackPhone,
+        fallbackIp: meta.actor.ip ?? null,
         ip: meta.via === 'checkout' ? (meta.actor.ip ?? null) : null, // only the payer's own address is worth sending (an API call comes from the merchant's server)
         postbackUrl: `${ctx.env.origins[0]}/webhooks/pix/${pixWebhookToken(ctx, id)}`,
         expiresInDays: PIX_LIMITS.expiresInDays,
