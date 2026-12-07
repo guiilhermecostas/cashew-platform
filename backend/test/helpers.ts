@@ -450,11 +450,25 @@ export async function payoutCode(t: TestCtx, to: string): Promise<string> {
   if (!code) throw new Error('no payout account code mail found');
   return code;
 }
-export const mailsTo = (t: TestCtx, to: string) =>
-  t.db.all<{ subject: string; body: string; html: string | null }>(
-    'SELECT subject, body, html FROM dev_outbox WHERE to_addr = ? ORDER BY seq',
-    to,
-  );
+/**
+ * What was e-mailed to an address. Notices are sent in the background after the response has gone (the request does not wait for them), so reading the
+ * mailbox right away can beat the last one: the helper reads again until the count has not moved for a moment (at least ~120 ms, at most ~2.4 s).
+ */
+export async function mailsTo(t: TestCtx, to: string) {
+  const read = () =>
+    t.db.all<{ subject: string; body: string; html: string | null }>(
+      'SELECT subject, body, html FROM dev_outbox WHERE to_addr = ? ORDER BY seq',
+      to,
+    );
+  let rows = await read();
+  for (let stable = 0, i = 0; stable < 3 && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 40));
+    const next = await read();
+    stable = next.length === rows.length ? stable + 1 : 0;
+    rows = next;
+  }
+  return rows;
+}
 export const requestRowFor = (t: TestCtx, requestId: string) =>
   t.db.one<{ id: string; details_enc: string; code_hash: string; attempts: number; sends: number }>(
     'SELECT * FROM payout_account_requests WHERE id = ?',
