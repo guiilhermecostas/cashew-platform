@@ -7,6 +7,7 @@ import {
   AdminListMerchantsQuerySchema,
   AdminListPayoutAccountsQuerySchema,
   AdminListPaymentsQuerySchema,
+  AdminListPixChargesQuerySchema,
   AdminListVerificationsQuerySchema,
   AdminApproveSchema,
   AdminRejectSchema,
@@ -22,6 +23,7 @@ import { guard, registerStaffRealm, staffActor, staffId } from './guards.js';
 import { listMerchants, merchantDetail } from './merchants.js';
 import { overview } from './overview.js';
 import { listAdminPayments } from './payments.js';
+import { listAdminPixCharges } from './pix-charges.js';
 import { approveAccount, listPayoutAccounts, rejectAccount, revealPayoutAccountAddress } from './payout-accounts.js';
 import { ACCOUNT_ID, BANK_ID, DOC_ID, FEE_ID, idParam, STAFF_ID, USER_ID } from './query.js';
 import { type StaffSessionService } from './session.js';
@@ -128,6 +130,10 @@ export async function adminRoutes(app: FastifyInstance, opts: { sessions: StaffS
   // ── payments (sales) ────────────────────────────────────────────────────
   app.get('/payments', { preHandler: guard('payments:read') }, async (req) =>
     listAdminPayments(ctx, parse(AdminListPaymentsQuerySchema, req.query)),
+  );
+  // Pix codes that are not payments (yet): waiting for the payer, or expired. Same permission as the payments themselves.
+  app.get('/pix-charges', { preHandler: guard('payments:read') }, async (req) =>
+    listAdminPixCharges(ctx, parse(AdminListPixChargesQuerySchema, req.query)),
   );
 
   // ── identity verifications ──────────────────────────────────────────────

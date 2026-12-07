@@ -65,6 +65,10 @@ const catalogue: Catalogue = {
   'Every payment on the platform. Search by payment id, processor reference, customer e-mail, merchant e-mail or account id.':
     'Todos os pagamentos da plataforma. Busque por ID do pagamento, referência do processador, e-mail do cliente, e-mail do lojista ou ID da conta.',
   'Processor ref: {ref}': 'Ref. do processador: {ref}',
+  'Pix codes not paid yet': 'Códigos Pix ainda não pagos',
+  'Pix codes': 'códigos Pix',
+  'Generated, but no money received: they are not payments and are counted nowhere.':
+    'Gerados, mas sem dinheiro recebido: não são pagamentos e não entram em nenhuma conta.',
   'Everyone who can sign in to this account': 'Todas as pessoas que podem entrar nesta conta',
   'Everyone who has an account. Search by name, e-mail address or account id.':
     'Todos os que têm uma conta. Busque por nome, e-mail ou ID da conta.',

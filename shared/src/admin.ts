@@ -383,6 +383,51 @@ export const AdminPaymentSchema = PaymentSchema.extend({
 export type AdminPaymentDto = z.infer<typeof AdminPaymentSchema>;
 export const AdminPaymentPageSchema = paginated(AdminPaymentSchema);
 
+/**
+ * Pix codes that were generated and have NOT become a payment (waiting for the payer, or expired): a charge is not a payment until the money is received
+ * (ADR-0010), so these are not in the list above and are counted nowhere. Staff see them to reconcile what the partner reports with what we hold.
+ */
+export const AdminListPixChargesQuerySchema = z
+  .object({
+    mode: ModeSchema.default('live'),
+    q: searchText.optional(),
+    accountId: z.string().min(1).max(60).optional(),
+    createdFrom: z
+      .string()
+      .datetime({ offset: true })
+      .transform((s) => new Date(s).toISOString())
+      .optional(),
+    createdTo: z
+      .string()
+      .datetime({ offset: true })
+      .transform((s) => new Date(s).toISOString())
+      .optional(),
+    limit: limit(),
+    cursor,
+  })
+  .strict();
+export type AdminListPixChargesQuery = z.infer<typeof AdminListPixChargesQuerySchema>;
+export const AdminPixChargeSchema = z.object({
+  /** The id of the sale (the checkout session the code belongs to). */
+  id: z.string(),
+  mode: ModeSchema,
+  accountId: z.string(),
+  merchantEmail: z.string().nullable(),
+  amount: z.number().int(),
+  currency: z.literal('BRL'),
+  pixStatus: z.enum(['pending', 'expired']),
+  failureCode: z.string().nullable(),
+  description: z.string().nullable(),
+  customerEmail: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  /** The partner's own code of the charge (staff only, ADR-0046). */
+  provider: z.string(),
+  providerRef: z.string().nullable(),
+});
+export type AdminPixChargeDto = z.infer<typeof AdminPixChargeSchema>;
+export const AdminPixChargePageSchema = paginated(AdminPixChargeSchema);
+
 // ── verifications (identity review) ─────────────────────────────────────────
 /** Default `pending_review`: the queue, oldest first. Other statuses are the history, newest first. */
 export const AdminListVerificationsQuerySchema = z

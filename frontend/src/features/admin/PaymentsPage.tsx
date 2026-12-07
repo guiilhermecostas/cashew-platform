@@ -1,12 +1,21 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CURRENCIES, PAYMENT_STATUSES, type AdminPaymentDto, type Currency, type Mode, type PaymentStatus } from '@cashew/shared';
+import {
+  CURRENCIES,
+  PAYMENT_STATUSES,
+  type AdminPaymentDto,
+  type AdminPixChargeDto,
+  type Currency,
+  type Mode,
+  type PaymentStatus,
+} from '@cashew/shared';
 import { Badge, Input, PageHeader, Segmented, Select, type Column } from '../../components/ui';
 import { formatDateTime, money } from '../../lib/format';
 import { t } from '../../i18n';
 import { MethodCell } from '../payments/MethodLogo';
 import { STATUS_LABEL, StatusBadge } from '../payments/meta';
-import { usePayments } from './api';
+import { PixStatusBadge } from '../payments/pixMeta';
+import { usePayments, usePixCharges } from './api';
 import { NothingFound, PagedTable, SearchField } from './components';
 import { localDayToIso, useAdminTitle } from './hooks';
 import { useStaff } from './session';
@@ -36,6 +45,20 @@ export function PaymentsPage() {
     ...(createdTo && !rangeError ? { createdTo } : {}),
   });
   const filtered = !!(status || currency || q || from || to);
+  // Pix codes that never became a payment (waiting, or expired): shown above, because what the partner reports as approved may sit here when we have not
+  // heard of the payment. A filter that cannot match them (a payment status, another currency) leaves them out.
+  const showPix = !status && (!currency || currency === 'BRL');
+  const pixQuery = usePixCharges(
+    {
+      mode,
+      limit: 25,
+      ...(q ? { q } : {}),
+      ...(createdFrom && !rangeError ? { createdFrom } : {}),
+      ...(createdTo && !rangeError ? { createdTo } : {}),
+    },
+    showPix,
+  );
+  const pixRows = pixQuery.data?.pages.flatMap((p) => p.data) ?? [];
 
   const columns: Array<Column<AdminPaymentDto>> = [
     {
@@ -86,6 +109,60 @@ export function PaymentsPage() {
     { key: 'date', header: t('Date'), cell: (p) => <span className="nowrap">{formatDateTime(p.createdAt)}</span> },
   ];
 
+  const pixColumns: Array<Column<AdminPixChargeDto>> = [
+    {
+      key: 'amount',
+      header: t('Amount'),
+      align: 'right',
+      className: 'num',
+      cell: (c) => (
+        <>
+          {money(c.amount, c.currency)} <span className="muted">{c.currency}</span>
+        </>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('Status'),
+      cell: (c) => (
+        <div className="adm-cell">
+          <PixStatusBadge status={c.pixStatus} />
+          <span className="muted small nowrap">
+            {c.pixStatus === 'pending' ? t('Expires {date}', { date: formatDateTime(c.expiresAt) }) : formatDateTime(c.expiresAt)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'merchant',
+      header: t('Merchant'),
+      cell: (c) => (
+        <div className="adm-cell">
+          {can('merchants:read') ? (
+            <Link to={`/admin/merchants/${encodeURIComponent(c.accountId)}`} className="adm-link trunc">
+              {c.merchantEmail ?? c.accountId}
+            </Link>
+          ) : (
+            <span className="trunc">{c.merchantEmail ?? c.accountId}</span>
+          )}
+          <span className="muted small mono trunc">{c.accountId}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'customer',
+      header: t('Customer'),
+      cell: (c) => (
+        <div className="adm-cell">
+          <span className="trunc">{c.customerEmail ?? '—'}</span>
+          <span className="muted small mono trunc">{c.id}</span>
+          {c.providerRef && <span className="muted small mono trunc">{t('Processor ref: {ref}', { ref: c.providerRef })}</span>}
+        </div>
+      ),
+    },
+    { key: 'date', header: t('Date'), cell: (c) => <span className="nowrap">{formatDateTime(c.createdAt)}</span> },
+  ];
+
   return (
     <>
       <PageHeader
@@ -130,6 +207,20 @@ export function PaymentsPage() {
             error={rangeError}
           />
         </div>
+        {showPix && (pixRows.length > 0 || pixQuery.isError) && (
+          <section className="stack">
+            <h2 className="adm-h2">{t('Pix codes not paid yet')}</h2>
+            <p className="muted small">{t('Generated, but no money received: they are not payments and are counted nowhere.')}</p>
+            <PagedTable
+              query={pixQuery}
+              caption={t('Pix codes not paid yet')}
+              noun={t('Pix codes')}
+              columns={pixColumns}
+              rowKey={(c) => `${c.mode}:${c.id}`}
+              empty={null}
+            />
+          </section>
+        )}
         <PagedTable
           query={query}
           caption={mode === 'live' ? t('Live payments') : t('Test payments')}

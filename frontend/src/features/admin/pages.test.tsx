@@ -84,9 +84,54 @@ describe('lists', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('payments: Pix codes that are not payments (waiting, expired) are listed above with the partner reference; a payment status filter leaves them out', async () => {
+    const charge = (over: Record<string, unknown> = {}) => ({
+      id: 'cashew_id_AAAAAAAAAAAAAAA',
+      mode: 'live',
+      accountId: 'acct_merchant_0000001',
+      merchantEmail: 'grace@acme.test',
+      amount: 15_000,
+      currency: 'BRL',
+      pixStatus: 'pending',
+      failureCode: null,
+      description: null,
+      customerEmail: 'maria@example.com',
+      createdAt: '2026-12-07T03:21:32.000Z',
+      expiresAt: '2026-12-08T03:21:44.000Z',
+      provider: 'pix',
+      providerRef: 'vpa501vo24',
+      ...over,
+    });
+    const m = mockStaffApi({
+      ...as('support'),
+      'GET /api/admin/payments': page([]),
+      'GET /api/admin/pix-charges': page([
+        charge(),
+        charge({
+          id: 'cashew_id_BBBBBBBBBBBBBBB',
+          pixStatus: 'expired',
+          failureCode: 'pix_expired',
+          amount: 1_000,
+          providerRef: 'zzz999zz99',
+        }),
+      ]),
+    });
+    renderApp('/admin/payments');
+    const region = await screen.findByRole('region', { name: 'Pix codes not paid yet' });
+    const rows = within(region).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByText('Pending', { selector: '.badge' })).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Processor ref: vpa501vo24')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Expired', { selector: '.badge' })).toBeInTheDocument();
+    expect(query(m.calls, '/api/admin/pix-charges')).toMatchObject({ mode: 'live', limit: '25' });
+    await userEvent.selectOptions(screen.getByLabelText('Status'), 'failed');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Pix codes not paid yet' })).not.toBeInTheDocument());
+  });
+
   it('payments: defaults to live, sends filters, converts the date range to whole local days', async () => {
     const m = mockStaffApi({
       ...as('support'),
+      'GET /api/admin/pix-charges': page([]),
       'GET /api/admin/payments': page([
         {
           id: 'pay_1',

@@ -31,6 +31,7 @@ import {
   AdminWithdrawalPageSchema,
   AdminWithdrawalSchema,
   AdminPaymentPageSchema,
+  AdminPixChargePageSchema,
   AdminPayoutAccountPageSchema,
   AdminStaffListSchema,
   AdminVerificationDetailSchema,
@@ -52,6 +53,7 @@ import {
   type ReserveTermsUpdate,
   type AdminListMerchantsQuery,
   type AdminListPaymentsQuery,
+  type AdminListPixChargesQuery,
   type AdminListPayoutAccountsQuery,
   type AdminListVerificationsQuery,
   type AdminListWithdrawalsQuery,
@@ -131,6 +133,10 @@ export const useMerchant = (accountId: string) =>
 
 export const usePayments = (q: Omit<AdminListPaymentsQuery, 'cursor'>) =>
   usePagedList(['payments'], '/payments', AdminPaymentPageSchema, { ...q }, { sensitive: true });
+
+/** Pix codes that are not payments (waiting for the payer, or expired): shown next to the payments, counted nowhere. */
+export const usePixCharges = (q: Omit<AdminListPixChargesQuery, 'cursor'>, enabled = true) =>
+  usePagedList(['pix-charges'], '/pix-charges', AdminPixChargePageSchema, { ...q }, { sensitive: true, enabled });
 
 export const useVerifications = (q: Omit<AdminListVerificationsQuery, 'cursor'>) =>
   usePagedList(['verifications'], '/verifications', AdminVerificationPageSchema, { ...q }, { sensitive: true });

@@ -210,3 +210,92 @@ describe('what staff get', () => {
     expect(row).toMatchObject({ id: pay.id, provider: 'pix', providerRef: 'vpa501vo24' });
   });
 });
+
+describe('Pix codes that are not payments, for staff', () => {
+  /** A session with one Pix charge in the given state, the way the checkout leaves them. */
+  async function charge(accountId: string, status: 'pending' | 'expired' | 'paid', ref: string, at: Date, mode: 'live' | 'test' = 'live') {
+    const id = newSaleId();
+    const iso = at.toISOString();
+    await t.db.run(
+      `INSERT INTO checkout_sessions (id, account_id, mode, amount, currency, provider, provider_ref, status, expires_at, created_at, customer_email)
+       VALUES (?, ?, ?, 1000, 'BRL', 'pix', NULL, 'open', ?, ?, 'maria@example.com')`,
+      id,
+      accountId,
+      mode,
+      new Date(at.getTime() + 86_400_000).toISOString(),
+      iso,
+    );
+    await t.db.run(
+      `INSERT INTO pix_charges (id, session_id, account_id, mode, provider, provider_ref, status, amount, document_hash, expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'pix', ?, ?, 1000, 'h', ?, ?, ?)`,
+      `pxc_${id.slice(-15)}AAAAAAA`,
+      id,
+      accountId,
+      mode,
+      ref,
+      status,
+      new Date(at.getTime() + 86_400_000).toISOString(),
+      iso,
+      iso,
+    );
+    return id;
+  }
+
+  it('lists the waiting and expired codes (never a paid one) with the merchant and the partner’s code; finds them by that code', async () => {
+    const m = await merchant();
+    const t0 = Date.now();
+    const waiting = await charge(m.accountId, 'pending', 'wait000001', new Date(t0));
+    const expired = await charge(m.accountId, 'expired', 'VPA501VO24', new Date(t0 - 60_000));
+    const paid = await charge(m.accountId, 'paid', 'paid000001', new Date(t0 - 120_000));
+    const test = await charge(m.accountId, 'pending', 'test000001', new Date(t0), 'test');
+
+    const live = await admin.c.get(`/api/admin/pix-charges?mode=live&accountId=${m.accountId}`);
+    expect(live.status, JSON.stringify(live.body)).toBe(200);
+    expect(live.body.data.map((c: { id: string }) => c.id)).toEqual([waiting, expired]);
+    expect(live.body.data[0]).toMatchObject({
+      pixStatus: 'pending',
+      amount: 1000,
+      currency: 'BRL',
+      provider: 'pix',
+      providerRef: 'wait000001',
+      accountId: m.accountId,
+      customerEmail: 'maria@example.com',
+    });
+    expect(live.body.data[0].merchantEmail).toBe(m.email);
+    expect(live.body.data.map((c: { id: string }) => c.id)).not.toContain(paid);
+    expect(
+      (await admin.c.get(`/api/admin/pix-charges?mode=test&accountId=${m.accountId}`)).body.data.map((c: { id: string }) => c.id),
+    ).toEqual([test]);
+
+    // the partner's own code finds it, in any case; so does the sale id
+    for (const q of ['vpa501vo24', 'VPA501VO24']) {
+      const r = await admin.c.get(`/api/admin/pix-charges?mode=live&q=${q}`);
+      expect(
+        r.body.data.map((c: { id: string }) => c.id),
+        q,
+      ).toEqual([expired]);
+    }
+    expect((await admin.c.get(`/api/admin/pix-charges?mode=live&q=${waiting}`)).body.data.map((c: { id: string }) => c.id)).toEqual([
+      waiting,
+    ]);
+  });
+
+  it('pages in order, refuses a malformed account id and unknown parameters, and needs the payments permission', async () => {
+    const m = await merchant();
+    const t0 = Date.now() + 1_000_000;
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push(await charge(m.accountId, 'pending', `page00000${i}`, new Date(t0 - i * 1000)));
+    const first = await admin.c.get(`/api/admin/pix-charges?accountId=${m.accountId}&limit=2`);
+    expect(first.body.data.map((c: { id: string }) => c.id)).toEqual(ids.slice(0, 2));
+    expect(first.body.nextCursor).toBeTruthy();
+    const second = await admin.c.get(
+      `/api/admin/pix-charges?accountId=${m.accountId}&limit=2&cursor=${encodeURIComponent(first.body.nextCursor)}`,
+    );
+    expect(second.body.data.map((c: { id: string }) => c.id)).toEqual(ids.slice(2));
+    expect(second.body.nextCursor).toBeNull();
+    expect((await admin.c.get('/api/admin/pix-charges?accountId=not-an-account')).status).toBe(400);
+    expect((await admin.c.get('/api/admin/pix-charges?surprise=1')).status).toBe(400);
+    expect((await new ApiClient(t.app, null).get('/api/admin/pix-charges')).status).toBe(401);
+    expect((await m.c.get('/api/admin/pix-charges')).status).toBeGreaterThanOrEqual(401); // a merchant's session is not staff
+  });
+});
