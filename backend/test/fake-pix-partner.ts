@@ -29,6 +29,7 @@ export interface FakePixPartner {
       | '422-fields'
       | '422-optional'
       | '422-mixed'
+      | '422-needs-phone'
       | '429'
       | '500'
       | 'timeout'
@@ -105,6 +106,11 @@ export async function startFakePixPartner(
         const customer = (body as { customer?: Record<string, unknown> } | null)?.customer ?? {};
         if ('phone' in customer || 'ip' in customer)
           return json(422, { message: 'invalid LEAK', errors: { 'customer.phone': ['LEAK'], 'customer.ip': ['LEAK'] } });
+      }
+      if (m === '422-needs-phone') {
+        // a phone is required: without one it refuses (and names it), with any it accepts the charge
+        const customer = (body as { customer?: Record<string, unknown> } | null)?.customer ?? {};
+        if (!('phone' in customer)) return json(422, { message: 'invalid LEAK', errors: { 'customer.phone': ['LEAK'] } });
       }
       if (m === '422-mixed') {
         // refuses the amount AND the optional extras; without the extras it still refuses the amount

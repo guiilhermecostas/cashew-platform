@@ -137,6 +137,37 @@ describe('the payment partner client: creating a charge', () => {
     expect(e.detail).toBe('pix:http_422:payment_amount');
   });
 
+  it('a partner that insists on a phone the payer never gave gets the store’s number, only then, and never the payer’s address', async () => {
+    fake.mode.create = '422-needs-phone';
+    const created = await client().createCharge({ ...CHARGE, ip: '203.0.113.7', fallbackPhone: '5511987654321' });
+    expect(created.providerRef).toBeTruthy();
+    const posts = fake.calls.filter((c) => c.method === 'POST');
+    expect(posts).toHaveLength(2); // the first without a phone, the second with the store's
+    expect(JSON.stringify(posts[0]!.body)).not.toContain('phone');
+    const second = (posts[1]!.body as { customer: Record<string, unknown> }).customer;
+    expect(second.phone).toBe('5511987654321');
+    expect('ip' in second).toBe(false);
+  });
+
+  it('without a store number to stand in, a phone the partner insists on is still a refusal naming the phone', async () => {
+    fake.mode.create = '422-needs-phone';
+    const e = await failure(client().createCharge({ ...CHARGE, ip: null }));
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+    expect(e.detail).toBe('pix:http_422:customer.phone');
+  });
+
+  it('a payer’s phone the partner does not like is dropped first, then the store’s number is tried', async () => {
+    fake.mode.create = '422-optional';
+    const created = await client().createCharge({
+      ...CHARGE,
+      customer: { ...CHARGE.customer, phone: '5511912345678' },
+      ip: null,
+      fallbackPhone: '5511987654321',
+    });
+    expect(created.providerRef).toBeTruthy();
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(2); // the refused one, then one without the extras that it accepts
+  });
+
   it('only a plain IPv4 address goes to the partner (the ::ffff: form is unwrapped; IPv6 and nonsense are left out)', () => {
     expect(ipForPartner('203.0.113.7')).toBe('203.0.113.7');
     expect(ipForPartner('::ffff:203.0.113.7')).toBe('203.0.113.7');

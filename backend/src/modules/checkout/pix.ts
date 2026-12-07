@@ -1,5 +1,5 @@
 import type { PixCheckoutDto, PixStartRequest, PixStatus, PixFailureCode, RefundDto } from '@cashew/shared';
-import { PIX_LIMITS } from '@cashew/shared';
+import { PIX_LIMITS, normalizeBrMobile } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
 import type { AuditActor } from '../../lib/audit.js';
 import { isAccountBlocked } from '../../lib/account-block.js';
@@ -118,6 +118,17 @@ export async function startPix(
   if ((await count('session_id', row.id)) >= PIX_LIMITS.maxPerSessionPerHour) throw tooMany('for this payment link');
   if ((await count('document_hash', hash)) >= PIX_LIMITS.maxPerDocumentPerHour) throw tooMany('for this document');
 
+  // The partner may insist on a phone the API never asked for: the store owner's own mobile number stands in, and only when the payer gave none.
+  const fallbackPhone = customer.phone
+    ? null
+    : normalizeBrMobile(
+        (
+          await ctx.db.one<{ phone: string }>(
+            `SELECT phone FROM users WHERE account_id = ? AND team_role = 'owner' ORDER BY created_at LIMIT 1`,
+            row.account_id,
+          )
+        )?.phone ?? '',
+      );
   const now = new Date();
   const id = newId('pxc');
   return ctx.db.tx(async () => {
@@ -133,6 +144,7 @@ export async function startPix(
         amount: Number(row.amount),
         description: row.description,
         customer: { name: customer.name, email, taxId: customer.taxId, phone: customer.phone ?? null },
+        fallbackPhone,
         ip: meta.via === 'checkout' ? (meta.actor.ip ?? null) : null, // only the payer's own address is worth sending (an API call comes from the merchant's server)
         postbackUrl: `${ctx.env.origins[0]}/webhooks/pix/${pixWebhookToken(ctx, id)}`,
         expiresInDays: PIX_LIMITS.expiresInDays,

@@ -254,7 +254,7 @@ export class PixPartnerClient {
   async createCharge(input: PixChargeInput): Promise<PixChargeCreated> {
     const name = input.description?.trim().slice(0, 120) || 'Payment';
     const ip = ipForPartner(input.ip);
-    const attempt = (withOptional: boolean) =>
+    const attempt = (sent: { phone: string | null; ip: string | null }) =>
       this.send('POST', '/api/v1/payment', {
         external_code: input.sessionId,
         payment_method: 'pix',
@@ -268,17 +268,25 @@ export class PixPartnerClient {
           email: input.customer.email,
           name: input.customer.name,
           document: input.customer.taxId,
-          ...(withOptional && input.customer.phone ? { phone: input.customer.phone } : {}),
-          ...(withOptional && ip ? { ip } : {}),
+          ...(sent.phone ? { phone: sent.phone } : {}),
+          ...(sent.ip ? { ip: sent.ip } : {}),
         },
         pix: { expires_in_days: input.expiresInDays },
       });
-    let { status, text } = await attempt(true);
-    // The phone and the address are extras: a charge needs neither. When the partner refuses either of them (a format it does not like), the charge goes
-    // again without them instead of failing a payment whose CPF, name and e-mail are right. A refusal is never a charge, so asking again cannot double it.
-    if (status !== 200 && status !== 202 && (input.customer.phone || ip) && byStatus(status).kind === 'rejected') {
-      const refused = refusedFields(text);
-      if (refused.some(isOptionalCustomerField)) ({ status, text } = await attempt(false));
+    let sent = { phone: input.customer.phone, ip };
+    let { status, text } = await attempt(sent);
+    // The phone and the address are extras: a charge needs neither. When the partner refuses either of them (a format it does not like, or a phone it wants
+    // and the payer never gave), the charge goes again instead of failing a payment whose CPF, name and e-mail are right. A refusal is never a charge, so asking
+    // again cannot double it. Order: without the extras; and, if a phone is still asked for, with the store's own number (at most three requests).
+    const refusedExtras = () =>
+      status !== 200 && status !== 202 && byStatus(status).kind === 'rejected' && refusedFields(text).some(isOptionalCustomerField);
+    if (refusedExtras() && (sent.phone || sent.ip)) {
+      sent = { phone: sent.phone ? null : (input.fallbackPhone ?? null), ip: null };
+      ({ status, text } = await attempt(sent));
+    }
+    if (refusedExtras() && !sent.phone && input.fallbackPhone) {
+      sent = { phone: input.fallbackPhone, ip: null };
+      ({ status, text } = await attempt(sent));
     }
     if (status !== 200 && status !== 202) {
       const failure = byStatus(status);

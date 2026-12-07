@@ -105,6 +105,27 @@ describe('the postback address and the request to the partner', () => {
     expect(session.amount).toBe(500);
   });
 
+  it('a partner that insists on a phone: an API call without one still works, with the store owner’s mobile number and nothing of the payer’s', async () => {
+    const m = await liveMerchant();
+    await ctx().db.run(`UPDATE users SET phone = ? WHERE account_id = ? AND team_role = 'owner'`, '+55 (11) 98765-4321', m.accountId);
+    fake.mode.create = '422-needs-phone';
+    const { session, call } = await start(m);
+    expect(session.amount).toBe(10_000);
+    expect((call.body as { customer: Record<string, unknown> }).customer.phone).toBe('5511987654321');
+    expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(2);
+    // and a store whose number is not a Brazilian mobile is refused with the field named, as before
+    await ctx().db.run(`UPDATE users SET phone = ? WHERE account_id = ? AND team_role = 'owner'`, '+351 912 345 678', m.accountId);
+    const r = await m.api.post('/v1/payment-sessions', {
+      amount: 10_000,
+      currency: 'brl',
+      paymentMethod: 'pix',
+      customerEmail: 'rita@example.com.br',
+      customer: { name: 'Rita Almeida', taxId: nextCpf() },
+    });
+    expect(r.status).toBe(400);
+    expect(r.body.error.fields).toMatchObject({ 'customer.phone': expect.any(String) });
+  });
+
   it('sends the amount in centavos, our session id as the reference, no payer data we do not have, and an address with a token only we can make', async () => {
     const m = await liveMerchant();
     const { session, postback, call } = await start(m, {

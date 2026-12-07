@@ -18,6 +18,11 @@ export interface PixChargeInput {
   };
   /** The payer's IP address, when known (the partner's anti-fraud may use it). */
   ip: string | null;
+  /**
+   * The store's own mobile number (`5511912345678`), used ONLY when the partner insists on a phone and the payer gave none: the API never asked for one,
+   * so a store that integrated without it must not start failing.
+   */
+  fallbackPhone?: string | null;
   /** Where the partner reports changes of this charge (our webhook, with a token only we can make). */
   postbackUrl: string;
   /** How many days the code can be paid. */
