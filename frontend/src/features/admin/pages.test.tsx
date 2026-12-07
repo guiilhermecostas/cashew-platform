@@ -104,11 +104,15 @@ describe('lists', () => {
           createdAt: '2026-04-03T10:00:00.000Z',
           accountId: 'acct_merchant_0000001',
           merchantEmail: 'grace@acme.test',
+          provider: 'stripe',
+          providerRef: 'pi_3ProcessorRef0001',
         },
       ]),
     });
     renderApp('/admin/payments');
     expect(await screen.findByText('$125.00')).toBeInTheDocument();
+    // staff see the processor's own reference under the sale id (merchants never do)
+    expect(screen.getByText('Processor ref: pi_3ProcessorRef0001')).toBeInTheDocument();
     expect(query(m.calls, '/api/admin/payments')).toMatchObject({ mode: 'live', limit: '25' });
     expect(screen.getByRole('link', { name: 'grace@acme.test' })).toHaveAttribute('href', '/admin/merchants/acct_merchant_0000001');
 

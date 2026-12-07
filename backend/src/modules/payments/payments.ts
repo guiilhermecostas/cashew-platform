@@ -18,7 +18,7 @@ import type { Ctx } from '../../lib/context.js';
 import { blocksRefund } from '../chargebacks/service.js';
 import { holdSaleReserve } from '../reserves/service.js';
 import { AppError, Errors } from '../../lib/errors.js';
-import { newId } from '../../lib/ids.js';
+import { newSaleId } from '../../lib/ids.js';
 import { feeForPayment } from '../fees/resolve.js';
 import { addLedgerEntry, settlementMs } from './ledger.js';
 import { decodeCursor, pageOf } from './cursor.js';
@@ -118,7 +118,7 @@ export async function recordPayment(ctx: Ctx, p: NewPayment): Promise<PaymentDto
   const ok = p.outcome === 'succeeded';
   const method = p.method ?? pick(methodsFor(p.currency));
   const installments = p.installments ?? 1;
-  const id = newId('pay');
+  const id = newSaleId();
   let row!: PaymentRow;
   await ctx.db.tx(async () => {
     // The fee is looked up INSIDE the transaction that books the payment, and the rate that produced it is frozen on the row (a rule changed

@@ -145,7 +145,7 @@ const PRODUCT_BY_ID = new Map(PRODUCTS.map((p) => [p.id, p]));
 const MAX_QUANTITY = 10;
 
 const ORDER_ID_RE = /^ord_[a-f0-9]{32}$/;
-const SESSION_ID_RE = /^pay_[A-Za-z0-9_-]{8,64}$/;
+const SESSION_ID_RE = /^(?:cashew_id_[A-Za-z0-9]{15}|pay_[A-Za-z0-9_-]{8,64})$/;
 const SESSION_STATUSES = new Set(['open', 'succeeded', 'failed', 'refunded', 'expired']);
 const MAX_ORDERS = 500;
 /** orderId -> { sessionId, amount, currency, lastEvent? }. The orderId is random, so it is also the (unguessable) handle for the status page. */

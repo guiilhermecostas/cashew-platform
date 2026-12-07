@@ -79,7 +79,7 @@ export const PIX_CREATE_PARAMS: Param[] = [
 ];
 
 export const PIX_FIELDS: Param[] = [
-  { name: 'id', type: 'string', description: 'The payment session id (`pay_…`). Use it to read the result later.' },
+  { name: 'id', type: 'string', description: 'The payment session id (`cashew_id_…`). Use it to read the result later.' },
   {
     name: 'status',
     type: 'string',

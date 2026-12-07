@@ -3,7 +3,7 @@ import { renderAll } from './requests';
 import type { Req, Sample } from './model';
 
 /** Example ids and payloads shown in the docs. Placeholders only. */
-export const MISSING_ID = 'pay_AAAAAAAAAAAAAAAAAAAAAA';
+export const MISSING_ID = 'cashew_id_AAAAAAAAAAAAAAA';
 export const checkoutUrlOf = (base: string, id = EXAMPLE_ID) => `${base}/pay/${id}`;
 
 const createBody = (currency: string, amount: number, description: string, order: string) => ({
@@ -146,7 +146,7 @@ export const RES = {
   "createdAt": "2026-01-02T10:00:00.000Z"
 }`,
   sessionEur: (base: string) => `{
-  "id": "pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "id": "cashew_id_Qm3nT7vB1xK5aZ9",
   "object": "payment_session",
   "mode": "test",
   "amount": 1999,
@@ -155,12 +155,12 @@ export const RES = {
   "description": "Order #1043",
   "customerEmail": "ada@example.com",
   "metadata": { "order_id": "1043" },
-  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Qm3nT7vB1xK5aZ9cR2dEfG')}",
+  "checkoutUrl": "${checkoutUrlOf(base, 'cashew_id_Qm3nT7vB1xK5aZ9')}",
   "expiresAt": "2026-01-03T10:05:00.000Z",
   "createdAt": "2026-01-02T10:05:00.000Z"
 }`,
   mbwayCreated: (base: string) => `{
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "mode": "test",
   "amount": 10000,
@@ -169,7 +169,7 @@ export const RES = {
   "description": "Online course",
   "customerEmail": null,
   "metadata": { "order_id": "1042" },
-  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Zk4nB8vT2xC6aQ9mR1dEfH')}",
+  "checkoutUrl": "${checkoutUrlOf(base, 'cashew_id_Zk4nB8vT2xC6aQ9')}",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z",
   "paymentMethods": ["mbway"],
@@ -184,7 +184,7 @@ export const RES = {
   }
 }`,
   mbwayPaid: `{
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "mbway",
@@ -202,7 +202,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   mbwayFailed: `{
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "status": "failed",
   "paymentMethod": "mbway",
@@ -220,7 +220,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   mbwayHosted: (base: string) => `{
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "id": "cashew_id_Wd7mK2xT9bC4aQ1",
   "object": "payment_session",
   "mode": "test",
   "amount": 4999,
@@ -229,7 +229,7 @@ export const RES = {
   "description": "Order #1044",
   "customerEmail": null,
   "metadata": {},
-  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Wd7mK2xT9bC4aQ1nR8eFgH')}",
+  "checkoutUrl": "${checkoutUrlOf(base, 'cashew_id_Wd7mK2xT9bC4aQ1')}",
   "expiresAt": "2026-01-03T10:10:00.000Z",
   "createdAt": "2026-01-02T10:10:00.000Z",
   "paymentMethods": ["card", "mbway"],
@@ -244,7 +244,7 @@ export const RES = {
   "createdAt": "2026-01-02T10:00:42.000Z",
   "data": {
     "object": {
-      "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+      "id": "cashew_id_Zk4nB8vT2xC6aQ9",
       "object": "payment_session",
       "status": "succeeded",
       "paymentMethod": "mbway",
@@ -293,7 +293,7 @@ export const RES = {
   "available": 949700
 }`,
   pixCreated: (base: string) => `{
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "mode": "test",
   "amount": 15000,
@@ -302,7 +302,7 @@ export const RES = {
   "description": "Online course",
   "customerEmail": "maria@example.com",
   "metadata": { "order_id": "1050" },
-  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Hk2nB8vT5xC7aQ3mR9dEfJ')}",
+  "checkoutUrl": "${checkoutUrlOf(base, 'cashew_id_Hk2nB8vT5xC7aQ3')}",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z",
   "paymentMethods": ["pix"],
@@ -317,7 +317,7 @@ export const RES = {
   }
 }`,
   pixHosted: (base: string) => `{
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "id": "cashew_id_Wd7mK2xT9bC4aR2",
   "object": "payment_session",
   "mode": "test",
   "amount": 4990,
@@ -326,14 +326,14 @@ export const RES = {
   "description": "Order #1051",
   "customerEmail": null,
   "metadata": {},
-  "checkoutUrl": "${checkoutUrlOf(base, 'pay_Wd7mK2xT9bC4aQ1nR8eFgP')}",
+  "checkoutUrl": "${checkoutUrlOf(base, 'cashew_id_Wd7mK2xT9bC4aR2')}",
   "expiresAt": "2026-01-03T10:10:00.000Z",
   "createdAt": "2026-01-02T10:10:00.000Z",
   "paymentMethods": ["pix"],
   "pix": null
 }`,
   pixPaid: `{
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -351,7 +351,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   pixRefundRequested: `{
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -361,7 +361,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   pixRefunded: `{
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "refunded",
   "paymentMethod": "pix",
@@ -371,7 +371,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   pixMed: `{
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -381,7 +381,7 @@ export const RES = {
   "...": "(same fields as above)"
 }`,
   pixExpired: `{
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "id": "cashew_id_Wd7mK2xT9bC4aR2",
   "object": "payment_session",
   "status": "expired",
   "amount": 4990,
@@ -399,7 +399,7 @@ export const RES = {
 }`,
   pixRefund: `{
   "id": "ref_7Hq2aQ0cD2xK9mL3pQ8s",
-  "paymentId": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "paymentId": "cashew_id_Hk2nB8vT5xC7aQ3",
   "amount": 15000,
   "currency": "BRL",
   "status": "pending",
@@ -414,7 +414,7 @@ export const RES = {
   "createdAt": "2026-01-02T10:00:08.000Z",
   "data": {
     "object": {
-      "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+      "id": "cashew_id_Hk2nB8vT5xC7aQ3",
       "object": "payment_session",
       "status": "succeeded",
       "paymentMethod": "pix",

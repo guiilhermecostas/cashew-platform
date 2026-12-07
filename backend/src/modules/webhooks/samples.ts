@@ -1,5 +1,7 @@
 import type { Ctx } from '../../lib/context.js';
 import { randomBytes } from 'node:crypto';
+import { SALE_ID_PREFIX } from '@cashew/shared';
+import { newSaleId } from '../../lib/ids.js';
 import type { PayoutDto, WebhookEventName, WebhookPaymentObject, WebhookPayoutObject, WebhookRefundObject } from '@cashew/shared';
 
 /**
@@ -10,13 +12,15 @@ import type { PayoutDto, WebhookEventName, WebhookPaymentObject, WebhookPayoutOb
  */
 const DAY_MS = 86_400_000;
 const sampleId = (prefix: string) => `${prefix}_sample${randomBytes(9).toString('base64url')}`;
+/** A sale id in the shape real ones have (`cashew_id_` + 15 letters and digits), marked `sample` like every other identifier here. */
+const sampleSaleId = () => `${SALE_ID_PREFIX}sample${newSaleId().slice(-9)}`;
 
 export type SampleObject = WebhookPaymentObject | WebhookRefundObject | WebhookPayoutObject;
 
 export function sampleObject(ctx: Ctx, type: WebhookEventName, now: Date = new Date()): SampleObject {
   const created = now.toISOString();
   const payment = (status: 'succeeded' | 'failed', failureCode: string | null): WebhookPaymentObject => {
-    const id = sampleId('pay');
+    const id = sampleSaleId();
     return {
       id,
       object: 'payment_session',
@@ -42,7 +46,7 @@ export function sampleObject(ctx: Ctx, type: WebhookEventName, now: Date = new D
       return {
         id: sampleId('ref'),
         object: 'refund',
-        paymentId: sampleId('pay'),
+        paymentId: sampleSaleId(),
         amount: 1_000,
         currency: 'USD',
         status: 'succeeded',

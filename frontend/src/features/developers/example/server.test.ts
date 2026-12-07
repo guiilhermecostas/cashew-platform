@@ -89,14 +89,14 @@ class FakeCashew {
   private answer(call: Call, res: import('node:http').ServerResponse) {
     const bearer = call.headers.authorization === `Bearer ${KEY}` || /^Bearer sk_(test|live)_/.test(call.headers.authorization ?? '');
     if (!bearer) return this.json(res, 401, { error: { code: 'invalid_api_key', message: 'Invalid API key.' } });
-    const refund = /^\/v1\/payment-sessions\/(pay_[A-Za-z0-9_-]+)\/refunds$/.exec(call.url);
-    const one = /^\/v1\/payment-sessions\/(pay_[A-Za-z0-9_-]+)$/.exec(call.url);
+    const refund = /^\/v1\/payment-sessions\/((?:cashew_id_|pay_)[A-Za-z0-9_-]+)\/refunds$/.exec(call.url);
+    const one = /^\/v1\/payment-sessions\/((?:cashew_id_|pay_)[A-Za-z0-9_-]+)$/.exec(call.url);
 
     if (call.method === 'POST' && call.url === '/v1/payment-sessions') {
       const b = this.behave.create;
       if (b !== 'ok' && b !== 'bad-url' && b !== 'js-url' && b !== 'wrong-id') return this.fail(res, b);
       const body = call.body as { amount: number; currency: string };
-      const id = b === 'wrong-id' ? 'nope' : `pay_${randomBytes(16).toString('base64url')}`;
+      const id = b === 'wrong-id' ? 'nope' : `cashew_id_${randomBytes(11).toString('hex').slice(0, 15)}`;
       this.sessions.set(id, { amount: body.amount, currency: body.currency.toUpperCase(), status: 'open' });
       const checkoutUrl =
         b === 'js-url' ? 'javascript:alert(1)' : b === 'bad-url' ? `http://evil.example/pay/${id}` : `${this.url}/pay/${id}`;
@@ -318,7 +318,7 @@ describe('catalogue and checkout', () => {
     const out = r.json();
     expect(Object.keys(out).sort()).toEqual(['checkoutUrl', 'orderId']);
     expect(out.orderId).toMatch(/^ord_[a-f0-9]{32}$/);
-    expect(out.checkoutUrl).toMatch(new RegExp(`^${upstream.url}/pay/pay_`));
+    expect(out.checkoutUrl).toMatch(new RegExp(`^${upstream.url}/pay/cashew_id_`));
 
     expect(upstream.calls).toHaveLength(1);
     const sent = upstream.calls[0]!;

@@ -132,7 +132,7 @@ const catalogue: Catalogue = {
     'O valor é debitado do saldo do lojista na hora, e o lojista será solicitado a responder. Use quando o provedor avisou de uma contestação fora da notificação habitual.',
   'Register chargeback': 'Registrar chargeback',
   'Chargeback registered': 'Chargeback registrado',
-  'Enter the payment id (it starts with pay_)': 'Informe o ID do pagamento (começa com pay_)',
+  'Enter the payment id (it starts with cashew_id_)': 'Informe o ID do pagamento (começa com cashew_id_)',
   'Choose a reason': 'Escolha um motivo',
   'Enter an amount like 25.00, or leave it empty for the whole payment':
     'Informe um valor como 25.00 ou deixe em branco para o pagamento inteiro',

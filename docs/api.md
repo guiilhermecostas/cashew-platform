@@ -157,7 +157,7 @@ Filters are combined with AND; the page order stays newest first, `(created_at, 
 
 - a **substring of the customer e-mail** (so a customer "name" such as `maria.garcia` or `garcia` works: there is no separate name column);
 - a substring of the **description** (`Order #1028`, `Pro plan`);
-- a fragment of the **payment id** (`pay_...`; 4 or more characters);
+- a fragment of the **payment id** (`cashew_id_...`, or `pay_...` for sales made before ADR-0046; 4 or more characters);
 - an **amount**: `48`, `48.7`, `48.70`, `$48.70`, `€1,272.40`, `1272.4`, `48,70` equal that value in minor units (`48` is exactly 48.00). The currency symbol is ignored; use `currency` for that. The word is still tried as plain text too;
 - the **method or network label** (`visa`, `mastercard`, `apple pay`, `google pay`, `card`; 3 or more characters);
 - the **status** word (prefix: `fail` finds `failed`; 3 or more characters).
@@ -393,7 +393,7 @@ For merchants' **servers**. Not part of `/api`: no cookies, no Origin/CSRF, no C
 
 ## Hosted checkout (`/api/checkout`, public)
 
-No authentication: the unguessable payment id (`pay_` + 22 base64url chars, validated before any query; anything else is `404`) is the capability. `Cache-Control: no-store`. Responses never contain the customer's email, API-key information, account or user ids, or metadata. The POST is under `/api`, so the global Origin check applies (same-origin browser calls only).
+No authentication: the unguessable payment id (`cashew_id_` + 15 letters and digits, or the older `pay_` + 22 base64url chars, validated before any query; anything else is `404`) is the capability. `Cache-Control: no-store`. Responses never contain the customer's email, API-key information, account or user ids, or metadata. The POST is under `/api`, so the global Origin check applies (same-origin browser calls only).
 
 | Method & path                        | Request -> Response                                                                                                          | Errors                                                                                  | Limit      | Notes                                                                                                                                                                                                                         |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -116,8 +116,8 @@ const catalogue: Catalogue = {
   'What you’ll see: response 201 (EUR)': 'O que você verá: resposta 201 (EUR)',
   'The payment session object & statuses': 'O objeto da sessão de pagamento e os status',
   'Payment session fields': 'Campos da sessão de pagamento',
-  'Unique id of the session (and of the payment it creates): `pay_` + 22 characters.':
-    'Identificador único da sessão (e do pagamento que ela cria): `pay_` + 22 caracteres.',
+  'Unique id of the session (and of the payment it creates): `cashew_id_` + 15 letters and numbers. Sales from before this format keep their `pay_…` id.':
+    'Identificador único da sessão (e do pagamento que ela cria): `cashew_id_` + 15 letras e números. Vendas anteriores a este formato mantêm o id `pay_…`.',
   'Always "payment_session".': 'Sempre "payment_session".',
   'Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones.':
     'Definido pela chave usada: sk_test_ cria sessões de teste, sk_live_ cria sessões de produção.',
@@ -327,8 +327,8 @@ const catalogue: Catalogue = {
   'The response': 'A resposta',
   'What you’ll see: response 201': 'O que você verá: resposta 201',
   'The fields that are new for MB WAY': 'Os campos que são novos no MB WAY',
-  'The payment session id (`pay_…`). Use it to read the result later.':
-    'O id da sessão de pagamento (`pay_…`). Use-o para ler o resultado depois.',
+  'The payment session id (`cashew_id_…`). Use it to read the result later.':
+    'O id da sessão de pagamento (`cashew_id_…`). Use-o para ler o resultado depois.',
   'The session: "open" while the customer has not approved yet, then "succeeded" (paid) or "failed". See the statuses below.':
     'A sessão: "open" enquanto o cliente ainda não aprovou, depois "succeeded" (paga) ou "failed". Veja os status abaixo.',
   'The price you set, in cents (what you receive, before fees), and the currency.':
@@ -662,8 +662,8 @@ const catalogue: Catalogue = {
   'The object the event is about: a payment session, a refund or a payout (see the tables below).':
     'O objeto sobre o qual o evento trata: uma sessão de pagamento, um reembolso ou um saque (veja as tabelas abaixo).',
   'Payment session object (payment.succeeded and payment.failed)': 'Objeto da sessão de pagamento (payment.succeeded e payment.failed)',
-  'The payment session id (`pay_…`): the same id as in `GET /v1/payment-sessions/:id`.':
-    'O id da sessão de pagamento (`pay_…`): o mesmo id de `GET /v1/payment-sessions/:id`.',
+  'The payment session id (`cashew_id_…`): the same id as in `GET /v1/payment-sessions/:id`.':
+    'O id da sessão de pagamento (`cashew_id_…`): o mesmo id de `GET /v1/payment-sessions/:id`.',
   '`"test"` or `"live"`.': '`"test"` ou `"live"`.',
   'Amount in minor units (cents): `2500` = 25.00.': 'Valor em unidades menores (centavos): `2500` = 25,00.',
   '`succeeded` for `payment.succeeded`, `failed` for `payment.failed`.':
@@ -1206,8 +1206,8 @@ const catalogue: Catalogue = {
     'O número de contribuinte português de 9 dígitos do cliente, por exemplo 123456789.',
   'Paste a session id to get a ready-to-run request.': 'Cole um id de sessão para obter uma requisição pronta para executar.',
   'Payment session id': 'Id da sessão de pagamento',
-  'The id returned when you created the session (pay_ + 22 characters).':
-    'O id devolvido quando você criou a sessão (pay_ + 22 caracteres).',
+  'The id returned when you created the session (cashew_id_ + 15 characters).':
+    'O id devolvido quando você criou a sessão (cashew_id_ + 15 caracteres).',
   'List payment sessions': 'Listar sessões de pagamento',
   'Choose filters and page size.': 'Escolha os filtros e o tamanho da página.',
   '1 to 100 (default 25).': 'De 1 a 100 (padrão 25).',
@@ -1244,7 +1244,8 @@ const catalogue: Catalogue = {
   'Metadata keys must be unique and not empty.': 'As chaves dos metadados devem ser únicas e não podem ficar vazias.',
   'Use a whole number from 1 to 100.': 'Use um número inteiro de 1 a 100.',
   'Use numbers only, with at most 2 decimals (e.g. 10.00).': 'Use somente números, com no máximo 2 casas decimais (por exemplo, 10.00).',
-  'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".': 'Os ids têm o formato pay_ seguido de 22 letras, números, "_" ou "-".',
+  'Ids look like cashew_id_ followed by 15 letters and numbers (older ones: pay_ followed by 22 characters).':
+    'Os ids têm o formato cashew_id_ seguido de 15 letras e números (os mais antigos: pay_ seguido de 22 caracteres).',
   'Payment succeeds': 'Pagamento aprovado',
   'Requires 3-D Secure authentication': 'Exige autenticação 3-D Secure',
   'Declined: insufficient funds': 'Recusado: saldo insuficiente',

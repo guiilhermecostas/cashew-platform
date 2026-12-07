@@ -1,4 +1,4 @@
-import { CreatePaymentSessionRequestSchema, MAX_CHARGE, MIN_CHARGE, parseMajorToMinor } from '@cashew/shared';
+import { CreatePaymentSessionRequestSchema, MAX_CHARGE, MIN_CHARGE, PAYMENT_ID_RE, parseMajorToMinor } from '@cashew/shared';
 import type { Req } from './model';
 
 /** The request builder (playground): field definitions + a pure `build` that validates and returns the request to render. */
@@ -35,12 +35,11 @@ export const BUILDER_MESSAGES = {
   metadata: 'Metadata keys must be unique and not empty.',
   limit: 'Use a whole number from 1 to 100.',
   refundAmount: 'Use numbers only, with at most 2 decimals (e.g. 10.00).',
-  paymentId: 'Ids look like pay_ followed by 22 letters, numbers, "_" or "-".',
+  paymentId: 'Ids look like cashew_id_ followed by 15 letters and numbers (older ones: pay_ followed by 22 characters).',
   pixEmail: 'Enter the payer’s e-mail: Pix needs one.',
 } as const;
 
-export const EXAMPLE_ID = 'pay_8Zq2xT1mK9aB4cD6eF8gHj';
-export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
+export const EXAMPLE_ID = 'cashew_id_8Zq2xT1mK9aB4cD';
 export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const str = (v: Values, k: string) => (typeof v[k] === 'string' ? (v[k] as string).trim() : '');
@@ -149,7 +148,7 @@ const idField: FieldDef = {
   kind: 'text',
   key: 'id',
   label: 'Payment session id',
-  hint: 'The id returned when you created the session (pay_ + 22 characters).',
+  hint: 'The id returned when you created the session (cashew_id_ + 15 characters).',
   mono: true,
 };
 const idError = (id: string) => (PAYMENT_ID_RE.test(id) ? undefined : BUILDER_MESSAGES.paymentId);

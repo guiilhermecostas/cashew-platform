@@ -1,5 +1,6 @@
 import {
   MBWAY_FAILURE_CODES,
+  PAYMENT_ID_RE,
   maskPtMobile,
   type MbwayCustomer,
   type MbwayDto,
@@ -338,7 +339,7 @@ export async function handleMbwayWebhook(ctx: Ctx, t: MbwayWebhookTrigger, now: 
   );
   if (!c) {
     // Not one of ours (or the start never committed). Only a reference that looks like ours is worth a line for staff; nothing is booked.
-    if (t.externalId && /^pay_[A-Za-z0-9_-]{22}$/.test(t.externalId))
+    if (t.externalId && PAYMENT_ID_RE.test(t.externalId))
       ctx.log.warn({ sessionId: t.externalId }, 'mbway webhook for a transaction we have no charge for');
     return 'unknown';
   }

@@ -53,7 +53,7 @@ const ENVELOPE: Param[] = [
   },
 ];
 const PAYMENT_FIELDS: Param[] = [
-  { name: 'id', type: 'string', description: 'The payment session id (`pay_…`): the same id as in `GET /v1/payment-sessions/:id`.' },
+  { name: 'id', type: 'string', description: 'The payment session id (`cashew_id_…`): the same id as in `GET /v1/payment-sessions/:id`.' },
   { name: 'object', type: 'string', description: '`"payment_session"`.' },
   { name: 'mode', type: 'string', description: '`"test"` or `"live"`.' },
   { name: 'amount', type: 'integer', description: 'Amount in minor units (cents): `2500` = 25.00.' },

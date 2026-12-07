@@ -9,9 +9,9 @@ import { sampleRequest, zipFilename, type VariantId } from './variants';
 vi.setConfig({ testTimeout: 30000 });
 configure({ asyncUtilTimeout: 8000 });
 
-const CHECKOUT = 'https://pay.example.test/pay/pay_8Zq2xT1mK9aB4cD6eF8gHj';
+const CHECKOUT = 'https://pay.example.test/pay/cashew_id_8Zq2xT1mK9aB4cD';
 const created = (over: Record<string, unknown> = {}) => ({
-  id: 'pay_8Zq2xT1mK9aB4cD6eF8gHj',
+  id: 'cashew_id_8Zq2xT1mK9aB4cD',
   object: 'payment_session',
   mode: 'test',
   amount: 2500,

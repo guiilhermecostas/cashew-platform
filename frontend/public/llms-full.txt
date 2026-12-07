@@ -552,7 +552,7 @@ What you’ll see: response 201:
 
 ```json
 {
-  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "id": "cashew_id_8Zq2xT1mK9aB4cD",
   "object": "payment_session",
   "mode": "test",
   "amount": 2500,
@@ -561,7 +561,7 @@ What you’ll see: response 201:
   "description": "Order #1042",
   "customerEmail": "ada@example.com",
   "metadata": { "order_id": "1042" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_8Zq2xT1mK9aB4cD",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z"
 }
@@ -867,7 +867,7 @@ What you’ll see: response 201:
 
 ```json
 {
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "mode": "test",
   "amount": 10000,
@@ -876,7 +876,7 @@ What you’ll see: response 201:
   "description": "Online course",
   "customerEmail": null,
   "metadata": { "order_id": "1042" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_Zk4nB8vT2xC6aQ9",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z",
   "paymentMethods": ["mbway"],
@@ -896,7 +896,7 @@ What you’ll see: response 201:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `id` | `string` |  | The payment session id (`pay_…`). Use it to read the result later. |
+| `id` | `string` |  | The payment session id (`cashew_id_…`). Use it to read the result later. |
 | `status` | `string` |  | The session: "open" while the customer has not approved yet, then "succeeded" (paid) or "failed". See the statuses below. |
 | `amount / currency` | `integer / "EUR"` |  | The price you set, in cents (what you receive, before fees), and the currency. |
 | `paymentMethods` | `array` |  | `["mbway"]` for this payment. |
@@ -966,7 +966,7 @@ What you’ll see: response 201:
 
 ```json
 {
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "id": "cashew_id_Wd7mK2xT9bC4aQ1",
   "object": "payment_session",
   "mode": "test",
   "amount": 4999,
@@ -975,7 +975,7 @@ What you’ll see: response 201:
   "description": "Order #1044",
   "customerEmail": null,
   "metadata": {},
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Wd7mK2xT9bC4aQ1nR8eFgH",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_Wd7mK2xT9bC4aQ1",
   "expiresAt": "2026-01-03T10:10:00.000Z",
   "createdAt": "2026-01-02T10:10:00.000Z",
   "paymentMethods": ["card", "mbway"],
@@ -1010,7 +1010,7 @@ A payment that was approved:
 
 ```json
 {
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "mbway",
@@ -1033,7 +1033,7 @@ A payment the customer declined:
 
 ```json
 {
-  "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+  "id": "cashew_id_Zk4nB8vT2xC6aQ9",
   "object": "payment_session",
   "status": "failed",
   "paymentMethod": "mbway",
@@ -1070,7 +1070,7 @@ payment.succeeded for an MB WAY payment:
   "createdAt": "2026-01-02T10:00:42.000Z",
   "data": {
     "object": {
-      "id": "pay_Zk4nB8vT2xC6aQ9mR1dEfH",
+      "id": "cashew_id_Zk4nB8vT2xC6aQ9",
       "object": "payment_session",
       "status": "succeeded",
       "paymentMethod": "mbway",
@@ -1422,7 +1422,7 @@ What you’ll see: response 201:
 
 ```json
 {
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "mode": "test",
   "amount": 15000,
@@ -1431,7 +1431,7 @@ What you’ll see: response 201:
   "description": "Online course",
   "customerEmail": "maria@example.com",
   "metadata": { "order_id": "1050" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_Hk2nB8vT5xC7aQ3",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z",
   "paymentMethods": ["pix"],
@@ -1451,7 +1451,7 @@ What you’ll see: response 201:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `id` | `string` |  | The payment session id (`pay_…`). Use it to read the result later. |
+| `id` | `string` |  | The payment session id (`cashew_id_…`). Use it to read the result later. |
 | `status` | `string` |  | The session: "open" while the code can be paid, then "succeeded" (paid), "refunded" (refunded in full) or "expired". A Pix payment that the bank took back (MED) stays "succeeded": read `pix.status`. |
 | `amount / currency` | `integer / "BRL"` |  | The price you set, in centavos, and the currency. |
 | `paymentMethods` | `array` |  | `["pix"]` for this payment. |
@@ -1521,7 +1521,7 @@ What you’ll see: response 201:
 
 ```json
 {
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "id": "cashew_id_Wd7mK2xT9bC4aR2",
   "object": "payment_session",
   "mode": "test",
   "amount": 4990,
@@ -1530,7 +1530,7 @@ What you’ll see: response 201:
   "description": "Order #1051",
   "customerEmail": null,
   "metadata": {},
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_Wd7mK2xT9bC4aR2",
   "expiresAt": "2026-01-03T10:10:00.000Z",
   "createdAt": "2026-01-02T10:10:00.000Z",
   "paymentMethods": ["pix"],
@@ -1588,7 +1588,7 @@ A payment that was paid:
 
 ```json
 {
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -1611,7 +1611,7 @@ A code that expired:
 
 ```json
 {
-  "id": "pay_Wd7mK2xT9bC4aQ1nR8eFgP",
+  "id": "cashew_id_Wd7mK2xT9bC4aR2",
   "object": "payment_session",
   "status": "expired",
   "amount": 4990,
@@ -1654,7 +1654,7 @@ payment.succeeded for a Pix payment:
   "createdAt": "2026-01-02T10:00:08.000Z",
   "data": {
     "object": {
-      "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+      "id": "cashew_id_Hk2nB8vT5xC7aQ3",
       "object": "payment_session",
       "status": "succeeded",
       "paymentMethod": "pix",
@@ -1681,7 +1681,7 @@ Refund a Pix payment in full:
 cURL:
 
 ```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds" \
   -H "Authorization: Bearer YOUR_SECRET_KEY" \
   -H "Content-Type: application/json" \
   -d '{}'
@@ -1691,7 +1691,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds', {
   method: 'POST',
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
@@ -1708,7 +1708,7 @@ What you’ll see (201):
 ```json
 {
   "id": "ref_7Hq2aQ0cD2xK9mL3pQ8s",
-  "paymentId": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "paymentId": "cashew_id_Hk2nB8vT5xC7aQ3",
   "amount": 15000,
   "currency": "BRL",
   "status": "pending",
@@ -1725,7 +1725,7 @@ After the request: the payment while the refund is processed:
 
 ```json
 {
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -1740,7 +1740,7 @@ After the bank confirmed:
 
 ```json
 {
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "refunded",
   "paymentMethod": "pix",
@@ -1770,7 +1770,7 @@ A payment that was taken back by the MED:
 
 ```json
 {
-  "id": "pay_Hk2nB8vT5xC7aQ3mR9dEfJ",
+  "id": "cashew_id_Hk2nB8vT5xC7aQ3",
   "object": "payment_session",
   "status": "succeeded",
   "paymentMethod": "pix",
@@ -2124,7 +2124,7 @@ What you’ll see: response 201 (USD):
 
 ```json
 {
-  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "id": "cashew_id_8Zq2xT1mK9aB4cD",
   "object": "payment_session",
   "mode": "test",
   "amount": 2500,
@@ -2133,7 +2133,7 @@ What you’ll see: response 201 (USD):
   "description": "Order #1042",
   "customerEmail": "ada@example.com",
   "metadata": { "order_id": "1042" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_8Zq2xT1mK9aB4cD",
   "expiresAt": "2026-01-03T10:00:00.000Z",
   "createdAt": "2026-01-02T10:00:00.000Z"
 }
@@ -2143,7 +2143,7 @@ What you’ll see: response 201 (EUR):
 
 ```json
 {
-  "id": "pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "id": "cashew_id_Qm3nT7vB1xK5aZ9",
   "object": "payment_session",
   "mode": "test",
   "amount": 1999,
@@ -2152,7 +2152,7 @@ What you’ll see: response 201 (EUR):
   "description": "Order #1043",
   "customerEmail": "ada@example.com",
   "metadata": { "order_id": "1043" },
-  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_Qm3nT7vB1xK5aZ9cR2dEfG",
+  "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_Qm3nT7vB1xK5aZ9",
   "expiresAt": "2026-01-03T10:05:00.000Z",
   "createdAt": "2026-01-02T10:05:00.000Z"
 }
@@ -2164,7 +2164,7 @@ What you’ll see: response 201 (EUR):
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `id` | `string` |  | Unique id of the session (and of the payment it creates): `pay_` + 22 characters. |
+| `id` | `string` |  | Unique id of the session (and of the payment it creates): `cashew_id_` + 15 letters and numbers. Sales from before this format keep their `pay_…` id. |
 | `object` | `"payment_session"` |  | Always "payment_session". |
 | `mode` | `"test" \| "live"` |  | Taken from the key you used: sk_test_ creates test sessions, sk_live_ live ones. |
 | `amount` | `integer` |  | Minor units. |
@@ -2209,7 +2209,7 @@ Retrieve a payment session:
 cURL:
 
 ```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD" \
   -H "Authorization: Bearer YOUR_SECRET_KEY"
 ```
 
@@ -2217,7 +2217,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD', {
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
   },
@@ -2230,7 +2230,7 @@ What you’ll see: a session that was paid:
 
 ```json
 {
-  "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "id": "cashew_id_8Zq2xT1mK9aB4cD",
   "object": "payment_session",
   "status": "succeeded",
   "amount": 2500,
@@ -2343,7 +2343,7 @@ What you’ll see:
 ```json
 {
   "data": [
-    { "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "succeeded", "...": "..." }
+    { "id": "cashew_id_8Zq2xT1mK9aB4cD", "object": "payment_session", "status": "succeeded", "...": "..." }
   ],
   "nextCursor": "opaque-cursor-string"
 }
@@ -2471,7 +2471,7 @@ HTTP/1.1 201 Created
 idempotent-replayed: true
 content-type: application/json; charset=utf-8
 
-{ "id": "pay_8Zq2xT1mK9aB4cD6eF8gHj", "object": "payment_session", "status": "open", "...": "(the original session)" }
+{ "id": "cashew_id_8Zq2xT1mK9aB4cD", "object": "payment_session", "status": "open", "...": "(the original session)" }
 ```
 
 3. Same key, different body:
@@ -2543,7 +2543,7 @@ Full refund:
 cURL:
 
 ```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds" \
   -H "Authorization: Bearer YOUR_SECRET_KEY" \
   -H "Content-Type: application/json" \
   -d '{}'
@@ -2553,7 +2553,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds', {
   method: 'POST',
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
@@ -2570,7 +2570,7 @@ Partial refund (10.00):
 cURL:
 
 ```bash
-curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds" \
+curl -X POST "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds" \
   -H "Authorization: Bearer YOUR_SECRET_KEY" \
   -H "Content-Type: application/json" \
   -d '{
@@ -2582,7 +2582,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj/refunds', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD/refunds', {
   method: 'POST',
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
@@ -2601,7 +2601,7 @@ What you’ll see (201):
 ```json
 {
   "id": "ref_4Nf7aQ0cD2xK9mL3pQ8s",
-  "paymentId": "pay_8Zq2xT1mK9aB4cD6eF8gHj",
+  "paymentId": "cashew_id_8Zq2xT1mK9aB4cD",
   "amount": 1000,
   "currency": "USD",
   "status": "succeeded",
@@ -3047,7 +3047,7 @@ payment.succeeded:
   "createdAt": "2026-11-12T14:03:27.418Z",
   "data": {
     "object": {
-      "id": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "id": "cashew_id_8Kq2xVn0aB7cT4d",
       "object": "payment_session",
       "mode": "test",
       "amount": 2500,
@@ -3057,7 +3057,7 @@ payment.succeeded:
       "metadata": {
         "order_id": "1042"
       },
-      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_8Kq2xVn0aB7cT4d",
       "expiresAt": "2026-11-13T14:01:55.902Z",
       "createdAt": "2026-11-12T14:01:55.902Z",
       "status": "succeeded",
@@ -3081,7 +3081,7 @@ payment.failed:
   "createdAt": "2026-11-12T14:02:41.067Z",
   "data": {
     "object": {
-      "id": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "id": "cashew_id_8Kq2xVn0aB7cT4d",
       "object": "payment_session",
       "mode": "test",
       "amount": 2500,
@@ -3091,7 +3091,7 @@ payment.failed:
       "metadata": {
         "order_id": "1042"
       },
-      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "checkoutUrl": "https://YOUR_CASHEW_BASE_URL/pay/cashew_id_8Kq2xVn0aB7cT4d",
       "expiresAt": "2026-11-13T14:01:55.902Z",
       "createdAt": "2026-11-12T14:01:55.902Z",
       "status": "failed",
@@ -3105,7 +3105,7 @@ payment.failed:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `id` | `string` |  | The payment session id (`pay_…`): the same id as in `GET /v1/payment-sessions/:id`. |
+| `id` | `string` |  | The payment session id (`cashew_id_…`): the same id as in `GET /v1/payment-sessions/:id`. |
 | `object` | `string` |  | `"payment_session"`. |
 | `mode` | `string` |  | `"test"` or `"live"`. |
 | `amount` | `integer` |  | Amount in minor units (cents): `2500` = 25.00. |
@@ -3135,7 +3135,7 @@ payment.refunded:
     "object": {
       "id": "ref_6Tm4Bc2LvN9xQa1ZrD7HwK",
       "object": "refund",
-      "paymentId": "pay_8Kq2xVn0aB7cT4dRZ1mLpw",
+      "paymentId": "cashew_id_8Kq2xVn0aB7cT4d",
       "amount": 1000,
       "currency": "USD",
       "status": "succeeded",
@@ -3703,7 +3703,7 @@ Fetch the payment named in the event:
 cURL:
 
 ```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj" \
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD" \
   -H "Authorization: Bearer YOUR_SECRET_KEY"
 ```
 
@@ -3711,7 +3711,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_8Zq2xT1mK9aB4cD6eF8gHj', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_8Zq2xT1mK9aB4cD', {
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
   },
@@ -3974,7 +3974,7 @@ cURL:
 
 ```bash
 # Poll every 2 seconds until the status is no longer "open" (needs jq).
-ID=pay_8Zq2xT1mK9aB4cD6eF8gHj
+ID=cashew_id_8Zq2xT1mK9aB4cD
 for i in $(seq 1 60); do
   STATUS=$(curl -sS "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/$ID" -H "Authorization: Bearer YOUR_SECRET_KEY" | jq -r '.status')
   echo "status: $STATUS"
@@ -4128,7 +4128,7 @@ A session id that does not exist in this mode:
 cURL:
 
 ```bash
-curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_AAAAAAAAAAAAAAAAAAAAAA" \
+curl "https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_AAAAAAAAAAAAAAA" \
   -H "Authorization: Bearer YOUR_SECRET_KEY"
 ```
 
@@ -4136,7 +4136,7 @@ Node.js:
 
 ```js
 // Server-side only: never run this in a browser or ship the key in client code.
-const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/pay_AAAAAAAAAAAAAAAAAAAAAA', {
+const res = await fetch('https://YOUR_CASHEW_BASE_URL/v1/payment-sessions/cashew_id_AAAAAAAAAAAAAAA', {
   headers: {
     Authorization: 'Bearer YOUR_SECRET_KEY',
   },

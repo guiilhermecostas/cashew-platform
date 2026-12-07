@@ -62,8 +62,9 @@ const catalogue: Catalogue = {
     'Informe a cotação em USD por 1 BRL, por exemplo 0.1800 (entre 0.01 e 10)',
   'Enter the rate as USD per 1 EUR, for example 1.0850 (between 0.10 and 10)':
     'Informe a cotação em USD por 1 EUR, por exemplo 1.0850 (entre 0.10 e 10)',
-  'Every payment on the platform. Search by payment id, customer e-mail, merchant e-mail or account id.':
-    'Todos os pagamentos da plataforma. Busque por ID do pagamento, e-mail do cliente, e-mail do lojista ou ID da conta.',
+  'Every payment on the platform. Search by payment id, processor reference, customer e-mail, merchant e-mail or account id.':
+    'Todos os pagamentos da plataforma. Busque por ID do pagamento, referência do processador, e-mail do cliente, e-mail do lojista ou ID da conta.',
+  'Processor ref: {ref}': 'Ref. do processador: {ref}',
   'Everyone who can sign in to this account': 'Todas as pessoas que podem entrar nesta conta',
   'Everyone who has an account. Search by name, e-mail address or account id.':
     'Todos os que têm uma conta. Busque por nome, e-mail ou ID da conta.',

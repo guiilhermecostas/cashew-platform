@@ -582,7 +582,7 @@ describe('registering a chargeback', () => {
     renderApp('/admin/chargebacks');
     const dialog = await open();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Register chargeback' }));
-    expect(await within(dialog).findByText('Enter the payment id (it starts with pay_)')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Enter the payment id (it starts with cashew_id_)')).toBeInTheDocument();
     expect(within(dialog).getAllByText('Choose a reason').length).toBeGreaterThan(1); // the placeholder option and the error
     await fill(dialog, { payment: 'pay_0000000000000009', reason: 'general', amount: 'twelve' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Register chargeback' }));

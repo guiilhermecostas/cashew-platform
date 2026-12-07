@@ -69,7 +69,12 @@ export const CREATE_PARAMS: Param[] = [
 ];
 
 export const SESSION_FIELDS: Param[] = [
-  { name: 'id', type: 'string', description: 'Unique id of the session (and of the payment it creates): `pay_` + 22 characters.' },
+  {
+    name: 'id',
+    type: 'string',
+    description:
+      'Unique id of the session (and of the payment it creates): `cashew_id_` + 15 letters and numbers. Sales from before this format keep their `pay_…` id.',
+  },
   { name: 'object', type: '"payment_session"', description: 'Always "payment_session".' },
   {
     name: 'mode',

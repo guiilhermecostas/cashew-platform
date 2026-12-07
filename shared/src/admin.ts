@@ -376,6 +376,9 @@ export type AdminListPaymentsQuery = z.infer<typeof AdminListPaymentsQuerySchema
 export const AdminPaymentSchema = PaymentSchema.extend({
   accountId: z.string(),
   merchantEmail: z.string().nullable(),
+  /** Which processor handled it and ITS reference of the sale (staff only: merchants never receive it, ADR-0046). */
+  provider: z.string().nullable(),
+  providerRef: z.string().nullable(),
 });
 export type AdminPaymentDto = z.infer<typeof AdminPaymentSchema>;
 export const AdminPaymentPageSchema = paginated(AdminPaymentSchema);

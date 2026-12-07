@@ -5,7 +5,7 @@ import type { Sample } from './model';
  * Example events for every webhook type. They are validated against the shared Zod schema in `webhooks.test.ts`, so the documentation
  * can only show payloads the API could really send. Placeholder ids and addresses only.
  */
-const PAY_ID = 'pay_8Kq2xVn0aB7cT4dRZ1mLpw';
+const PAY_ID = 'cashew_id_8Kq2xVn0aB7cT4d';
 /** A made-up blockchain transaction hash for the `payout.paid` example (public and not a secret; the tests that look for long opaque tokens know it). */
 export const SAMPLE_TX_HASH = 'b6f1c0d27a94e5338b1f0a6c9d2e47751a3c8e90d4b2f6a1c7e3059d8b4a2f10';
 const base = { object: 'event', apiVersion: WEBHOOK_API_VERSION, mode: 'test' } as const;

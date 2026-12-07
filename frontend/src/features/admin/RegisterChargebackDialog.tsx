@@ -63,7 +63,7 @@ export function RegisterChargebackDialog({ open, onClose }: { open: boolean; onC
       successTitle={t('Chargeback registered')}
       validate={() => {
         const next: typeof errors = {};
-        if (!PAYMENT_ID.test(paymentId.trim())) next.paymentId = t('Enter the payment id (it starts with pay_)');
+        if (!PAYMENT_ID.test(paymentId.trim())) next.paymentId = t('Enter the payment id (it starts with cashew_id_)');
         if (!reason) next.reason = t('Choose a reason');
         if (amount.trim() && parseMajorToMinor(amount) === null)
           next.amount = t('Enter an amount like 25.00, or leave it empty for the whole payment');

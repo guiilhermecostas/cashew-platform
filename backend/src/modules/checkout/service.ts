@@ -21,6 +21,7 @@ import {
   type RefundDto,
   type SessionStatus,
   CHARGEBACK_REASONS,
+  PAYMENT_ID_RE,
   type ChargebackReason,
 } from '@cashew/shared';
 import type { Ctx } from '../../lib/context.js';
@@ -28,7 +29,7 @@ import type { AuditActor } from '../../lib/audit.js';
 import { assertAccountActive, isAccountBlocked } from '../../lib/account-block.js';
 import { decryptField } from '../../lib/crypto.js';
 import { AppError, Errors } from '../../lib/errors.js';
-import { newId } from '../../lib/ids.js';
+import { newId, newSaleId } from '../../lib/ids.js';
 import { GatewayError, type GatewayEvent } from '../gateway/types.js';
 import { addLedgerEntry, settlementMs } from '../payments/ledger.js';
 import { blocksRefund, decideChargeback, openChargeback } from '../chargebacks/service.js';
@@ -45,8 +46,8 @@ export const SESSION_TTL_MS = 24 * 3_600_000;
 export const IDEMPOTENCY_TTL_MS = 24 * 3_600_000;
 const PROVIDER_EVENT_TTL_MS = 30 * 86_400_000;
 
-/** `pay_` + 16 random bytes (base64url). Anything else cannot be a payment id, so it is rejected before the database is touched. */
-export const PAYMENT_ID_RE = /^pay_[A-Za-z0-9_-]{22}$/;
+/** The shapes a payment id can have (shared/sale-id.ts). Anything else cannot be a payment id, so it is rejected before the database is touched. */
+export { PAYMENT_ID_RE };
 
 /**
  * A checkout session (a payment LINK, never a payment) joined with its payment, if one exists. The payment created for a session
@@ -207,7 +208,7 @@ export async function createSession(
   const pixGateway = methods.includes('pix') ? ctx.gateways.pix(p.mode) : null; // live without credentials: payments_unavailable (503), never the simulator
   const provider: GatewayName = gateway ? gateway.name : mbwayGateway ? mbwayGateway.name : pixGateway!.name;
   const now = new Date();
-  const id = newId('pay');
+  const id = newSaleId();
   await ctx.db.run(
     `INSERT INTO checkout_sessions (id, account_id, mode, amount, currency, description, customer_email, metadata, return_url, provider, provider_ref,
                                     status, expires_at, created_at, payment_methods)

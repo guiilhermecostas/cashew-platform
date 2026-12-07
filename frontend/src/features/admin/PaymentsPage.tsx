@@ -74,6 +74,7 @@ export function PaymentsPage() {
         <div className="adm-cell">
           <span className="trunc">{p.customerEmail ?? '—'}</span>
           <span className="muted small mono trunc">{p.id}</span>
+          {p.providerRef && <span className="muted small mono trunc">{t('Processor ref: {ref}', { ref: p.providerRef })}</span>}
         </div>
       ),
     },
@@ -89,7 +90,9 @@ export function PaymentsPage() {
     <>
       <PageHeader
         title={t('Payments')}
-        subtitle={t('Every payment on the platform. Search by payment id, customer e-mail, merchant e-mail or account id.')}
+        subtitle={t(
+          'Every payment on the platform. Search by payment id, processor reference, customer e-mail, merchant e-mail or account id.',
+        )}
       />
       <div className="stack">
         <div className="adm-filters">

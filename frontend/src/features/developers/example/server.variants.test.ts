@@ -50,7 +50,7 @@ class FakeCashew {
             return send(400, { error: { code: 'validation_error', message: 'x', fields: { 'customer.phone': 'Bad phone' } } });
           if (this.failCreate === 503) return send(503, { error: { code: 'processor_unavailable', message: 'MB WAY is unavailable' } });
           const body = call.body as { amount: number; currency: string };
-          const id = `pay_${randomBytes(16).toString('base64url')}`;
+          const id = `cashew_id_${randomBytes(11).toString('hex').slice(0, 15)}`;
           this.sessions.set(id, { amount: body.amount, currency: body.currency.toUpperCase() });
           return send(201, {
             id,
@@ -61,7 +61,7 @@ class FakeCashew {
             checkoutUrl: `${this.url}/pay/${id}`,
           });
         }
-        const one = /^\/v1\/payment-sessions\/(pay_[A-Za-z0-9_-]+)$/.exec(call.url);
+        const one = /^\/v1\/payment-sessions\/((?:cashew_id_|pay_)[A-Za-z0-9_-]+)$/.exec(call.url);
         const session = one ? this.sessions.get(one[1]!) : undefined;
         if (call.method === 'GET' && one && session) {
           return send(200, { id: one[1], object: 'payment_session', ...session, status: 'succeeded', paymentMethod: this.paidWith });
