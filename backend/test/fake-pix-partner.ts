@@ -43,7 +43,7 @@ export interface FakePixPartner {
       | 'bad-qr'
       | 'iso-time'
       | 'bad-code';
-    lookup?: '200' | '500' | 'wrong-id' | 'bad-json' | 'float-amount' | 'timeout';
+    lookup?: '200' | '500' | 'wrong-id' | 'bad-json' | 'float-amount' | 'timeout' | 'wrapped' | 'wrapped-odd';
     refund?: 'ok' | '409' | '404' | '500';
     /** What a lookup of a payment that cannot exist answers (the credential check). */
     check?: '404' | '500' | '200';
@@ -194,12 +194,15 @@ export async function startFakePixPartner(
       }
       const p = f.payments.get(look[1]!);
       if (!p) return json(404, { message: 'Pagamento não encontrado' });
-      return json(200, {
+      const answer = {
         payment_code: m === 'wrong-id' ? 'someone-else' : p.code,
         payment_method: 'pix',
         payment_status: p.status,
         payment_amount: m === 'float-amount' ? p.amount + 0.5 : p.amount,
-      });
+      };
+      if (m === 'wrapped') return json(200, { data: answer }); // what the real partner does
+      if (m === 'wrapped-odd') return json(200, { data: { state: p.status, total: p.amount } }); // a shape nobody expected
+      return json(200, answer);
     }
     json(404, { message: 'no route' });
   });

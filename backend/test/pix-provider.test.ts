@@ -3,6 +3,7 @@ import { customerFieldsOf } from '../src/modules/checkout/pix.js';
 import {
   PixPartnerClient,
   PixPartnerGateway,
+  answerOf,
   checkPixCredentials,
   lookupOf,
   ipForPartner,
@@ -308,6 +309,33 @@ describe('the payment partner client: looking a charge up', () => {
     });
     fake.mode.lookup = 'wrong-id';
     expect(await failure(client().lookup(code))).toMatchObject({ kind: 'rejected', detail: 'pix:id_mismatch' });
+  });
+
+  it('reads the answer the partner really gives: the payment wrapped in `data`; the bare shape still works', async () => {
+    const code = await created();
+    fake.payments.get(code)!.status = 'approved';
+    fake.mode.lookup = 'wrapped';
+    expect(await client().lookup(code)).toEqual({ state: 'paid', paidAmount: CHARGE.amount });
+    fake.payments.get(code)!.status = 'pending';
+    expect(await client().lookup(code)).toEqual({ state: 'awaiting' });
+    fake.mode.lookup = '200';
+    fake.payments.get(code)!.status = 'approved';
+    expect(await client().lookup(code)).toEqual({ state: 'paid', paidAmount: CHARGE.amount });
+    // still careful inside the wrapper: another payment's answer, or a fraction of a centavo, books nothing
+    fake.mode.lookup = 'wrong-id';
+    expect(await failure(client().lookup(code))).toMatchObject({ detail: 'pix:id_mismatch' });
+    // a wrapper with a shape we do not know is "not understood", and the log line names the fields INSIDE it
+    fake.mode.lookup = 'wrapped-odd';
+    expect(await client().lookup(code)).toEqual({ state: 'unknown', why: 'status=none amount=none keys=data data_keys=state,total' });
+  });
+
+  it('answerOf only unwraps a plain object under `data` when the top level has no status of its own', () => {
+    expect(answerOf({ data: { payment_status: 'approved' } })).toEqual({ payment_status: 'approved' });
+    expect(answerOf({ payment_status: 'pending', data: { payment_status: 'approved' } })).toEqual({
+      payment_status: 'pending',
+      data: { payment_status: 'approved' },
+    });
+    for (const odd of [{ data: [1] }, { data: 'x' }, { data: null }, [], 'x', null, 7]) expect(answerOf(odd)).toEqual(odd);
   });
 
   it('refuses a reference that is not a plain token before it goes into a path, and maps trouble to unavailable', async () => {

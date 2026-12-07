@@ -99,6 +99,15 @@ const CreateResponseSchema = z.object({
     pix_expires_at: z.string().max(40).nullable().optional(),
   }),
 });
+/**
+ * The partner answers a lookup as `{ "data": { ...the payment... } }` (seen in the field, not in its documentation); the bare shape is read too. The payment is
+ * taken from `data` only when the top level carries no status of its own, and only when `data` is a plain object.
+ */
+export function answerOf(json: unknown): unknown {
+  const o = json && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null;
+  const d = o?.data;
+  return o && !('payment_status' in o) && d && typeof d === 'object' && !Array.isArray(d) ? d : json;
+}
 const LookupResponseSchema = z.object({
   payment_code: z.string().max(100).optional(),
   payment_status: z.string().max(40).nullable().optional(),
@@ -173,16 +182,19 @@ export function whyUnknown(text: string): string {
     return 'not_json';
   }
   if (!json || typeof json !== 'object' || Array.isArray(json)) return 'not_an_object';
-  const o = json as Record<string, unknown>;
+  const outer = json as Record<string, unknown>;
+  const inner = answerOf(json);
+  const o = (inner && typeof inner === 'object' && !Array.isArray(inner) ? inner : outer) as Record<string, unknown>;
+  const names = (x: Record<string, unknown>) =>
+    Object.keys(x)
+      .filter((k) => /^[a-z_]{1,30}$/.test(k))
+      .slice(0, 14)
+      .join(',');
   const word = typeof o.payment_status === 'string' ? o.payment_status.trim().toLowerCase() : null;
   const status = word === null ? 'none' : /^[a-z_]{1,40}$/.test(word) ? word : 'other';
   const a = o.payment_amount;
   const amount = a === undefined || a === null ? 'none' : typeof a !== 'number' ? typeof a : Number.isInteger(a) ? 'int' : 'fraction';
-  const keys = Object.keys(o)
-    .filter((k) => /^[a-z_]{1,30}$/.test(k))
-    .slice(0, 14)
-    .join(',');
-  return `status=${status} amount=${amount} keys=${keys}`;
+  return `status=${status} amount=${amount} keys=${names(outer)}${o !== outer ? ` data_keys=${names(o)}` : ''}`;
 }
 
 async function readCapped(res: Response): Promise<string> {
@@ -240,14 +252,14 @@ export class PixPartnerClient {
     return { status: res.status, text: await readCapped(res) };
   }
 
-  private parse<T>(text: string, schema: z.ZodType<T>): T {
+  private parse<T>(text: string, schema: z.ZodType<T>, pick: (json: unknown) => unknown = (j) => j): T {
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch {
       throw unavailable('bad_json');
     }
-    const parsed = schema.safeParse(json);
+    const parsed = schema.safeParse(pick(json));
     if (!parsed.success) throw unavailable('bad_shape');
     return parsed.data;
   }
@@ -327,7 +339,7 @@ export class PixPartnerClient {
     const { status, text } = await this.send('GET', `/api/v1/payment/${providerRef}`);
     if (status === 404) return { state: 'unknown', why: 'http_404' };
     if (status !== 200) throw byStatus(status);
-    const r = this.parse(text, LookupResponseSchema);
+    const r = this.parse(text, LookupResponseSchema, answerOf);
     if (r.payment_code !== undefined && r.payment_code !== providerRef) throw rejected('id_mismatch'); // an answer about another payment is never used
     const look = lookupOf(r.payment_status, r.payment_amount);
     return look.state === 'unknown' ? { state: 'unknown', why: whyUnknown(text) } : look;

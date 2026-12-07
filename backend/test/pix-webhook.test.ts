@@ -244,6 +244,29 @@ describe('the webhook is only a trigger', () => {
     expect(await paymentOf(session.id)).toMatchObject({ status: 'succeeded' });
   });
 
+  it('the partner wraps its answer in `data` (as it really does): an approved sale is booked all the same, once', async () => {
+    const m = await liveMerchant();
+    const { session, postback, code } = await start(m);
+    fake.mode.lookup = 'wrapped';
+    fake.payments.get(code)!.status = 'approved';
+    expect((await webhook(postback)).statusCode).toBe(200);
+    expect(await chargeOf(session.id)).toMatchObject({ status: 'paid' });
+    expect(await paymentOf(session.id)).toMatchObject({ status: 'succeeded' });
+    expect((await webhook(postback)).statusCode).toBe(200); // the partner repeats itself
+    expect(await ledger(session.id, 'payment')).toBe(1);
+    // and the sweeper (no webhook at all) finds a sale it was never told about
+    const other = await start(m);
+    fake.payments.get(other.code)!.status = 'approved';
+    await tamper(
+      t,
+      'UPDATE pix_charges SET next_check_at = ? WHERE session_id = ?',
+      new Date(Date.now() - 1000).toISOString(),
+      other.session.id,
+    );
+    await sweepPix(ctx());
+    expect(await paymentOf(other.session.id)).toMatchObject({ status: 'succeeded' });
+  });
+
   it('an amount that is not ours is NOT booked as a success: flagged for staff, no payment, no money', async () => {
     const m = await liveMerchant();
     const { session, postback, code } = await start(m);
