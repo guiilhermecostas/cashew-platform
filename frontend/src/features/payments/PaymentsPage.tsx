@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { PaymentDto } from '@cashew/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import type { PaymentDto, PixChargeDto } from '@cashew/shared';
 import { Button, DataTable, EmptyState, Icon, PageHeader, type Column } from '../../components/ui';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { useAccess } from '../../lib/access';
@@ -15,11 +16,34 @@ import { FILTER_PARAMS, hasActiveFilters, readFilters, resultsSummary, writeFilt
 import { Highlight } from './highlight';
 import { StatusBadge } from './meta';
 import { PixStatusBadge } from './pixMeta';
+import { usePixChargesList } from './pixApi';
 import { MethodCell } from './MethodLogo';
 import { PaymentDrawer } from './PaymentDrawer';
 import { PaymentFilterBar, type FilterPatch } from './PaymentFilterBar';
 import { PixChargesView } from './PixChargesView';
 import './payments.css';
+
+/** A Pix code still waiting to be paid, shown among the payments (it is not a payment: ADR-0010, so it is counted nowhere and has no details). */
+type WaitingPix = Omit<PaymentDto, 'status'> & { status: 'waiting'; expiresAt: string };
+type Row = PaymentDto | WaitingPix;
+const WAITING_POLL_MS = 15_000;
+const waitingOf = (c: PixChargeDto): WaitingPix => ({
+  id: c.id,
+  mode: c.mode,
+  amount: c.amount,
+  currency: c.currency,
+  fee: c.fee,
+  net: c.net,
+  status: 'waiting',
+  method: 'pix',
+  cardBrand: null,
+  description: c.description,
+  customerEmail: c.customerEmail,
+  failureCode: null,
+  createdAt: c.createdAt,
+  pixStatus: 'pending',
+  expiresAt: c.expiresAt,
+});
 
 /**
  * Filters live in the URL (?q=&status=&currency=&method=&from=&to=&payment=) so views can be shared and survive reloads; see filters.ts.
@@ -54,6 +78,33 @@ export function PaymentsPage() {
   const rows = useMemo(() => list.data?.pages.flatMap((p) => p.data) ?? [], [list.data]);
   const filtered = hasActiveFilters(filters);
   const firstPage = list.data?.pages[0];
+  // Pix codes waiting to be paid appear at the top of the default list (what the payer has not paid yet is still worth seeing); a filter that cannot match
+  // them (a payment status, another method or currency) leaves them out, and the full Pix list stays under the Pix method.
+  const showWaiting = !pixView && !filters.status && !filters.method && (!filters.currency || filters.currency === 'BRL');
+  const waitingList = usePixChargesList(mode, { ...filters, pixStatus: 'pending' }, showWaiting, WAITING_POLL_MS);
+  const waitingCount = waitingList.data?.pages[0]?.data.length;
+  const qc = useQueryClient();
+  const prevWaiting = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    // A code that left the waiting list was paid (or expired): the payments list may have a new row.
+    if (prevWaiting.current !== undefined && waitingCount !== undefined && waitingCount < prevWaiting.current)
+      void qc.invalidateQueries({ queryKey: ['payments', mode] });
+    prevWaiting.current = waitingCount;
+  }, [waitingCount, qc, mode]);
+  const waiting = useMemo(() => {
+    if (!showWaiting) return [];
+    const all = (waitingList.data?.pages.flatMap((p) => p.data) ?? []).map(waitingOf);
+    // With more payments to load, only the codes newer than the oldest loaded payment: the older ones come in order as the list grows.
+    const oldest = rows.at(-1)?.createdAt;
+    return list.hasNextPage && oldest ? all.filter((w) => w.createdAt >= oldest) : all;
+  }, [showWaiting, waitingList.data, rows, list.hasNextPage]);
+  const shownRows = useMemo<Row[]>(
+    () =>
+      waiting.length === 0
+        ? rows
+        : [...waiting, ...rows].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
+    [waiting, rows],
+  );
   // The previous result stays on screen while a new filter loads; it is dimmed and announced as updating instead of flashing empty.
   const stale = list.isPlaceholderData;
 
@@ -80,28 +131,38 @@ export function PaymentsPage() {
   };
   const clearFilters = () => changeFilters(Object.fromEntries(FILTER_PARAMS.map((k) => [k, undefined])));
 
-  const columns: Array<Column<PaymentDto>> = [
+  const columns: Array<Column<Row>> = [
     {
       key: 'amount',
       header: t('Amount'),
       align: 'right',
       className: 'num',
-      cell: (p) => (
-        <button
-          type="button"
-          className="link-btn pay-amount"
-          onClick={() => setParam('payment', p.id, true)}
-          aria-label={t('Open payment {id}, {amount}', { id: p.id, amount: money(p.amount, p.currency) })}
-        >
-          {money(p.amount, p.currency)} <span className="muted">{p.currency}</span>
-        </button>
-      ),
+      cell: (p) =>
+        p.status === 'waiting' ? (
+          <span className="pay-amount">
+            {money(p.amount, p.currency)} <span className="muted">{p.currency}</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="link-btn pay-amount"
+            onClick={() => setParam('payment', p.id, true)}
+            aria-label={t('Open payment {id}, {amount}', { id: p.id, amount: money(p.amount, p.currency) })}
+          >
+            {money(p.amount, p.currency)} <span className="muted">{p.currency}</span>
+          </button>
+        ),
     },
     {
       key: 'status',
       header: t('Status'),
       cell: (p) =>
-        p.method === 'pix' && (p.pixStatus === 'med' || p.pixStatus === 'refund_requested') ? (
+        p.status === 'waiting' ? (
+          <div className="cell-stack">
+            <PixStatusBadge status="pending" />
+            <span className="muted small nowrap">{t('Expires {date}', { date: formatDateTime(p.expiresAt) })}</span>
+          </div>
+        ) : p.method === 'pix' && (p.pixStatus === 'med' || p.pixStatus === 'refund_requested') ? (
           <div className="cell-stack">
             <StatusBadge status={p.status} />
             <PixStatusBadge status={p.pixStatus} />
@@ -232,10 +293,10 @@ export function PaymentsPage() {
               <DataTable
                 caption={t('Payments')}
                 columns={columns}
-                rows={list.isPending || (stale && rows.length === 0) ? undefined : rows}
+                rows={list.isPending || (stale && rows.length === 0) ? undefined : shownRows}
                 loading={list.isPending || (stale && rows.length === 0)}
                 rowKey={(p) => p.id}
-                onRowClick={(p) => setParam('payment', p.id, true)}
+                onRowClick={(p) => p.status !== 'waiting' && setParam('payment', p.id, true)}
                 empty={empty}
               />
             </div>

@@ -279,6 +279,70 @@ describe('Pix in the ordinary payments list', () => {
   });
 });
 
+describe('Pix codes waiting to be paid, in the ordinary payments list', () => {
+  const waiting = charge({ id: 'pay_wait', createdAt: '2026-01-03T09:00:00.000Z', customerEmail: 'wait@example.com' });
+  const serve = (pending: PixChargeDto[] = [waiting]) =>
+    mockApi((url) => {
+      if (url === '/api/auth/session') return { body: session() };
+      if (url.startsWith('/api/pix-charges?')) return { body: { data: pending, nextCursor: null } };
+      if (url.startsWith('/api/payments?'))
+        return {
+          body: {
+            data: [payment({ id: 'pay_old', createdAt: '2026-01-02T10:00:00.000Z', customerEmail: 'paid@example.com' })],
+            nextCursor: null,
+            total: 1,
+          },
+        };
+      return undefined;
+    });
+
+  it('shows the waiting code first, as Pending with its expiry, and it opens nothing; the paid payment keeps its details', async () => {
+    const api = serve();
+    renderApp('/payments');
+    await screen.findByText('wait@example.com');
+    const table = screen.getByRole('region', { name: 'Payments' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByText('wait@example.com')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Pending', { selector: '.badge' })).toBeInTheDocument();
+    expect(within(rows[0]!).getByText(/Expires/)).toBeInTheDocument();
+    expect(within(rows[0]!).queryByRole('button')).not.toBeInTheDocument(); // no payment yet: nothing to open
+    expect(within(rows[1]!).getByRole('button', { name: /Open payment pay_old/ })).toBeInTheDocument();
+    const call = api.calls.find((c) => c.url.startsWith('/api/pix-charges?'))!;
+    expect(call.url).toContain('status=pending');
+    // the count under the table is the payments' own: a waiting code is not a payment
+    expect(screen.getByTestId('results-summary')).toHaveTextContent(/1/);
+  });
+
+  it('is left out when a filter cannot match it (a payment status, another method or currency), and the Pix method has its own list', async () => {
+    for (const qs of ['status=succeeded', 'method=visa', 'currency=EUR']) {
+      const api = serve();
+      const { unmount } = renderApp(`/payments?${qs}`);
+      await screen.findByText('paid@example.com');
+      expect(screen.queryByText('wait@example.com')).not.toBeInTheDocument();
+      expect(api.calls.some((c) => c.url.startsWith('/api/pix-charges?'))).toBe(false);
+      unmount();
+    }
+  });
+
+  it('without a waiting code the list is what it was, and a failing Pix query never hides the payments', async () => {
+    mockApi((url) => {
+      if (url === '/api/auth/session') return { body: session() };
+      if (url.startsWith('/api/pix-charges?')) return { status: 500, body: { error: { code: 'internal', message: 'x' } } };
+      if (url.startsWith('/api/payments?'))
+        return { body: { data: [payment({ id: 'pay_old', customerEmail: 'paid@example.com' })], nextCursor: null, total: 1 } };
+      return undefined;
+    });
+    renderApp('/payments');
+    await screen.findByText('paid@example.com');
+    expect(
+      within(screen.getByRole('region', { name: 'Payments' }))
+        .getAllByRole('row')
+        .slice(1),
+    ).toHaveLength(1);
+  });
+});
+
 describe('refunding a Pix payment', () => {
   const open = async (p: PaymentDto, onRefund?: () => unknown) => {
     const user = userEvent.setup();
