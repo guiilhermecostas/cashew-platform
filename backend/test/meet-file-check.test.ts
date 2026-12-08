@@ -105,7 +105,9 @@ describe('what may be shared', () => {
     expect(refusal(() => checkMeetFile('a.webm', SAMPLES.mp4!)).status).toBe(415);
     expect(refusal(() => checkMeetFile('a.heic', ftyp('isom'))).status).toBe(415); // a video called a picture: not a picture brand
     expect(refusal(() => checkMeetFile('a.avif', ftyp('heic'))).status).toBe(415);
-    expect(refusal(() => checkMeetFile('a.avi', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]))).status).toBe(415);
+    expect(
+      refusal(() => checkMeetFile('a.avi', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]))).status,
+    ).toBe(415);
   });
 
   it('never lets a program through inside a video, a picture or an archive name', () => {

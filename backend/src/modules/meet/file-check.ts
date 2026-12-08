@@ -25,7 +25,8 @@ const PROGRAM_STARTS: ReadonlyArray<readonly number[]> = [
 ];
 
 /** The brand of an ISO media file (`....ftypXXXX`): mp4, mov, 3gp, but also heic and avif share the container. */
-const brand = (d: Buffer): string | null => (startsWith(d, ascii('ftyp'), 4) && d.length >= 12 ? d.subarray(8, 12).toString('latin1') : null);
+const brand = (d: Buffer): string | null =>
+  startsWith(d, ascii('ftyp'), 4) && d.length >= 12 ? d.subarray(8, 12).toString('latin1') : null;
 const PICTURE_BRANDS = {
   heic: ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'],
   avif: ['avif', 'avis', 'mif1', 'msf1'],
@@ -108,7 +109,10 @@ export function checkMeetFile(rawName: string | undefined, data: Buffer): { type
   if (data.length > MEET_LIMITS.fileMaxBytes) throw rejected(`The file is larger than ${limitMb} MB.`, 413);
   const type = meetFileType(rawName ?? '');
   if (!type)
-    throw rejected('This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.', 415);
+    throw rejected(
+      'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.',
+      415,
+    );
   if (PROGRAM_STARTS.some((p) => startsWith(data, p))) throw rejected('This file is a program or a script and cannot be shared.', 415);
   const ok = type === 'txt' || type === 'csv' ? isText(data) : SIGNATURES[type](data);
   if (!ok) throw rejected('The content of this file is not what its name says.', 415);

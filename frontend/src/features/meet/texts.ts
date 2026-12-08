@@ -62,5 +62,7 @@ export const CAP_LABEL: Record<MeetCap, string> = {
 export const FILE_REFUSED = {
   empty: msg('The file is empty.'),
   big: msg('The file is larger than {size} MB.'),
-  kind: msg('This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.'),
+  kind: msg(
+    'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.',
+  ),
 } as const;

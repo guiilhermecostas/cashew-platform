@@ -13,7 +13,8 @@ interface FullscreenDocument extends Document {
   webkitExitFullscreen?: () => Promise<void> | void;
 }
 
-const nativeOf = (el: HTMLElement | null): boolean => !!el && (typeof el.requestFullscreen === 'function' || 'webkitRequestFullscreen' in el);
+const nativeOf = (el: HTMLElement | null): boolean =>
+  !!el && (typeof el.requestFullscreen === 'function' || 'webkitRequestFullscreen' in el);
 const current = (): Element | null => {
   const d = document as FullscreenDocument;
   return d.fullscreenElement ?? d.webkitFullscreenElement ?? null;
