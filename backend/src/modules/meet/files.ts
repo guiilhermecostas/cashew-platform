@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { Errors } from '../../lib/errors.js';
 import type { Room } from './hub.js';
@@ -44,9 +44,18 @@ export class MeetFiles {
     const iv = randomBytes(IV);
     const c = createCipheriv('aes-256-gcm', key, iv, { authTagLength: TAG });
     c.setAAD(aad(room.id, id));
-    const blob = Buffer.concat([iv, c.update(data), c.final(), c.getAuthTag()]);
+    // Written in pieces (iv, ciphertext, tag): a file of tens of MB is not copied once more just to be glued together.
+    const body = c.update(data);
+    c.final(); // GCM has nothing left to flush; it must still be called before the tag exists
     await mkdir(join(this.root, room.id), { recursive: true, mode: 0o700 });
-    await writeFile(this.pathOf(room.id, id), blob, { flag: 'wx', mode: 0o600 });
+    const out = await open(this.pathOf(room.id, id), 'wx', 0o600);
+    try {
+      await out.writeFile(iv);
+      await out.writeFile(body);
+      await out.writeFile(c.getAuthTag());
+    } finally {
+      await out.close();
+    }
     return { id, key };
   }
 
@@ -57,7 +66,9 @@ export class MeetFiles {
       const d = createDecipheriv('aes-256-gcm', key, blob.subarray(0, IV), { authTagLength: TAG });
       d.setAAD(aad(room.id, id));
       d.setAuthTag(blob.subarray(blob.length - TAG));
-      return Buffer.concat([d.update(blob.subarray(IV, blob.length - TAG)), d.final()]);
+      const plain = d.update(blob.subarray(IV, blob.length - TAG));
+      d.final(); // throws when the tag does not fit: a tampered or wrongly keyed file is "not found"
+      return plain;
     } catch {
       throw Errors.notFound('This file does not exist or the meeting has ended.');
     }

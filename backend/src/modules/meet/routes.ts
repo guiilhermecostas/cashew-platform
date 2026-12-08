@@ -168,7 +168,7 @@ async function registerCalls(app: FastifyInstance, door: Door) {
   const uploads = new UploadGuard({
     dir: env.UPLOAD_DIR,
     minFreeBytes: env.UPLOAD_MIN_FREE_MB * MB,
-    perClientBytesPerHour: 400 * MB,
+    perClientBytesPerHour: 800 * MB,
     globalBytesPerHour: 2000 * MB,
   });
   // Registered in a child scope so that no other route of the realm accepts a multipart body.

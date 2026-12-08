@@ -406,14 +406,14 @@ describe('/readyz (AUDIT-HTTP-04)', () => {
 describe('server timeouts (AUDIT-HTTP-17)', () => {
   it('applies the deadlines to the Node HTTP server', () => {
     expect(SERVER_TIMEOUTS).toEqual({
-      requestTimeout: 30_000,
+      requestTimeout: 120_000,
       headersTimeout: 15_000,
       connectionTimeout: 60_000,
       keepAliveTimeout: 125_000,
       maxRequestsPerSocket: 1_000,
     });
     const s = t.app.server;
-    expect(s.requestTimeout).toBe(30_000);
+    expect(s.requestTimeout).toBe(120_000);
     expect(s.headersTimeout).toBe(15_000);
     expect(s.keepAliveTimeout).toBe(125_000);
     expect(s.keepAliveTimeout).toBeGreaterThan(120_000); // Render's edge keeps idle connections for up to 75 s and recommends 120 s

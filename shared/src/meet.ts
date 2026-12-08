@@ -49,26 +49,22 @@ export const MEET_LIMITS = {
    * Files shared in the chat (ADR-0043): the biggest one, how many and how many bytes one meeting may hold (they are deleted when the meeting ends), and the
    * burst one person may send. The name is shortened to `fileNameMax` characters.
    */
-  fileMaxBytes: 25 * 1024 * 1024,
+  fileMaxBytes: 50 * 1024 * 1024,
   filesPerRoom: 30,
-  fileBytesPerRoom: 200 * 1024 * 1024,
+  fileBytesPerRoom: 250 * 1024 * 1024,
   fileBurst: 3,
   fileBurstSeconds: 60,
   fileNameMax: 100,
 } as const;
 
 /**
- * What may be shared in a meeting: documents, spreadsheets, presentations, pictures and plain text, by the extension of the name. The server also checks that
- * the content IS that kind of file (the first bytes), whatever the browser says it is. Nothing that runs (programs, scripts, pages) and no archive (a zip
- * cannot be looked into): a person who needs to send one asks an administrator to send it by other means.
+ * What may be shared in a meeting, by the extension of the name: documents, spreadsheets, presentations, text, pictures, videos and archives (zip, 7z, rar).
+ * The server also checks that the content IS that kind of file (the first bytes), whatever the browser says it is. Nothing that runs (programs, scripts,
+ * pages, installers) and nothing that is a page in disguise (svg, html). An archive is never opened here: it is stored encrypted and only handed back as a
+ * download (ADR-0043, amended by ADR-0047).
  */
 export const MEET_FILE_TYPES = [
   'pdf',
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'webp',
   'txt',
   'csv',
   'doc',
@@ -80,6 +76,32 @@ export const MEET_FILE_TYPES = [
   'odt',
   'ods',
   'odp',
+  // pictures
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'tif',
+  'tiff',
+  'heic',
+  'heif',
+  'avif',
+  // videos
+  'mp4',
+  'm4v',
+  'mov',
+  '3gp',
+  'webm',
+  'mkv',
+  'avi',
+  'mpg',
+  'mpeg',
+  // archives
+  'zip',
+  '7z',
+  'rar',
 ] as const;
 export type MeetFileType = (typeof MEET_FILE_TYPES)[number];
 export const meetFileType = (name: string): MeetFileType | null => {

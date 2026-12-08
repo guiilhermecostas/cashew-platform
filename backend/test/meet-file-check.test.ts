@@ -8,6 +8,11 @@ const bytes = (...b: number[]) => Buffer.from([...b, ...new Array(32).fill(0x20)
 const ascii = (s: string) => Buffer.from(`${s}${' '.repeat(32)}`);
 const OLE = bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
 const PK = bytes(0x50, 0x4b, 0x03, 0x04);
+/** `....ftypBRAND`: the container of mp4, mov, 3gp, heic, avif. */
+const ftyp = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftyp'), Buffer.from(brand), Buffer.alloc(32)]);
+const EBML = bytes(0x1a, 0x45, 0xdf, 0xa3);
+const TIFF_LE = bytes(0x49, 0x49, 0x2a, 0x00);
+const MPEG = bytes(0x00, 0x00, 0x01, 0xba);
 const SAMPLES: Record<string, Buffer> = {
   pdf: ascii('%PDF-1.7'),
   png: bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
@@ -26,6 +31,24 @@ const SAMPLES: Record<string, Buffer> = {
   odt: PK,
   ods: PK,
   odp: PK,
+  bmp: ascii('BM'),
+  tif: TIFF_LE,
+  tiff: bytes(0x4d, 0x4d, 0x00, 0x2a),
+  heic: ftyp('heic'),
+  heif: ftyp('mif1'),
+  avif: ftyp('avif'),
+  mp4: ftyp('isom'),
+  m4v: ftyp('M4V '),
+  mov: ftyp('qt  '),
+  '3gp': ftyp('3gp4'),
+  webm: EBML,
+  mkv: EBML,
+  avi: Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('AVI LIST'), Buffer.alloc(32)]),
+  mpg: MPEG,
+  mpeg: bytes(0x00, 0x00, 0x01, 0xb3),
+  zip: PK,
+  '7z': bytes(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c),
+  rar: Buffer.concat([Buffer.from('Rar!'), Buffer.from([0x1a, 0x07, 0x01, 0x00]), Buffer.alloc(32)]),
 };
 const refusal = (fn: () => unknown): AppError => {
   try {
@@ -71,6 +94,26 @@ describe('what may be shared', () => {
       expect(refusal(() => checkMeetFile(name, data)).message, name).toMatch(/program or a script/);
   });
 
+  it('accepts the pictures, videos and archives people send (ADR-0047), and refuses each one that is another kind of file', () => {
+    for (const ext of ['mp4', 'mov', 'webm', 'mkv', 'avi', 'zip', '7z', 'rar', 'heic', 'avif', 'bmp', 'tiff'])
+      expect(checkMeetFile(`holiday.${ext}`, SAMPLES[ext]!).type, ext).toBe(ext);
+    expect(refusal(() => checkMeetFile('a.mp4', SAMPLES.png!)).status).toBe(415); // a picture called a video
+    expect(refusal(() => checkMeetFile('a.mp4', SAMPLES.zip!)).status).toBe(415);
+    expect(refusal(() => checkMeetFile('a.zip', SAMPLES.mp4!)).status).toBe(415); // a video called an archive
+    expect(refusal(() => checkMeetFile('a.zip', SAMPLES.rar!)).status).toBe(415);
+    expect(refusal(() => checkMeetFile('a.rar', SAMPLES.zip!)).status).toBe(415);
+    expect(refusal(() => checkMeetFile('a.webm', SAMPLES.mp4!)).status).toBe(415);
+    expect(refusal(() => checkMeetFile('a.heic', ftyp('isom'))).status).toBe(415); // a video called a picture: not a picture brand
+    expect(refusal(() => checkMeetFile('a.avif', ftyp('heic'))).status).toBe(415);
+    expect(refusal(() => checkMeetFile('a.avi', Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 ')]))).status).toBe(415);
+  });
+
+  it('never lets a program through inside a video, a picture or an archive name', () => {
+    const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(64)]);
+    for (const name of ['clip.mp4', 'photo.heic', 'bundle.zip', 'bundle.7z', 'bundle.rar'])
+      expect(refusal(() => checkMeetFile(name, exe)).message, name).toMatch(/program or a script/);
+  });
+
   it('refuses every kind that runs, opens as a page or hides other files (by the name alone)', () => {
     for (const name of [
       'a.exe',
@@ -80,9 +123,8 @@ describe('what may be shared', () => {
       'a.html',
       'a.htm',
       'a.svg',
-      'a.zip',
-      'a.rar',
-      'a.7z',
+      'a.tar',
+      'a.gz',
       'a.jar',
       'a.apk',
       'a.dmg',

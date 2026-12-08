@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MEET_LIMITS, MeetJoinedSchema } from '@cashew/shared';
@@ -95,6 +95,30 @@ describe('sharing a file', () => {
     expect(s.streams.a.closeFrom('chat')[0]!.data.message.file.id).toBe(msg.file.id); // the sender sees it too
   });
 
+  it('a video and a zip archive (ADR-0047) are stored whole and come back byte for byte, a few MB each, and only as downloads', async () => {
+    const s = await scene();
+    const body = (head: Buffer, mb: number) => Buffer.concat([head, Buffer.alloc(mb * 1024 * 1024, 0x5a)]);
+    const mp4 = body(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom')]), 6);
+    const zip = body(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0]), 3);
+    for (const [name, data] of [
+      ['Clip de ontem.MP4', mp4],
+      ['pasta.zip', zip],
+    ] as const) {
+      const r = await upload(STAFF, s.a.c, s.ja.peerId, { name, data });
+      expect(r.status, `${name} ${JSON.stringify(r.body)}`).toBe(201);
+      // each of the three bursts a minute is for one file: wait for the message, then fetch
+      await s.streams.g.waitFor(() => s.streams.g.closeFrom('chat').some((e) => e.data.message.file?.size === data.length));
+      const f = s.streams.g.closeFrom('chat').find((e) => e.data.message.file?.size === data.length)!.data.message.file;
+      const d = await download(GUEST, s.g.c, s.jg.peerId, f.id);
+      expect(d.status).toBe(200);
+      expect(d.headers['content-type']).toBe('application/octet-stream');
+      expect(Buffer.compare(d.body, data)).toBe(0);
+    }
+    // on the disk neither shows: the files are ciphertext
+    const kept = join(t.env.UPLOAD_DIR, 'meet', s.roomId);
+    for (const f of readdirSync(kept)) expect(readFileSync(join(kept, f)).includes(Buffer.from('ftypisom'))).toBe(false);
+  });
+
   it('a download is ALWAYS a download: octet-stream, an attachment with the safe name, no sniffing, nothing cached, sandboxed, same origin only', async () => {
     const s = await scene();
     await upload(STAFF, s.a.c, s.ja.peerId, { name: 'Relatório <final> ✓.pdf', data: REPORT.data });
@@ -155,7 +179,8 @@ describe('what is refused', () => {
       ['setup.exe', exe, 415],
       ['page.html', Buffer.from('<script>alert(1)</script>'), 415],
       ['logo.svg', Buffer.from('<svg onload=alert(1)>'), 415],
-      ['bundle.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]), 415],
+      ['bundle.jar', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0]), 415],
+      ['clip.mp4', PNG, 415], // a picture called a video
       ['empty.pdf', Buffer.alloc(0), 400],
       ['noextension', PDF(), 415],
     ];

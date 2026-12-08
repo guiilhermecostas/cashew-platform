@@ -4,6 +4,11 @@ All notable changes are documented here ([Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+### Meet: videos, pictures and zip files in the chat; any picture on the whole screen
+
+- The chat accepts mp4, mov, m4v, 3gp, webm, mkv, avi, mpg/mpeg, more pictures (bmp, tiff, heic, heif, avif) and zip, 7z and rar archives, still checked by the name and by the first bytes, still encrypted, download-only and deleted when the meeting ends. Up to 50 MB a file and 250 MB a meeting. Node's request deadline is 120 s (was 30 s) so a video can be sent. [ADR-0047](docs/adr/0047-meet-more-files-and-full-screen.md).
+- Every picture in a call (a camera or a shared screen) has a full-screen button (also a double click; Escape leaves). Where the browser has no full screen (iPhone) the page expands the picture. While somebody shares their screen it takes the room and the others become a strip.
+
 ### Fix: a success and a failure at the same moment could end in a 500
 
 - Found by a test that failed now and then in CI and locally: when a sign-in succeeded (clearing the failure counter) at the very instant another attempt of the same person failed, the counter row could vanish between "create it if missing" and "read it for update", and the second request answered `500` instead of `401`. The row is now created-or-locked in ONE statement (`ON CONFLICT DO UPDATE … RETURNING`) in `LoginGuard.fail`, `claim` and `throttle`. A race test (150 rounds on two connections) fails without the fix and passes with it.

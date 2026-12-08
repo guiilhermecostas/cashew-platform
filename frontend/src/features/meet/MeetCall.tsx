@@ -41,6 +41,8 @@ export function MeetCall({
   const [panel, setPanel] = useState<Panel>(null);
   const total = snap.participants.length + 1;
   const sharing = snap.screen || snap.participants.some((p) => p.state.screen);
+  // Who is shown big while a screen is shared: you if it is yours, otherwise the first person who shares.
+  const presenter = snap.screen ? 'self' : (snap.participants.find((p) => p.state.screen)?.peerId ?? null);
   const moderator = !!snap.self?.moderator;
   const mayEnd = snap.host || moderator;
   const lockedNow = snap.myLocks;
@@ -80,7 +82,7 @@ export function MeetCall({
           role="list"
           aria-label={t('People in the meeting')}
         >
-          <div role="listitem">
+          <div role="listitem" data-presenting={presenter === 'self' || undefined}>
             <VideoTile
               name={name}
               self
@@ -91,7 +93,7 @@ export function MeetCall({
             />
           </div>
           {snap.participants.map((p) => (
-            <div role="listitem" key={p.peerId}>
+            <div role="listitem" key={p.peerId} data-presenting={presenter === p.peerId || undefined}>
               <VideoTile
                 name={p.name}
                 stream={p.stream}

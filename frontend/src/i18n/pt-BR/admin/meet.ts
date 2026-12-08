@@ -69,6 +69,9 @@ const catalogue: Catalogue = {
   'Could not connect to {name}': 'Não foi possível conectar com {name}',
   'Microphone off': 'Microfone desligado',
   'Sharing their screen': 'Compartilhando a tela',
+  'Full screen': 'Tela cheia',
+  'Full screen: {name}': 'Tela cheia: {name}',
+  'Exit full screen': 'Sair da tela cheia',
 
   // ── Why a call ended, and device problems ──
   'The meeting reached its time limit and was closed.': 'A reunião chegou ao limite de tempo e foi encerrada.',
@@ -219,7 +222,7 @@ const catalogue: Catalogue = {
   'The file is empty.': 'O arquivo está vazio.',
   'Download {name}': 'Baixar {name}',
   Download: 'Baixar',
-  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures and text files can.':
-    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens e arquivos de texto podem.',
+  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.':
+    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens, vídeos, arquivos de texto e arquivos zip podem.',
 };
 export default catalogue;

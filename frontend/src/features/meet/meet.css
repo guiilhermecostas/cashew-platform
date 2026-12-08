@@ -198,6 +198,67 @@
   color: #ff8a80;
 }
 
+/* the picture on the whole screen: the browser's full screen, or (where there is none) the page's own: the same rules */
+.meet-tile-max {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: rgb(0 0 0 / 60%);
+  cursor: pointer;
+  transition: opacity 0.15s var(--ease);
+}
+.meet-tile-max:hover {
+  background: rgb(0 0 0 / 80%);
+}
+.meet-tile-max:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .meet-tile-max {
+    opacity: 0;
+  }
+  .meet-tile:hover .meet-tile-max,
+  .meet-tile-max:focus-visible,
+  .meet-tile[data-maximized] .meet-tile-max {
+    opacity: 1;
+  }
+}
+.meet-tile[data-maximized] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+.meet-tile[data-maximized] video {
+  object-fit: contain; /* the whole picture, never cropped: a person, or a shared screen */
+  background: #000;
+}
+
+/* somebody shares their screen: it takes the room and everybody else becomes a row of small pictures */
+.meet-grid[data-sharing] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  grid-auto-rows: minmax(110px, auto);
+  align-content: start;
+}
+.meet-grid[data-sharing] > [data-presenting] {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
 /* the bar */
 .meet-bar {
   display: flex;
@@ -363,6 +424,15 @@
   }
   .meet-grid > [role='listitem'] {
     min-height: 0;
+  }
+  /* sharing: the screen gets what the height allows, the others a strip of 110 px under it */
+  .meet-grid[data-sharing] {
+    grid-template-rows: minmax(0, 1fr);
+    grid-auto-rows: 110px;
+    align-content: stretch;
+  }
+  .meet-grid[data-sharing][data-count] {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
   .meet-tile {
     aspect-ratio: auto;

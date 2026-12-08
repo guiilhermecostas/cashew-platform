@@ -69,13 +69,14 @@ import { webhookRoutes as endpointWebhookRoutes } from './modules/webhooks/route
 
 /**
  * Socket and request deadlines (AUDIT-HTTP-17). Node's defaults let a client hold a connection while sending a body one byte at a time for five
- * minutes (slowloris). The request (headers + body) must arrive within 30 s, the headers within 15 s, a connection that is sending or receiving nothing is dropped
+ * minutes (slowloris). The request (headers + body) must arrive within 120 s (a video of up to 50 MB shared in a meeting needs about 3 Mbps; every other body is
+ * a few KB), the headers within 15 s, a connection that is sending or receiving nothing is dropped
  * after 60 s. A connection that is IDLE between two requests (keep-alive) is kept 125 s: Render's edge proxy reuses idle connections to this server for up to
  * 75 s (and recommends 120 s), so a shorter value made it reuse a connection this server had just closed, which users saw as a sporadic "502 Bad Gateway"
  * (the old 65 s left a 10 s window). A connection serves at most 1 000 requests before it is recycled.
  */
 export const SERVER_TIMEOUTS = {
-  requestTimeout: 30_000,
+  requestTimeout: 120_000,
   headersTimeout: 15_000,
   connectionTimeout: 60_000,
   keepAliveTimeout: 125_000,

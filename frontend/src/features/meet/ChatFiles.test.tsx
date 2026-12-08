@@ -69,8 +69,8 @@ describe('the paperclip', () => {
     const { c } = await inCall([{ peerId: ID_A, name: 'Ana' }], ADMIN);
     render(<Chat c={c} />);
     const accept = input().getAttribute('accept')!.split(',');
-    expect(accept).toEqual(expect.arrayContaining(['.pdf', '.png', '.docx', '.xlsx', '.csv']));
-    for (const never of ['.exe', '.zip', '.html', '.svg', '.js', '.sh']) expect(accept).not.toContain(never);
+    expect(accept).toEqual(expect.arrayContaining(['.pdf', '.png', '.docx', '.xlsx', '.csv', '.zip', '.mp4', '.mov', '.webm', '.heic']));
+    for (const never of ['.exe', '.html', '.svg', '.js', '.sh', '.jar', '.apk']) expect(accept).not.toContain(never);
   });
 });
 
@@ -102,7 +102,7 @@ describe('sending', () => {
     const big = new File([new Uint8Array(1)], 'big.pdf');
     Object.defineProperty(big, 'size', { value: MEET_LIMITS.fileMaxBytes + 1 });
     await pick(big);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The file is larger than 25 MB.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(`The file is larger than ${MEET_LIMITS.fileMaxBytes / 1024 / 1024} MB.`);
     expect(r.api.shareFile).not.toHaveBeenCalled();
   });
 

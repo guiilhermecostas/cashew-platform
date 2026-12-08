@@ -260,8 +260,8 @@ const catalogue: Catalogue = {
   'This invitation link is not valid or has expired.': 'Este link de convite não é válido ou expirou.',
   'The file could not be downloaded.': 'Não foi possível baixar o arquivo.',
   'The file is larger than {limitMb} MB.': 'O arquivo é maior que {limitMb} MB.',
-  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures and text files can.':
-    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens e arquivos de texto podem.',
+  'This kind of file cannot be shared here. Documents, spreadsheets, presentations, pictures, videos, text files and zip archives can.':
+    'Este tipo de arquivo não pode ser compartilhado aqui. Documentos, planilhas, apresentações, imagens, vídeos, arquivos de texto e arquivos zip podem.',
   'This file is a program or a script and cannot be shared.': 'Este arquivo é um programa ou um script e não pode ser compartilhado.',
   'The content of this file is not what its name says.': 'O conteúdo deste arquivo não é o que o nome diz.',
   'This file does not exist or the meeting has ended.': 'Este arquivo não existe ou a reunião já terminou.',
